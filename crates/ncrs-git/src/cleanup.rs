@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use crate::cli::Git;
 use crate::refname::plain_ref;
@@ -9,6 +10,9 @@ use crate::repo_access::{default_branch, open, parse_id};
 use crate::status::count_commits_strict;
 use crate::undo::{RecreatedBranch, UndoAction, UndoRecord, UndoSummary};
 use crate::{ActionError, GitError};
+
+/// Long enough for a `pre-push` hook that runs tests.
+const REMOTE_DELETE_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// Why a branch may go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -100,6 +104,60 @@ pub struct CleanupPlan {
     pub delete_remote: bool,
 }
 
+/// A branch on a remote that goes once its local one is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RemoteBranch<'a> {
+    pub local: &'a str,
+    pub remote: &'a str,
+    pub name: &'a str,
+    /// It is only deleted while it is still there.
+    pub tip: &'a str,
+}
+
+impl CleanupPlan {
+    /// What the run deletes on the remotes; none unless the plan asks for it.
+    pub fn remote_branches(&self) -> impl Iterator<Item = RemoteBranch<'_>> {
+        let of_worktrees = self.worktrees.iter().map(|worktree| &worktree.branch);
+        of_worktrees
+            .chain(&self.branches)
+            .filter(|_| self.delete_remote)
+            .filter_map(|branch| {
+                let (remote, name) = branch.upstream.as_deref()?.split_once('/')?;
+                Some(RemoteBranch {
+                    local: &branch.name,
+                    remote,
+                    name,
+                    tip: branch.remote_tip.as_deref()?,
+                })
+            })
+    }
+
+    /// Those of [`Self::remote_branches`] whose local branch went in `report`: one that stayed
+    /// keeps its own. A remote that does not answer is not asked again for the next branch.
+    pub fn delete_remote_branches(
+        &self,
+        report: &mut CleanupReport,
+        delete: impl Fn(RemoteBranch<'_>) -> Result<(), ActionError>,
+    ) {
+        let went: Vec<RemoteBranch<'_>> = self
+            .remote_branches()
+            .filter(|branch| report.has_deleted_branch(branch.local))
+            .collect();
+        let mut silent: BTreeMap<&str, ActionError> = BTreeMap::new();
+        for branch in went {
+            let known = silent.get(branch.remote).cloned();
+            let result = known.map_or_else(|| delete(branch), Err);
+            if let Err(error @ ActionError::NetworkFailed { .. }) = &result {
+                silent.insert(branch.remote, error.clone());
+            }
+            report.rows.push(CleanupRow {
+                target: CleanupTarget::RemoteBranch(format!("{}/{}", branch.remote, branch.name)),
+                result,
+            });
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CleanupTarget {
     Worktree(PathBuf),
@@ -113,6 +171,48 @@ pub struct CleanupRow {
     pub result: Result<(), ActionError>,
 }
 
+/// What became of one entry of the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CleanupResult<E> {
+    Deleted,
+    Failed(E),
+    /// Gone here, but its branch on the remote is still there.
+    LeftOnRemote(E),
+}
+
+impl<E> CleanupResult<E> {
+    pub fn map<F>(self, convert: impl FnOnce(E) -> F) -> CleanupResult<F> {
+        match self {
+            Self::Deleted => CleanupResult::Deleted,
+            Self::Failed(error) => CleanupResult::Failed(convert(error)),
+            Self::LeftOnRemote(error) => CleanupResult::LeftOnRemote(convert(error)),
+        }
+    }
+}
+
+/// How many entries of a clean-up ended in each way.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CleanupCounts {
+    pub deleted: usize,
+    pub failed: usize,
+    /// Gone here only.
+    pub left_on_remote: usize,
+}
+
+impl<E> FromIterator<CleanupResult<E>> for CleanupCounts {
+    fn from_iter<I: IntoIterator<Item = CleanupResult<E>>>(iter: I) -> Self {
+        let mut counts = Self::default();
+        for result in iter {
+            match result {
+                CleanupResult::Deleted => counts.deleted += 1,
+                CleanupResult::Failed(_) => counts.failed += 1,
+                CleanupResult::LeftOnRemote(_) => counts.left_on_remote += 1,
+            }
+        }
+        counts
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CleanupReport {
     pub rows: Vec<CleanupRow>,
@@ -123,6 +223,39 @@ pub struct CleanupReport {
 impl CleanupReport {
     pub fn all_done(&self) -> bool {
         self.rows.iter().all(|row| row.result.is_ok())
+    }
+
+    /// What became of the local `branch`, its worktree `folder` and its branch on the remote
+    /// (`origin/feature`) together; `None` when the run left them alone.
+    pub fn result_of(
+        &self,
+        branch: &str,
+        folder: Option<&Path>,
+        remote: Option<&str>,
+    ) -> Option<CleanupResult<&ActionError>> {
+        let (mut seen, mut left_on_remote) = (false, None);
+        for row in &self.rows {
+            let on_remote = match &row.target {
+                CleanupTarget::Worktree(path) if folder == Some(path) => false,
+                CleanupTarget::Branch(name) if name == branch => false,
+                CleanupTarget::RemoteBranch(name) if remote == Some(name) => true,
+                _ => continue,
+            };
+            seen = true;
+            match row.result.as_ref() {
+                Ok(()) => {}
+                Err(error) if on_remote => left_on_remote = Some(error),
+                Err(error) => return Some(CleanupResult::Failed(error)),
+            }
+        }
+        seen.then(|| left_on_remote.map_or(CleanupResult::Deleted, CleanupResult::LeftOnRemote))
+    }
+
+    fn has_deleted_branch(&self, name: &str) -> bool {
+        self.rows.iter().any(|row| {
+            row.result.is_ok()
+                && matches!(&row.target, CleanupTarget::Branch(branch) if branch == name)
+        })
     }
 }
 
@@ -376,7 +509,6 @@ impl Git {
     pub fn clean_up(&self, plan: &CleanupPlan) -> Result<CleanupReport, ActionError> {
         let mut rows = Vec::new();
         let mut deleted: Vec<RecreatedBranch> = Vec::new();
-        let mut remote_deletes: Vec<(String, String, String)> = Vec::new();
         let mut doomed: Vec<&CleanupBranch> = Vec::new();
         for worktree in &plan.worktrees {
             let removed = self
@@ -404,17 +536,6 @@ impl Git {
                     ])
                     .is_some()
                 });
-                if plan.delete_remote {
-                    let target = branch.remote_tip.as_ref().zip(
-                        branch
-                            .upstream
-                            .as_deref()
-                            .and_then(|name| name.split_once('/')),
-                    );
-                    if let Some((tip, (remote, name))) = target {
-                        remote_deletes.push((remote.to_string(), name.to_string(), tip.clone()));
-                    }
-                }
                 deleted.push(RecreatedBranch {
                     name: branch.name.clone(),
                     sha: branch.sha.clone(),
@@ -424,12 +545,6 @@ impl Git {
             rows.push(CleanupRow {
                 target: CleanupTarget::Branch(branch.name.clone()),
                 result,
-            });
-        }
-        for (remote, branch, tip) in remote_deletes {
-            rows.push(CleanupRow {
-                target: CleanupTarget::RemoteBranch(format!("{remote}/{branch}")),
-                result: self.delete_remote_branch(&remote, &branch, Some(&tip)),
             });
         }
         let undo = (!deleted.is_empty()).then(|| UndoRecord {
@@ -442,7 +557,13 @@ impl Git {
             ),
             action: UndoAction::RecreateBranches(deleted),
         });
-        Ok(CleanupReport { rows, undo })
+        let mut report = CleanupReport { rows, undo };
+        // The caller waits for the result, so it has to come.
+        let limited = self.clone().with_timeout(REMOTE_DELETE_TIMEOUT);
+        plan.delete_remote_branches(&mut report, |branch| {
+            limited.delete_remote_branch(branch.remote, branch.name, Some(branch.tip))
+        });
+        Ok(report)
     }
 
     /// `branch -D` only while the branch is still at the scanned commit:
@@ -465,5 +586,143 @@ impl Git {
         }
         self.ok(&["branch", "-D", "--", &branch.name])?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn branch(name: &str) -> CleanupBranch {
+        CleanupBranch {
+            name: name.to_owned(),
+            sha: "abc".to_owned(),
+            reason: CleanupReason::InDefault,
+            upstream: Some(format!("origin/{name}")),
+            tip_time: 0,
+            remote_tip: Some("def".to_owned()),
+        }
+    }
+
+    fn row(name: &str, result: Result<(), ActionError>) -> CleanupRow {
+        CleanupRow {
+            target: CleanupTarget::Branch(name.to_owned()),
+            result,
+        }
+    }
+
+    #[test]
+    fn a_branch_that_stayed_keeps_its_remote_branch() {
+        let plan = CleanupPlan {
+            branches: vec![
+                branch("gone"),
+                branch("moved"),
+                CleanupBranch {
+                    remote_tip: None,
+                    ..branch("not-proven")
+                },
+            ],
+            worktrees: vec![CleanupWorktree {
+                path: PathBuf::from("/code/kept"),
+                branch: branch("in-kept-worktree"),
+                ignored_files: Vec::new(),
+            }],
+            delete_remote: true,
+        };
+        let mut report = CleanupReport {
+            rows: vec![
+                row("gone", Ok(())),
+                row(
+                    "moved",
+                    Err(ActionError::Other {
+                        git_output: "moved changed since the scan".to_owned(),
+                    }),
+                ),
+                row("not-proven", Ok(())),
+            ],
+            undo: None,
+        };
+        assert_eq!(plan.remote_branches().count(), 3);
+        plan.delete_remote_branches(&mut report, |branch| {
+            assert_eq!((branch.remote, branch.tip), ("origin", "def"));
+            Ok(())
+        });
+        assert_eq!(
+            report.rows.split_off(3),
+            [CleanupRow {
+                target: CleanupTarget::RemoteBranch("origin/gone".to_owned()),
+                result: Ok(()),
+            }]
+        );
+        let local_only = CleanupPlan {
+            delete_remote: false,
+            ..plan
+        };
+        assert_eq!(local_only.remote_branches().count(), 0);
+    }
+
+    #[test]
+    fn a_remote_that_does_not_answer_is_asked_once() {
+        let plan = CleanupPlan {
+            branches: vec![branch("one"), branch("two")],
+            worktrees: Vec::new(),
+            delete_remote: true,
+        };
+        let mut report = CleanupReport {
+            rows: vec![row("one", Ok(())), row("two", Ok(()))],
+            undo: None,
+        };
+        let asked = std::cell::Cell::new(0);
+        plan.delete_remote_branches(&mut report, |_| {
+            asked.set(asked.get() + 1);
+            Err(ActionError::NetworkFailed {
+                git_output: "Operation timed out".to_owned(),
+            })
+        });
+        assert_eq!(asked.get(), 1);
+        let left = report.rows.iter().filter(|row| row.result.is_err());
+        assert_eq!(left.count(), 2);
+    }
+
+    #[test]
+    fn a_branch_that_stays_on_the_remote_is_not_reported_as_deleted() {
+        let failed = || {
+            Err(ActionError::Other {
+                git_output: "denied".to_owned(),
+            })
+        };
+        let row = |target, result| CleanupRow { target, result };
+        let report = CleanupReport {
+            rows: vec![
+                row(CleanupTarget::Worktree(PathBuf::from("/wt/one")), Ok(())),
+                row(CleanupTarget::Branch("one".to_owned()), Ok(())),
+                row(CleanupTarget::Branch("two".to_owned()), Ok(())),
+                row(CleanupTarget::Branch("three".to_owned()), failed()),
+                row(
+                    CleanupTarget::RemoteBranch("origin/one".to_owned()),
+                    failed(),
+                ),
+                row(CleanupTarget::RemoteBranch("origin/two".to_owned()), Ok(())),
+            ],
+            undo: None,
+        };
+        let one = report.result_of("one", Some(Path::new("/wt/one")), Some("origin/one"));
+        let two = report.result_of("two", None, Some("origin/two"));
+        let three = report.result_of("three", None, None);
+        assert!(matches!(one, Some(CleanupResult::LeftOnRemote(_))));
+        assert_eq!(two, Some(CleanupResult::Deleted));
+        assert!(matches!(three, Some(CleanupResult::Failed(_))));
+        assert_eq!(report.result_of("four", None, None), None);
+        assert_eq!(
+            [one, two, three]
+                .into_iter()
+                .flatten()
+                .collect::<CleanupCounts>(),
+            CleanupCounts {
+                deleted: 1,
+                failed: 1,
+                left_on_remote: 1
+            }
+        );
     }
 }

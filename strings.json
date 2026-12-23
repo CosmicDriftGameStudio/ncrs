@@ -17569,6 +17569,12 @@
       "de": "aktualisiert"
     },
     {
+      "key": "git_outcome.behind",
+      "context": "Repository list: result word after a count in the summary of a fetch, for example \"3 behind\": the branches have newer commits on the server, nothing was pulled. Lower case, short.",
+      "en": "behind",
+      "de": "im Rückstand"
+    },
+    {
       "key": "git_outcome.already_current",
       "context": "Repository list: result word for a repository whose fetch or pull found nothing new. Lower case.",
       "en": "already up to date",
@@ -17621,6 +17627,48 @@
       "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the list of the tab. Lower case, no full stop.",
       "en": "back to the list",
       "de": "zurück zur Liste"
+    },
+    {
+      "key": "splitter.key_height",
+      "context": "After the key cap with the up and down arrows in the status bar while a handle between two panes above each other has the keyboard.",
+      "en": "height",
+      "de": "Höhe"
+    },
+    {
+      "key": "splitter.key_default_height",
+      "context": "After the key cap Home in the status bar while a handle between two panes above each other has the keyboard: the lower pane goes back to its usual height.",
+      "en": "default height",
+      "de": "Standardhöhe"
+    },
+    {
+      "key": "page.key_name_home",
+      "context": "Name of the Home key on the key cap in the status bar of a page. Keep it as it is on the keyboard.",
+      "en": "Home",
+      "de": "Pos1"
+    },
+    {
+      "key": "page.key_name_end",
+      "context": "Name of the End key on the key cap in the status bar of a page. Keep it as it is on the keyboard.",
+      "en": "End",
+      "de": "Ende"
+    },
+    {
+      "key": "page.key_first",
+      "context": "After the key cap Home in the status bar of a page while a context menu is open: goes to the first entry.",
+      "en": "first",
+      "de": "erster"
+    },
+    {
+      "key": "page.key_last",
+      "context": "After the key cap End in the status bar of a page while a context menu is open: goes to the last entry.",
+      "en": "last",
+      "de": "letzter"
+    },
+    {
+      "key": "page.key_run",
+      "context": "Verb after the Enter key cap in the status bar of a page while a context menu is open: runs the entry of the cursor.",
+      "en": "run",
+      "de": "ausführen"
     },
     {
       "key": "splitter.width",
@@ -18181,6 +18229,24 @@
       "de": "Noch keine Repositories. Lege in den Einstellungen unter Git einen Projektordner fest oder füge eins von Hand hinzu."
     },
     {
+      "key": "repos.empty_scanning",
+      "context": "Text in the empty Repos list while the search for repositories runs and has found none so far.",
+      "en": "Searching… What is found appears here right away.",
+      "de": "Suche läuft… Was gefunden wird, steht gleich hier."
+    },
+    {
+      "key": "repos.empty_filter",
+      "context": "Text in the Repos list when no repository matches the filter. {filter} is the text typed in the filter field.",
+      "en": "No repository matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Kein Repository passt zu „{filter}“. Ohne Filter siehst du wieder alle."
+    },
+    {
+      "key": "repos.empty_no_action",
+      "context": "Text in the Repos list when the tick box repos.only_needs_action is on and no repository is behind, ahead or changed. {switch} is the label of that tick box.",
+      "en": "No repository needs action. Without the tick at \"{switch}\" you see all of them.",
+      "de": "Kein Repository hat eine offene Aufgabe. Ohne den Haken „{switch}“ siehst du alle."
+    },
+    {
       "key": "repos.folder_gone",
       "context": "Result of a bulk action for a repository whose folder does not exist any more.",
       "en": "Folder is gone",
@@ -18247,22 +18313,46 @@
       "de": "nie"
     },
     {
-      "key": "repos.hint",
-      "context": "Hint in the status bar of the Repos tab: nothing runs until a button of the bulk actions is pressed.",
-      "en": "Nothing is changed until you press an action. Space ticks, * marks a favorite.",
-      "de": "Nichts wird geändert, bis du eine Aktion drückst. Leertaste wählt, * markiert einen Favoriten."
-    },
-    {
-      "key": "repos.run_hint",
-      "context": "Hint in the status bar of the Repos tab after a bulk action ended: Escape closes the result.",
-      "en": "Esc closes the result.",
-      "de": "Esc schließt das Ergebnis."
-    },
-    {
       "key": "repos.run_progress",
       "context": "Status bar of the Repos tab while a bulk action runs: how many repositories are done and how many run now.",
       "en": "{done} of {total} done · {running} running",
       "de": "{done} von {total} fertig · {running} laufen"
+    },
+    {
+      "key": "repos.key_ask_delete",
+      "context": "After the Enter key cap in the status bar of the clean-up pane of the Repos tab: the key opens the question whether to delete what is ticked; nothing goes before the answer.",
+      "en": "delete, asks first",
+      "de": "löschen, fragt erst"
+    },
+    {
+      "key": "repos.key_undo_cleanup",
+      "context": "After the key cap in the status bar of the Repos tab: the key brings back the branches the last clean-up deleted.",
+      "en": "undo clean-up",
+      "de": "Aufräumen rückgängig"
+    },
+    {
+      "key": "repos.key_favourite",
+      "context": "After the key cap in the status bar of the Repos tab: the key marks the repository under the cursor as a favourite or takes the star away. Lower case like its neighbours, unless the language writes nouns with a capital.",
+      "en": "favorite on/off",
+      "de": "Favorit an/aus"
+    },
+    {
+      "key": "repos.key_menu",
+      "context": "After the key cap of the Option or Alt key in the status bar of the Repos tab: a tap on that key alone opens the menu of the row.",
+      "en": "tap: menu",
+      "de": "antippen: Menü"
+    },
+    {
+      "key": "repos.key_all",
+      "context": "After the key cap of \"select all\" in the status bar of the Repos tab while the clean-up pane has the keyboard: ticks every branch and worktree.",
+      "en": "all on",
+      "de": "alle an"
+    },
+    {
+      "key": "repos.key_fold",
+      "context": "After the key cap with the left and right arrows in the status bar of the Repos tab while the clean-up pane has the keyboard: closes and opens the entries of a repository.",
+      "en": "repo closed/open",
+      "de": "Repo zu/auf"
     },
     {
       "key": "repos.log_title",
@@ -18311,6 +18401,18 @@
       "context": "Result column of a bulk action in the Repos tab: the branch was switched, then this many commits taken over.",
       "en": "{from} → {to}, {n} commits taken over",
       "de": "{from} → {to}, {n} Commits übernommen"
+    },
+    {
+      "key": "repos.result_switched_behind",
+      "context": "Result column of a bulk action in the Repos tab: the branch was switched, nothing was pulled, and the branch is this many commits behind its remote.",
+      "en": "{from} → {to}, {n} behind",
+      "de": "{from} → {to}, {n} im Rückstand"
+    },
+    {
+      "key": "repos.result_behind",
+      "context": "Result column of a fetch in the Repos tab: the branch is now this many commits behind its remote, nothing was pulled.",
+      "en": "{n} behind",
+      "de": "{n} im Rückstand"
     },
     {
       "key": "repos.result_worktree",
@@ -18787,16 +18889,82 @@
       "de": "{count} löschen in {repos} Repos"
     },
     {
+      "key": "cleanup.ask_title",
+      "context": "Title of the question before the clean-up deletes what is ticked. {count} is the number of ticked entries, branches and worktrees together.",
+      "en": "Delete {count}?",
+      "de": "{count} löschen?"
+    },
+    {
+      "key": "cleanup.ask_body",
+      "context": "First sentence of the question before the clean-up deletes. {what} is a count of branches, of worktrees, or both joined by cleanup.ask_both.",
+      "en": "To be deleted: {what}.",
+      "de": "Gelöscht wird: {what}."
+    },
+    {
+      "key": "cleanup.ask_both",
+      "context": "Joins the two counts inside cleanup.ask_body. {branches} and {worktrees} are counts with their noun.",
+      "en": "{branches} and {worktrees}",
+      "de": "{branches} und {worktrees}"
+    },
+    {
+      "key": "cleanup.ask_branch_one",
+      "context": "Inside cleanup.ask_body: exactly one branch is deleted.",
+      "en": "1 branch",
+      "de": "1 Branch"
+    },
+    {
+      "key": "cleanup.ask_branches",
+      "context": "Inside cleanup.ask_body: {count} branches are deleted, two or more.",
+      "en": "{count} branches",
+      "de": "{count} Branches"
+    },
+    {
+      "key": "cleanup.ask_worktree_one",
+      "context": "Inside cleanup.ask_body: exactly one worktree is deleted.",
+      "en": "1 worktree",
+      "de": "1 Worktree"
+    },
+    {
+      "key": "cleanup.ask_worktrees",
+      "context": "Inside cleanup.ask_body: {count} worktrees are deleted, two or more.",
+      "en": "{count} worktrees",
+      "de": "{count} Worktrees"
+    },
+    {
+      "key": "cleanup.ask_note_worktree",
+      "context": "Bold warning in the question before the clean-up deletes, when one worktree is among the ticked entries: undo does not restore its folder.",
+      "en": "The worktree folder does not come back.",
+      "de": "Der Worktree-Ordner kommt nicht zurück."
+    },
+    {
+      "key": "cleanup.ask_note_worktrees",
+      "context": "Bold warning in the question before the clean-up deletes, when two or more worktrees are among the ticked entries: undo does not restore their folders.",
+      "en": "The worktree folders do not come back.",
+      "de": "Die Worktree-Ordner kommen nicht zurück."
+    },
+    {
+      "key": "cleanup.ask_note_remote_one",
+      "context": "Bold warning in the question before the clean-up deletes, when one branch on the server is deleted as well: undo does not restore it.",
+      "en": "1 branch on the server is deleted too and does not come back.",
+      "de": "1 Branch auf dem Server wird mitgelöscht und kommt nicht zurück."
+    },
+    {
+      "key": "cleanup.ask_note_remote",
+      "context": "Bold warning in the question before the clean-up deletes, when {count} branches on the server (two or more) are deleted as well: undo does not restore them.",
+      "en": "{count} branches on the server are deleted too and do not come back.",
+      "de": "{count} Branches auf dem Server werden mitgelöscht und kommen nicht zurück."
+    },
+    {
+      "key": "repos.cleanup_ask_title",
+      "context": "Title of the question before the clean-up pane of the Repos tab deletes what is ticked in two or more repositories. {count} branches and worktrees in {repos} repositories.",
+      "en": "Delete {count} in {repos} repos?",
+      "de": "{count} löschen in {repos} Repos?"
+    },
+    {
       "key": "repos.cleanup_chosen",
       "context": "Right side of the status bar while the clean-up pane of the Repos tab is open: how many of the offered entries are ticked.",
       "en": "{chosen} of {count} chosen for deletion",
       "de": "{chosen} von {count} zum Löschen gewählt"
-    },
-    {
-      "key": "repos.cleanup_hint",
-      "context": "Status bar hint while the clean-up pane of the Repos tab is open: the keys that work in it.",
-      "en": "Up/Down choose · Space tick · Left/Right shut/open repo · Tab list/clean-up · Enter deletes · Esc closes",
-      "de": "Hoch/Runter wählen · Leertaste Haken · Links/Rechts Repo zu/auf · Tab Liste/Aufräumen · Enter löscht · Esc schließt"
     },
     {
       "key": "repos.cleanup_row_deleted",
@@ -18929,6 +19097,18 @@
       "context": "Result next to an entry of the clean-up lists that could not be deleted. {reason} is the last line git said.",
       "en": "Not deleted: {reason}",
       "de": "Nicht gelöscht: {reason}"
+    },
+    {
+      "key": "git_cleanup.row_left_on_server",
+      "context": "Result next to an entry of the clean-up lists: the local branch was deleted, but its branch on the server could not be deleted. {reason} is the last line git said.",
+      "en": "Deleted here, still on the server: {reason}",
+      "de": "Hier gelöscht, auf dem Server noch da: {reason}"
+    },
+    {
+      "key": "git_cleanup.left_on_server",
+      "context": "Summary of a finished clean-up, next to how many entries were deleted: {count} of them could not be deleted on the server.",
+      "en": "{count} still on the server",
+      "de": "{count} noch auf dem Server"
     },
     {
       "key": "git_cleanup.worktree_ignored",
@@ -19725,8 +19905,8 @@
     {
       "key": "git_view.status_cleanup",
       "context": "Git tab, hint line while the clean-up dialog is open.",
-      "en": "↑↓ choose · Space tick · ←→ shut/open what stays · Tab remote branches · Enter delete · Esc close",
-      "de": "↑↓ wählen · Leertaste Haken · ←→ Bleibt zu/auf · Tab Remote-Branches · Enter löscht · Esc schließt"
+      "en": "↑↓ choose · Space tick · ←→ shut/open what stays · Tab remote branches · Enter asks first · Esc close",
+      "de": "↑↓ wählen · Leertaste Haken · ←→ Bleibt zu/auf · Tab Remote-Branches · Enter fragt nach · Esc schließt"
     },
     {
       "key": "git_view.branch_merged",
@@ -21860,13 +22040,13 @@
     },
     {
       "key": "space.key_name_escape",
-      "context": "Name of the Escape key on the key cap in the status bar of the Platz tab.",
+      "context": "Name of the Escape key on a key cap: in the status bar of a page and on the Cancel button of a question. Keep it as it is on the keyboard.",
       "en": "Esc",
       "de": "Esc"
     },
     {
       "key": "space.key_name_tab",
-      "context": "Name of the Tab key on the key cap in the status bar of the Platz tab.",
+      "context": "Name of the Tab key on the key cap in the status bar of a page. Keep it as it is on the keyboard.",
       "en": "Tab",
       "de": "Tab"
     },

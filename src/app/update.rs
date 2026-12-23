@@ -185,15 +185,17 @@ impl App {
     pub fn update(&mut self, message: Message) -> Task<Message> {
         let was_open = self.open_pages();
         let repos_were_shown = self.repos_shown();
+        let repos_were_open = self.repos.is_some();
         let task = self.update_message(message);
         // Whatever ended a job, this one included, lets the next waiting job go.
         let queued = self.start_next_waiting_job();
         let compare = self.follow_compare();
         self.follow_opened_pages(was_open);
+        let released = self.leave_covered_bar_fields();
         let repos = if repos_were_shown {
             Task::none()
         } else {
-            self.repos_came_into_view()
+            self.repos_came_to_the_front(repos_were_open)
         };
         self.refit_for_favourites_bar();
         self.refresh_special_folders();
@@ -206,7 +208,21 @@ impl App {
         self.publish_key_state();
         #[cfg(target_os = "macos")]
         native_menu::sync(self.lang, &self.keymap, self.menu_state());
-        Task::batch([task, queued, compare, repos])
+        released.chain(Task::batch([task, queued, compare, repos]))
+    }
+
+    /// A dialog or another page that comes up while a line is being typed gets the keys, not the
+    /// field.
+    fn leave_covered_bar_fields(&mut self) -> Task<Message> {
+        let is_typing = self.command_line.is_focused()
+            || self.panels.path_field.is_some()
+            || self.panels.renaming_side().is_some();
+        if is_typing && (self.overlay_is_open() || self.shown_tab != ShownTab::Panels) {
+            self.leave_bar_fields();
+            release_focus()
+        } else {
+            Task::none()
+        }
     }
 
     fn update_message(&mut self, message: Message) -> Task<Message> {
@@ -222,9 +238,7 @@ impl App {
             return Task::none();
         }
         if leaves_bar_fields(&message) {
-            self.panels.set_path_field(None);
-            self.panels.end_rename();
-            self.command_line.leave();
+            self.leave_bar_fields();
         }
         if let Message::SaveSessionState(generation) = message {
             return match self.due_session_state(generation) {
@@ -257,18 +271,18 @@ impl App {
                 self.schedule_session_save()
             },
         ]);
-        // A dialog that opens while a line is being typed gets the keys, not the field.
-        if self.command_line.is_focused() && self.command_line_is_blocked() {
-            self.command_line.leave();
-            self.publish_key_state();
-            return Task::batch([task, release_focus()]);
-        }
         // The text field keeps typing into the query until it is told to let
         // go, so leaving the search's panel releases it.
         if had_search_keys && !self.search_has_keys() {
             return Task::batch([task, release_focus()]);
         }
         task
+    }
+
+    pub(in crate::app) fn leave_bar_fields(&mut self) {
+        self.panels.set_path_field(None);
+        self.panels.end_rename();
+        self.command_line.leave();
     }
 
     /// Toggling a page that is open but behind the other tab shows it.
@@ -592,6 +606,7 @@ impl App {
                 let open_message = match self
                     .active_panel()
                     .selected_entry()
+                    .filter(|_| !self.trash_has_keys())
                     .filter(|cursor| self.hermes.hermes_column.is_question(&cursor.path))
                 {
                     Some(cursor) => FilingStatusMessage::OpenQuestionOf(cursor.path.clone()),
@@ -636,6 +651,16 @@ impl App {
         if let Some(refused) = self.refuse_if_locked(&message) {
             return refused;
         }
+        if let (Message::OpenGitFile(view), Some(id)) = (&message, self.shown_git_tab()) {
+            let file = match view {
+                GitFileView::History => ncrs_git_view::Message::HistoryKey,
+                GitFileView::Blame => ncrs_git_view::Message::BlameKey,
+            };
+            return self.update_git_tab(id, file);
+        }
+        if self.is_refused_by_the_trash(&message) {
+            return Task::none();
+        }
         if asks_for_hermes(&message) {
             if self.hermes.is_restarting() {
                 let text = self.lang.text(Msg::StatusHermesRestarting).to_owned();
@@ -644,13 +669,6 @@ impl App {
             if self.hermes.is_off() {
                 return self.explain_hermes_is_off();
             }
-        }
-        if let (Message::OpenGitFile(view), Some(id)) = (&message, self.shown_git_tab()) {
-            let file = match view {
-                GitFileView::History => ncrs_git_view::Message::HistoryKey,
-                GitFileView::Blame => ncrs_git_view::Message::BlameKey,
-            };
-            return self.update_git_tab(id, file);
         }
         let panel = self.panel(self.source_side());
         if panel.is_hit_list() && is_not_offered_in_hit_list(&message) {

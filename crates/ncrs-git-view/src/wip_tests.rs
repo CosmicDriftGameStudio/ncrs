@@ -191,9 +191,12 @@ fn only_a_file_git_does_not_know_can_be_ignored() {
     send(&mut state, Message::IgnoreFile("known.rs".to_owned()));
     assert!(state.actions.dialog.is_none());
     send(&mut state, Message::IgnoreFile("src/new.log".to_owned()));
-    let Some(Dialog::Ask(Question::Ignore {
-        folder, extension, ..
-    })) = &state.actions.dialog
+    let Some(Dialog::Ask(
+        Question::Ignore {
+            folder, extension, ..
+        },
+        _,
+    )) = &state.actions.dialog
     else {
         panic!("the ignore question is open");
     };

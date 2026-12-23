@@ -207,7 +207,9 @@ impl App {
                 .as_ref()
                 .is_some_and(|tab| tab.job == request.job) =>
             {
-                self.update_repos(ncrs_repos::Message::CredentialAsked(request))
+                self.update_repos(ncrs_repos::Message::Done(
+                    ncrs_repos::Done::CredentialAsked(request),
+                ))
             }
             None => {
                 ncrs_git::askpass::answer(request.id, None);
@@ -260,10 +262,10 @@ impl App {
             }
             Ask::OpenRepository(root) => self.open_git_tab_at(root),
             Ask::WorktreesRemoved(folders) => {
-                for folder in &folders {
-                    self.worktree_removed(folder);
-                }
-                Task::none()
+                let gone = folders
+                    .into_iter()
+                    .map(|folder| self.worktree_removed(folder));
+                Task::batch(gone.collect::<Vec<_>>())
             }
             Ask::ColumnResized(resized) => {
                 let mut changed = self.git_view_settings.clone();

@@ -16,23 +16,31 @@ mod ui_tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use iced::Size;
+    use iced::{Point, Rectangle, Size};
     use iced_test::Simulator;
+    use ncrs_git::askpass::{AskRequest, PromptKind};
     use ncrs_git::{
         ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
-        CleanupTarget, KeepReason, Kept,
+        CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
     };
     use ncrs_i18n::Language;
     use ncrs_repos::{
-        view, BulkAction, CleanupMessage, Executed, GroupKey, Message, Offer, Outcome, Pick,
-        Reading, ReposKeys, SavedPanes, Scan, SkipReason, Split, State, ViewCtx,
+        view, BulkAction, CleanupDone, CleanupMessage, Done, Executed, GroupKey, Line, Message,
+        Offer, Outcome, Pick, Reading, RepoStop, ReposKeys, SavedPanes, Scan, SkipReason, State,
+        Ui, ViewCtx,
     };
+    use ncrs_ui_kit::page::list_page::PageMessage;
+    use ncrs_ui_kit::page::test_support::WINDOW;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+    use ncrs_ui_kit::theme::{size, spacing};
 
-    use crate::common::{fixture, now, read, repo, summary, with_worktree, Fixture, HOME};
+    use crate::common::{
+        done, fixture, now, read, repo, summary, ui, with_worktree, Fixture, HOME,
+    };
 
-    const WINDOW: Size = Size::new(1740.0, 1130.0);
+    const FIRST_ROW_TOP: f32 =
+        size::HEADER + spacing::HEAD_GAP + size::HEADER + size::COLUMN_HEADER + size::SECTION_HEAD;
     const NAMES: [&str; 60] = [
         "ncrs",
         "ncrs-web",
@@ -139,7 +147,6 @@ mod ui_tests {
             palette: &palette,
             window: WINDOW,
             keys: &keys,
-            keymap: &ncrs_config::keymap::Keymap::default(),
             home: Some(Path::new(HOME)),
             now: now(),
             actions_available: true,
@@ -193,7 +200,13 @@ mod ui_tests {
     #[test]
     fn repos_menu_opened_from_the_keyboard() {
         let mut fixture = crowded();
-        fixture.send(Message::OpenMenuKey);
+        fixture.press("menu");
+        // The place the page measures once it is on the screen.
+        let row = Rectangle::new(
+            Point::new(24.0, FIRST_ROW_TOP),
+            Size::new(1692.0, size::REPO_ROW),
+        );
+        fixture.page(PageMessage::MenuMeasured(Some(row)));
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-menu"
@@ -204,9 +217,10 @@ mod ui_tests {
     fn repos_list_marked_with_a_folded_group() {
         let mut fixture = crowded();
         for name in ["kumiko", "solon", "infra", "dotfiles"] {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::GroupToggled(GroupKey::Favourites));
+        fixture.page(PageMessage::Folded(RepoStop::Group(GroupKey::Favourites)));
+        fixture.click("dotfiles");
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-list-marked"
@@ -217,9 +231,9 @@ mod ui_tests {
     fn repos_run_result() {
         let mut fixture = crowded();
         for name in NAMES.iter().take(22) {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Bulk(BulkAction::Both));
+        fixture.send(ui(Ui::Bulk(BulkAction::Both)));
         let targets = fixture.state.run().unwrap().targets().to_vec();
         for (index, path) in targets.into_iter().enumerate() {
             let outcome = match index % 6 {
@@ -233,19 +247,20 @@ mod ui_tests {
                     from: "feature/rebindable-keys".to_owned(),
                     to: "main".to_owned(),
                     behind: 2,
+                    pulled: true,
                 },
                 _ => Outcome::Failed {
                     last_line: "fatal: unable to access the remote".to_owned(),
                 },
             };
-            fixture.send(Message::StepDone(
+            fixture.step_done(
                 path,
-                Box::new(Executed {
+                Executed {
                     outcome,
                     ran: Vec::new(),
                     after: None,
-                }),
-            ));
+                },
+            );
         }
         assert!(matches_picture(
             &fixture.state,
@@ -256,35 +271,82 @@ mod ui_tests {
     #[test]
     fn a_row_outside_the_run_shows_no_cleanable_number_while_a_result_is_open() {
         let mut fixture = crowded();
-        fixture.send(Message::CleanableRead(repo("ncrs-web"), Some(4242)));
+        fixture.send(done(Done::CleanableRead(repo("ncrs-web"), Some(4242))));
         assert!(shows_text(&fixture.state, "4242"));
 
-        fixture.send(Message::RowToggled(repo("ncrs")));
-        fixture.send(Message::Bulk(BulkAction::Fetch));
-        fixture.send(Message::StepDone(
+        fixture.tick("ncrs");
+        fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+        fixture.step_done(
             repo("ncrs"),
-            Box::new(Executed {
+            Executed {
                 outcome: Outcome::AlreadyCurrent,
                 ran: Vec::new(),
                 after: None,
-            }),
-        ));
+            },
+        );
         assert!(!shows_text(&fixture.state, "4242"));
 
-        fixture.send(Message::CloseResult);
+        fixture.send(ui(Ui::CloseResult));
         assert!(shows_text(&fixture.state, "4242"));
     }
 
     #[test]
     fn a_handle_with_the_keys_names_the_keys_that_move_it() {
         let mut fixture = crowded();
-        fixture.send(Message::RowToggled(repo("ncrs")));
-        fixture.send(Message::Bulk(BulkAction::Fetch));
-        fixture.state.bar = Some(Split::Log);
-        assert!(shows_text(
-            &fixture.state,
-            "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc back to the list"
-        ));
+        fixture.tick("ncrs");
+        fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+        fixture.press("tab");
+        for text in ["⇧↑↓", "height", "default height", "to the list"] {
+            assert!(shows_text(&fixture.state, text), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_status_bar_names_only_the_keys_that_work() {
+        let mut full = crowded();
+        assert!(shows_text(&full.state, "favorite on/off"));
+        assert!(!shows_text(&full.state, "next area"));
+        assert!(shows_text(&full.state, "open"));
+        full.press("home");
+        assert!(full.state.cursor().is_none(), "on the head of a group");
+        assert!(!shows_text(&full.state, "open"));
+        full.page(PageMessage::Typed("wetter".to_owned()));
+        full.press("enter");
+        assert!(shows_text(&full.state, "search"));
+        assert!(!shows_text(&full.state, "favorite on/off"));
+        assert!(shows_text(&full.state, "back"));
+        full.send(ui(Ui::Cleanup(CleanupMessage::Open)));
+        assert!(!shows_text(&full.state, "back"), "Escape closes the pane");
+        let job = full.state.job;
+        full.send(done(Done::CredentialAsked(AskRequest {
+            id: 1,
+            job,
+            prompt: "Trust this server?".to_owned(),
+            kind: PromptKind::Confirm,
+        })));
+        assert!(shows_text(&full.state, "cancels"));
+        assert!(!shows_text(&full.state, "next button"));
+    }
+
+    #[test]
+    fn a_question_over_a_running_clone_names_its_keys() {
+        let mut fixture = crowded();
+        fixture.send(ui(Ui::CloneOpen));
+        fixture.send(ui(Ui::CloneUrlChanged(
+            "git@example.com:a/b.git".to_owned(),
+        )));
+        fixture.send(ui(Ui::CloneTargetPicked(std::env::temp_dir())));
+        fixture.send(ui(Ui::CloneRun));
+        assert!(fixture.state.clone_draft().unwrap().running);
+        assert!(!shows_text(&fixture.state, "cancels"));
+        let job = fixture.state.job;
+        fixture.send(done(Done::CredentialAsked(AskRequest {
+            id: 1,
+            job,
+            prompt: "Trust this server?".to_owned(),
+            kind: PromptKind::Confirm,
+        })));
+        assert!(shows_text(&fixture.state, "cancels"));
     }
 
     #[test]
@@ -292,9 +354,9 @@ mod ui_tests {
         let mut fixture = crowded();
         fixture.ctx.settings.concurrency = 4;
         for name in NAMES.iter().take(12) {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Bulk(BulkAction::Fetch));
+        fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
         let first = fixture
             .state
             .run()
@@ -303,14 +365,14 @@ mod ui_tests {
             .first()
             .cloned()
             .unwrap();
-        fixture.send(Message::StepDone(
+        fixture.step_done(
             first,
-            Box::new(Executed {
+            Executed {
                 outcome: Outcome::Updated { behind: 2 },
                 ran: Vec::new(),
                 after: None,
-            }),
-        ));
+            },
+        );
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-run-progress"
@@ -371,9 +433,9 @@ mod ui_tests {
     fn cleanup_fixture() -> Fixture {
         let mut fixture = crowded();
         for name in CLEANED {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Cleanup(CleanupMessage::Open));
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::Open)));
         fixture
     }
 
@@ -385,32 +447,106 @@ mod ui_tests {
     fn answer_reads(fixture: &mut Fixture, up_to: usize) {
         let generation = fixture.state.cleanup_generation;
         for (index, path) in pane_order(fixture).into_iter().enumerate().take(up_to) {
-            fixture.send(Message::Cleanup(CleanupMessage::Scanned(
+            fixture.send(Message::Done(Done::Cleanup(CleanupDone::Scanned(
                 generation,
                 path,
                 Box::new(Ok(offered(index))),
-            )));
+            ))));
         }
+    }
+
+    #[test]
+    fn enter_in_the_pane_shows_the_question_with_its_numbers() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        fixture.press("enter");
+        assert!(shows_text(&fixture.state, "Delete 48 in 6 repos?"));
+        fixture.press("esc");
+        assert!(!shows_text(&fixture.state, "Delete 48 in 6 repos?"));
+    }
+
+    #[test]
+    fn an_empty_list_says_why() {
+        let mut nothing_yet = fixture(&[], 0);
+        assert!(matches_picture(
+            &nothing_yet.state,
+            "tests/snapshots/repos-empty-nothing-yet"
+        ));
+        nothing_yet.ctx.settings.sources = vec![nothing_yet.dir.path().to_path_buf()];
+        nothing_yet.send(ui(Ui::ScanNow));
+        assert!(matches_picture(
+            &nothing_yet.state,
+            "tests/snapshots/repos-empty-scanning"
+        ));
+
+        let mut filtered = crowded();
+        filtered.page(PageMessage::Typed("wetter".to_owned()));
+        assert!(matches_picture(
+            &filtered.state,
+            "tests/snapshots/repos-empty-filter"
+        ));
+
+        let mut all_done = fixture(&NAMES, 5);
+        for name in NAMES {
+            all_done.reading(name, read(summary(0, 0, 0)));
+        }
+        all_done.send(ui(Ui::OnlyNeedingActionToggled));
+        assert!(matches_picture(
+            &all_done.state,
+            "tests/snapshots/repos-empty-no-action"
+        ));
+    }
+
+    #[test]
+    fn repos_filter_has_the_keys() {
+        let mut fixture = crowded();
+        fixture.press("/");
+        fixture.page(PageMessage::Typed("in".to_owned()));
+        assert!(matches_picture(
+            &fixture.state,
+            "tests/snapshots/repos-filter"
+        ));
+    }
+
+    #[test]
+    fn repos_bar_beside_the_cleanup_has_the_keys() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        fixture.press("shift+tab");
+        assert!(matches_picture(&fixture.state, "tests/snapshots/repos-bar"));
+    }
+
+    #[test]
+    fn repos_cleanup_question() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::ToggleRemote)));
+        fixture.press("enter");
+        assert!(matches_picture(
+            &fixture.state,
+            "tests/snapshots/repos-cleanup-question"
+        ));
     }
 
     #[test]
     fn repos_cleanup_ready_with_mixed_ticks() {
         let mut fixture = cleanup_fixture();
         answer_reads(&mut fixture, 6);
-        fixture.send(Message::Cleanup(CleanupMessage::ToggleGroup(repo(
-            "kumiko",
-        ))));
+        let tick = |line| Message::Pane(PageMessage::Ticked(line));
+        fixture.send(tick(Line::Group(repo("kumiko"))));
         let solon = pane_order(&fixture)
             .iter()
             .position(|path| *path == repo("solon"))
             .unwrap();
         for index in [1, 3] {
-            fixture.send(Message::Cleanup(CleanupMessage::Toggle(Pick {
+            fixture.send(tick(Line::Item(Pick {
                 repo: repo("solon"),
                 offer: Offer::Branch(format!("feature/step-{solon}-{index}")),
             })));
         }
-        fixture.send(Message::Cleanup(CleanupMessage::ToggleRemote));
+        let first = Line::Group(repo("blog"));
+        fixture.send(Message::Pane(PageMessage::Pressed(first)));
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::ToggleRemote)));
         assert!(matches_picture(
             &fixture.state,
             "tests/snapshots/repos-cleanup-ready"
@@ -436,19 +572,19 @@ mod ui_tests {
     fn repos_log_dragged_high_shows_the_latest_lines() {
         let mut fixture = crowded();
         for name in NAMES.iter().take(10) {
-            fixture.send(Message::RowToggled(repo(name)));
+            fixture.tick(name);
         }
-        fixture.send(Message::Bulk(BulkAction::Both));
+        fixture.send(ui(Ui::Bulk(BulkAction::Both)));
         let targets = fixture.state.run().unwrap().targets().to_vec();
         for path in targets {
-            fixture.send(Message::StepDone(
+            fixture.step_done(
                 path,
-                Box::new(Executed {
+                Executed {
                     outcome: Outcome::AlreadyCurrent,
                     ran: Vec::new(),
                     after: None,
-                }),
-            ));
+                },
+            );
         }
         let panes = SavedPanes {
             log: Some(300),
@@ -475,10 +611,11 @@ mod ui_tests {
     fn repos_cleanup_result_with_one_error() {
         let mut fixture = cleanup_fixture();
         answer_reads(&mut fixture, 6);
-        fixture.send(Message::Enter);
+        fixture.send(ui(Ui::Cleanup(CleanupMessage::ToggleRemote)));
+        fixture.press("enter tab enter");
         let generation = fixture.state.cleanup_generation;
         for (index, path) in pane_order(&fixture).into_iter().enumerate() {
-            let rows = offered(index)
+            let mut rows: Vec<CleanupRow> = offered(index)
                 .list
                 .branches
                 .iter()
@@ -494,11 +631,25 @@ mod ui_tests {
                     },
                 })
                 .collect();
-            fixture.send(Message::Cleanup(CleanupMessage::Deleted(
+            if index == 1 {
+                rows.push(CleanupRow {
+                    target: CleanupTarget::RemoteBranch("origin/feature/step-1-0".to_owned()),
+                    result: Err(ActionError::Other {
+                        git_output: "remote: you are not allowed to delete protected branches"
+                            .to_owned(),
+                    }),
+                });
+            }
+            let undo = Some(UndoRecord {
+                summary: UndoSummary::CleanUp { branches: 1 },
+                description: String::new(),
+                action: UndoAction::RecreateBranches(Vec::new()),
+            });
+            fixture.send(Message::Done(Done::Cleanup(CleanupDone::Deleted(
                 generation,
                 path,
-                Box::new(Ok(CleanupReport { rows, undo: None })),
-            )));
+                Box::new(Ok(CleanupReport { rows, undo })),
+            ))));
         }
         assert!(matches_picture(
             &fixture.state,

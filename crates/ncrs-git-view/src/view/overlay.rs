@@ -6,11 +6,13 @@ use iced::{Element, Point};
 use ncrs_git::PullStrategy;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{banner, BannerTone};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{
     button, dim, enter_button, error_line, labelled_checkbox, paragraph, radio_choice, scrim,
-    text_field, Check, Tone,
+    text_field, Check, Tone, ENTER_KEY,
 };
+use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_layer, popup_menu_rows_in, MenuRow, PopupEntry, RightPress,
 };
@@ -22,6 +24,7 @@ use crate::actions::{
     ConflictAction, Dialog, IgnoreChoice, MenuAction, MenuTarget, NewBranch, Notice, OpenMenu,
     Question, RenameBranch, Side,
 };
+use crate::cleanup::Phase;
 use crate::ctx::ViewCtx;
 use crate::file_views::{self, FileAction};
 use crate::git_keys::GitKeys;
@@ -376,36 +379,48 @@ fn new_branch_dialog<'a>(draft: &'a NewBranch, ctx: ViewCtx<'a>) -> Element<'a, 
     .into_element()
 }
 
-/// The dialog with a cancel button and a confirm button that Enter presses.
-pub fn dialog_frame<'a>(
-    title: &str,
-    content: Element<'a, Message>,
-    confirm: &str,
-    confirm_message: Option<Message>,
-    tone: Tone,
+/// What a question shows besides its two buttons.
+pub(in crate::view) struct Asked<'a> {
+    pub title: String,
+    pub body: String,
+    /// The rows to choose from, where the question has them.
+    pub list: Option<Element<'a, Message>>,
+    pub confirm: &'a str,
+    pub tone: Tone,
+}
+
+pub(in crate::view) fn asking<'a>(
+    asked: Asked<'a>,
+    buttons: Buttons,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
-    let palette = ctx.palette;
     let lang = ctx.lang;
-    Frame::new(
-        title,
-        content,
-        DialogSize::Medium,
-        ctx.window,
-        lang,
-        palette,
+    let focus = buttons.focus();
+    confirm_dialog(
+        Confirm {
+            title: asked.title,
+            body: asked.body,
+            note: None,
+            list: asked.list,
+            cancel: ConfirmButton::new(
+                lang.text(Msg::GitViewDialogCancel),
+                Some(lang.text(Msg::SpaceKeyNameEscape)),
+            ),
+            confirm: ConfirmButton::new(
+                asked.confirm,
+                (focus == ConfirmFocus::Confirm).then_some(ENTER_KEY),
+            ),
+            tone: asked.tone,
+            focus,
+            on_cancel: Message::CloseDialog,
+            on_confirm: Message::ConfirmDialog,
+            window: ctx.window,
+            lang,
+            size: DialogSize::Medium,
+            hint: None,
+        },
+        ctx.palette,
     )
-    .buttons(vec![
-        button(
-            lang.text(Msg::GitViewDialogCancel),
-            Some(Message::CloseDialog),
-            Tone::Secondary,
-            palette,
-        ),
-        enter_button(confirm, confirm_message, tone, palette),
-    ])
-    .on_close(Message::CloseDialog)
-    .into_element()
 }
 
 fn ignore_dialog<'a>(
@@ -413,6 +428,7 @@ fn ignore_dialog<'a>(
     folder: Option<&str>,
     extension: Option<&str>,
     chosen: IgnoreChoice,
+    buttons: Buttons,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let lang = ctx.lang;
@@ -444,12 +460,15 @@ fn ignore_dialog<'a>(
             IgnoreChoice::Extension,
         ));
     }
-    dialog_frame(
-        lang.text(Msg::GitViewIgnoreTitle),
-        rows.into(),
-        lang.text(Msg::GitViewIgnoreConfirm),
-        Some(Message::ConfirmDialog),
-        Tone::Primary,
+    asking(
+        Asked {
+            title: lang.text(Msg::GitViewIgnoreTitle).to_owned(),
+            body: String::new(),
+            list: Some(rows.into()),
+            confirm: lang.text(Msg::GitViewIgnoreConfirm),
+            tone: Tone::Primary,
+        },
+        buttons,
         ctx,
     )
 }
@@ -473,7 +492,11 @@ fn deleting_text(names: &[String], skipped: &[String], ctx: ViewCtx<'_>) -> Stri
     text
 }
 
-fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn question_dialog<'a>(
+    question: &'a Question,
+    buttons: Buttons,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let lang = ctx.lang;
     let (title, text, button_label) = match question {
         Question::DiscardFile { path } => (
@@ -519,10 +542,21 @@ fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a, 
             extension,
             chosen,
         } => {
-            return ignore_dialog(path, folder.as_deref(), extension.as_deref(), *chosen, ctx);
+            return ignore_dialog(
+                path,
+                folder.as_deref(),
+                extension.as_deref(),
+                *chosen,
+                buttons,
+                ctx,
+            );
         }
-        Question::ResetHard { .. } => return super::commit_menu::reset_dialog(question, ctx),
-        Question::ForcePush { plan } => return super::sync_menu::force_push_dialog(plan, ctx),
+        Question::ResetHard { .. } => {
+            return super::commit_menu::reset_dialog(question, buttons, ctx)
+        }
+        Question::ForcePush { plan } => {
+            return super::sync_menu::force_push_dialog(plan, buttons, ctx)
+        }
         Question::RemoveWorktree {
             path,
             ignored_files,
@@ -554,12 +588,15 @@ fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'a>) -> Element<'a, 
             Msg::GitViewAskDeleteButton,
         ),
     };
-    dialog_frame(
-        lang.text(title),
-        paragraph(text, ctx.palette),
-        lang.text(button_label),
-        Some(Message::ConfirmDialog),
-        Tone::Danger,
+    asking(
+        Asked {
+            title: lang.text(title).to_owned(),
+            body: text,
+            list: None,
+            confirm: lang.text(button_label),
+            tone: Tone::Danger,
+        },
+        buttons,
         ctx,
     )
 }
@@ -580,14 +617,30 @@ fn rename_dialog<'a>(rename: &'a RenameBranch, ctx: ViewCtx<'a>) -> Element<'a, 
     ]
     .spacing(spacing::XS);
     let changed = !rename.name.trim().is_empty() && rename.name.trim() != rename.from;
-    dialog_frame(
+    Frame::new(
         lang.text(Msg::GitViewRenameTitle),
-        content.into(),
-        lang.text(Msg::GitViewRenameButton),
-        changed.then_some(Message::ConfirmDialog),
-        Tone::Primary,
-        ctx,
+        content,
+        DialogSize::Medium,
+        ctx.window,
+        lang,
+        palette,
     )
+    .buttons(vec![
+        button(
+            lang.text(Msg::GitViewDialogCancel),
+            Some(Message::CloseDialog),
+            Tone::Secondary,
+            palette,
+        ),
+        enter_button(
+            lang.text(Msg::GitViewRenameButton),
+            changed.then_some(Message::ConfirmDialog),
+            Tone::Primary,
+            palette,
+        ),
+    ])
+    .on_close(Message::CloseDialog)
+    .into_element()
 }
 
 pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -820,8 +873,8 @@ pub fn over<'a>(
         return stack![page, scrim(new_branch_dialog(draft, ctx))].into();
     }
     match &state.actions.dialog {
-        Some(Dialog::Ask(question)) => {
-            return stack![page, scrim(question_dialog(question, ctx))].into();
+        Some(Dialog::Ask(question, buttons)) => {
+            return stack![page, scrim(question_dialog(question, *buttons, ctx))].into();
         }
         Some(Dialog::Rename(rename)) => {
             return stack![page, scrim(rename_dialog(rename, ctx))].into();
@@ -830,11 +883,18 @@ pub fn over<'a>(
             return stack![page, scrim(super::commit_menu::tag_dialog(draft, ctx))].into();
         }
         Some(Dialog::Cleanup(dialog)) => {
-            return stack![
+            let mut layers = stack![
                 page,
                 scrim(super::cleanup::cleanup_dialog(dialog, &state.name, ctx))
-            ]
-            .into();
+            ];
+            if let Phase::Asking(buttons) = &dialog.phase {
+                layers = layers.push(scrim(super::cleanup::question(
+                    dialog,
+                    buttons.focus(),
+                    ctx,
+                )));
+            }
+            return layers.into();
         }
         Some(Dialog::Credential(ask)) => {
             return stack![page, scrim(super::credentials::credential_dialog(ask, ctx))].into();

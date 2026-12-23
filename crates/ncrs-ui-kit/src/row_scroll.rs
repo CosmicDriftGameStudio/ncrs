@@ -30,6 +30,8 @@ pub fn scroll_delta(scrolled: f32, viewport_height: f32, row_top: f32, row_heigh
     }
 }
 
+/// Measures and scrolls in one step: a scroll that comes as a task of its own after the measuring
+/// moves the page, but nothing draws it before the next key.
 struct Measure {
     scroll: Id,
     row: Id,
@@ -37,8 +39,8 @@ struct Measure {
     row_bounds: Option<Rectangle>,
 }
 
-impl Operation<f32> for Measure {
-    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<f32>)) {
+impl<T: 'static> Operation<T> for Measure {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
         operate(self);
     }
 
@@ -61,17 +63,26 @@ impl Operation<f32> for Measure {
         }
     }
 
-    fn finish(&self) -> Outcome<f32> {
+    fn finish(&self) -> Outcome<T> {
         let delta = match (self.viewport, self.row_bounds) {
-            (Some((viewport, content, translation)), Some(row)) => scroll_delta(
-                translation.y,
-                viewport.height,
-                row.y - content.y,
-                row.height,
-            ),
+            // Another list on the page may have the marked row.
+            (Some((viewport, content, translation)), Some(row))
+                if content.contains(row.center()) =>
+            {
+                scroll_delta(
+                    translation.y,
+                    viewport.height,
+                    row.y - content.y,
+                    row.height,
+                )
+            }
             _ => 0.0,
         };
-        Outcome::Some(delta)
+        if delta == 0.0 {
+            return Outcome::None;
+        }
+        let offset = AbsoluteOffset { x: 0.0, y: delta };
+        Outcome::Chain(Box::new(scrollable::scroll_by(self.scroll.clone(), offset)))
     }
 }
 
@@ -84,21 +95,11 @@ pub fn focused_row_into_view<T: Send + 'static>(scroll_id: &'static str) -> Task
 /// Like [`focused_row_into_view`] for the container with `row_id`, for pages
 /// with several scrollables that each have their own marked row.
 pub fn row_into_view<T: Send + 'static>(scroll_id: &'static str, row_id: &'static str) -> Task<T> {
-    let measure = Measure {
+    iced::advanced::widget::operate(Measure {
         scroll: Id::new(scroll_id),
         row: Id::new(row_id),
         viewport: None,
         row_bounds: None,
-    };
-    iced::advanced::widget::operate(measure).then(move |delta| {
-        if delta == 0.0 {
-            Task::none()
-        } else {
-            iced::advanced::widget::operate(scrollable::scroll_by(
-                Id::new(scroll_id),
-                AbsoluteOffset { x: 0.0, y: delta },
-            ))
-        }
     })
 }
 
@@ -184,6 +185,33 @@ mod tests {
         let delta = scroll_delta(300.0, 400.0, 100.0, 40.0);
         assert!(delta < 0.0);
         assert!(100.0 >= 300.0 + delta);
+    }
+
+    #[test]
+    fn the_scroll_is_part_of_the_measuring() {
+        let window = Rectangle::with_size(iced::Size::new(300.0, 400.0));
+        let content = Rectangle {
+            height: 900.0,
+            ..window
+        };
+        let outcome_for = |row_left: f32, row_top: f32| -> Outcome<()> {
+            Measure {
+                scroll: Id::new("page"),
+                row: Id::new("row"),
+                viewport: Some((window, content, Vector::ZERO)),
+                row_bounds: Some(Rectangle {
+                    x: row_left,
+                    y: row_top,
+                    height: 40.0,
+                    ..window
+                }),
+            }
+            .finish()
+        };
+        assert!(matches!(outcome_for(0.0, 200.0), Outcome::None));
+        assert!(matches!(outcome_for(0.0, 500.0), Outcome::Chain(_)));
+        let beside = outcome_for(400.0, 500.0);
+        assert!(matches!(beside, Outcome::None), "a row of another list");
     }
 
     #[test]

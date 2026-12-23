@@ -20,21 +20,9 @@ impl App {
 
     /// The repositories the Repos tab knows: where worktrees and `target` folders are looked for.
     fn space_repos(&self) -> Vec<PathBuf> {
-        let paths = |store: &ncrs_repos::Store| {
-            store
-                .repos
-                .iter()
-                .map(|entry| entry.path.clone())
-                .collect::<Vec<_>>()
-        };
-        match &self.repos {
-            Some(state) => paths(state.store()),
-            None => self
-                .repos_file()
-                .and_then(|file| ncrs_repos::Store::read(&file).ok())
-                .map(|store| paths(&store))
-                .unwrap_or_default(),
-        }
+        ncrs_repos::Store::known(self.repos.as_ref(), self.repos_file().as_deref())
+            .map(|store| store.paths())
+            .unwrap_or_default()
     }
 
     pub(in crate::app) fn space_ctx(&self) -> ncrs_space_view::Ctx {
@@ -109,15 +97,33 @@ impl App {
         &mut self,
         message: ncrs_space_view::Message,
     ) -> Task<Message> {
+        // What went is gone, also when the tab was closed or opened again meanwhile.
+        let left = if let ncrs_space_view::Message::RunFinished(finished) = &message {
+            self.worktrees_deleted(&finished.log)
+        } else {
+            Task::none()
+        };
         let ctx = self.space_ctx();
         let Some(state) = self.space.as_mut() else {
-            return Task::none();
+            return left;
         };
         let (task, actions) = ncrs_space_view::update(state, message, &ctx);
         let asked = actions
             .into_iter()
             .map(|action| self.run_space_action(action));
-        Task::batch(std::iter::once(task.map(Message::Space)).chain(asked))
+        Task::batch([left, task.map(Message::Space)].into_iter().chain(asked))
+    }
+
+    /// Most rows of a run are caches; only a folder the app knows as a repository is of interest.
+    fn worktrees_deleted(&mut self, log: &ncrs_space::RunLog) -> Task<Message> {
+        let listed = self.space_repos();
+        let gone = log.rows.iter().filter(|row| row.outcome.is_ok());
+        let known: Vec<PathBuf> = gone
+            .map(|row| &row.path)
+            .filter(|path| listed.contains(path) || self.git_tabs.id_of(path).is_some())
+            .cloned()
+            .collect();
+        Task::batch(known.into_iter().map(|path| self.worktree_removed(path)))
     }
 
     pub(in crate::app) fn run_space_action(&mut self, action: Ask) -> Task<Message> {
@@ -139,7 +145,7 @@ impl App {
                 self.space_last_scan = Some(scan);
                 Task::none()
             }
-            Ask::RunDone(_) | Ask::ClearJobProgress => {
+            Ask::ClearJobProgress => {
                 self.space_progress = None;
                 Task::none()
             }

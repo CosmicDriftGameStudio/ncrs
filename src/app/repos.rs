@@ -1,5 +1,5 @@
 use crate::app::*;
-use ncrs_repos::Action as Ask;
+use ncrs_repos::{Action as Ask, Done, Message as ReposMessage, Store, Ui};
 
 impl App {
     pub(in crate::app) fn repos_file(&self) -> Option<PathBuf> {
@@ -12,6 +12,8 @@ impl App {
     fn repos_ctx(&self) -> ncrs_repos::Ctx {
         ncrs_repos::Ctx {
             lang: self.lang,
+            keys: Arc::clone(&self.repos_keys),
+            keymap: Arc::clone(&self.keymap),
             settings: self.repos_settings.clone(),
             home: Some(self.home.clone()),
             file: self.repos_file(),
@@ -50,7 +52,6 @@ impl App {
                     palette: &self.palette,
                     window: self.page_size(),
                     keys: &self.repos_keys,
-                    keymap: &self.keymap,
                     home: Some(&self.home),
                     now: std::time::SystemTime::now(),
                     actions_available: !self.repos_read_only && ncrs_git::write_actions_available(),
@@ -88,10 +89,20 @@ impl App {
         self.follow_opened_pages(was_open);
     }
 
-    /// The tab came to the front or the window did: an old state is read again.
+    /// Back from another tab, a Git tab say, where the repositories may have changed: they are read
+    /// again. A tab that was just opened has done so.
+    pub(in crate::app) fn repos_came_to_the_front(&mut self, was_open: bool) -> Task<Message> {
+        if was_open && self.repos_shown() {
+            self.update_repos(ReposMessage::Done(Done::Tick))
+        } else {
+            Task::none()
+        }
+    }
+
+    /// The window came to the front: an old state is read again.
     pub(in crate::app) fn repos_came_into_view(&mut self) -> Task<Message> {
         if self.repos_shown() {
-            self.update_repos(ncrs_repos::Message::Shown)
+            self.update_repos(ReposMessage::Done(Done::Shown))
         } else {
             Task::none()
         }
@@ -101,8 +112,8 @@ impl App {
         self.repos_shown() && !self.input.lock().window_unfocused
     }
 
-    pub(in crate::app) fn update_repos(&mut self, message: ncrs_repos::Message) -> Task<Message> {
-        if matches!(message, ncrs_repos::Message::Tick) && !self.repos_in_view() {
+    pub(in crate::app) fn update_repos(&mut self, message: ReposMessage) -> Task<Message> {
+        if message == ReposMessage::Done(Done::Tick) && !self.repos_in_view() {
             return Task::none();
         }
         let ctx = self.repos_ctx();
@@ -118,6 +129,10 @@ impl App {
 
     fn run_repos_action(&mut self, action: Ask) -> Task<Message> {
         match action {
+            Ask::Closed => {
+                self.close_repos();
+                Task::none()
+            }
             Ask::AskWhyDiskFull => self.open_space(),
             Ask::OpenGitTab(root) => self.open_git_tab_at(root),
             Ask::OpenGitTabs(roots) => {
@@ -125,34 +140,21 @@ impl App {
             }
             Ask::PickFolder => (self.pick_folder)(&self.home).then(|picked| {
                 picked.map_or_else(Task::none, |folder| {
-                    Task::done(Message::Repos(ncrs_repos::Message::RepoPicked(folder)))
+                    Task::done(Message::Repos(ReposMessage::Ui(Ui::RepoPicked(folder))))
                 })
             }),
             Ask::PickCloneTarget => (self.pick_folder)(&self.home).then(|picked| {
                 picked.map_or_else(Task::none, |folder| {
-                    Task::done(Message::Repos(ncrs_repos::Message::CloneTargetPicked(
+                    Task::done(Message::Repos(ReposMessage::Ui(Ui::CloneTargetPicked(
                         folder,
-                    )))
+                    ))))
                 })
             }),
             Ask::ShowInFiles(folder) => {
                 self.shown_tab = ShownTab::Panels;
                 self.show_folder_in_active_panel(folder, None)
             }
-            Ask::ShowWorktreesChanged(shown) => {
-                let changed = ncrs_config::repos::ReposSettings {
-                    show_worktrees: shown,
-                    ..self.repos_settings.clone()
-                };
-                self.save_repos_settings(changed)
-            }
-            Ask::ColumnsResized(columns) => {
-                let changed = ncrs_config::repos::ReposSettings {
-                    columns,
-                    ..self.repos_settings.clone()
-                };
-                self.save_repos_settings(changed)
-            }
+            Ask::SettingsChanged(changed) => self.save_repos_settings(changed),
             Ask::PaneResized(resized) => {
                 let pane = match resized.id {
                     ncrs_repos::Split::Cleanup => ncrs_config::panes::PaneKey::ReposCleanup,
@@ -162,10 +164,7 @@ impl App {
             }
             Ask::OpenTerminal(folder) => self.open_terminal_in(&folder),
             Ask::CopyPath(path) => self.copy_path_of(&path),
-            Ask::WorktreeRemoved(folder) => {
-                self.worktree_removed(&folder);
-                Task::none()
-            }
+            Ask::WorktreeRemoved(folder) => self.worktree_removed(folder),
             Ask::RepoChanged(root) => {
                 let Some(id) = self.git_tabs.id_of(&root) else {
                     return Task::none();
@@ -198,49 +197,45 @@ impl App {
         ))
     }
 
-    /// A worktree folder is gone: the Git tab that showed it goes too.
-    pub(in crate::app) fn worktree_removed(&mut self, folder: &std::path::Path) {
+    /// A worktree folder is gone: the Git tab that showed it goes too, and so does its line in the
+    /// list of repositories.
+    pub(in crate::app) fn worktree_removed(&mut self, folder: PathBuf) -> Task<Message> {
         let was_open = self.open_pages();
         if let Some(state) = self
             .git_tabs
-            .id_of(folder)
+            .id_of(&folder)
             .and_then(|id| self.git_tabs.get_mut(id))
         {
             state.close();
         }
         self.git_tabs.drop_closed();
         self.follow_opened_pages(was_open);
+        if self.repos.is_some() {
+            return self.update_repos(ReposMessage::Done(Done::WorktreeRemoved(folder)));
+        }
+        if let Some(file) = self.repos_file() {
+            Store::forget_in(&file, &folder);
+        }
+        Task::none()
     }
 
     /// The search of the Settings → Git page: reads the folders again.
     pub(in crate::app) fn scan_repos(&mut self) -> Task<Message> {
         let opened = self.open_repos();
-        let scanned = self.update_repos(ncrs_repos::Message::Rescan);
+        let scanned = self.update_repos(ReposMessage::Done(Done::Rescan));
         Task::batch([opened, scanned])
     }
 
     /// A panel that now shows a repository teaches the list its root.
     pub(in crate::app) fn learn_repo_of_panel(&mut self, root: Option<PathBuf>) -> Task<Message> {
-        match root {
-            Some(known) if self.repos_settings.learn_from_panel => {
-                self.update_repos_when_open_or_stored(known)
-            }
-            _ => Task::none(),
-        }
-    }
-
-    fn update_repos_when_open_or_stored(&mut self, root: PathBuf) -> Task<Message> {
-        if self.repos.is_some() {
-            return self.update_repos(ncrs_repos::Message::Learn(root));
-        }
-        let Some(file) = self.repos_file() else {
+        let Some(known) = root.filter(|_| self.repos_settings.learn_from_panel) else {
             return Task::none();
         };
-        // A list that cannot be read stays as it is; the tab says so when it opens.
-        if let Ok(mut store) = ncrs_repos::Store::read(&file) {
-            if store.add(root, ncrs_repos::Origin::Learned, None) {
-                let _ = store.write(&file);
-            }
+        if self.repos.is_some() {
+            return self.update_repos(ReposMessage::Done(Done::Learn(known)));
+        }
+        if let Some(file) = self.repos_file() {
+            Store::learn_in(&file, known);
         }
         Task::none()
     }
@@ -265,13 +260,8 @@ impl App {
 
     /// What the Settings → Git page says about the last search.
     pub(in crate::app) fn repos_scan_facts(&self) -> ncrs_settings::facts::ReposScanFacts {
-        let latest = match &self.repos {
-            Some(state) => state.store().last_scan,
-            None => self
-                .repos_file()
-                .and_then(|file| ncrs_repos::Store::read(&file).ok())
-                .and_then(|store| store.last_scan),
-        };
+        let latest = Store::known(self.repos.as_ref(), self.repos_file().as_deref())
+            .and_then(|store| store.last_scan);
         ncrs_settings::facts::ReposScanFacts {
             now: std::time::SystemTime::now(),
             last: latest.map(|scan| ncrs_settings::facts::LastRepoScan {
@@ -302,7 +292,7 @@ mod tests {
     }
 
     fn tick() -> Message {
-        Message::Repos(ncrs_repos::Message::Tick)
+        Message::Repos(ReposMessage::Done(Done::Tick))
     }
 
     fn window_event(app: &App, sent: window::Event) {
@@ -318,6 +308,15 @@ mod tests {
         drop(app.update(Message::ShowTab(ShownTab::Panels)));
         assert!(!refreshes(&mut app, tick()));
         assert!(refreshes(&mut app, Message::ShowTab(ShownTab::Repos)));
+    }
+
+    #[tokio::test]
+    async fn back_from_another_tab_the_list_is_read_again_however_new_it_is() {
+        let mut app = app_with_repos();
+        let opened = app.repos.as_ref().unwrap().refreshed_at;
+        drop(app.update(Message::ShowTab(ShownTab::Panels)));
+        drop(app.update(Message::ShowTab(ShownTab::Repos)));
+        assert_ne!(app.repos.as_ref().unwrap().refreshed_at, opened);
     }
 
     #[tokio::test]

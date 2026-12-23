@@ -12,8 +12,6 @@ use super::{control_outline, focus_border, hover_fill, radius, spacing, DISABLED
 use crate::git_mark::{MODIFIED_ORANGE, UNTRACKED_CYAN};
 use crate::palette::Palette;
 
-/// How strongly a marked row is tinted.
-const MARKED_TINT: f32 = 0.2;
 /// How strongly a filled label shows its color on the ground.
 const FILL_TINT: f32 = 0.18;
 
@@ -45,6 +43,11 @@ pub const fn cyan() -> Color {
 /// `ink` as faint as the text of a disabled control.
 pub fn faint(ink: Color) -> Color {
     ink.scale_alpha(DISABLED_OPACITY)
+}
+
+/// The same for an icon on the cursor row: an icon is drawn without the alpha of its color.
+pub fn faint_on_cursor(palette: &Palette) -> Color {
+    super::mix(palette.cursor_text, palette.cursor, DISABLED_OPACITY)
 }
 
 /// What the pointer does to a splitter.
@@ -254,30 +257,45 @@ pub fn banner_rule(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-/// A row of a list the user marks rows in: the cursor row is filled, a marked
-/// one tinted.
+/// The ink of everything on a filled row, the cursor row or a marked one; none on a plain row.
+pub fn filled_row_ink(palette: &Palette, cursor: bool, marked: bool) -> Option<Color> {
+    if cursor {
+        Some(palette.cursor_text)
+    } else {
+        marked.then_some(palette.tagged_text)
+    }
+}
+
+/// What a label that keeps its own color stands on in a marked row: the ground of the list.
+pub fn label_ground(palette: &Palette) -> impl Fn(&Theme) -> container::Style {
+    let ground = palette.background;
+    move |_theme| container::Style {
+        background: Some(Background::Color(ground)),
+        border: Border {
+            radius: radius::CORNER.into(),
+            ..Border::default()
+        },
+        ..container::Style::default()
+    }
+}
+
+/// A row of a list the user marks rows in: the cursor row and the marked ones are filled as in
+/// the file panels.
 pub fn marked_row(
     palette: &Palette,
     cursor: bool,
     marked: bool,
 ) -> impl Fn(&Theme) -> container::Style {
-    let colors = *palette;
-    move |_theme| {
-        if cursor {
-            container::Style {
-                background: Some(Background::Color(colors.cursor)),
-                text_color: Some(colors.cursor_text),
-                ..container::Style::default()
-            }
-        } else if marked {
-            container::Style {
-                background: Some(Background::Color(colors.cursor.scale_alpha(MARKED_TINT))),
-                text_color: Some(colors.text),
-                ..container::Style::default()
-            }
-        } else {
-            container::Style::default()
-        }
+    let ink = filled_row_ink(palette, cursor, marked);
+    let fill = if cursor {
+        palette.cursor
+    } else {
+        palette.tagged
+    };
+    move |_theme| container::Style {
+        background: ink.map(|_| Background::Color(fill)),
+        text_color: ink,
+        ..container::Style::default()
     }
 }
 

@@ -11,9 +11,11 @@ use std::sync::Arc;
 
 use iced::Task;
 use ncrs_git::{
-    cleanup_list, remote_state, remote_tips, ActionError, CleanupList, CleanupPlan, CleanupReport,
-    CleanupTarget, Git, RemoteState,
+    cleanup_list, remote_state, remote_tips, ActionError, CleanupCounts, CleanupList, CleanupPlan,
+    CleanupReport, CleanupResult, CleanupTarget, Git, RemoteState,
 };
+use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::question::Question as Buttons;
 
 use crate::actions::Dialog;
 use crate::handlers;
@@ -28,10 +30,12 @@ pub enum Pick {
     Worktree(PathBuf),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Phase {
     Fetching,
     Ready,
+    /// The question before the deletion lies over the list.
+    Asking(Buttons),
     Deleting,
     Done,
 }
@@ -104,11 +108,11 @@ impl CleanupDialog {
         worktrees.chain(branches).collect()
     }
 
-    /// Branches whose remote branch may go with them.
+    /// Branches whose remote branch may go with them; a worktree takes its own along.
     pub fn remote_count(&self) -> usize {
-        self.list
-            .branches
-            .iter()
+        let of_worktrees = self.list.worktrees.iter().map(|found| &found.branch);
+        of_worktrees
+            .chain(&self.list.branches)
             .filter(|found| found.remote_tip.is_some())
             .count()
     }
@@ -123,6 +127,11 @@ impl CleanupDialog {
 
     pub fn line_at_cursor(&self) -> Option<Line> {
         self.lines().into_iter().nth(self.cursor)
+    }
+
+    /// The list is there to be chosen from, with or without the question over it.
+    pub const fn shows_choice(&self) -> bool {
+        matches!(self.phase, Phase::Ready | Phase::Asking(_))
     }
 
     pub fn toggle(&mut self, pick: Pick) {
@@ -155,23 +164,29 @@ impl CleanupDialog {
     }
 
     /// What became of a row after the deletion.
-    pub fn result_of(&self, pick: &Pick) -> Option<&Result<(), ActionError>> {
-        let report = self.report.as_ref()?;
-        report
-            .rows
-            .iter()
-            .find(|row| match (&row.target, pick) {
-                (CleanupTarget::Branch(name), Pick::Branch(other)) => name == other,
-                (CleanupTarget::Worktree(path), Pick::Worktree(other)) => path == other,
-                _ => false,
-            })
-            .map(|row| &row.result)
+    pub fn result_of(&self, pick: &Pick) -> Option<CleanupResult<&ActionError>> {
+        let (branch, folder) = match pick {
+            Pick::Branch(name) => {
+                let mut offered = self.list.branches.iter();
+                (offered.find(|found| found.name == *name)?, None)
+            }
+            Pick::Worktree(path) => {
+                let mut offered = self.list.worktrees.iter();
+                let found = offered.find(|found| found.path == *path)?;
+                (&found.branch, Some(path.as_path()))
+            }
+        };
+        self.report
+            .as_ref()?
+            .result_of(&branch.name, folder, branch.upstream.as_deref())
     }
 
-    pub fn deleted_count(&self) -> usize {
-        self.report.as_ref().map_or(0, |report| {
-            report.rows.iter().filter(|row| row.result.is_ok()).count()
-        })
+    pub fn result_counts(&self) -> CleanupCounts {
+        let picks = self.picks();
+        picks
+            .iter()
+            .filter_map(|pick| self.result_of(pick))
+            .collect()
     }
 }
 
@@ -260,20 +275,51 @@ fn confirm(state: &mut State) -> Outcome {
         return quiet(Task::none());
     };
     match dialog.phase {
-        Phase::Fetching | Phase::Deleting => quiet(Task::none()),
+        Phase::Fetching | Phase::Asking(_) | Phase::Deleting => quiet(Task::none()),
         Phase::Done => {
             state.actions.dialog = None;
             quiet(Task::none())
         }
         Phase::Ready => {
             let plan = dialog.plan();
-            if plan.branches.is_empty() && plan.worktrees.is_empty() {
+            if !(plan.branches.is_empty() && plan.worktrees.is_empty()) {
+                dialog.phase = Phase::Asking(Buttons::new(Tone::Danger));
+            }
+            quiet(Task::none())
+        }
+    }
+}
+
+/// The confirm button of the question deletes; without a question it is the dialog's own button.
+pub fn confirmed(state: &mut State) -> Outcome {
+    // Without a job nothing would ever end the deleting: the question stays open.
+    let can_delete = state.takes_a_job();
+    match state.actions.dialog.as_mut() {
+        Some(Dialog::Cleanup(dialog)) if matches!(dialog.phase, Phase::Asking(_)) => {
+            if !can_delete {
                 return quiet(Task::none());
             }
+            let plan = dialog.plan();
             dialog.phase = Phase::Deleting;
             handlers::start(state, Job::CleanUp(plan))
         }
+        _ => confirm(state),
     }
+}
+
+/// Shuts only the question; the dialog stays with its ticks.
+pub fn close_question(state: &mut State) -> bool {
+    match state.actions.dialog.as_mut() {
+        Some(Dialog::Cleanup(dialog)) if matches!(dialog.phase, Phase::Asking(_)) => {
+            dialog.phase = Phase::Ready;
+            true
+        }
+        _ => false,
+    }
+}
+
+pub fn is_deleting(state: &State) -> bool {
+    matches!(&state.actions.dialog, Some(Dialog::Cleanup(dialog)) if dialog.phase == Phase::Deleting)
 }
 
 fn move_cursor(dialog: &mut CleanupDialog, down: bool) {

@@ -301,10 +301,7 @@ fn a_finished_run_shows_what_it_freed_and_what_it_skipped() {
     let ctx = ctx();
     let (mut state, _) = tab(small_scan(), &ctx);
     let actions = finished_run(&mut state, &ctx);
-    assert!(matches!(
-        actions.as_slice(),
-        [Action::ClearJobProgress, Action::RunDone(_)]
-    ));
+    assert_eq!(actions, [Action::ClearJobProgress]);
     let result = state.result().unwrap();
     assert_eq!(result.freed(), 40 * GB);
     assert_eq!(result.deleted(), 1);

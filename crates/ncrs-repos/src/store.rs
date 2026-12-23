@@ -2,6 +2,7 @@
 //! from and whether it is a favourite. Kept apart from `config.toml`, which
 //! would otherwise be rewritten every time a repo is learned.
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -9,6 +10,7 @@ use ncrs_config::config::replace_file_atomically;
 use serde::{Deserialize, Serialize};
 
 use crate::scan::ScanResult;
+use crate::state::State;
 
 /// The newest shape of the file this build reads and the one it writes.
 const CURRENT_VERSION: u32 = 1;
@@ -113,6 +115,37 @@ impl Store {
             return Err(StoreError::Newer);
         }
         toml_edit::de::from_str(&text).map_err(unreadable)
+    }
+
+    /// The list of the open tab, else what its file says; `None` when that cannot be read.
+    pub fn known<'a>(open: Option<&'a State>, file: Option<&Path>) -> Option<Cow<'a, Self>> {
+        match open {
+            Some(state) => Some(Cow::Borrowed(state.store())),
+            None => Self::read(file?).ok().map(Cow::Owned),
+        }
+    }
+
+    /// Adds a repository opened in a panel to the file while the tab is closed. A list that cannot
+    /// be read stays as it is; the tab says so when it opens.
+    pub fn learn_in(file: &Path, root: PathBuf) {
+        if let Ok(mut store) = Self::read(file) {
+            if store.add(root, Origin::Learned, None) {
+                let _ = store.write(file);
+            }
+        }
+    }
+
+    /// The other way round, for a worktree folder that was deleted while the tab is closed.
+    pub fn forget_in(file: &Path, folder: &Path) {
+        if let Ok(mut store) = Self::read(file) {
+            if store.remove(folder) {
+                let _ = store.write(file);
+            }
+        }
+    }
+
+    pub fn paths(&self) -> Vec<PathBuf> {
+        self.repos.iter().map(|entry| entry.path.clone()).collect()
     }
 
     /// Replaces the file at `path` in one step. One that cannot be read is left

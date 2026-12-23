@@ -9,7 +9,7 @@ use ncrs_i18n::{fill_template, Msg};
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::message::Message;
+use crate::message::{Done, Message, Ui};
 use crate::state::State;
 use crate::store::Origin;
 use crate::update::{learn, Outcome};
@@ -35,12 +35,12 @@ fn clone_task(url: String, target: PathBuf) -> Task<Message> {
     Task::perform(
         async move {
             tokio::task::spawn_blocking(move || {
-                ncrs_git::clone(&url, &target).map_err(|error| crate::bulk::error_line(&error))
+                ncrs_git::clone(&url, &target).map_err(|error| error.line())
             })
             .await
             .unwrap_or_else(|error| Err(error.to_string()))
         },
-        Message::CloneDone,
+        |result| Message::Done(Done::CloneDone(result)),
     )
 }
 
@@ -54,10 +54,35 @@ fn first_target(ctx: &Ctx) -> PathBuf {
         .unwrap_or_default()
 }
 
+/// "Cancel" or Esc; a clone that runs keeps the dialog open.
+pub fn close(state: &mut State) {
+    if state.clone.as_ref().is_some_and(|draft| !draft.running) {
+        state.clone = None;
+    }
+}
+
+/// The clone has ended: the repository joins the list, or the dialog says what went wrong.
+pub fn done(state: &mut State, result: Result<PathBuf, String>, ctx: &Ctx) -> Task<Message> {
+    match result {
+        Ok(folder) => {
+            state.clone = None;
+            let root = ncrs_git::repository_root_of(&folder).unwrap_or(folder);
+            learn(state, root, Origin::Manual, ctx)
+        }
+        Err(reason) => {
+            if let Some(draft) = state.clone.as_mut() {
+                draft.running = false;
+                draft.problem = Some(reason);
+            }
+            Task::none()
+        }
+    }
+}
+
 /// Handles the messages of the dialog; any other message comes back.
-pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, Message> {
+pub fn update(state: &mut State, message: Ui, ctx: &Ctx) -> Result<Outcome, Ui> {
     Ok(match message {
-        Message::CloneOpen => {
+        Ui::CloneOpen => {
             if !ctx.actions_available || state.clone.is_some() {
                 return Ok(quiet(Task::none()));
             }
@@ -67,25 +92,25 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome,
                 running: false,
                 problem: None,
             });
-            state.filter_focused = false;
-            quiet(operation::focus(CLONE_URL_ID))
+            let shut = state.page.shut().map(Message::Page);
+            quiet(shut.chain(operation::focus(CLONE_URL_ID)))
         }
-        Message::CloneUrlChanged(text) => {
+        Ui::CloneUrlChanged(text) => {
             if let Some(draft) = state.clone.as_mut().filter(|draft| !draft.running) {
                 draft.url = text;
                 draft.problem = None;
             }
             quiet(Task::none())
         }
-        Message::ClonePickTarget => (Task::none(), vec![Action::PickCloneTarget]),
-        Message::CloneTargetPicked(folder) => {
+        Ui::ClonePickTarget => (Task::none(), vec![Action::PickCloneTarget]),
+        Ui::CloneTargetPicked(folder) => {
             if let Some(draft) = state.clone.as_mut().filter(|draft| !draft.running) {
                 draft.target = folder;
                 draft.problem = None;
             }
             quiet(Task::none())
         }
-        Message::CloneRun => {
+        Ui::CloneRun => {
             let Some(draft) = state.clone.as_mut().filter(|draft| !draft.running) else {
                 return Ok(quiet(Task::none()));
             };
@@ -103,22 +128,8 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome,
             draft.problem = None;
             quiet(clone_task(draft.url.clone(), draft.target.clone()))
         }
-        Message::CloneDone(Ok(folder)) => {
-            state.clone = None;
-            let root = ncrs_git::repository_root_of(&folder).unwrap_or(folder);
-            quiet(learn(state, root, Origin::Manual, ctx))
-        }
-        Message::CloneDone(Err(reason)) => {
-            if let Some(draft) = state.clone.as_mut() {
-                draft.running = false;
-                draft.problem = Some(reason);
-            }
-            quiet(Task::none())
-        }
-        Message::CloneClose => {
-            if state.clone.as_ref().is_some_and(|draft| !draft.running) {
-                state.clone = None;
-            }
+        Ui::CloneClose => {
+            close(state);
             quiet(Task::none())
         }
         other => return Err(other),

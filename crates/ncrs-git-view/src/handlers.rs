@@ -162,6 +162,10 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(Task::none())
         }
         Message::CreateBranch => create_branch(state),
+        // The next two first: cancel_credential takes whatever dialog is up.
+        Message::CloseDialog if cleanup::close_question(state) => quiet(Task::none()),
+        // The deletion goes on without the dialog, and nobody would see what it could not delete.
+        Message::CloseDialog if cleanup::is_deleting(state) => quiet(Task::none()),
         Message::CloseDialog if sync_handlers::cancel_credential(state) => quiet(Task::none()),
         Message::CloseDialog => {
             state.actions.new_branch = None;
@@ -261,7 +265,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
 /// Starts `job` unless another one runs or there are no actions.
 pub fn start(state: &mut State, job: Job) -> Outcome {
     state.actions.sync_menu = None;
-    if state.actions.busy.is_some() || state.actions.unavailable.is_some() {
+    if !state.takes_a_job() {
         return quiet(Task::none());
     }
     let Some(root) = state.root.clone() else {
@@ -536,7 +540,7 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
 pub fn ask(state: &mut State, question: Option<Question>) -> Outcome {
     if state.actions.busy.is_none() && state.actions.unavailable.is_none() {
         if let Some(asked) = question {
-            state.actions.dialog = Some(Dialog::Ask(asked));
+            state.actions.dialog = Some(Dialog::ask(asked));
         }
     }
     quiet(Task::none())
@@ -549,13 +553,13 @@ fn confirm_dialog(state: &mut State) -> Outcome {
         return sync_handlers::credential_enter(state);
     }
     if matches!(state.actions.dialog, Some(Dialog::Cleanup(_))) {
-        return cleanup::update(state, cleanup::CleanupMessage::Confirm);
+        return cleanup::confirmed(state);
     }
     if state.actions.busy.is_some() {
         return quiet(Task::none());
     }
     let job = match state.actions.dialog.take() {
-        Some(Dialog::Ask(question)) => question.job(),
+        Some(Dialog::Ask(question, _)) => question.job(),
         Some(Dialog::Rename(rename)) => {
             let to = rename.name.trim().to_owned();
             if to.is_empty() || to == rename.from {

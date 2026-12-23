@@ -358,6 +358,12 @@ pub struct State {
 }
 
 impl State {
+    /// Whether a job started now would run.
+    pub const fn takes_a_job(&self) -> bool {
+        let actions = &self.actions;
+        actions.busy.is_none() && actions.unavailable.is_none() && self.root.is_some()
+    }
+
     pub fn is_open(&self) -> bool {
         self.root.is_some()
     }
@@ -417,6 +423,16 @@ impl State {
             })
     }
 
+    fn commit_field_has_keys(&self) -> bool {
+        self.changes_shown()
+            && self.area == Area::Detail
+            && self
+                .actions
+                .local
+                .as_ref()
+                .is_some_and(|local| local.focus.is_field())
+    }
+
     /// What the keys of the tab need to know.
     pub fn key_context(&self) -> crate::keys::KeyContext {
         crate::keys::KeyContext {
@@ -424,11 +440,17 @@ impl State {
             in_diff: self.diff_has_keys(),
             list_covered: self.list_is_covered(),
             dialog_open: self.actions.dialog_open(),
+            question_open: self
+                .actions
+                .dialog
+                .as_ref()
+                .is_some_and(crate::actions::Dialog::is_question),
             cleanup_open: matches!(
                 self.actions.dialog,
                 Some(crate::actions::Dialog::Cleanup(_))
             ),
             picker_open: self.picker.is_some(),
+            commit_field: self.commit_field_has_keys(),
             sync_menu_open: self.actions.sync_menu.is_some(),
             area: self.area,
         }

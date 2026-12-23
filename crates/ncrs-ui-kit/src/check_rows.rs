@@ -13,12 +13,11 @@ use crate::file_icon::git_branch_icon;
 use crate::format::ellipsize_middle;
 use crate::kit::{self, icon, Check, Icon};
 use crate::palette::Palette;
+use crate::repo_row::cut_label;
 use crate::theme::git::{self, faint};
 use crate::theme::{self, font_size, size, spacing};
 use crate::APP_FONT_BOLD;
 
-/// A row with a second line (the folder of a worktree).
-const TWO_LINES: f32 = 44.0;
 /// The cell of the tick; a row that stays leaves it empty so the names line up.
 const TICK_CELL: f32 = 28.0;
 /// The cell of the branch symbol.
@@ -140,10 +139,11 @@ fn chip<'a, M: 'a>(sign: Icon, words: String, ink: Color) -> Element<'a, M> {
 pub fn check_row<'a, M: Clone + 'a>(item: CheckRow<M>, palette: &Palette) -> Element<'a, M> {
     let (text_ink, dim_ink) = inks(palette, item.cursor);
     let name_ink = if item.kept { faint(text_ink) } else { text_ink };
+    let result_ink = |own: Color| if item.cursor { text_ink } else { own };
     let tick: Element<'a, M> = match (&item.outcome, item.kept) {
         (_, true) => Space::new().into(),
-        (Some(RowOutcome::Done(_)), false) => icon(Icon::CircleCheck, palette.success),
-        (Some(RowOutcome::Failed(_)), false) => icon(Icon::CircleX, palette.error),
+        (Some(RowOutcome::Done(_)), false) => icon(Icon::CircleCheck, result_ink(palette.success)),
+        (Some(RowOutcome::Failed(_)), false) => icon(Icon::CircleX, result_ink(palette.error)),
         (None, false) => kit::checkbox(item.check, None, palette),
     };
     let is_done = matches!(item.outcome, Some(RowOutcome::Done(_)));
@@ -156,9 +156,21 @@ pub fn check_row<'a, M: Clone + 'a>(item: CheckRow<M>, palette: &Palette) -> Ele
     // A failure is git's own sentence and too long for the reason column: it
     // gets the second line, in place of the worktree path.
     let (slot, failure): (Element<'a, M>, Option<String>) = match item.outcome {
-        Some(RowOutcome::Done(done)) => (chip(Icon::CircleCheck, done, palette.success), None),
+        Some(RowOutcome::Done(done)) => (
+            chip(Icon::CircleCheck, done, result_ink(palette.success)),
+            None,
+        ),
         Some(RowOutcome::Failed(failure)) => (Space::new().into(), Some(failure)),
-        None => (line(item.reason, font_size::SMALL, reason_ink), None),
+        None => {
+            let reason = cut_label(
+                item.reason,
+                REASON_WIDTH,
+                font_size::SMALL,
+                reason_ink,
+                palette,
+            );
+            (reason, None)
+        }
     };
     // A finished row steps back: dimmed, and the name struck through.
     let name_cell: Element<'a, M> = if is_done {
@@ -179,24 +191,28 @@ pub fn check_row<'a, M: Clone + 'a>(item: CheckRow<M>, palette: &Palette) -> Ele
             .clip(true),
     ]
     .align_y(alignment::Vertical::Center);
-    let second = match failure {
-        Some(sentence) => Some((sentence, palette.error)),
+    let second: Option<Element<'a, M>> = match failure {
+        Some(sentence) => Some(
+            text(sentence)
+                .size(font_size::SMALL)
+                .color(result_ink(palette.error))
+                .wrapping(Wrapping::WordOrGlyph)
+                .into(),
+        ),
         None => item.detail.map(|place| {
             let shown_place = ellipsize_middle(&place, DETAIL_CHARS);
-            (format!("\u{25a2} {shown_place}"), dim_ink)
+            line(format!("\u{25a2} {shown_place}"), font_size::SMALL, dim_ink)
         }),
     };
     let mut lines = column![name_line].spacing(spacing::XS);
     let mut height = size::CHECK_ROW;
-    if let Some((content, ink)) = second {
-        lines = lines.push(row![
-            Space::new().width(GLYPH_CELL),
-            line(content, font_size::SMALL, ink),
-        ]);
-        height = TWO_LINES;
+    if let Some(content) = second {
+        lines = lines.push(row![Space::new().width(GLYPH_CELL), content]);
+        height = size::CHECK_ROW_TWO_LINES;
     }
+    // The row is at least `height` high; a long failure makes it higher.
     let cells = row![
-        Space::new().width(GROUP_INDENT),
+        Space::new().width(GROUP_INDENT).height(height),
         container(tick).width(TICK_CELL),
         container(lines).width(Length::Fill).clip(true),
     ]
@@ -205,8 +221,6 @@ pub fn check_row<'a, M: Clone + 'a>(item: CheckRow<M>, palette: &Palette) -> Ele
     let framed = container(cells)
         .padding([0.0, spacing::XL])
         .width(Length::Fill)
-        .height(height)
-        .align_y(alignment::Vertical::Center)
         .style(git::marked_row(palette, item.cursor, false));
     match item.on_toggle.filter(|_| !item.kept) {
         Some(message) => mouse_area(framed).on_press(message).into(),

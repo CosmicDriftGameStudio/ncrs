@@ -2,34 +2,36 @@
 //! deletes what the person ticked. Nothing without a tick: a worktree with
 //! changes stays, and nothing runs with `--force`.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use iced::Task;
 use ncrs_git::{
-    CleanupBranch, CleanupList, CleanupPlan, CleanupReason, CleanupReport, CleanupTarget,
-    UndoRecord, UndoSummary,
+    CleanupBranch, CleanupCounts, CleanupList, CleanupPlan, CleanupReason, CleanupReport,
+    CleanupResult, CleanupTarget, UndoRecord, UndoSummary,
 };
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::kit::Check;
-use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
+use ncrs_ui_kit::kit::{Check, Tone};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::list_page::{Asked, ListPage, PageMessage};
+use ncrs_ui_kit::page::question::{Answer, Question};
+use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
 use crate::cleanup_tasks;
 use crate::ctx::Ctx;
 use crate::message::Message;
+use crate::panes::Area;
 use crate::rows::name_of;
 use crate::state::{Scope, State};
 use crate::summary::Reading;
 use crate::update::{enqueue_read, pump_reads, Outcome};
 
-/// How far a Page key moves the cursor.
-const PAGE: isize = 10;
-
 /// The id of the scrollable around the entries of the pane.
-pub const CLEANUP_LIST_ID: &str = "repos-cleanup-list";
+const CLEANUP_LIST_ID: &str = "repos-cleanup-list";
 
 /// What can be ticked: a worktree (its branch goes with it) or a branch.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -100,7 +102,7 @@ pub struct Undone {
 }
 
 /// A line the cursor can stand on.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Line {
     Group(PathBuf),
     Item(Pick),
@@ -109,22 +111,24 @@ pub enum Line {
 #[derive(Debug, Clone, PartialEq)]
 pub enum CleanupMessage {
     Open,
+    /// From the menu of a row: for the marked repositories when it is one of them, else for it alone.
+    OpenFor(PathBuf),
     Close,
-    Scanned(u64, PathBuf, Box<Result<Scan, String>>),
-    Toggle(Pick),
-    ToggleGroup(PathBuf),
-    FoldGroup(PathBuf),
-    CursorTo(Line),
     ToggleKeep,
     ToggleRemote,
-    Confirm,
-    Deleted(u64, PathBuf, Box<Result<CleanupReport, String>>),
+    /// The button that deletes: it asks first, like Enter.
+    Ask,
+    /// A button of the question.
+    Answered(bool),
     Undo,
+}
+
+/// What the work of the pane came to; the number is its [`Cleanup::generation`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum CleanupDone {
+    Scanned(u64, PathBuf, Box<Result<Scan, String>>),
+    Deleted(u64, PathBuf, Box<Result<CleanupReport, String>>),
     Undone(u64, Vec<(PathBuf, Result<(), String>)>),
-    /// The left key: shuts the group the cursor is in.
-    Shut,
-    /// The right key: opens the group the cursor is on.
-    Expand,
 }
 
 /// The pane while it is open.
@@ -138,24 +142,34 @@ pub struct Cleanup {
     pub queue: VecDeque<PathBuf>,
     pub running: usize,
     pub phase: Phase,
-    /// Everything offered is ticked at first but a worktree with ignored files;
-    /// what is here is not.
-    pub unticked: BTreeSet<Pick>,
-    pub folded: BTreeSet<PathBuf>,
+    /// The cursor, the ticks and the folded repositories.
+    pub page: ListPage<Line, Message>,
+    /// Whether what is ticked is to be deleted, asked in a dialog.
+    pub question: Option<Question>,
     /// The Keep section shows its text.
     pub keep_open: bool,
     pub delete_remote: bool,
-    pub cursor: usize,
     pub fetched_at: Option<SystemTime>,
     pub reports: BTreeMap<PathBuf, Result<CleanupReport, String>>,
     pub undos: Vec<(PathBuf, UndoRecord)>,
     pub undone: Option<Undone>,
-    /// The keys are on the list, not on the pane.
-    pub list_focus: bool,
+    /// An undo runs: a second one would find its branches there again and report an error.
+    pub undoing: bool,
     /// Which opening of the pane this is; results of an earlier one are dropped.
     pub generation: u64,
-    /// What Enter confirmed, per repository; the deletes run from exactly this.
+    /// What the user confirmed, per repository; the deletes run from exactly this.
     pub plans: BTreeMap<PathBuf, CleanupPlan>,
+}
+
+/// A row of the pane: ticked until the user says otherwise, but a worktree with files no undo
+/// brings back only by hand.
+fn row_of(item: Item) -> Stop<Line> {
+    let line = Line::Item(item.pick);
+    if item.ignored_files.is_empty() {
+        Stop::row(line, 1, Some(true))
+    } else {
+        Stop::row_by_hand(line, 1)
+    }
 }
 
 impl Cleanup {
@@ -182,32 +196,36 @@ impl Cleanup {
             queue,
             running: 0,
             phase,
-            unticked: BTreeSet::new(),
-            folded: BTreeSet::new(),
+            // The higher of its rows, so that a page never skips one.
+            page: ListPage::new(CLEANUP_LIST_ID, size::CHECK_ROW_TWO_LINES),
+            question: None,
             keep_open: false,
             delete_remote: false,
-            cursor: 0,
             fetched_at: None,
             reports: BTreeMap::new(),
             undos: Vec::new(),
             undone: None,
-            list_focus: false,
+            undoing: false,
             generation,
             plans: BTreeMap::new(),
         };
-        for repo in cleanup.order.clone() {
-            cleanup.untick_ignored(&repo);
-        }
+        cleanup.start_on_first_head();
         cleanup
     }
 
-    fn untick_ignored(&mut self, repo: &Path) {
-        let kept = self
-            .items(repo)
-            .into_iter()
-            .filter(|item| !item.ignored_files.is_empty())
-            .map(|item| item.pick);
-        self.unticked.extend(kept);
+    pub fn can_undo(&self) -> bool {
+        !self.undoing && self.keeps_undos()
+    }
+
+    /// Worth keeping when closed: undo can take it back, or the result of an undo is on its way.
+    fn keeps_undos(&self) -> bool {
+        self.phase == Phase::Done && !self.undos.is_empty()
+    }
+
+    fn start_on_first_head(&mut self) {
+        if let Some(head) = self.stops().first() {
+            self.page.list_mut().move_to(head.key.clone());
+        }
     }
 
     pub fn scan(&self, repo: &Path) -> Option<&Scan> {
@@ -254,39 +272,26 @@ impl Cleanup {
         worktrees.chain(branches).collect()
     }
 
-    pub fn is_ticked(&self, pick: &Pick) -> bool {
-        !self.unticked.contains(pick)
+    fn rows(&self, repo: &Path) -> Vec<Stop<Line>> {
+        self.items(repo).into_iter().map(row_of).collect()
+    }
+
+    pub fn is_ticked(&self, item: &Item) -> bool {
+        self.page.list().is_on(&row_of(item.clone())) == Some(true)
     }
 
     pub fn group_check(&self, repo: &Path) -> Check {
-        let items = self.items(repo);
-        let ticked = items
-            .iter()
-            .filter(|item| self.is_ticked(&item.pick))
-            .count();
-        match ticked {
-            0 => Check::Off,
-            count if count == items.len() => Check::On,
-            _ => Check::Mixed,
-        }
+        self.page.list().check(&self.rows(repo))
     }
 
-    fn toggle(&mut self, pick: Pick) {
-        if !self.unticked.remove(&pick) {
-            self.unticked.insert(pick);
-        }
+    pub fn is_open(&self, repo: &Path) -> bool {
+        let head = Line::Group(repo.to_path_buf());
+        self.page.list().is_open(&head, true)
     }
 
     fn toggle_group(&mut self, repo: &Path) {
-        let items = self.items(repo);
-        let all_ticked = items.iter().all(|item| self.is_ticked(&item.pick));
-        for item in items {
-            if all_ticked {
-                self.unticked.insert(item.pick);
-            } else {
-                self.unticked.remove(&item.pick);
-            }
-        }
+        let rows = self.rows(repo);
+        self.page.list_mut().toggle_rows(&rows);
     }
 
     /// The repositories that offer something, in the order of the pane.
@@ -307,23 +312,17 @@ impl Cleanup {
             .collect()
     }
 
-    pub fn lines(&self) -> Vec<Line> {
-        let mut lines = Vec::new();
+    /// Where the keyboard stops now, top to bottom.
+    pub fn stops(&self) -> Vec<Stop<Line>> {
+        let mut stops = Vec::new();
         for repo in self.offering() {
-            lines.push(Line::Group(repo.to_path_buf()));
-            if !self.folded.contains(repo) {
-                lines.extend(
-                    self.items(repo)
-                        .into_iter()
-                        .map(|item| Line::Item(item.pick)),
-                );
+            let is_open = self.is_open(repo);
+            stops.push(Stop::head(Line::Group(repo.to_path_buf()), 0, is_open));
+            if is_open {
+                stops.extend(self.rows(repo));
             }
         }
-        lines
-    }
-
-    pub fn cursor_line(&self) -> Option<Line> {
-        self.lines().into_iter().nth(self.cursor)
+        stops
     }
 
     /// How many branches and worktrees are offered, and in how many repositories.
@@ -344,64 +343,54 @@ impl Cleanup {
         let mut entries = 0;
         let mut repos = 0;
         for repo in self.offering() {
-            let here = self
-                .items(repo)
-                .iter()
-                .filter(|item| self.is_ticked(&item.pick))
-                .count();
+            let here = self.page.list().ticked(&self.rows(repo)).count();
             entries += here;
             repos += usize::from(here > 0);
         }
         (entries, repos)
     }
 
-    /// What `plan_for` would delete from a remote: ticked branches that are in
-    /// the default branch and have a remote branch. The count, and the remote.
+    /// What the box for the remote adds to the deletion when it is ticked: how many branches, and
+    /// the remote of the first.
     pub fn remote_candidates(&self) -> (usize, Option<String>) {
-        let mut count = 0;
-        let mut remote = None;
-        for repo in self.offering() {
-            let Some(plan) = self.plan_for(repo) else {
-                continue;
-            };
-            let branches = plan
-                .branches
-                .iter()
-                .chain(plan.worktrees.iter().map(|found| &found.branch));
-            for branch in branches.filter(|branch| branch.remote_tip.is_some()) {
-                if let Some(name) = &branch.upstream {
-                    count += 1;
-                    remote.get_or_insert_with(|| {
-                        name.split_once('/')
-                            .map_or(name.clone(), |(first, _)| first.to_owned())
-                    });
-                }
-            }
-        }
-        (count, remote)
+        let plans: Vec<CleanupPlan> = self
+            .offering()
+            .into_iter()
+            .filter_map(|repo| self.plan_for(repo))
+            .map(|plan| CleanupPlan {
+                delete_remote: true,
+                ..plan
+            })
+            .collect();
+        let mut branches = plans.iter().flat_map(CleanupPlan::remote_branches);
+        let first = branches.next().map(|branch| branch.remote.to_owned());
+        (usize::from(first.is_some()) + branches.count(), first)
     }
 
     /// What is ticked in `repo`; none when nothing is.
     pub fn plan_for(&self, repo: &Path) -> Option<CleanupPlan> {
         let scan = self.scan(repo)?;
-        let ticked = |offer: Offer| {
-            self.is_ticked(&Pick {
+        let rows = self.rows(repo);
+        let ticked: Vec<&Line> = self.page.list().ticked(&rows).collect();
+        let is_ticked = |offer: Offer| {
+            let pick = Pick {
                 repo: repo.to_path_buf(),
                 offer,
-            })
+            };
+            ticked.contains(&&Line::Item(pick))
         };
         let branches: Vec<CleanupBranch> = scan
             .list
             .branches
             .iter()
-            .filter(|found| ticked(Offer::Branch(found.name.clone())))
+            .filter(|found| is_ticked(Offer::Branch(found.name.clone())))
             .cloned()
             .collect();
         let worktrees: Vec<_> = scan
             .list
             .worktrees
             .iter()
-            .filter(|found| ticked(Offer::Worktree(found.path.clone())))
+            .filter(|found| is_ticked(Offer::Worktree(found.path.clone())))
             .cloned()
             .collect();
         (!branches.is_empty() || !worktrees.is_empty()).then_some(CleanupPlan {
@@ -420,77 +409,22 @@ impl Cleanup {
     }
 
     /// What happened to an entry: `None` while nothing was deleted, else its
-    /// result, with the reason git gave when it failed.
-    pub fn result_of(&self, item: &Item) -> Option<Result<(), String>> {
-        let outcome = self.reports.get(&item.pick.repo)?;
-        let report = match outcome {
-            Ok(report) => report,
-            Err(reason) => return Some(Err(reason.clone())),
-        };
-        let targets: Vec<CleanupTarget> = match &item.pick.offer {
-            Offer::Worktree(path) => vec![
-                CleanupTarget::Worktree(path.clone()),
-                CleanupTarget::Branch(item.name.clone()),
-            ],
-            Offer::Branch(name) => vec![CleanupTarget::Branch(name.clone())],
-        };
-        let mut seen = false;
-        for row in report
-            .rows
-            .iter()
-            .filter(|row| targets.contains(&row.target))
-        {
-            seen = true;
-            if let Err(error) = &row.result {
-                return Some(Err(crate::bulk::error_line(error)));
-            }
+    /// result, with the reason git gave when something of it stayed.
+    pub fn result_of(&self, item: &Item) -> Option<CleanupResult<String>> {
+        match self.reports.get(&item.pick.repo)? {
+            Ok(report) => report
+                .result_of(&item.name, item.folder.as_deref(), item.remote.as_deref())
+                .map(|result| result.map(ncrs_git::ActionError::line)),
+            Err(reason) => Some(CleanupResult::Failed(reason.clone())),
         }
-        seen.then_some(Ok(()))
     }
 
-    /// How many entries were deleted.
-    pub fn deleted_count(&self) -> usize {
-        self.offering()
+    pub fn result_counts(&self) -> CleanupCounts {
+        let items = self
+            .offering()
             .into_iter()
-            .flat_map(|repo| self.items(repo))
-            .filter(|item| matches!(self.result_of(item), Some(Ok(()))))
-            .count()
-    }
-
-    /// How many entries the deleting could not delete.
-    pub fn failed_count(&self) -> usize {
-        self.offering()
-            .into_iter()
-            .flat_map(|repo| self.items(repo))
-            .filter(|item| matches!(self.result_of(item), Some(Err(_))))
-            .count()
-    }
-
-    fn clamp_cursor(&mut self) {
-        let last = self.lines().len().saturating_sub(1);
-        self.cursor = self.cursor.min(last);
-    }
-
-    fn move_cursor(&mut self, delta: isize) {
-        let last = self.lines().len().saturating_sub(1);
-        self.cursor = self.cursor.saturating_add_signed(delta).min(last);
-    }
-
-    fn group_of_cursor(&self) -> Option<PathBuf> {
-        match self.cursor_line()? {
-            Line::Group(repo) => Some(repo),
-            Line::Item(pick) => Some(pick.repo),
-        }
-    }
-
-    fn put_cursor_on_group(&mut self, repo: &Path) {
-        let place = self
-            .lines()
-            .iter()
-            .position(|line| *line == Line::Group(repo.to_path_buf()));
-        if let Some(index) = place {
-            self.cursor = index;
-        }
+            .flat_map(|repo| self.items(repo));
+        items.filter_map(|item| self.result_of(&item)).collect()
     }
 }
 
@@ -498,17 +432,12 @@ fn quiet(task: Task<Message>) -> Outcome {
     (task, Vec::new())
 }
 
-fn scroll() -> Task<Message> {
-    row_into_view(CLEANUP_LIST_ID, FOCUSED_ROW_ID)
-}
-
 fn limit(ctx: &Ctx) -> usize {
     usize::from(ctx.settings.concurrency).max(1)
 }
 
 pub fn open(state: &mut State, (scope, mut targets): (Scope, Vec<PathBuf>), ctx: &Ctx) -> Outcome {
-    let busy = state.run.as_ref().is_some_and(|run| !run.is_finished());
-    if !ctx.actions_available || busy || state.cleanup.is_some() || state.clone.is_some() {
+    if !ctx.actions_available || state.is_busy() || state.cleanup.is_some() {
         return quiet(Task::none());
     }
     targets.sort_by_cached_key(|path| (name_of(path).to_lowercase(), path.clone()));
@@ -528,8 +457,8 @@ pub fn open(state: &mut State, (scope, mut targets): (Scope, Vec<PathBuf>), ctx:
     if repos.is_empty() {
         return quiet(Task::none());
     }
-    state.menu = None;
-    state.filter_focused = false;
+    let shut = state.page.shut().map(Message::Page);
+    state.focus.go_to(Area::Cleanup);
     state.cleanup_generation += 1;
     state.cleanup = Some(Cleanup::new(
         state.cleanup_generation,
@@ -537,7 +466,7 @@ pub fn open(state: &mut State, (scope, mut targets): (Scope, Vec<PathBuf>), ctx:
         targets,
         repos,
     ));
-    quiet(pump_scans(state, ctx))
+    quiet(Task::batch([shut, pump_scans(state, ctx)]))
 }
 
 fn pump_scans(state: &mut State, ctx: &Ctx) -> Task<Message> {
@@ -593,6 +522,7 @@ fn scanned(
         return quiet(Task::none());
     };
     cleanup.running = cleanup.running.saturating_sub(1);
+    let was_at_the_top = cleanup.page.list().index(&cleanup.stops()) == 0;
     cleanup.repos.insert(
         path.clone(),
         match result {
@@ -600,12 +530,13 @@ fn scanned(
             Err(reason) => RepoState::Failed(reason),
         },
     );
-    cleanup.untick_ignored(&path);
+    if was_at_the_top {
+        cleanup.start_on_first_head();
+    }
     cleanup.fetched_at = Some(ctx.now);
     if cleanup.queue.is_empty() && cleanup.running == 0 {
         cleanup.phase = Phase::Ready;
     }
-    cleanup.clamp_cursor();
     enqueue_read(state, path);
     quiet(Task::batch([
         pump_scans(state, ctx),
@@ -677,13 +608,15 @@ fn deleted(
     )
 }
 
-fn undo(state: &State) -> Outcome {
-    let Some(cleanup) = state.cleanup.as_ref() else {
+/// Takes the deletion back; a closed pane opens again and shows what came of it.
+fn undo(state: &mut State) -> Outcome {
+    if state.can_undo_cleanup() && state.cleanup.is_none() {
+        state.cleanup = state.undoable.take();
+    }
+    let Some(cleanup) = state.cleanup.as_mut().filter(|open| open.can_undo()) else {
         return quiet(Task::none());
     };
-    if cleanup.phase != Phase::Done || cleanup.undos.is_empty() {
-        return quiet(Task::none());
-    }
+    cleanup.undoing = true;
     quiet(cleanup_tasks::undo(
         cleanup.generation,
         cleanup.undos.clone(),
@@ -696,10 +629,10 @@ fn undone(
     generation: u64,
     results: Vec<(PathBuf, Result<(), String>)>,
 ) -> Outcome {
-    let Some(cleanup) = state
-        .cleanup
-        .as_mut()
-        .filter(|cleanup| cleanup.generation == generation && cleanup.phase == Phase::Done)
+    let Some(cleanup) = [state.cleanup.as_mut(), state.undoable.as_mut()]
+        .into_iter()
+        .flatten()
+        .find(|cleanup| cleanup.generation == generation && cleanup.phase == Phase::Done)
     else {
         return quiet(Task::none());
     };
@@ -715,7 +648,15 @@ fn undone(
                     }
                 }
                 cleanup.undos.retain(|(root, _)| *root != path);
-                cleanup.reports.remove(&path);
+                // The branches are back here; what went on the server or as a folder is not, which the
+                // question before the deletion said.
+                if let Some(Ok(report)) = cleanup.reports.get_mut(&path) {
+                    report.rows.retain(|row| match &row.target {
+                        CleanupTarget::Worktree(_) => true,
+                        CleanupTarget::Branch(_) => row.result.is_err(),
+                        CleanupTarget::RemoteBranch(_) => false,
+                    });
+                }
                 actions.push(Action::RepoChanged(path.clone()));
                 touched.push(path);
             }
@@ -723,172 +664,143 @@ fn undone(
         }
     }
     cleanup.undone = Some(outcome);
+    cleanup.undoing = false;
+    state.undoable = state.undoable.take().filter(Cleanup::keeps_undos);
     for path in touched {
         enqueue_read(state, path);
     }
     (pump_reads(state, ctx), actions)
 }
 
-/// The keys while the pane is open; any other message comes back.
-fn key(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, Message> {
-    if state.cleanup.is_none()
-        || state.clone.is_some()
-        || state.credential.is_some()
-        || state.filter_focused
-    {
-        return Err(message);
+/// Enter on any line and the button: the question, if anything is ticked.
+fn ask(cleanup: &mut Cleanup) {
+    if cleanup.phase == Phase::Ready && cleanup.ticked().0 > 0 {
+        cleanup.question = Some(Question::new(Tone::Danger));
     }
-    match message {
-        Message::SwitchFocus => {
-            if let Some(cleanup) = state.cleanup.as_mut() {
-                cleanup.list_focus = !cleanup.list_focus;
-            }
-            return Ok(quiet(Task::none()));
-        }
-        Message::Escape if state.menu.is_none() => {
-            return Ok(handle(state, CleanupMessage::Close, ctx))
-        }
-        _ => {}
-    }
-    if state
+}
+
+fn answered(state: &mut State, is_yes: bool, ctx: &Ctx) -> Outcome {
+    let question = state
         .cleanup
-        .as_ref()
-        .is_some_and(|cleanup| cleanup.list_focus)
-    {
-        return Err(message);
-    }
-    match message {
-        Message::Enter => return Ok(handle(state, CleanupMessage::Confirm, ctx)),
-        Message::Left => return Ok(handle(state, CleanupMessage::Shut, ctx)),
-        Message::Right => return Ok(handle(state, CleanupMessage::Expand, ctx)),
-        _ => {}
-    }
-    let Some(cleanup) = state.cleanup.as_mut() else {
-        return Err(message);
-    };
-    Ok(match message {
-        Message::Up => {
-            cleanup.move_cursor(-1);
-            quiet(scroll())
-        }
-        Message::Down => {
-            cleanup.move_cursor(1);
-            quiet(scroll())
-        }
-        Message::PageUp => {
-            cleanup.move_cursor(-PAGE);
-            quiet(scroll())
-        }
-        Message::PageDown => {
-            cleanup.move_cursor(PAGE);
-            quiet(scroll())
-        }
-        Message::First => {
-            cleanup.cursor = 0;
-            quiet(scroll())
-        }
-        Message::Last => {
-            cleanup.cursor = cleanup.lines().len().saturating_sub(1);
-            quiet(scroll())
-        }
-        Message::Mark => {
-            if cleanup.phase == Phase::Ready {
-                match cleanup.cursor_line() {
-                    Some(Line::Group(repo)) => cleanup.toggle_group(&repo),
-                    Some(Line::Item(pick)) => cleanup.toggle(pick),
-                    None => {}
-                }
-            }
-            quiet(Task::none())
-        }
-        Message::Bulk(_) | Message::MarkAll => quiet(Task::none()),
-        other => return Err(other),
-    })
-}
-
-/// Handles the messages of the pane and the keys while it is open; any other
-/// message comes back.
-pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Result<Outcome, Message> {
-    match message {
-        Message::Cleanup(inner) => Ok(handle(state, inner, ctx)),
-        other => key(state, other, ctx),
+        .as_mut()
+        .and_then(|cleanup| cleanup.question.take());
+    if question.is_some() && is_yes {
+        confirm(state, ctx)
+    } else {
+        quiet(Task::none())
     }
 }
 
-fn handle(state: &mut State, message: CleanupMessage, ctx: &Ctx) -> Outcome {
-    if let CleanupMessage::Open = message {
-        let targets = state.targets();
-        return open(state, targets, ctx);
+/// A key while the question is open.
+pub fn question_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    let open = state
+        .cleanup
+        .as_mut()
+        .and_then(|cleanup| cleanup.question.as_mut());
+    match open.map(|question| question.key(key)) {
+        Some(Answer::Yes) => answered(state, true, ctx),
+        Some(Answer::No) => answered(state, false, ctx),
+        Some(Answer::Open) | None => quiet(Task::none()),
     }
-    let Some(cleanup) = state.cleanup.as_mut() else {
-        return quiet(Task::none());
-    };
+}
+
+/// What the page of the pane gets of `message`: the boxes act only while the pane is ready.
+fn for_the_page(message: PageMessage<Line>, phase: Phase) -> Option<PageMessage<Line>> {
+    let is_ready = phase == Phase::Ready;
     match message {
-        CleanupMessage::Close => {
-            if cleanup.phase != Phase::Deleting {
-                state.cleanup = None;
-            }
-            quiet(Task::none())
+        PageMessage::Key(PageKey::Space | PageKey::MarkAll)
+        | PageMessage::Ticked(_)
+        | PageMessage::AllTicked
+            if !is_ready =>
+        {
+            None
         }
-        CleanupMessage::Scanned(generation, path, result) => {
+        PageMessage::Key(PageKey::Extend(step)) if !is_ready => {
+            Some(PageMessage::Key(PageKey::Move(step)))
+        }
+        other => Some(other),
+    }
+}
+
+/// The keys and the pointer in the pane.
+pub fn pane(state: &mut State, message: PageMessage<Line>) -> Task<Message> {
+    let Some(cleanup) = state.cleanup.as_mut() else {
+        return Task::none();
+    };
+    if message == PageMessage::Key(PageKey::Enter) {
+        ask(cleanup);
+        return Task::none();
+    }
+    let Some(heard) = for_the_page(message, cleanup.phase) else {
+        return Task::none();
+    };
+    let stops = cleanup.stops();
+    let (task, asked) = cleanup.page.update(heard, &stops);
+    if let Asked::MarkGroup(Line::Group(repo)) = asked {
+        cleanup.toggle_group(&repo);
+    }
+    task.map(Message::Pane)
+}
+
+/// Closes the pane; `false` when none is open. One that deletes stays, and what undo can take back
+/// is kept.
+pub fn close(state: &mut State) -> bool {
+    let Some(cleanup) = &state.cleanup else {
+        return false;
+    };
+    if cleanup.phase != Phase::Deleting {
+        let closed = state.cleanup.take().filter(Cleanup::keeps_undos);
+        state.undoable = closed.or_else(|| state.undoable.take());
+        state.focus.go_to(Area::List);
+    }
+    true
+}
+
+pub fn done(state: &mut State, message: CleanupDone, ctx: &Ctx) -> Outcome {
+    match message {
+        CleanupDone::Scanned(generation, path, result) => {
             scanned(state, ctx, generation, path, *result)
         }
-        CleanupMessage::Toggle(pick) => {
-            if cleanup.phase == Phase::Ready {
-                cleanup.toggle(pick);
-            }
-            quiet(Task::none())
-        }
-        CleanupMessage::ToggleGroup(repo) => {
-            if cleanup.phase == Phase::Ready {
-                cleanup.toggle_group(&repo);
-            }
-            quiet(Task::none())
-        }
-        CleanupMessage::FoldGroup(repo) => {
-            if !cleanup.folded.remove(&repo) {
-                cleanup.folded.insert(repo);
-            }
-            cleanup.clamp_cursor();
-            quiet(Task::none())
-        }
-        CleanupMessage::CursorTo(line) => {
-            if let Some(index) = cleanup.lines().iter().position(|found| *found == line) {
-                cleanup.cursor = index;
-            }
-            quiet(Task::none())
-        }
-        CleanupMessage::ToggleKeep => {
-            cleanup.keep_open = !cleanup.keep_open;
-            quiet(Task::none())
-        }
-        CleanupMessage::ToggleRemote => {
-            if cleanup.phase == Phase::Ready {
-                cleanup.delete_remote = !cleanup.delete_remote;
-            }
-            quiet(Task::none())
-        }
-        CleanupMessage::Confirm => confirm(state, ctx),
-        CleanupMessage::Deleted(generation, path, result) => {
+        CleanupDone::Deleted(generation, path, result) => {
             deleted(state, ctx, generation, path, *result)
         }
-        CleanupMessage::Undo => undo(state),
-        CleanupMessage::Undone(generation, results) => undone(state, ctx, generation, results),
-        CleanupMessage::Shut => {
-            if let Some(repo) = cleanup.group_of_cursor() {
-                cleanup.folded.insert(repo.clone());
-                cleanup.put_cursor_on_group(&repo);
-            }
-            quiet(scroll())
-        }
-        CleanupMessage::Expand => {
-            if let Some(Line::Group(repo)) = cleanup.cursor_line() {
-                cleanup.folded.remove(&repo);
-            }
-            quiet(Task::none())
-        }
-        CleanupMessage::Open => quiet(Task::none()),
+        CleanupDone::Undone(generation, results) => undone(state, ctx, generation, results),
     }
+}
+
+pub fn update(state: &mut State, message: CleanupMessage, ctx: &Ctx) -> Outcome {
+    match message {
+        CleanupMessage::Open => {
+            let targets = state.targets();
+            return open(state, targets, ctx);
+        }
+        CleanupMessage::OpenFor(path) => {
+            let targets = state.targets_of_row(&path);
+            return open(state, targets, ctx);
+        }
+        CleanupMessage::Undo => return undo(state),
+        CleanupMessage::Answered(is_yes) => return answered(state, is_yes, ctx),
+        CleanupMessage::Close => {
+            close(state);
+        }
+        CleanupMessage::ToggleKeep => {
+            if let Some(cleanup) = state.cleanup.as_mut() {
+                cleanup.keep_open = !cleanup.keep_open;
+            }
+        }
+        CleanupMessage::ToggleRemote => {
+            if let Some(cleanup) = state.cleanup.as_mut() {
+                cleanup.delete_remote ^= cleanup.phase == Phase::Ready;
+            }
+        }
+        CleanupMessage::Ask => {
+            if let Some(cleanup) = state.cleanup.as_mut() {
+                ask(cleanup);
+                return quiet(state.page.shut().map(Message::Page));
+            }
+        }
+    }
+    quiet(Task::none())
 }
 
 #[cfg(test)]
@@ -959,10 +871,8 @@ mod tests {
     #[test]
     fn only_ticked_entries_go_into_the_plan_and_remote_is_off_by_default() {
         let (mut cleanup, repo) = pane();
-        cleanup.toggle(Pick {
-            repo: repo.clone(),
-            offer: Offer::Branch("gone".to_owned()),
-        });
+        let rows = cleanup.rows(&repo);
+        cleanup.page.list_mut().toggle_row(rows.last().unwrap());
         let plan = cleanup.plan_for(&repo).unwrap_or_default();
         assert_eq!(plan.branches.len(), 1);
         assert_eq!(plan.worktrees.len(), 1);

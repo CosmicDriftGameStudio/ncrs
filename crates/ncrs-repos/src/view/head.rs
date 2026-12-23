@@ -7,6 +7,7 @@ use iced::widget::{container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::kit::{self, text_field, Check, GitAction, Tone};
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::repo_row::result_banner;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
@@ -14,10 +15,9 @@ use ncrs_ui_kit::theme::{font_size, size, spacing};
 use crate::bulk::BulkAction;
 use crate::cleanup::CleanupMessage;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 use crate::state::{Scope, State};
-use crate::update::FILTER_ID;
 
 pub fn title<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
@@ -39,8 +39,8 @@ pub fn title<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang.text(Msg::ReposSearchPlaceholder),
         state.filter(),
         FILTER_ID,
-        Some(Message::FilterChanged),
-        Message::FilterSubmitted,
+        Some(|typed| Message::Page(PageMessage::Typed(typed))),
+        Message::Page(PageMessage::Submitted),
         palette,
     );
     container(
@@ -50,19 +50,19 @@ pub fn title<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             Space::new().width(Length::Fill),
             kit::button(
                 ctx.lang.text(scan_label),
-                Some(Message::ScanNow),
+                Some(Message::Ui(Ui::ScanNow)),
                 Tone::Secondary,
                 palette,
             ),
             kit::button(
                 ctx.lang.text(Msg::ReposAdd),
-                Some(Message::AddRepo),
+                Some(Message::Ui(Ui::AddRepo)),
                 Tone::Secondary,
                 palette,
             ),
             kit::button(
                 ctx.lang.text(Msg::ReposClone),
-                ctx.actions_available.then_some(Message::CloneOpen),
+                ctx.actions_available.then_some(Message::Ui(Ui::CloneOpen)),
                 Tone::Secondary,
                 palette,
             ),
@@ -127,18 +127,30 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             BulkAction::Both => (GitAction::SwitchAndPull, Msg::ReposActionBoth),
             BulkAction::Push => (GitAction::Push, Msg::GitViewToolbarPush),
         };
-        git_button(git_action, None, what, shortcut, Message::Bulk(action))
+        git_button(
+            git_action,
+            None,
+            what,
+            shortcut,
+            Message::Ui(Ui::Bulk(action)),
+        )
     };
     let marked = state.marked_repos().len();
     let mut line = row![]
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center);
-    let scope_label = fill_template(
-        ctx.lang.text(Msg::ReposScopeLabel),
-        &[("{what}", &scope_text(scope, &targets, ctx))],
-    );
+    let clean_up = ctx
+        .lang
+        .text(Msg::ReposToolbarCleanup)
+        .trim_end_matches('\u{2026}');
+    let has_targets = !targets.is_empty();
+    let scope_label = has_targets.then(|| {
+        let what = scope_text(scope, &targets, ctx);
+        let label = fill_template(ctx.lang.text(Msg::ReposScopeLabel), &[("{what}", &what)]);
+        page_line(label, font_size::BODY, palette.dim_text)
+    });
     line = line
-        .push(page_line(&scope_label, font_size::BODY, palette.dim_text))
+        .push(scope_label)
         .push(bulk(BulkAction::Fetch, Shortcut::Fetch))
         .push(bulk(BulkAction::SwitchToDefault, Shortcut::SwitchToDefault))
         .push(bulk(BulkAction::PullFastForward, Shortcut::PullFastForward))
@@ -146,20 +158,18 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .push(bulk(BulkAction::Push, Shortcut::Push))
         .push(git_button(
             GitAction::CleanUp,
-            Some(format!(
-                "{} {}",
-                ctx.lang
-                    .text(Msg::ReposToolbarCleanup)
-                    .trim_end_matches('\u{2026}'),
-                targets.len()
-            )),
+            Some(if has_targets {
+                format!("{clean_up} {}", targets.len())
+            } else {
+                clean_up.to_owned()
+            }),
             Msg::ReposToolbarCleanup,
             Shortcut::CleanUp,
-            Message::Cleanup(CleanupMessage::Open),
+            Message::Ui(Ui::Cleanup(CleanupMessage::Open)),
         ))
         .push(kit::button(
             ctx.lang.text(Msg::ReposOpenInTabs),
-            (marked > 0 && !busy).then_some(Message::OpenInTabs),
+            (marked > 0 && !busy).then_some(Message::Ui(Ui::OpenInTabs)),
             Tone::Secondary,
             palette,
         ))
@@ -178,7 +188,7 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             } else {
                 Check::Off
             },
-            Some(Message::OnlyNeedingActionToggled),
+            Some(Message::Ui(Ui::OnlyNeedingActionToggled)),
             palette,
         ),
         page_line(
@@ -196,7 +206,7 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             } else {
                 Check::Off
             },
-            Some(Message::ShowWorktreesToggled),
+            Some(Message::Ui(Ui::ShowWorktreesToggled)),
             palette,
         ),
         page_line(
@@ -223,11 +233,12 @@ pub fn banner<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mess
     } else {
         Msg::ReposOnlyProblems
     };
-    let failed = !run.failed().is_empty() && ctx.actions_available;
+    let can_switch = run.only_problems() || run.has_problems();
+    let failed = !run.failed().is_empty() && ctx.actions_available && state.cleanup.is_none();
     let buttons = row![
         kit::button(
             ctx.lang.text(problems),
-            Some(Message::OnlyProblemsToggled),
+            can_switch.then_some(Message::Ui(Ui::OnlyProblemsToggled)),
             Tone::Secondary,
             palette,
         ),
@@ -237,7 +248,7 @@ pub fn banner<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mess
                 ctx.lang.text(Msg::ReposRetryFailed),
                 ctx.keys.label(Shortcut::RetryFailed)
             ),
-            failed.then_some(Message::RetryFailed),
+            failed.then_some(Message::Ui(Ui::RetryFailed)),
             Tone::Secondary,
             palette,
         ),
@@ -248,6 +259,6 @@ pub fn banner<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mess
         ctx.lang,
         palette,
         Some(buttons.into()),
-        Message::CloseResult,
+        Message::Ui(Ui::CloseResult),
     ))
 }

@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_git::{
-    ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
-    CleanupTarget, CleanupWorktree,
+    ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupResult,
+    CleanupRow, CleanupTarget, CleanupWorktree,
 };
 use ncrs_git_view::actions::{Dialog, Operation};
 use ncrs_git_view::cleanup::{CleanupDialog, CleanupMessage, Phase, Pick};
@@ -105,6 +105,14 @@ fn the_list_comes_with_everything_ticked_and_the_remote_off() {
     assert_eq!(shown.phase, Phase::Ready);
     assert_eq!(shown.ticked.len(), 3);
     assert!(!shown.delete_remote);
+    let with_remote = CleanupDialog {
+        delete_remote: true,
+        ..shown.clone()
+    };
+    assert_eq!(
+        shown.remote_count(),
+        with_remote.plan().remote_branches().count()
+    );
     assert_eq!(state.actions.busy, None);
 }
 
@@ -167,6 +175,7 @@ fn confirming_starts_the_deletion_but_never_with_nothing_ticked() {
         Message::Cleanup(CleanupMessage::Confirm),
         &ctx(),
     );
+    let _ = update(&mut state, Message::ConfirmDialog, &ctx());
     assert_eq!(dialog(&state).phase, Phase::Deleting);
     assert_eq!(state.actions.busy, Some(Operation::Branch));
 }
@@ -200,6 +209,7 @@ fn a_finished_deletion_reports_each_row_and_hands_the_folders_to_the_app() {
         Message::Cleanup(CleanupMessage::Confirm),
         &ctx(),
     );
+    let _ = update(&mut state, Message::ConfirmDialog, &ctx());
     let plan = dialog(&state).plan();
     let report = CleanupReport {
         rows: vec![
@@ -229,10 +239,12 @@ fn a_finished_deletion_reports_each_row_and_hands_the_folders_to_the_app() {
     );
     let shown = dialog(&state);
     assert_eq!(shown.phase, Phase::Done);
-    assert_eq!(shown.deleted_count(), 2);
-    assert!(shown
-        .result_of(&Pick::Branch("fix/a".to_owned()))
-        .is_some_and(Result::is_err));
+    let counts = shown.result_counts();
+    assert_eq!((counts.deleted, counts.failed), (2, 1));
+    assert!(matches!(
+        shown.result_of(&Pick::Branch("fix/a".to_owned())),
+        Some(CleanupResult::Failed(_))
+    ));
     // Enter on the finished dialog closes it.
     let _ = update(
         &mut state,
@@ -304,4 +316,101 @@ fn the_clean_up_key_is_alt_command_a_and_can_be_rebound() {
     let chord = Shortcut::CleanUp.default_chord(Modifiers::COMMAND).unwrap();
     assert_eq!(chord.0, Modifiers::COMMAND | Modifiers::ALT);
     assert_eq!(chord.1, Key::Character("a".into()));
+}
+
+/// A press as the app hands it to the tab; Escape comes from the app itself.
+fn press(state: &mut State, named: Named) {
+    let found = if named == Named::Escape {
+        Some(Message::Escape)
+    } else {
+        git_view_key(
+            &GitKeys::default(),
+            &Key::Named(named),
+            Modifiers::empty(),
+            state.key_context(),
+            false,
+        )
+    };
+    if let Some(message) = found {
+        let _ = update(state, message, &ctx());
+    }
+}
+
+#[test]
+fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
+    let mut state = tab();
+    open_and_scan(&mut state);
+    let ticked = dialog(&state).ticked.clone();
+
+    press(&mut state, Named::Enter);
+    assert!(matches!(dialog(&state).phase, Phase::Asking(_)));
+    press(&mut state, Named::Enter);
+    assert_eq!(dialog(&state).phase, Phase::Ready);
+    assert_eq!(state.actions.busy, None);
+
+    press(&mut state, Named::Enter);
+    press(&mut state, Named::Escape);
+    assert_eq!(dialog(&state).phase, Phase::Ready);
+    assert_eq!(dialog(&state).ticked, ticked);
+    assert_eq!(state.actions.busy, None);
+
+    press(&mut state, Named::Enter);
+    press(&mut state, Named::Tab);
+    state.actions.busy = Some(Operation::Fetch);
+    press(&mut state, Named::Enter);
+    assert!(
+        matches!(dialog(&state).phase, Phase::Asking(_)),
+        "another job runs, so nothing would delete"
+    );
+    state.actions.busy = None;
+    press(&mut state, Named::Enter);
+    assert_eq!(dialog(&state).phase, Phase::Deleting);
+    assert_eq!(state.actions.busy, Some(Operation::Branch));
+
+    press(&mut state, Named::Escape);
+    assert_eq!(
+        dialog(&state).phase,
+        Phase::Deleting,
+        "the result is still to come"
+    );
+}
+
+#[test]
+fn a_dialog_with_a_field_the_picker_and_a_commit_field_take_text_a_question_does_not() {
+    let nothing = KeyContext::default;
+    let dialog = KeyContext {
+        dialog_open: true,
+        ..nothing()
+    };
+    for open in [
+        dialog,
+        KeyContext {
+            filter_focused: true,
+            ..nothing()
+        },
+        KeyContext {
+            picker_open: true,
+            ..nothing()
+        },
+        KeyContext {
+            commit_field: true,
+            ..nothing()
+        },
+    ] {
+        assert!(open.takes_text(), "{open:?}");
+        assert!(!open.takes_menu_key(), "{open:?}");
+    }
+    for closed in [
+        nothing(),
+        KeyContext {
+            question_open: true,
+            ..dialog
+        },
+        KeyContext {
+            cleanup_open: true,
+            ..dialog
+        },
+    ] {
+        assert!(!closed.takes_text(), "{closed:?}");
+    }
 }

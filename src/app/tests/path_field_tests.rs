@@ -151,6 +151,31 @@ fn escape_click_outside_and_other_actions_end_the_editing() {
     }
 }
 
+#[tokio::test]
+async fn a_dialog_that_opens_over_the_field_gets_the_first_escape() {
+    let mut app = App::with_fixed_panels();
+    open(&mut app);
+    app.panels.left.selected = 1;
+    drop(app.update(Message::Delete { permanent: false }));
+    assert!(app.ops.delete_dialog.is_some());
+    assert_eq!(app.panels.path_field, None);
+    assert!(!app.prompt_key_state().path_editing);
+}
+
+#[tokio::test]
+async fn another_page_over_the_field_gets_the_keys() {
+    let mut app = App::with_fixed_panels();
+    drop(app.update(Message::OpenRepos));
+    for page in [Message::ShowTab(ShownTab::Repos), Message::OpenRepos] {
+        drop(app.update(Message::ShowTab(ShownTab::Panels)));
+        open(&mut app);
+        assert!(app.prompt_key_state().path_editing);
+        drop(app.update(page));
+        assert_eq!(app.shown_tab, ShownTab::Repos);
+        assert!(!app.prompt_key_state().path_editing);
+    }
+}
+
 #[test]
 fn while_editing_the_panels_get_no_keys_but_quit() {
     let mut app = App::with_fixed_panels();

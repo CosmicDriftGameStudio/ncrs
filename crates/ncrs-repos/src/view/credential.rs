@@ -6,7 +6,7 @@ use ncrs_ui_kit::credential_dialog::{CredentialDialog, CredentialKind};
 
 use crate::credential::Credential;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{CredentialMessage, Message};
 
 pub fn dialog<'a>(ask: &'a Credential, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let id = ask.id;
@@ -18,9 +18,11 @@ pub fn dialog<'a>(ask: &'a Credential, ctx: ViewCtx<'a>) -> Element<'a, Message>
             PromptKind::Confirm => CredentialKind::Confirm,
         },
         typed: ask.typed.expose(),
-        on_input: move |typed: String| Message::CredentialTyped(id, Secret::new(typed)),
-        send: Message::CredentialSend(id),
-        cancel: Message::CredentialCancel(id),
+        on_input: move |typed: String| {
+            Message::Credential(CredentialMessage::Typed(id, Secret::new(typed)))
+        },
+        send: Message::Credential(CredentialMessage::Send(id)),
+        cancel: Message::Credential(CredentialMessage::Cancel(id)),
     }
     .view(ctx.window, ctx.lang, ctx.palette)
 }

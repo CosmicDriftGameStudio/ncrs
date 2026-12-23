@@ -4,6 +4,54 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Repos tab: the status bar names the keys that work right now, marked
+  repositories are purple as in the file panes, and an empty list says why it is
+  empty. `Esc` closes the tab, `Tab` reaches every area, `←` and `→` fold a
+  group, and `Home` and `End` work in the menu of a row.
+- Cleaning up branches and worktrees asks before it deletes, in the Git tab and
+  in the Repos tab. It names what undo does not bring back.
+- Git tab: a question about something undo cannot bring back starts on "Cancel".
+
+### Fixed
+
+- `/` and `*` work on keyboards that type them with Shift, such as the German
+  one.
+- macOS: `F3`, `F5`, `⌘V` and other keys of the menu bar no longer act on the file
+  panes while another tab or the trash is in front.
+- `Esc` in the command palette and the command line, and in the filter of the
+  system monitor, does one thing and not two.
+- A tap on `⌥` opens no menu behind a dialog or the trash, nor while you write a
+  commit message.
+- While the trash hides the file pane, no command reaches the hidden file, neither from
+  the function bar nor from the command list.
+- The path field, a rename and the command line close when another page comes to the
+  front, so the first `Esc` and the arrow keys work there at once.
+- Git clean-up: the number of server branches includes those of worktrees.
+- Repos clean-up: undo brings deleted branches back after you closed the result,
+  as the page says. Closing it used to lose them.
+- Clean-up of branches: a branch that could not be deleted on the server is
+  reported as still being there, with the reason. It used to say "deleted".
+- Git clean-up: the dialog stays open while it deletes, so the result is not lost.
+  A server that does not answer ends the wait after five minutes.
+- Git tab: while a question is open, the status bar names the keys of the question.
+- Repos tab: "Retry failed" rests while the clean-up is open, so nothing pulls into
+  a repository that is just being cleaned up.
+- Repos tab: the folder of a deleted worktree leaves the list and does not come
+  back as "not reachable".
+- Repos tab: a fetch says how far a branch is behind and no longer claims the
+  commits were taken over, and an action started right after the tab opened waits
+  for the repositories to be read and does not report them as failed.
+- Repos tab: back from a Git tab the list shows what you did there, and an open
+  Git tab shows what an action in the Repos tab did.
+- Repos tab: the numbers in the head, the box over the list and "Only problems"
+  with "Retry failed" count and show the right repositories.
+- Lists scroll with the cursor at once. After `End`, `Page Down` and similar keys
+  the list used to follow only with the next key.
+
 ## [2.0.7] — 2026-12-22
 
 ### Fixed

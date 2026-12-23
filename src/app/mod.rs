@@ -542,6 +542,8 @@ pub struct PromptKeyState {
     pub git_keys: Arc<ncrs_git_view::GitKeys>,
     /// A prompt is open, so keys belong to it.
     pub open: bool,
+    /// `InputState` answers an Escape no field took, so the routing does not.
+    pub escape_answered: bool,
     /// A job is running, so Escape stops it rather than doing nothing.
     pub job_running: bool,
     /// The config error is up, so Escape dismisses it.
@@ -600,71 +602,14 @@ pub struct PromptKeyState {
     pub connect_dialog: bool,
     /// A dialog of the folder comparison is up: Enter confirms, Escape closes it.
     pub compare_dialog: bool,
-    /// The settings tab is up, so the panel keys are inert and Escape closes it.
-    pub settings: bool,
-    /// The System page is up: its keys are the list's, and Escape closes it.
-    pub monitor: bool,
-    /// Its filter field has the focus: it types the letters.
-    pub monitor_filter: bool,
-    /// Its kill question is up.
-    pub monitor_dialog: bool,
-    /// Its context menu is up.
-    pub monitor_menu: bool,
-    /// The drive list of the System page has the cursor.
-    pub monitor_drive_focused: bool,
-    /// The handle of the System page that has the keys.
-    pub monitor_bar_focused: Option<ncrs_monitor::Split>,
-    /// The viewer tab is up: its keys scroll and Escape closes it.
-    pub viewer: bool,
-    /// The viewer shows Markdown, so Tab switches rendered and source.
-    pub viewer_markdown: bool,
-    /// The notes tab is up: its keys move in the tree and Escape leaves it.
-    pub notes: bool,
-    /// Who has the keys of the notes tab: the tree, the editor, a question or a menu.
-    pub notes_keys: ncrs_notes::KeyMode,
-    /// The filing tab is up: its keys move in the list and pick a folder.
-    pub filing: bool,
-    /// What the keys of the filing tab depend on.
-    pub filing_keys: ncrs_filing_view::KeyFacts,
-    /// A Git tab is up: its keys move in its lists and Escape goes back.
-    pub git: Option<GitTabId>,
-    /// The Repos tab is up: its keys move in the list and Escape goes back.
-    pub repos: bool,
-    /// The Repos tab has a text field: the filter with the focus or the clone dialog.
-    pub repos_text: bool,
-    /// The Repos tab shows its context menu.
-    pub repos_menu: bool,
+    /// The page that has the keys, over the panels and under the dialogs.
+    pub page: Option<KeyPage>,
     /// The keys of the Repos tab, shared like the keymap.
     pub repos_keys: Arc<ncrs_repos::ReposKeys>,
-    /// The Mail tab is up: its keys move in the list and Escape goes back.
-    pub mail: bool,
-    /// The Mail tab has the delete question up.
-    pub mail_confirm: bool,
-    /// The Mail tab has the folder choice for a move up.
-    pub mail_move: bool,
-    /// The Mail tab has the menu of a row up.
-    pub mail_menu: bool,
-    /// The Mail tab has the list of mailboxes open.
-    /// The Mail tab has the form that writes a mail up.
-    pub mail_compose: bool,
-    /// The form asks whether to keep the draft.
-    pub mail_draft_ask: bool,
-    /// The form shows proposals for an address.
-    pub mail_suggestions: bool,
     /// The keys of the Mail tab, shared like the keymap.
     pub mail_keys: Arc<ncrs_mail_view::MailKeys>,
-    /// The Platz tab is up: its keys move in the list and Escape goes back.
-    pub space: bool,
-    /// The Platz tab has the filter with the keyboard.
-    pub space_filter: bool,
-    /// The Platz tab shows its context menu.
-    pub space_menu: bool,
-    /// The Platz tab shows its confirm.
-    pub space_confirm: bool,
     /// The keys of the Platz tab, shared like the keymap.
     pub space_keys: Arc<ncrs_space_view::SpaceKeys>,
-    /// What the Git tab is doing as far as its keys care: filter, diff, dialog, picker, area.
-    pub git_context: ncrs_git_view::KeyContext,
     /// The delete dialog is up, so keys answer it.
     pub delete_dialog: DeleteKeys,
     /// The question before a file that can run is opened is up, so keys answer it.
@@ -689,38 +634,10 @@ pub struct PromptKeyState {
     pub confirm_again: bool,
     /// The dialog of Hermes that has the keys, if one is up.
     pub hermes_dialog: HermesDialogKeys,
-    /// The activity page is the settings page on show: Enter on it follows what waits.
-    pub activity_page: bool,
-    /// The dialog of a report is up over the settings: it has keys of its own for the hits.
-    pub saved_query_edit: bool,
-    /// The activity page is on show: "/" filters it and Tab switches its view.
-    pub activity_open: bool,
-    /// The read errors page is on show: R reads the file under the cursor again, ⌘C copies its
-    /// message and Shift+Right opens every group.
-    pub read_errors_open: bool,
-    /// The menu of the row of a tag is up on the tags page: the arrows and Enter are its.
-    pub tags_menu: bool,
-    /// The Appearance or Index page is on show: Backspace takes the color row under the keyboard back, or
-    /// removes the folder row.
-    pub appearance_page: bool,
     /// Whether the operation is running; keys are ignored then.
     pub busy: bool,
     /// The name typed so far.
     pub typed: std::sync::Arc<str>,
-}
-
-impl PromptKeyState {
-    /// The viewer, the notes or the System page is up and takes the keys.
-    pub fn shows_viewer_or_monitor(&self) -> bool {
-        self.viewer
-            || self.monitor
-            || self.notes
-            || self.filing
-            || self.repos
-            || self.space
-            || self.mail
-            || self.git.is_some()
-    }
 }
 
 impl Default for PromptKeyState {
@@ -729,6 +646,7 @@ impl Default for PromptKeyState {
             keymap: Keymap::built_in(),
             git_keys: Arc::default(),
             open: false,
+            escape_answered: false,
             job_running: false,
             config_error: false,
             conflict_open: false,
@@ -756,38 +674,10 @@ impl Default for PromptKeyState {
             trial_dialog: false,
             connect_dialog: false,
             compare_dialog: false,
-            settings: false,
-            monitor: false,
-            monitor_filter: false,
-            monitor_dialog: false,
-            monitor_menu: false,
-            monitor_drive_focused: false,
-            monitor_bar_focused: None,
-            viewer: false,
-            viewer_markdown: false,
-            notes: false,
-            notes_keys: ncrs_notes::KeyMode::Tree,
-            filing: false,
-            filing_keys: ncrs_filing_view::KeyFacts::default(),
-            git: None,
-            repos: false,
-            repos_text: false,
-            repos_menu: false,
+            page: None,
             repos_keys: Arc::default(),
-            mail: false,
-            mail_confirm: false,
-            mail_move: false,
-            mail_menu: false,
-            mail_compose: false,
-            mail_draft_ask: false,
-            mail_suggestions: false,
             mail_keys: Arc::default(),
-            space: false,
-            space_filter: false,
-            space_menu: false,
-            space_confirm: false,
             space_keys: Arc::default(),
-            git_context: ncrs_git_view::KeyContext::default(),
             delete_dialog: DeleteKeys::default(),
             open_file_dialog: false,
             quit_dialog: false,
@@ -800,12 +690,6 @@ impl Default for PromptKeyState {
             context_submenu: false,
             confirm_again: false,
             hermes_dialog: HermesDialogKeys::default(),
-            activity_page: false,
-            saved_query_edit: false,
-            activity_open: false,
-            read_errors_open: false,
-            tags_menu: false,
-            appearance_page: false,
             busy: false,
             typed: Arc::default(),
         }

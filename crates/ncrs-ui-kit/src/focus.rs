@@ -1,9 +1,10 @@
 use iced::Task;
 
 /// Takes the keyboard focus from the field that has it, so the keys go to the
-/// panels again.
+/// panels again: the focus goes to a field that does not exist. A task that waits for its answer
+/// (`operate`) would let what is chained to it, the focus of another field, come after the drawing.
 pub fn release_focus<T: Send + 'static>() -> Task<T> {
-    iced::advanced::widget::operate(iced::advanced::widget::operation::focusable::unfocus())
+    iced::widget::operation::focus(iced::widget::Id::unique())
 }
 
 /// Whether a text field has the keyboard, asked of the widgets themselves.

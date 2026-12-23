@@ -2,10 +2,11 @@
 
 use ncrs_git::{ForcePushPlan, PullStrategy};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::kit::{paragraph, Tone};
+use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{MenuRow, PopupEntry};
 
-use super::overlay::dialog_frame;
+use super::overlay::{asking, Asked};
 use crate::actions::ForceBlock;
 use crate::ctx::ViewCtx;
 use crate::message::Message;
@@ -66,8 +67,12 @@ pub fn rows(
     rows
 }
 
-/// What the force push replaces, in words; Enter cancels, the button does it.
-pub fn force_push_dialog<'a>(plan: &ForcePushPlan, ctx: ViewCtx<'a>) -> iced::Element<'a, Message> {
+/// What the force push replaces, in words.
+pub fn force_push_dialog<'a>(
+    plan: &ForcePushPlan,
+    buttons: Buttons,
+    ctx: ViewCtx<'a>,
+) -> iced::Element<'a, Message> {
     let lang = ctx.lang;
     let names = [
         ("{remote}", plan.remote.as_str()),
@@ -87,12 +92,15 @@ pub fn force_push_dialog<'a>(plan: &ForcePushPlan, ctx: ViewCtx<'a>) -> iced::El
         text.push_str("\n\u{2022} ");
         text.push_str(title);
     }
-    dialog_frame(
-        &fill_template(lang.text(Msg::GitViewAskForcePush), &names),
-        paragraph(text, ctx.palette),
-        lang.text(Msg::GitViewAskForcePushConfirm),
-        Some(Message::ConfirmDialog),
-        Tone::Danger,
+    asking(
+        Asked {
+            title: fill_template(lang.text(Msg::GitViewAskForcePush), &names),
+            body: text,
+            list: None,
+            confirm: lang.text(Msg::GitViewAskForcePushConfirm),
+            tone: Tone::Danger,
+        },
+        buttons,
         ctx,
     )
 }

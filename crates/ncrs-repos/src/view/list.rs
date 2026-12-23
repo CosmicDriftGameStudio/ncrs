@@ -1,33 +1,33 @@
 //! The groups and rows of the list, in both shapes: the list itself and the
 //! list of a run, where the last column holds the result.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::widget::{column, container, mouse_area};
 use iced::{Element, Length, Padding};
-use ncrs_i18n::{fill_template, Msg};
+use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
-use ncrs_ui_kit::git_state::{outcome_mark, outcome_mark_inked};
-use ncrs_ui_kit::kit::{self, Check, Tone};
-use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
+use ncrs_ui_kit::git_state::outcome_mark_inked;
+use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::repo_row::{
-    path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumn,
-    RepoColumns, RepoRow,
+    label_on_row, path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag,
+    RepoColumn, RepoColumns, RepoRow,
 };
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
+use ncrs_ui_kit::theme::git::filled_row_ink;
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
-use crate::message::Message;
-use crate::panes::Layout;
+use crate::message::{Message, Ui};
+use crate::panes::{Area, Layout};
 use crate::resize::{pane_of, shown_widths};
-use crate::rows::{name_of, Group, GroupKey, Row, RowKind};
+use crate::rows::{self, name_of, Group, GroupKey, RepoStop, Row, RowKind};
 use crate::state::State;
 use crate::summary::Reading;
-use crate::update::LIST_ID;
 
 /// The widest a location gets before its start is cut.
 const LOCATION_CHARS: usize = 52;
@@ -89,24 +89,30 @@ fn fetched_text(reading: Option<&Reading>, ctx: ViewCtx<'_>) -> String {
 }
 
 fn result_cell<'a>(
-    cursor: bool,
+    is_cursor: bool,
+    is_marked: bool,
     path: &Path,
     state: &'a State,
     ctx: ViewCtx<'a>,
 ) -> Option<Element<'a, Message>> {
     let outcome = state.run()?.result(path)?;
     // The cell is as wide as the "Cleanable" column; what git said is in the log.
-    Some(if cursor {
-        outcome_mark_inked(outcome.kind(), ctx.lang, ctx.palette.cursor_text)
-    } else {
-        outcome_mark(outcome.kind(), ctx.lang, ctx.palette)
-    })
+    let kind = outcome.kind();
+    let own = kind.color(ctx.palette);
+    Some(label_on_row(
+        ctx.palette,
+        is_cursor,
+        is_marked,
+        own,
+        spacing::XS,
+        |ink| outcome_mark_inked(kind, ctx.lang, ink),
+    ))
 }
 
 fn one_row<'a>(
     row: &Row,
     state: &'a State,
-    cursor: Option<&PathBuf>,
+    cursor: Option<&RepoStop>,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let path = row.path.clone();
@@ -137,17 +143,12 @@ fn one_row<'a>(
         ),
         None => (Vec::new(), Vec::new()),
     };
-    let list_has_keys = state
-        .cleanup
-        .as_ref()
-        .is_none_or(|cleanup| cleanup.list_focus);
-    let is_cursor = cursor == Some(&path) && list_has_keys;
-    let note_ink = if is_cursor {
-        ctx.palette.cursor_text
-    } else {
-        ctx.palette.text
-    };
-    let result = result_cell(is_cursor, &row.owner, state, ctx).filter(|_| !is_worktree);
+    let stop = RepoStop::Row(path.clone());
+    let is_cursor = cursor == Some(&stop);
+    let is_marked = !is_worktree && state.is_marked(&path);
+    let on_fill = filled_row_ink(ctx.palette, is_cursor, is_marked);
+    let note_ink = on_fill.unwrap_or(ctx.palette.text);
+    let result = result_cell(is_cursor, is_marked, &row.owner, state, ctx).filter(|_| !is_worktree);
     let actions = if result.is_some() {
         result
     } else if let Some(count) =
@@ -157,7 +158,7 @@ fn one_row<'a>(
     } else if unreachable {
         Some(kit::button(
             ctx.lang.text(Msg::ReposRemove),
-            Some(Message::RowRemoved(path.clone())),
+            Some(Message::Ui(Ui::RowRemoved(path.clone()))),
             Tone::Secondary,
             ctx.palette,
         ))
@@ -176,64 +177,62 @@ fn one_row<'a>(
             fetched_text(reading, ctx)
         },
         favourite: !is_worktree && state.store().is_favourite(&path),
-        checked: !is_worktree && state.is_marked(&path),
+        checked: is_marked,
         cursor: is_cursor,
         worktree: is_worktree,
         unreachable,
-        on_toggle: (!is_worktree).then(|| Message::RowToggled(path.clone())),
-        on_favourite: (!is_worktree).then(|| Message::FavouriteClicked(path.clone())),
-        on_standing: is_run.then(|| Message::ShowDetails(path.clone())),
+        on_toggle: (!is_worktree).then(|| Message::Page(PageMessage::Ticked(stop.clone()))),
+        on_favourite: (!is_worktree).then(|| Message::Ui(Ui::FavouriteClicked(path.clone()))),
+        on_standing: is_run.then(|| Message::Ui(Ui::ShowDetails(path.clone()))),
         actions,
     };
     let built = repo_row(item, columns(state, ctx), ctx.lang, ctx.palette);
-    let framed = if is_cursor {
-        container(built).id(FOCUSED_ROW_ID).into()
-    } else {
-        built
-    };
-    mouse_area(framed)
-        .on_press(Message::RowPressed(path.clone()))
-        .on_enter(Message::Hovered(Some(path.clone())))
-        .on_exit(Message::Hovered(None))
-        .on_right_press(Message::OpenMenuAt(path.clone()))
-        .on_double_click(Message::RowOpened(path))
+    mouse_area(list_row(built, is_cursor))
+        .on_press(Message::Page(PageMessage::Pressed(stop.clone())))
+        .on_right_press(Message::Page(PageMessage::MenuAt(stop.clone())))
+        .on_double_click(Message::Page(PageMessage::Opened(stop)))
         .into()
 }
 
 fn group_view<'a>(
     group: &Group,
     state: &'a State,
-    cursor: Option<&PathBuf>,
+    cursor: Option<&RepoStop>,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let title = group_title(&group.key, ctx);
-    let mut body = column![section_head(
+    let stop = RepoStop::Group(group.key.clone());
+    let has_focus = cursor == Some(&stop);
+    let head = section_head(
         SectionHead {
             title: &title,
             count: group.count,
             open: group.open,
-            has_focus: false,
-            on_toggle: Message::GroupToggled(group.key.clone()),
+            has_focus,
+            on_toggle: Message::Page(PageMessage::Folded(stop)),
         },
         ctx.palette,
-    )];
+    );
+    let mut body = column![list_row(head, has_focus)];
     for row in &group.rows {
         body = body.push(one_row(row, state, cursor, ctx));
     }
     body.into()
 }
 
-fn all_checked(state: &State) -> Check {
-    let marked = state.marked_repos().len();
-    let repos = state
-        .groups()
-        .iter()
-        .map(|group| group.count)
-        .sum::<usize>();
-    match marked {
-        0 => Check::Off,
-        count if count >= repos => Check::On,
-        _ => Check::Mixed,
+/// Why the list is empty, and what brings the repositories back.
+fn empty_text(state: &State, lang: Language) -> String {
+    let has_repos = !state.store().repos.is_empty();
+    let filled = |text, slot, value| fill_template(lang.text(text), &[(slot, value)]);
+    if has_repos && !state.filter().is_empty() {
+        filled(Msg::ReposEmptyFilter, "{filter}", state.filter())
+    } else if has_repos && state.only_needing_action() {
+        let switch = lang.text(Msg::ReposOnlyNeedsAction);
+        filled(Msg::ReposEmptyNoAction, "{switch}", switch)
+    } else if state.is_scanning() {
+        lang.text(Msg::ReposEmptyScanning).to_owned()
+    } else {
+        lang.text(Msg::ReposEmpty).to_owned()
     }
 }
 
@@ -249,8 +248,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         columns(state, ctx),
         ctx.lang,
         ctx.palette,
-        all_checked(state),
-        Some(Message::AllToggled),
+        state.page.list().check(&rows::stops(&state.open_groups())),
+        Some(Message::Page(PageMessage::AllTicked)),
         cleanable_title,
         Some(ColumnGrips {
             state: &state.split,
@@ -259,11 +258,17 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         }),
     ))
     .padding(Padding::from([0.0, spacing::PAGE_INSET]));
-    let cursor = state.cursor();
     let groups = state.groups();
+    let stops = rows::stops(&groups);
+    let cursor = state
+        .page
+        .list()
+        .cursor(&stops)
+        .filter(|_| state.is_area(Area::List))
+        .map(|stop| &stop.key);
     let body: Element<'a, Message> = if groups.is_empty() {
         container(page_line(
-            ctx.lang.text(Msg::ReposEmpty),
+            empty_text(state, ctx.lang),
             font_size::BODY,
             ctx.palette.dim_text,
         ))
@@ -273,30 +278,28 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         column(
             groups
                 .iter()
-                .map(|group| group_view(group, state, cursor.as_ref(), ctx)),
+                .map(|group| group_view(group, state, cursor, ctx)),
         )
         .width(Length::Fill)
         .into()
     };
+    let has_cleanable = !is_run && !groups.is_empty();
     column![
         header,
-        page_scroll_tracked_padded(
-            LIST_ID,
+        scrolling_list(
+            &state.page,
             body,
             Padding::from([0.0, spacing::PAGE_INSET]),
-            Message::ListScrolled
+            Message::Page
         ),
-        footnote(is_run, state, ctx),
+        has_cleanable.then(|| footnote(state, ctx)),
     ]
     .height(Length::Fill)
     .into()
 }
 
 /// The note under the list, cut with `…` where the list is too narrow for it.
-fn footnote<'a>(is_run: bool, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    if is_run {
-        return iced::widget::Space::new().into();
-    }
+fn footnote<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let list_width = ctx.window.width
         - Layout::of(state, ctx.window, ctx.panes)
             .cleanup_room()

@@ -158,14 +158,8 @@ pub fn dialog<'a>(ask: &'a FilingAsk, state: &'a State, ctx: ViewCtx<'a>) -> Ele
             body,
             note: None,
             list: Some(rows(ask, state, ctx)),
-            cancel: ConfirmButton {
-                label: ctx.lang.text(Msg::DialogCancel),
-                key: Some(ESCAPE_KEY.to_owned()),
-            },
-            confirm: ConfirmButton {
-                label: ctx.lang.text(Msg::MailViewFilingConfirm),
-                key: None,
-            },
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewFilingConfirm), None),
             tone: Tone::Primary,
             focus: ConfirmFocus::Confirm,
             on_cancel: Message::CloseMenu,

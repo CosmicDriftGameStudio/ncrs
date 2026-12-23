@@ -8,6 +8,8 @@ use iced::Task;
 use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::question::Answer;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_to_child};
 use ncrs_ui_kit::theme::size;
 
@@ -91,6 +93,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::DiffLoaded(generation, result) => diff_loaded(state, ctx, generation, *result),
         Message::FilterChanged(filter) => {
+            state.filter_focused = true;
             state.filter = filter;
             state.limit = PAGE;
             state.commit_anchor = None;
@@ -296,6 +299,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::BlameScrolled(_)
         | Message::FileMenu(_)) => file_views::handle(state, file, ctx),
         Message::Cleanup(request) => crate::cleanup::update(state, request),
+        Message::QuestionKey(key) => question_key(state, key, ctx),
         Message::ConfirmDialog if matches!(state.actions.dialog, Some(Dialog::Tag(_))) => {
             commit_menu::handle(state, Message::CreateTag, ctx)
         }
@@ -683,10 +687,13 @@ fn activate_sidebar(state: &mut State, index: usize) -> Outcome {
 
 fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     if state.actions.dialog_open() {
-        if let Some(Dialog::Ask(question)) = &state.actions.dialog {
-            if question.enter_is_safe() {
-                return handlers::act(state, Message::CloseDialog, ctx);
-            }
+        if state
+            .actions
+            .dialog
+            .as_ref()
+            .is_some_and(Dialog::is_question)
+        {
+            return question_key(state, PageKey::Enter, ctx);
         }
         if matches!(state.actions.dialog, Some(Dialog::Tag(_))) {
             return commit_menu::handle(state, Message::CreateTag, ctx);
@@ -906,6 +913,17 @@ fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
         shown.hunk.saturating_sub(1)
     };
     scroll_to_hunk(state)
+}
+
+fn question_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    let Some(buttons) = state.actions.dialog.as_mut().and_then(Dialog::buttons_mut) else {
+        return quiet(Task::none());
+    };
+    match buttons.key(key) {
+        Answer::Yes => handlers::act(state, Message::ConfirmDialog, ctx),
+        Answer::No => handlers::act(state, Message::CloseDialog, ctx),
+        Answer::Open => quiet(Task::none()),
+    }
 }
 
 pub fn scroll_to_hunk(state: &State) -> Task<Message> {

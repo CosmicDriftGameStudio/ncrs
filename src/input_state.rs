@@ -1,8 +1,7 @@
 //! The two input sources the keyboard route cannot see: the Option tap and the
 //! pointer.
 
-use crate::app::{hermes_dialog_key, HermesDialogKeys};
-use crate::messages::GitTabId;
+use crate::app::{hermes_dialog_key, HermesDialogKeys, KeyPage};
 use crate::messages::MenuMessage;
 use crate::messages::OpsMessage;
 use iced::keyboard::{self, key::Named, Key, Modifiers};
@@ -11,10 +10,9 @@ use iced::{event, mouse, window, Point};
 use crate::messages::PanelMessage;
 use crate::messages::{
     CommandLineMessage, CommandPaletteMessage, KeyBindingsMessage, Message, PermissionsMessage,
-    QuickOpenMessage, SearchMessage, SettingsMessage, ShownTab, ThemeFetchMessage,
+    QuickOpenMessage, SearchMessage, ThemeFetchMessage,
 };
 use crate::transfer_dialog::TransferDialogMessage;
-use ncrs_settings::focus::FocusKey;
 
 /// A tap of Option (Alt) on its own: pressed and released with no other key,
 /// modifier or mouse button in between.
@@ -70,6 +68,8 @@ pub struct InputState {
     /// The search view is up and nothing is on top of it: Escape closes it,
     /// and an Option tap opens no menu on the panel it hides.
     pub search_open: bool,
+    /// The trash hides the panel, so an Option tap opens no menu on it.
+    pub trash_open: bool,
     /// A job is running, so Escape stops it before it closes the search.
     pub job_running: bool,
     /// Quick Open is up: Escape closes it, even with a job running, and an
@@ -91,51 +91,11 @@ pub struct InputState {
     /// The dialog of Hermes on top of everything: a captured Escape closes it
     /// as an uncaptured one does in the key routing.
     pub hermes_dialog: HermesDialogKeys,
-    /// The settings tab is up with nothing on top: Escape closes it, even from
-    /// its search field, and an Option tap opens no menu.
-    pub settings: bool,
-    /// The System page is up: an Option tap opens no menu on the panel it hides.
-    pub monitor: bool,
-    /// The filter field of the System page has the focus: it captures Escape.
-    pub monitor_filter: bool,
-    /// The System page is up with nothing over it and its filter field
-    /// without the focus: an Option tap opens the page's own menu.
-    pub monitor_menu: bool,
-    /// The viewer tab is up: an Option tap opens no menu on the panel it hides.
-    pub viewer: bool,
-    /// The notes tab is up with nothing over it: Escape is its own, whatever
-    /// field took it, and an Option tap opens no menu.
-    pub notes: bool,
-    /// The notes tab is up with the tree under the keys: an Option tap opens the menu of the row.
-    pub notes_menu_key: bool,
-    /// The filing tab is up and a name is typed in it: Escape leaves the field.
-    pub filing_renaming: bool,
-    /// A question is open in the filing tab: Escape leaves it alone.
-    pub filing_question: bool,
-    /// The filing tab is up with nothing over it: an Option tap opens no menu.
-    pub filing: bool,
-    /// The Git tab is up with nothing over it: Escape is its own.
-    pub git: Option<GitTabId>,
-    /// The Repos tab is up with nothing over it: Escape is its own.
-    pub repos: bool,
-    /// The Repos tab is up and neither a field nor its menu has the keys: an
-    /// Option tap opens the menu of the row, as in the panels.
-    pub repos_menu_key: bool,
-    /// The Mail tab is up with nothing over it: Escape is its own.
-    pub mail: bool,
-    /// The Platz tab is up with nothing over it: Escape is its own.
-    pub space: bool,
-    /// The Platz tab is up and neither the filter, its menu nor its confirm has the keys: an
-    /// Option tap opens the menu of the row.
-    pub space_menu_key: bool,
-    /// The tags page of the settings is up with nothing over it: an Option tap opens the menu of
-    /// the tag the keyboard is on.
-    pub tags_menu_key: bool,
-    /// The Mail tab is up and neither the delete question, the folder choice, the mailboxes nor
-    /// its row menu has the keys: an Option tap opens the menu of the row.
-    pub mail_menu_key: bool,
-    /// The same for the Git tab.
-    pub git_menu_key: bool,
+    /// The page that has the keys while no overlay is on top.
+    pub page: Option<KeyPage>,
+    /// A dialog or card lies over the page and takes Escape and the Option tap
+    /// from it.
+    pub page_covered: bool,
     /// A row is held with the left button: the pointer and the button decide
     /// whether it becomes a drag.
     pub panel_drag_armed: bool,
@@ -147,29 +107,41 @@ pub struct InputState {
 }
 
 impl InputState {
-    /// The overlay Escape closes, first match wins: the order is the stacking
-    /// order, so an overlay on top closes before the one below it.
-    fn closes_overlay(
-        &self,
-        key: &Key,
-        modifiers: Modifiers,
-        status: event::Status,
-    ) -> Option<Message> {
-        if !matches!(key, Key::Named(Named::Escape)) {
-            return None;
+    /// Whether [`Self::handle`] sends something for an Escape no field took. The key routing
+    /// sees that press too and then does not answer it.
+    pub fn answers_an_ignored_escape(&self) -> bool {
+        self.escape(Modifiers::empty(), event::Status::Ignored)
+            .is_some()
+    }
+
+    /// The one step Escape takes, first match wins.
+    fn escape(&self, modifiers: Modifiers, status: event::Status) -> Option<Message> {
+        if self.line_drag.is_some() {
+            return self.line_drag.clone();
+        }
+        if self.path_editing {
+            return Some(Message::Panel(PanelMessage::PathFieldCancel));
         }
         // Set only while it lies on top. An uncaptured Escape reaches it through
         // the key routing; answering that here too would close two dialogs.
         if status == event::Status::Captured {
-            if let Some(close) = hermes_dialog_key(self.hermes_dialog, key, modifiers) {
+            let escape = Key::Named(Named::Escape);
+            if let Some(close) = hermes_dialog_key(self.hermes_dialog, &escape, modifiers) {
                 return Some(close);
             }
         }
+        let uncovered = self.page.filter(|_| !self.page_covered);
+        // A field the page does not know of took the key and gave up the
+        // keyboard: that was the step.
+        let page_escape = uncovered
+            .filter(|page| status == event::Status::Ignored || page.takes_text())
+            .and_then(|page| page.escape());
+        if uncovered.is_some_and(|page| page.escape_goes_before_the_command_line())
+            && page_escape.is_some()
+        {
+            return page_escape;
+        }
         [
-            (
-                self.monitor_filter,
-                Message::Monitor(ncrs_monitor::MonitorMessage::Escape),
-            ),
             (
                 self.command_line,
                 Message::CommandLine(CommandLineMessage::Leave),
@@ -203,31 +175,43 @@ impl InputState {
                     ncrs_ops::BatchRenameMessage::Cancel,
                 )),
             ),
-            (
-                self.settings,
-                Message::Settings(SettingsMessage::FocusKey(FocusKey::Escape)),
-            ),
-            (self.notes, Message::Notes(ncrs_notes::Message::Escape)),
-            (self.repos, Message::Repos(ncrs_repos::Message::Escape)),
-            (self.mail, Message::Mail(ncrs_mail_view::Message::Escape)),
-            (self.space, Message::Space(ncrs_space_view::Message::Escape)),
-            (
-                self.git.is_some(),
-                Message::GitView(self.git.unwrap_or_default(), ncrs_git_view::Message::Escape),
-            ),
-            (
-                self.filing_renaming,
-                Message::FilingView(ncrs_filing_view::Message::RenameCancel),
-            ),
-            (
-                self.filing_question,
-                Message::FilingView(ncrs_filing_view::Message::QuestionLeave),
-            ),
-            // The plan stays; Escape only goes back to the panels.
-            (self.filing, Message::ShowTab(ShownTab::Panels)),
         ]
         .into_iter()
         .find_map(|(open, close)| open.then_some(close))
+        .or(page_escape)
+        // The search's text fields capture Escape, so the routing never sees
+        // it there.
+        .or_else(|| {
+            self.search_open.then_some(if self.job_running {
+                Message::Ops(OpsMessage::AbortJob)
+            } else {
+                Message::Search(SearchMessage::Close)
+            })
+        })
+    }
+
+    /// What an Option tap opens; nothing under a card or a dialog, or while
+    /// something is typed.
+    fn tap(&self) -> Option<Message> {
+        let something_else_has_the_keys = self.page_covered
+            || self.path_editing
+            || self.command_line
+            || self.search_open
+            || self.quick_open
+            || self.command_palette
+            || self.key_bindings
+            || self.theme_fetch
+            || self.transfer_dialog
+            || self.permissions_dialog
+            || self.batch_rename_dialog
+            || self.hermes_dialog != HermesDialogKeys::Closed;
+        if something_else_has_the_keys {
+            return None;
+        }
+        match &self.page {
+            Some(page) => page.menu_key(),
+            None => (!self.trash_open).then_some(Message::Files(MenuMessage::ContextMenuKey)),
+        }
     }
 
     pub fn handle(&mut self, event: &event::Event, status: event::Status) -> Option<Message> {
@@ -250,79 +234,23 @@ impl InputState {
             }
             event::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 self.alt_tap.key_pressed(key);
-                if matches!(key, Key::Named(Named::Escape)) && self.line_drag.is_some() {
-                    return self.line_drag.clone();
+                match key {
+                    Key::Named(Named::Escape) => self.escape(*modifiers, status),
+                    Key::Named(Named::Tab) if self.path_editing => {
+                        Some(Message::Panel(PanelMessage::PathFieldCancel))
+                    }
+                    _ => None,
                 }
-                let leaves_field = matches!(key, Key::Named(Named::Escape | Named::Tab));
-                if self.path_editing && leaves_field {
-                    return Some(Message::Panel(PanelMessage::PathFieldCancel));
-                }
-                if let Some(close) = self.closes_overlay(key, *modifiers, status) {
-                    return Some(close);
-                }
-                // The search's text fields capture Escape, so the routing
-                // never sees it there.
-                if !(self.search_open && matches!(key, Key::Named(Named::Escape))) {
-                    return None;
-                }
-                Some(if self.job_running {
-                    Message::Ops(OpsMessage::AbortJob)
-                } else {
-                    Message::Search(SearchMessage::Close)
-                })
             }
             event::Event::Mouse(mouse::Event::WheelScrolled { .. }) => {
                 self.alt_tap.cancel();
                 None
             }
             event::Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
-                // Still fed, so the tap's bookkeeping stays right, but a tap
-                // while a path is being typed opens nothing.
+                // Fed also where a tap opens nothing, so its bookkeeping stays
+                // right.
                 let tapped = self.alt_tap.modifiers_changed(*modifiers);
-                let nothing_else_up = tapped
-                    && !self.path_editing
-                    && !self.command_line
-                    && !self.search_open
-                    && !self.quick_open
-                    && !self.command_palette
-                    && !self.key_bindings
-                    && !self.theme_fetch
-                    && !self.transfer_dialog
-                    && !self.permissions_dialog
-                    && !self.batch_rename_dialog
-                    && self.hermes_dialog == HermesDialogKeys::Closed
-                    && !self.settings;
-                if self.settings {
-                    return (tapped && self.tags_menu_key).then_some(Message::OpenTagsRowMenu);
-                }
-                if self.repos {
-                    return (nothing_else_up && self.repos_menu_key)
-                        .then_some(Message::Repos(ncrs_repos::Message::OpenMenuKey));
-                }
-                if self.space {
-                    return (nothing_else_up && self.space_menu_key)
-                        .then_some(Message::Space(ncrs_space_view::Message::OpenMenuKey));
-                }
-                if let Some(git) = self.git {
-                    return (nothing_else_up && self.git_menu_key)
-                        .then_some(Message::GitView(git, ncrs_git_view::Message::OpenMenuKey));
-                }
-                if self.mail {
-                    return (nothing_else_up && self.mail_menu_key)
-                        .then_some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey));
-                }
-                if self.notes {
-                    return (nothing_else_up && self.notes_menu_key)
-                        .then_some(Message::Notes(ncrs_notes::Message::OpenMenuKey));
-                }
-                if self.viewer || self.filing {
-                    return None;
-                }
-                if self.monitor {
-                    return (nothing_else_up && self.monitor_menu)
-                        .then_some(Message::Monitor(ncrs_monitor::MonitorMessage::MenuKey));
-                }
-                (nothing_else_up).then_some(Message::Files(MenuMessage::ContextMenuKey))
+                tapped.then(|| self.tap()).flatten()
             }
             event::Event::Window(window::Event::Focused) => {
                 self.window_unfocused = false;
@@ -344,6 +272,8 @@ impl InputState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::{MonitorKeyFacts, SettingsKeyFacts};
+    use crate::messages::ShownTab;
     use iced::keyboard::{key::Physical, Location};
 
     fn key_pressed(key: Key) -> event::Event {
@@ -360,6 +290,10 @@ mod tests {
 
     fn modifiers(modifiers: Modifiers) -> event::Event {
         event::Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers))
+    }
+
+    fn settings_page() -> KeyPage {
+        KeyPage::Settings(SettingsKeyFacts::default())
     }
 
     fn feed(input: &mut InputState, events: &[event::Event]) -> Vec<Message> {
@@ -392,14 +326,16 @@ mod tests {
             modifiers(Modifiers::empty()),
         ];
         let mut tags = InputState {
-            settings: true,
-            tags_menu_key: true,
+            page: Some(KeyPage::Settings(SettingsKeyFacts {
+                tags_menu_key: true,
+                ..SettingsKeyFacts::default()
+            })),
             ..InputState::default()
         };
         assert_eq!(feed(&mut tags, &tap), [Message::OpenTagsRowMenu]);
 
         let mut other = InputState {
-            settings: true,
+            page: Some(settings_page()),
             ..InputState::default()
         };
         assert_eq!(feed(&mut other, &tap), []);
@@ -599,16 +535,63 @@ mod tests {
     #[test]
     fn escape_goes_back_from_the_filing_tab_to_the_panels() {
         let mut input = InputState {
-            filing: true,
+            page: Some(KeyPage::Filing(ncrs_filing_view::KeyFacts::default())),
             ..InputState::default()
         };
         assert_eq!(
             input.handle(
                 &key_pressed(Key::Named(Named::Escape)),
-                event::Status::Captured
+                event::Status::Ignored
             ),
             Some(Message::ShowTab(ShownTab::Panels))
         );
+    }
+
+    #[test]
+    fn an_escape_a_field_took_that_the_page_does_not_know_of_only_leaves_the_field() {
+        let escape = key_pressed(Key::Named(Named::Escape));
+        let mut space = InputState {
+            page: Some(KeyPage::Space(ncrs_space_view::KeyMode::default())),
+            ..InputState::default()
+        };
+        assert_eq!(space.handle(&escape, event::Status::Captured), None);
+        assert_eq!(
+            space.handle(&escape, event::Status::Ignored),
+            Some(Message::Space(ncrs_space_view::Message::Escape))
+        );
+    }
+
+    #[test]
+    fn under_a_card_the_tap_opens_nothing_on_a_page_or_the_panels() {
+        let tap = [modifiers(Modifiers::ALT), modifiers(Modifiers::empty())];
+        let space = KeyPage::Space(ncrs_space_view::KeyMode::default());
+        for page in [None, Some(space)] {
+            let mut input = InputState {
+                page,
+                ..InputState::default()
+            };
+            assert_eq!(feed(&mut input, &tap).len(), 1, "{page:?}");
+            input.page_covered = true;
+            assert!(feed(&mut input, &tap).is_empty(), "{page:?}");
+        }
+    }
+
+    #[test]
+    fn the_tap_opens_nothing_over_the_trash_or_the_end_task_question() {
+        let tap = [modifiers(Modifiers::ALT), modifiers(Modifiers::empty())];
+        let mut trash = InputState {
+            trash_open: true,
+            ..InputState::default()
+        };
+        assert!(feed(&mut trash, &tap).is_empty());
+        let mut question = InputState {
+            page: Some(KeyPage::Monitor(MonitorKeyFacts {
+                dialog: true,
+                ..MonitorKeyFacts::default()
+            })),
+            ..InputState::default()
+        };
+        assert!(feed(&mut question, &tap).is_empty());
     }
 
     /// Each overlay that Escape closes also keeps the Option tap from opening
@@ -618,8 +601,10 @@ mod tests {
         type OpenOverlay = fn(&mut InputState);
         let overlays: [(&str, OpenOverlay); 17] = [
             ("monitor_filter", |input| {
-                input.monitor = true;
-                input.monitor_filter = true;
+                input.page = Some(KeyPage::Monitor(MonitorKeyFacts {
+                    filter: true,
+                    ..MonitorKeyFacts::default()
+                }));
             }),
             ("command_line", |input| input.command_line = true),
             ("quick_open", |input| input.quick_open = true),
@@ -636,30 +621,54 @@ mod tests {
             ("hermes_dialog", |input| {
                 input.hermes_dialog = HermesDialogKeys::Source;
             }),
-            ("settings", |input| input.settings = true),
-            ("notes", |input| input.notes = true),
-            ("repos", |input| input.repos = true),
-            ("mail", |input| input.mail = true),
-            ("space", |input| input.space = true),
+            ("settings", |input| input.page = Some(settings_page())),
+            ("notes", |input| {
+                input.page = Some(KeyPage::Notes {
+                    mode: ncrs_notes::KeyMode::Question,
+                    searching: false,
+                });
+            }),
+            ("repos", |input| {
+                input.page = Some(KeyPage::Repos(ncrs_ui_kit::page::keys::KeyMode::Field));
+            }),
+            ("mail", |input| {
+                input.page = Some(KeyPage::Mail(ncrs_mail_view::KeyMode {
+                    confirm_open: true,
+                    ..ncrs_mail_view::KeyMode::default()
+                }));
+            }),
+            ("space", |input| {
+                input.page = Some(KeyPage::Space(ncrs_space_view::KeyMode {
+                    confirm_open: true,
+                    ..ncrs_space_view::KeyMode::default()
+                }));
+            }),
             ("filing_renaming", |input| {
-                input.filing = true;
-                input.filing_renaming = true;
+                input.page = Some(KeyPage::Filing(ncrs_filing_view::KeyFacts {
+                    renaming: true,
+                    ..ncrs_filing_view::KeyFacts::default()
+                }));
             }),
             ("filing_question", |input| {
-                input.filing = true;
-                input.filing_question = true;
+                input.page = Some(KeyPage::Filing(ncrs_filing_view::KeyFacts {
+                    question: true,
+                    ..ncrs_filing_view::KeyFacts::default()
+                }));
             }),
         ];
+        // These have no text field that takes the key first; in all others one may.
+        let without_field = ["mail", "space", "filing_question"];
         for (name, open) in overlays {
             let mut input = InputState::default();
             open(&mut input);
+            let escape = key_pressed(Key::Named(Named::Escape));
+            let status = if without_field.contains(&name) {
+                event::Status::Ignored
+            } else {
+                event::Status::Captured
+            };
             assert!(
-                input
-                    .handle(
-                        &key_pressed(Key::Named(Named::Escape)),
-                        event::Status::Captured
-                    )
-                    .is_some(),
+                input.handle(&escape, status).is_some(),
                 "Escape does not close {name}"
             );
             let tap = [modifiers(Modifiers::ALT), modifiers(Modifiers::empty())];
@@ -675,10 +684,10 @@ mod tests {
         let close = Some(Message::from(ncrs_hermes_ui::Message::Sorting(
             ncrs_hermes_ui::message::SortingMessage::Cancel,
         )));
-        for settings in [false, true] {
+        for page in [None, Some(settings_page())] {
             let mut input = InputState {
                 hermes_dialog: HermesDialogKeys::Source,
-                settings,
+                page,
                 ..InputState::default()
             };
             assert_eq!(

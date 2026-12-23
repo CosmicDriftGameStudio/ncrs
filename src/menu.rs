@@ -232,9 +232,9 @@ pub enum Availability {
     /// field pastes and copies text, not files, and Cmd+A selects its text.
     /// Cmd+Z there must not bring back a trashed file.
     EditingText(KeyScope),
-    /// A page with keys of its own is up (the Mail list, Settings, Notes, the Hermes chat): only
-    /// the actions that reach past a page stay enabled, so the system does not take F1, F3,
-    /// F5 … from the page. The Hermes key is the Mail list's own (ask Hermes), so it goes too.
+    /// A page or the trash is up and hides the panels: only the actions that reach past a page
+    /// stay enabled. The key of a disabled entry goes to the window, so the page gets F3, F5 …
+    /// and its text fields copy and paste.
     PageKeys,
     /// A form with keys of its own is up (the Mail compose form: Hermes writes the text on F2,
     /// Cmd+Enter sends): the system takes nothing but quitting.
@@ -524,11 +524,36 @@ mod tests {
         assert!(page.enables(KeyAction::Settings));
     }
 
+    fn chords_of<'a, S: Copy + std::fmt::Debug>(
+        page: &str,
+        all: &[S],
+        chords: impl Fn(S) -> &'a [ncrs_config::keymap::Chord],
+    ) -> Vec<(String, &'a [ncrs_config::keymap::Chord])> {
+        all.iter()
+            .map(|&shortcut| (format!("{page} {shortcut:?}"), chords(shortcut)))
+            .collect()
+    }
+
     #[test]
     fn no_native_entry_takes_a_key_a_page_shows_while_that_page_is_in_front() {
-        use ncrs_mail_view::{MailKeys, Shortcut};
         let model = english();
-        let keys = MailKeys::defaults_for(true);
+        let mail = ncrs_mail_view::MailKeys::defaults_for(true);
+        let repos = ncrs_repos::ReposKeys::defaults_for(true);
+        let space = ncrs_space_view::SpaceKeys::defaults_for(true);
+        let git = ncrs_git_view::GitKeys::defaults_for(true);
+        let of_the_pages: Vec<(String, &[ncrs_config::keymap::Chord])> = [
+            chords_of("mail", ncrs_mail_view::Shortcut::ALL, |one| {
+                mail.chords(one)
+            }),
+            chords_of("repos", ncrs_repos::Shortcut::ALL, |one| repos.chords(one)),
+            chords_of("space", ncrs_space_view::Shortcut::ALL, |one| {
+                space.chords(one)
+            }),
+            chords_of("git", ncrs_git_view::shortcuts::Shortcut::ALL, |one| {
+                git.chords(one)
+            }),
+        ]
+        .concat();
         for item in all_items(&model) {
             let Some(accelerator) = &item.accelerator else {
                 continue;
@@ -536,11 +561,11 @@ mod tests {
             if !Availability::PageKeys.enables(item.action) {
                 continue;
             }
-            for shortcut in Shortcut::ALL {
-                let clash = keys.chords(*shortcut).iter().any(|(modifiers, key)| {
+            for (shortcut, chords) in &of_the_pages {
+                let clash = chords.iter().any(|(modifiers, key)| {
                     *modifiers == accelerator.modifiers && *key == accelerator.key
                 });
-                assert!(!clash, "{} takes {shortcut:?}", item.action.name());
+                assert!(!clash, "{} takes {shortcut}", item.action.name());
             }
         }
         for item in all_items(&model) {

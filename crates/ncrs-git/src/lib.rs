@@ -44,9 +44,9 @@ pub use blame::{blame, Blame, BlameGroup, BlameLimit, BlameLine};
 pub use branch::DeletedBranches;
 pub use changes::ChangeLists;
 pub use cleanup::{
-    cleanup_list, remote_state, remote_tips, CleanupBranch, CleanupList, CleanupPlan,
-    CleanupReason, CleanupReport, CleanupRow, CleanupTarget, CleanupWorktree, KeepReason, Kept,
-    RemoteState,
+    cleanup_list, remote_state, remote_tips, CleanupBranch, CleanupCounts, CleanupList,
+    CleanupPlan, CleanupReason, CleanupReport, CleanupResult, CleanupRow, CleanupTarget,
+    CleanupWorktree, KeepReason, Kept, RemoteBranch, RemoteState,
 };
 pub use cli::{write_actions_available, Git, GitCli, WRITE_ACTIONS_ENABLED};
 pub use clone::clone;

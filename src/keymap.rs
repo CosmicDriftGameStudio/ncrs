@@ -184,7 +184,8 @@ impl KeymapMessages for Keymap {
 
 /// The actions that work on every page: quitting, the command list and every key that opens
 /// another page or a card over pages.
-pub const PAGE_SPANNING_ACTIONS: [KeyAction; 12] = [
+pub const PAGE_SPANNING_ACTIONS: [KeyAction; 13] = [
+    KeyAction::About,
     KeyAction::CommandPalette,
     KeyAction::SystemMonitor,
     KeyAction::Settings,

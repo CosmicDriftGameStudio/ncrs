@@ -107,6 +107,7 @@ impl App {
                     match event {
                         keyboard::Event::KeyPressed {
                             key,
+                            modified_key,
                             physical_key,
                             modifiers,
                             repeat,
@@ -121,7 +122,7 @@ impl App {
                                 .0
                                 .lock()
                                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
-                            key,
+                            shifted_key(key, modified_key, modifiers),
                             physical_key,
                             modifiers,
                             repeat,
@@ -156,7 +157,7 @@ impl App {
             self.mail_sync_subscription(),
             if self.repos_shown() {
                 iced::time::every(ncrs_repos::REFRESH_EVERY)
-                    .map(|_| Message::Repos(ncrs_repos::Message::Tick))
+                    .map(|_| Message::Repos(ncrs_repos::Message::Done(ncrs_repos::Done::Tick)))
             } else {
                 Subscription::none()
             },

@@ -39,8 +39,6 @@ pub struct ConfirmState {
     /// ncrs cannot tell whether a build runs: the run needs this confirm to go on.
     pub unknown_use: bool,
     pub focus: ConfirmFocus,
-    /// The words on the confirm button; the dialog borrows them, so they live here.
-    pub confirm_label: String,
 }
 
 /// What a run deletes, as it was confirmed.
@@ -81,9 +79,8 @@ impl ConfirmState {
         safe: Vec<Entry>,
         worktrees: Vec<WorktreeSpace>,
         unknown_use: bool,
-        lang: Language,
     ) -> Self {
-        let mut state = Self {
+        Self {
             kind,
             safe,
             worktrees,
@@ -95,10 +92,7 @@ impl ConfirmState {
             own: Vec::new(),
             unknown_use,
             focus: ConfirmFocus::Cancel,
-            confirm_label: String::new(),
-        };
-        state.refresh_label(lang);
-        state
+        }
     }
 
     /// Adds what the in-use group and the decide group bring into the dialog.
@@ -109,20 +103,18 @@ impl ConfirmState {
         in_use_worktrees: Vec<WorktreeSpace>,
         holders: Vec<String>,
         own: Vec<Entry>,
-        lang: Language,
     ) -> Self {
         self.in_use = in_use;
         self.in_use_worktrees = in_use_worktrees;
         self.holders = holders;
         self.own = own;
-        self.refresh_label(lang);
         self
     }
 
-    /// Names the confirm button again after what goes has changed.
-    pub fn refresh_label(&mut self, lang: Language) {
+    /// The words on the confirm button.
+    pub fn confirm_label(&self, lang: Language) -> String {
         let bytes = self.total_bytes();
-        self.confirm_label = match (self.kind, self.unknown_use) {
+        match (self.kind, self.unknown_use) {
             _ if self.own_only() => fill_size(Msg::SpaceConfirmButtonOwn, bytes, lang),
             (_, true) => fill_size(Msg::SpaceConfirmUnknownUseButton, bytes, lang),
             (ConfirmKind::Worktrees, false) => {
@@ -131,7 +123,7 @@ impl ConfirmState {
             (ConfirmKind::Safe | ConfirmKind::One, false) => {
                 fill_size(Msg::SpaceConfirmButton, bytes, lang)
             }
-        };
+        }
     }
 
     /// Nothing but own files goes: the question is about the trash, not about a delete for good.

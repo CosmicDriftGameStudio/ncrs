@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ncrs_filing::execute::OwnTrashItem;
 use ncrs_fs::transfer::Tick;
-use ncrs_space::{RunLog, Scan};
+use ncrs_space::Scan;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
@@ -15,8 +15,6 @@ pub enum Action {
     GrantHome,
     /// A measure finished: Hermes and the Monitor read the same numbers.
     Measured(Arc<Scan>),
-    /// A delete run finished.
-    RunDone(Arc<RunLog>),
     /// The run that deletes has come this far.
     SetJobProgress(Tick),
     ClearJobProgress,

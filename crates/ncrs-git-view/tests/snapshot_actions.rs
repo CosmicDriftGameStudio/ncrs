@@ -202,7 +202,7 @@ mod ui_tests {
 
     #[test]
     fn discard_file_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::DiscardFile {
+        let state = with_dialog(Dialog::ask(Question::DiscardFile {
             path: "src/rechnung/runden.rs".to_owned(),
         }));
         picture(&state, "tests/snapshots/git-ask-discard-file-cosmic");
@@ -210,13 +210,13 @@ mod ui_tests {
 
     #[test]
     fn discard_all_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::DiscardAll { count: 7 }));
+        let state = with_dialog(Dialog::ask(Question::DiscardAll { count: 7 }));
         picture(&state, "tests/snapshots/git-ask-discard-all-cosmic");
     }
 
     #[test]
     fn delete_branch_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::DeleteBranch {
+        let state = with_dialog(Dialog::ask(Question::DeleteBranch {
             name: "feature/mehrwertsteuer".to_owned(),
         }));
         picture(&state, "tests/snapshots/git-ask-delete-branch-cosmic");
@@ -224,7 +224,7 @@ mod ui_tests {
 
     #[test]
     fn delete_on_remote_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::DeleteOnRemote {
+        let state = with_dialog(Dialog::ask(Question::DeleteOnRemote {
             remote: "origin".to_owned(),
             branch: "fix/rundung".to_owned(),
             tip: None,
@@ -234,7 +234,7 @@ mod ui_tests {
 
     #[test]
     fn remove_worktree_question_with_ignored_files_picture() {
-        let state = with_dialog(Dialog::Ask(Question::RemoveWorktree {
+        let state = with_dialog(Dialog::ask(Question::RemoveWorktree {
             path: "/work/kassenbuch-rundung".into(),
             ignored_files: [".env", "lokal.toml", "notizen.md"]
                 .map(str::to_owned)
@@ -245,7 +245,7 @@ mod ui_tests {
 
     #[test]
     fn drop_stash_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::DropStash {
+        let state = with_dialog(Dialog::ask(Question::DropStash {
             sha: "0123456789abcdef".to_owned(),
             message: "Skonto-Experiment".to_owned(),
         }));
@@ -285,7 +285,7 @@ mod ui_tests {
 
     #[test]
     fn force_push_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::ForcePush {
+        let state = with_dialog(Dialog::ask(Question::ForcePush {
             plan: ForcePushPlan {
                 remote: "origin".to_owned(),
                 branch: "feature/rechnungs-export".to_owned(),
@@ -735,7 +735,7 @@ mod ui_tests {
 
     #[test]
     fn ignore_dialog_picture() {
-        let state = with_dialog(Dialog::Ask(Question::Ignore {
+        let state = with_dialog(Dialog::ask(Question::Ignore {
             path: "target/debug/kassenbuch.log".to_owned(),
             folder: Some("target/debug".to_owned()),
             extension: Some("log".to_owned()),
@@ -792,7 +792,7 @@ mod ui_tests {
 
     #[test]
     fn reset_hard_question_picture() {
-        let state = with_dialog(Dialog::Ask(Question::ResetHard {
+        let state = with_dialog(Dialog::ask(Question::ResetHard {
             branch: "main".to_owned(),
             sha: commit(3).id,
             commits: 3,

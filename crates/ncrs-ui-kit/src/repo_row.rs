@@ -211,7 +211,7 @@ fn label<'a, M: 'a>(content: String, ink: Color) -> Element<'a, M> {
 }
 
 /// A label cut with `…` to `room`, with the whole text in a tooltip where it was cut.
-fn cut_label<'a, M: 'a>(
+pub fn cut_label<'a, M: 'a>(
     full: String,
     room: f32,
     font: f32,
@@ -359,13 +359,11 @@ pub fn repo_row<'a, M: Clone + 'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let fade = |ink: Color| if item.unreachable { faint(ink) } else { ink };
-    let (base_text, base_dim) = if item.cursor {
-        (palette.cursor_text, palette.cursor_text)
-    } else {
-        (palette.text, palette.dim_text)
-    };
-    let (text_ink, dim_ink) = (fade(base_text), fade(base_dim));
+    let on_fill = git::filled_row_ink(palette, item.cursor, item.checked);
+    // On a filled row a faint ink cannot be read; there the word "unreachable" has to do.
+    let on_ground = |ink: Color| if item.unreachable { faint(ink) } else { ink };
+    let text_ink = on_fill.unwrap_or_else(|| on_ground(palette.text));
+    let dim_ink = on_fill.unwrap_or_else(|| on_ground(palette.dim_text));
     let fixed = |width: f32, content: Element<'a, M>| cell(Length::Fixed(width), content);
     let nothing = || Space::new().into();
 
@@ -379,9 +377,9 @@ pub fn repo_row<'a, M: Clone + 'a>(
         nothing()
     } else {
         let ink = if item.favourite {
-            git::purple(palette)
+            on_fill.unwrap_or_else(|| git::purple(palette))
         } else {
-            dim_ink
+            git::faint_on_cursor(palette)
         };
         iced::widget::button(icon::<M>(Icon::Star, ink))
             .padding(0.0)
@@ -424,10 +422,8 @@ pub fn repo_row<'a, M: Clone + 'a>(
         ),
         None => nothing(),
         Some(tag) => {
-            let ink = if item.cursor {
-                palette.cursor_text
-            } else if tag.is_default {
-                dim_ink
+            let own = if tag.is_default {
+                palette.dim_text
             } else {
                 git::orange()
             };
@@ -437,11 +433,14 @@ pub fn repo_row<'a, M: Clone + 'a>(
                 font_size::SMALL,
             );
             let whole = shown == tag.name;
-            let chip = container(text(shown).size(font_size::SMALL).wrapping(Wrapping::None))
-                .padding([0.0, spacing::XS])
-                .style(git::state_label(ink));
+            let chip = label_on_row(palette, item.cursor, item.checked, own, 0.0, |ink| {
+                container(text(shown).size(font_size::SMALL).wrapping(Wrapping::None))
+                    .padding([0.0, spacing::XS])
+                    .style(git::state_label(ink))
+                    .into()
+            });
             if whole {
-                chip.into()
+                chip
             } else {
                 tooltip(
                     chip,
@@ -462,19 +461,15 @@ pub fn repo_row<'a, M: Clone + 'a>(
             if room < 3.0 * spacing::XS + size::ICON {
                 break;
             }
-            let ink = if item.cursor {
-                palette.cursor_text
-            } else {
-                standing.color(palette)
-            };
             let wanted = standing_chip_width(standing, lang).min(room);
-            line = line.push(standing_chip_within(
-                standing,
-                lang,
-                ink,
-                on_press.clone(),
-                wanted,
+            let own = standing.color(palette);
+            line = line.push(label_on_row(
                 palette,
+                item.cursor,
+                item.checked,
+                own,
+                0.0,
+                |ink| standing_chip_within(standing, lang, ink, on_press.clone(), wanted, palette),
             ));
             room -= wanted + spacing::XS;
         }
@@ -523,6 +518,26 @@ pub fn repo_row<'a, M: Clone + 'a>(
     .height(size::REPO_ROW)
     .style(git::marked_row(palette, item.cursor, item.checked))
     .into()
+}
+
+/// A label in a row of repositories, drawn in the ink it gets: on a marked row one that says
+/// something keeps its `own` color, on a ground `inset` wider at both ends; a calm one, and all of
+/// the cursor row, take the ink of the row.
+pub fn label_on_row<'a, M: 'a>(
+    palette: &Palette,
+    cursor: bool,
+    marked: bool,
+    own: Color,
+    inset: f32,
+    draw: impl FnOnce(Color) -> Element<'a, M>,
+) -> Element<'a, M> {
+    if marked && !cursor && own != palette.dim_text {
+        return container(draw(own))
+            .padding([0.0, inset])
+            .style(git::label_ground(palette))
+            .into();
+    }
+    draw(git::filled_row_ink(palette, cursor, marked).unwrap_or(own))
 }
 
 /// How many repositories a run ended in each way.

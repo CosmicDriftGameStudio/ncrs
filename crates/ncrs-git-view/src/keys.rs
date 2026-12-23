@@ -3,6 +3,7 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
+use ncrs_ui_kit::page::keys::{page_key, KeyMode, PageKey};
 use ncrs_ui_kit::splitter::key_message;
 
 use crate::git_keys::GitKeys;
@@ -19,9 +20,13 @@ pub struct KeyContext {
     /// A diff, a history or a blame lies over the commit list.
     pub list_covered: bool,
     pub dialog_open: bool,
+    /// The dialog is a question: its buttons take Tab and the sides.
+    pub question_open: bool,
     /// The clean-up dialog is open: it has its own keys.
     pub cleanup_open: bool,
     pub picker_open: bool,
+    /// The title or the text of the commit has the keyboard.
+    pub commit_field: bool,
     /// The menu behind Pull or Push is open: it takes the arrows, Enter and its letters.
     pub sync_menu_open: bool,
     pub area: Area,
@@ -35,7 +40,17 @@ impl KeyContext {
             || self.dialog_open
             || self.picker_open
             || self.sync_menu_open
-            || self.filter_focused)
+            || self.filter_focused
+            || self.commit_field)
+    }
+
+    /// Whether a text field may have the keyboard. A question and the
+    /// clean-up have none; every other dialog has one.
+    pub const fn takes_text(&self) -> bool {
+        self.filter_focused
+            || self.picker_open
+            || self.commit_field
+            || (self.dialog_open && !self.question_open && !self.cleanup_open)
     }
 }
 
@@ -49,6 +64,19 @@ pub fn git_view_key(
     context: KeyContext,
     menu_pressed: bool,
 ) -> Option<Message> {
+    if context.question_open {
+        // Escape is left out: the app already sends it.
+        return page_key(
+            KeyMode::Question,
+            key,
+            modifiers,
+            false,
+            || None,
+            |found| found,
+        )
+        .filter(|found| *found != PageKey::Escape)
+        .map(Message::QuestionKey);
+    }
     if context.cleanup_open {
         return cleanup_key(key, modifiers);
     }

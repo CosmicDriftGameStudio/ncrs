@@ -11,10 +11,11 @@
 mod common;
 
 use common::fixture;
-use iced::{Point, Size};
+use iced::Point;
 use ncrs_config::repos::{ReposColumnWidths, ReposSettings};
 use ncrs_i18n::Language;
 use ncrs_repos::{update, view, Action, Ctx, Message, ReposKeys, State, ViewCtx};
+use ncrs_ui_kit::page::test_support::WINDOW;
 use ncrs_ui_kit::palette::ThemePreset;
 use ncrs_ui_kit::repo_row::RepoColumn;
 use ncrs_ui_kit::splitter::SplitMessage;
@@ -28,10 +29,10 @@ fn drag(fixture: &mut common::Fixture, column: RepoColumn, from: f32, to: f32) -
 }
 
 fn widths_of(actions: Vec<Action>) -> ReposColumnWidths {
-    let Some(Action::ColumnsResized(widths)) = actions.into_iter().next() else {
+    let Some(Action::SettingsChanged(changed)) = actions.into_iter().next() else {
         panic!("no widths reported");
     };
-    widths
+    changed.columns
 }
 
 #[test]
@@ -43,7 +44,7 @@ fn dragging_the_name_edge_right_widens_it_and_reports_the_width_once() {
         name: Some(310),
         ..ReposColumnWidths::default()
     };
-    assert_eq!(actions, vec![Action::ColumnsResized(wanted)]);
+    assert_eq!(widths_of(actions), wanted);
     assert!(fixture
         .send(Message::Split(SplitMessage::Released))
         .is_empty());
@@ -101,7 +102,6 @@ fn a_double_click_forgets_the_remembered_width_of_that_column_only() {
 mod running {
     use super::*;
 
-    const WINDOW: Size = Size::new(1740.0, 1130.0);
     type Running = ncrs_ui_kit::running_view::RunningView<
         State,
         Message,
@@ -121,7 +121,6 @@ mod running {
         let palette: &'static ncrs_ui_kit::palette::Palette =
             Box::leak(Box::new(ThemePreset::Cosmic.palette()));
         let keys: &'static ReposKeys = Box::leak(Box::new(ReposKeys::defaults_for(true)));
-        let keymap: &'static ncrs_config::keymap::Keymap = Box::leak(Box::default());
         let settings: &'static ReposSettings = Box::leak(Box::new(settings()));
         view(
             state,
@@ -132,7 +131,6 @@ mod running {
                 palette,
                 window: WINDOW,
                 keys,
-                keymap,
                 home: None,
                 now: common::now(),
                 actions_available: true,
@@ -160,7 +158,7 @@ mod running {
     async fn a_double_click_on_a_column_edge_resets_it_though_the_view_is_built_again_after_each_message(
     ) {
         let fixture = fixture(&["alpha", "beta"], 0);
-        let mut running = Running::new(fixture.state, WINDOW, the_view, the_update)
+        let mut running = Running::new(fixture.rig.state, WINDOW, the_view, the_update)
             .await
             .expect("the tiny-skia renderer");
         let hovered = |view: &Running| {

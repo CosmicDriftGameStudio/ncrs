@@ -265,12 +265,12 @@ pub fn dialog<'a>(
             body,
             note,
             list: Some(list.into()),
-            cancel: ConfirmButton {
-                label: ctx.lang.text(Msg::DialogCancel),
-                key: Some(ctx.lang.text(Msg::SpaceKeyNameEscape).to_owned()),
-            },
+            cancel: ConfirmButton::new(
+                ctx.lang.text(Msg::DialogCancel),
+                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
+            ),
             confirm: ConfirmButton {
-                label: &ask.confirm_label,
+                label: ask.confirm_label(ctx.lang),
                 key: Some(ctx.keys.label(delete_key)).filter(|label| !label.is_empty()),
             },
             tone: Tone::Danger,

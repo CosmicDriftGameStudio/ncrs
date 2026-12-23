@@ -17,6 +17,7 @@ use crate::keys::KeyContext;
 use crate::panes::{Layout, SavedPanes, Split};
 use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, Subject};
 use crate::{git_view_key, open, tab_title, update, Action, Ctx, GitKeys, Message, State};
+use ncrs_ui_kit::page::keys::PageKey;
 
 mod columns;
 
@@ -411,6 +412,33 @@ fn keys_map_to_messages_and_the_filter_keeps_the_letters() {
         Some(Message::Enter)
     );
     assert_eq!(pressed(Key::Named(Named::ArrowDown), none, dialog), None);
+    assert_eq!(pressed(Key::Named(Named::Tab), none, dialog), None);
+    let question = KeyContext {
+        question_open: true,
+        ..dialog
+    };
+    let side = |right| PageKey::Side {
+        right,
+        coarse: false,
+    };
+    for (named, held, meant) in [
+        (Named::ArrowLeft, none, side(false)),
+        (Named::ArrowRight, none, side(true)),
+        (Named::Tab, none, PageKey::NextStop { back: false }),
+        (
+            Named::Tab,
+            Modifiers::SHIFT,
+            PageKey::NextStop { back: true },
+        ),
+        (Named::Enter, none, PageKey::Enter),
+    ] {
+        assert_eq!(
+            pressed(Key::Named(named), held, question),
+            Some(Message::QuestionKey(meant))
+        );
+    }
+    // The app sends Escape itself; a second one would also close what lies under the question.
+    assert_eq!(pressed(Key::Named(Named::Escape), none, question), None);
 }
 
 #[test]
@@ -526,7 +554,7 @@ fn a_click_on_a_worktree_only_selects_it_and_a_double_click_opens_it() {
     send(&mut state, delete);
     assert!(matches!(
         &state.actions.dialog,
-        Some(Dialog::Ask(Question::RemoveWorktree { path, .. }))
+        Some(Dialog::Ask(Question::RemoveWorktree { path, .. }, _))
             if path == Path::new("/repo-feature")
     ));
     assert_eq!(

@@ -331,3 +331,60 @@ async fn a_delete_inside_an_archive_forgets_the_earlier_trash_batch() {
     let _confirm = app.update(Message::Ops(OpsMessage::DeleteConfirm));
     assert!(app.ops.last_deletion.is_empty());
 }
+
+#[tokio::test]
+async fn deleting_with_the_trash_open_does_not_touch_the_panel_behind_it() {
+    let mut app = App::with_fixed_trash();
+    // The cursor starts on `..`, which is never acted on.
+    app.panels.left.selected = 1;
+    assert!(app.trash_has_keys());
+    assert!(!app.active_panel().action_entries().is_empty());
+    for permanent in [false, true] {
+        drop(app.update(Message::Delete { permanent }));
+        assert!(app.ops.delete_dialog.is_none());
+    }
+}
+
+#[tokio::test]
+async fn no_command_reaches_the_file_hidden_by_the_trash() {
+    let mut app = App::with_fixed_trash();
+    let rows = &app.panels.left.entries;
+    app.panels.left.selected = rows.iter().position(|row| !row.is_dir).unwrap();
+    let seen = |shown: &App| {
+        let panel = &shown.panels.left;
+        (
+            (shown.notice.clone(), shown.job_error.clone()),
+            (panel.path.clone(), panel.selected),
+            panel.selection.any_tagged(),
+            shown.panels.context_menu.is_some(),
+            (shown.overlay_is_open(), shown.shown_tab),
+        )
+    };
+    let before = seen(&app);
+    assert!(app.function_key_dimmed()[4], "F5 is faint");
+    let refused = app.commands_the_panel_refuses();
+    for command in ncrs_config::commands::all() {
+        let action = command.action;
+        if !action.allowed_over_trash() {
+            assert!(refused.contains(&action), "{action:?} is offered");
+        }
+    }
+    for action in KeyAction::ALL {
+        if !action.allowed_over_trash() {
+            drop(app.update(action.message()));
+            assert_eq!(seen(&app), before, "{action:?}");
+        }
+    }
+
+    drop(app.update(Message::CopyToClipboard(ClipboardKind::Directory)));
+    assert_ne!(seen(&app), before, "the status bar still names the folder");
+    app.notice = None;
+    assert_eq!(seen(&app), before);
+
+    app.ops.trash_view = None;
+    assert!(!app
+        .commands_the_panel_refuses()
+        .contains(&KeyAction::CopyPath));
+    drop(app.update(KeyAction::CopyPath.message()));
+    assert_ne!(seen(&app), before, "the same row, now in sight");
+}

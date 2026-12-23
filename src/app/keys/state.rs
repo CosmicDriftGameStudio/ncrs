@@ -7,78 +7,7 @@ impl App {
     /// there is no cell — the subscription creates it.
     pub(in crate::app) fn publish_key_state(&mut self) {
         let state = self.prompt_key_state();
-        // An overlay answers Escape itself.
-        let search_open = self.search_has_keys() && !self.overlay_is_open();
-        let job_running = state.job_running;
-        let line_drag = self.line_drag_given_up();
-        let hermes_dialog = if state.top_modal() == Some(Modal::HermesDialog) {
-            state.hermes_dialog
-        } else {
-            HermesDialogKeys::Closed
-        };
-        let mut input = self.input.lock();
-        input.line_drag = line_drag;
-        input.path_editing = state.path_editing;
-        input.command_line = state.command_line;
-        input.search_open = search_open;
-        input.job_running = job_running;
-        input.quick_open = state.quick_open;
-        input.command_palette = state.command_palette;
-        input.key_bindings = self
-            .settings
-            .key_bindings
-            .as_ref()
-            .is_some_and(|shortcuts| !shortcuts.is_recording());
-        input.theme_fetch = state.theme_fetch;
-        input.transfer_dialog = state.transfer_dialog;
-        input.permissions_dialog = state.permissions_dialog;
-        input.batch_rename_dialog = state.batch_rename_dialog;
-        input.hermes_dialog = hermes_dialog;
-        input.settings = self.settings_shown() && !self.blocking_overlay_is_open();
-        input.tags_menu_key = input.settings
-            && self
-                .settings
-                .page
-                .as_ref()
-                .is_some_and(|page| page.feature == ncrs_config::SettingsFeature::Tags)
-            && self
-                .hermes
-                .tags
-                .as_ref()
-                .is_some_and(|page| !page.dialog_is_open() && page.row_menu().is_none());
-        input.monitor = state.monitor;
-        input.viewer = state.viewer;
-        input.notes = self.notes_shown() && !self.blocking_overlay_is_open();
-        input.notes_menu_key = input.notes
-            && self.notes.key_mode() == ncrs_notes::KeyMode::Tree
-            && !self.notes.searching();
-        input.filing = self.filing_shown() && !self.blocking_overlay_is_open();
-        input.filing_renaming = input.filing && state.filing_keys.renaming;
-        // Escape leaves the bar through the same message that leaves a question.
-        input.filing_question =
-            input.filing && (state.filing_keys.question || state.filing_keys.bar);
-        input.repos = self.repos_shown() && !self.blocking_overlay_is_open();
-        input.mail = self.mail_shown() && !self.blocking_overlay_is_open();
-        input.space = self.space_shown() && !self.blocking_overlay_is_open();
-        input.git = self
-            .shown_git_tab()
-            .filter(|_| !self.blocking_overlay_is_open());
-        input.repos_menu_key = input.repos && !state.repos_text && !state.repos_menu;
-        input.mail_menu_key = input.mail
-            && !state.mail_confirm
-            && !state.mail_move
-            && !state.mail_compose
-            && !state.mail_menu;
-        input.space_menu_key =
-            input.space && !state.space_filter && !state.space_menu && !state.space_confirm;
-        input.git_menu_key = input.git.is_some() && state.git_context.takes_menu_key();
-        input.monitor_filter = self.monitor_shown()
-            && self.monitor.filter_has_focus()
-            && !self.blocking_overlay_is_open();
-        input.monitor_menu = self.monitor_shown()
-            && !self.monitor.filter_has_focus()
-            && !self.blocking_overlay_is_open();
-        drop(input);
+        self.publish_input_state(&state, &mut self.input.lock());
         // `get` rather than `get_or_init`: the cell is created by the
         // subscription, and `update` must not create it — a cell nothing reads
         // would just be a value nobody sees. Before the first `subscription()`
@@ -90,6 +19,32 @@ impl App {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
         }
+    }
+
+    fn publish_input_state(&self, state: &PromptKeyState, input: &mut InputState) {
+        let top = state.top_modal();
+        let on_top = |modal: Modal| top == Some(modal);
+        input.line_drag = self.line_drag_given_up();
+        input.path_editing = state.path_editing;
+        input.command_line = state.command_line;
+        // An overlay answers Escape itself, and a page hides the search.
+        input.search_open = state.search && state.page.is_none() && !self.overlay_is_open();
+        input.trash_open = state.trash;
+        input.job_running = state.job_running;
+        input.quick_open = on_top(Modal::QuickOpen);
+        input.command_palette = on_top(Modal::CommandPalette);
+        input.key_bindings = on_top(Modal::KeyBindings) && !state.key_bindings_recording;
+        input.theme_fetch = on_top(Modal::ThemeFetch);
+        input.transfer_dialog = on_top(Modal::TransferDialog);
+        input.permissions_dialog = on_top(Modal::Permissions);
+        input.batch_rename_dialog = on_top(Modal::BatchRename);
+        input.hermes_dialog = if on_top(Modal::HermesDialog) {
+            state.hermes_dialog
+        } else {
+            HermesDialogKeys::Closed
+        };
+        input.page = state.page;
+        input.page_covered = self.blocking_overlay_is_open() || state.header_menu;
     }
 
     /// What gives up the drag of a line between two areas or columns, whichever tab has one.
@@ -154,6 +109,17 @@ impl App {
 
     /// The state the key routing needs, cheap to clone.
     pub(in crate::app) fn prompt_key_state(&self) -> PromptKeyState {
+        let state = self.open_key_state();
+        let mut input = InputState::default();
+        self.publish_input_state(&state, &mut input);
+        PromptKeyState {
+            escape_answered: input.answers_an_ignored_escape(),
+            ..state
+        }
+    }
+
+    /// What is open and has the keys.
+    fn open_key_state(&self) -> PromptKeyState {
         let job_running = self.jobs.is_busy() || self.panels.folder_size_run.is_some();
         let config_error = self.config_error.is_some();
         let volume_menu = self.panels.volume_menu.is_some();
@@ -168,34 +134,6 @@ impl App {
             .is_some_and(ContextMenu::submenu_is_open);
         let confirm_again = !self.hermes.confirm_again.is_empty();
         let hermes_dialog = self.hermes_dialog_keys();
-        let activity_open = self.settings_shown()
-            && self.hermes.open_page() == Some(HermesPage::Activity)
-            && self.hermes.activity.is_some();
-        let read_errors_open =
-            self.settings_shown() && self.hermes.open_page() == Some(HermesPage::Inspection);
-        let saved_query_edit = self.settings_shown()
-            && self
-                .hermes
-                .saved_queries
-                .as_ref()
-                .is_some_and(ncrs_hermes_ui::saved_queries::SavedQueries::edit_is_open);
-        let activity_page = self.settings_shown()
-            && self.hermes.open_page() == Some(HermesPage::Activity)
-            && ncrs_hermes_ui::enter_has_work(&self.hermes);
-        let tags_menu = self.settings_shown()
-            && self
-                .hermes
-                .tags
-                .as_ref()
-                .is_some_and(|page| page.row_menu().is_some());
-        let appearance_page = self.settings_shown()
-            && self.settings.page.as_ref().is_some_and(|page| {
-                matches!(
-                    page.feature,
-                    crate::messages::SettingsFeature::Look
-                        | crate::messages::SettingsFeature::Index
-                )
-            });
         let path_editing =
             self.panels.path_field.is_some() || self.panels.renaming_side().is_some();
         let command_line = self.command_line.is_focused();
@@ -224,53 +162,6 @@ impl App {
         let trial_dialog = self.store.locked_dialog().is_some();
         let connect_dialog = self.remote_ui.dialog.is_some();
         let compare_dialog = self.compare.dialog_is_open();
-        let settings = self.settings_shown();
-        let monitor = self.monitor_shown();
-        let monitor_filter = monitor && self.monitor.filter_has_focus();
-        let monitor_dialog = monitor && self.monitor.dialog_is_open();
-        let monitor_menu = monitor && self.monitor.menu_is_open();
-        let monitor_drive_focused = monitor && self.monitor.drive_list_has_focus();
-        let monitor_bar_focused = self.monitor.bar_focus.filter(|_| monitor);
-        let viewer = self.viewer_shown();
-        let viewer_markdown = viewer && self.viewer.shows_markdown();
-        let notes = self.notes_shown();
-        let notes_keys = if notes {
-            self.notes.key_mode()
-        } else {
-            ncrs_notes::KeyMode::Tree
-        };
-        let filing = self.filing_shown();
-        let filing_keys = ncrs_filing_view::key_facts(&self.filing_view);
-        let repos = self.repos_shown();
-        let repos_text = repos && self.repos.as_ref().is_some_and(|state| state.takes_text());
-        let repos_menu = repos && self.repos.as_ref().is_some_and(|state| state.menu_open());
-        let mail = self.mail_shown();
-        let mail_state = self.mail.as_ref().filter(|_| mail);
-        let mail_confirm = mail_state.is_some_and(|state| state.confirm().is_some());
-        let mail_move = mail_state
-            .is_some_and(|state| state.move_picker().is_some() || state.filing().is_some());
-        let mail_menu = mail_state.is_some_and(|state| state.row_menu().is_some());
-        let mail_form = mail_state.and_then(|state| state.compose());
-        let mail_compose = mail_form.is_some();
-        let mail_draft_ask = mail_form.is_some_and(|form| form.ask.is_some());
-        let mail_suggestions = mail_form.is_some_and(|form| !form.suggestions.is_empty());
-        let space = self.space_shown();
-        let space_filter = space
-            && self
-                .space
-                .as_ref()
-                .is_some_and(|state| state.filter_focused());
-        let space_menu = space && self.space.as_ref().is_some_and(|state| state.menu_open());
-        let space_confirm = space
-            && self
-                .space
-                .as_ref()
-                .is_some_and(|state| state.confirm().is_some());
-        let git = self.shown_git_tab();
-        let git_state = git.and_then(|id| self.git_tabs.get(id));
-        let git_context = git_state
-            .map(|state| state.key_context())
-            .unwrap_or_default();
         let transfer_dialog = self.ops.transfer_dialog.is_some();
         let transfer_progress = self.ops.progress_mask_is_open();
         let permissions_dialog = self.ops.permissions_dialog.is_some();
@@ -303,12 +194,6 @@ impl App {
             context_submenu,
             confirm_again,
             hermes_dialog,
-            activity_page,
-            saved_query_edit,
-            activity_open,
-            read_errors_open,
-            tags_menu,
-            appearance_page,
             path_editing,
             command_line,
             search,
@@ -328,35 +213,7 @@ impl App {
             trial_dialog,
             connect_dialog,
             compare_dialog,
-            settings,
-            monitor,
-            monitor_filter,
-            monitor_dialog,
-            monitor_menu,
-            monitor_drive_focused,
-            monitor_bar_focused,
-            viewer,
-            viewer_markdown,
-            notes,
-            notes_keys,
-            filing,
-            filing_keys,
-            git,
-            repos,
-            repos_text,
-            repos_menu,
-            mail,
-            mail_confirm,
-            mail_move,
-            mail_menu,
-            mail_compose,
-            mail_draft_ask,
-            mail_suggestions,
-            space,
-            space_filter,
-            space_menu,
-            space_confirm,
-            git_context,
+            page: self.key_page(),
             // A conflict is asked while no prompt is open — the prompt is
             // gone by then, the transfer is what is running. Without this
             // the dialog's keys would fall through to the panels.

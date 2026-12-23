@@ -22,20 +22,30 @@ pub enum ConfirmFocus {
 
 /// A button with its label and, when it has one, the key shown on it.
 #[derive(Debug, Clone)]
-pub struct ConfirmButton<'a> {
-    pub label: &'a str,
+pub struct ConfirmButton {
+    pub label: String,
     pub key: Option<String>,
+}
+
+impl ConfirmButton {
+    pub fn new(label: impl Into<String>, key: Option<&str>) -> Self {
+        Self {
+            label: label.into(),
+            key: key.map(str::to_owned),
+        }
+    }
 }
 
 pub struct Confirm<'a, M> {
     pub title: String,
+    /// Empty where the list says it all.
     pub body: String,
     /// The consequence in a line of its own, in bold, under the body.
     pub note: Option<String>,
     /// What goes: the names, a count, the sizes.
     pub list: Option<Element<'a, M>>,
-    pub cancel: ConfirmButton<'a>,
-    pub confirm: ConfirmButton<'a>,
+    pub cancel: ConfirmButton,
+    pub confirm: ConfirmButton,
     /// The look of the confirm button; `Tone::Danger` for a delete.
     pub tone: Tone,
     pub focus: ConfirmFocus,
@@ -57,14 +67,14 @@ impl<M> std::fmt::Debug for Confirm<'_, M> {
 }
 
 pub fn dialog_button<'a, M: Clone + 'a>(
-    button: ConfirmButton<'_>,
+    button: ConfirmButton,
     on_press: M,
     tone: Tone,
     palette: &Palette,
 ) -> Element<'a, M> {
     match button.key {
-        Some(key) => kit::key_button(button.label, &key, Some(on_press), tone, palette),
-        None => kit::button(button.label, Some(on_press), tone, palette),
+        Some(key) => kit::key_button(&button.label, &key, Some(on_press), tone, palette),
+        None => kit::button(&button.label, Some(on_press), tone, palette),
     }
 }
 
@@ -153,7 +163,10 @@ pub fn confirm_dialog<'a, M: Clone + 'a>(
     confirm: Confirm<'a, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut content = column![kit::paragraph(confirm.body, palette)].spacing(spacing::LINE_GAP);
+    let mut content = column![].spacing(spacing::LINE_GAP);
+    if !confirm.body.is_empty() {
+        content = content.push(kit::paragraph(confirm.body, palette));
+    }
     if let Some(note) = confirm.note {
         content = content.push(kit::paragraph_with_bold(
             String::new(),

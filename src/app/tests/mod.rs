@@ -197,6 +197,8 @@ mod one_concept_ui_tests;
 #[cfg(test)]
 mod open_file_ui_tests;
 #[cfg(test)]
+mod page_keys_tests;
+#[cfg(test)]
 mod panel_columns_ui_tests;
 mod queue_mask_tests;
 #[cfg(test)]

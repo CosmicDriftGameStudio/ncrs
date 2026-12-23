@@ -91,16 +91,9 @@ impl Picked {
 
     fn into_dialog(self, kind: ConfirmKind, ctx: &Ctx) -> ConfirmState {
         let unknown_use = !ctx.processes_known && self.runs_something();
-        let mut ask = ConfirmState::new(kind, self.safe, self.worktrees, unknown_use, ctx.lang)
-            .with_held_and_own(
-                self.in_use,
-                self.in_use_worktrees,
-                self.holders,
-                self.own,
-                ctx.lang,
-            );
+        let mut ask = ConfirmState::new(kind, self.safe, self.worktrees, unknown_use)
+            .with_held_and_own(self.in_use, self.in_use_worktrees, self.holders, self.own);
         ask.with_worktrees = ask.offers_worktrees(ctx.store_build);
-        ask.refresh_label(ctx.lang);
         ask
     }
 }
@@ -255,7 +248,7 @@ pub fn run_finished(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome
     };
     state.failure = finished.log_error;
     state.result = Some(ResultState {
-        log: Arc::clone(&finished.log),
+        log: finished.log,
         unknown: running.plan.unknown,
         free_before: running.free_before,
         free_after: finished.free_after,
@@ -266,6 +259,6 @@ pub fn run_finished(state: &mut State, ctx: &Ctx, finished: Finished) -> Outcome
     let again = start_measure(state, ctx, before);
     (
         Task::batch([again, tasks::read_log(ctx.log_dir.clone())]),
-        vec![Action::ClearJobProgress, Action::RunDone(finished.log)],
+        vec![Action::ClearJobProgress],
     )
 }

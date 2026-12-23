@@ -91,7 +91,7 @@ fn a_login_question_opens_the_dialog_and_enter_sends_what_was_typed() {
 fn closing_a_dialog_shows_the_login_question_that_waited_behind_it() {
     let ctx = Ctx::new(Language::English);
     let mut state = State::default();
-    state.actions.dialog = Some(Dialog::Ask(Question::DiscardAll { count: 1 }));
+    state.actions.dialog = Some(Dialog::ask(Question::DiscardAll { count: 1 }));
     let _ = update(
         &mut state,
         Message::CredentialAsked(ask(PromptKind::Secret)),

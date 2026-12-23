@@ -78,9 +78,7 @@ impl App {
         match message {
             Message::ClickedOutside => {
                 self.close_context_menu();
-                self.panels.set_path_field(None);
-                self.panels.end_rename();
-                self.command_line.leave();
+                self.leave_bar_fields();
                 self.monitor_clicked_away()
             }
             _ => Task::none(),

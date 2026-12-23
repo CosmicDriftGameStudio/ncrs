@@ -22,23 +22,12 @@ pub(in crate::app) fn blocked_access_press(
 
 impl App {
     /// A text field outside the dialogs may have the focus: the command line,
-    /// the path field, a name being edited, the search query, the chat, a
-    /// settings page, the notes, a field of the repositories, the filter of the
-    /// space page, a name in the filing plan or the filter of the System page.
+    /// the path field, a name being edited or a field of the page on show.
     pub(in crate::app) fn text_field_has_keys(&self) -> bool {
         self.command_line.is_focused()
             || self.panels.path_field.is_some()
             || self.panels.renaming_side().is_some()
-            || self.settings_shown()
-            || self.notes_shown()
-            || (self.repos_shown() && self.repos.as_ref().is_some_and(|state| state.takes_text()))
-            || (self.space_shown()
-                && self
-                    .space
-                    .as_ref()
-                    .is_some_and(|state| state.filter_focused()))
-            || (self.filing_shown() && ncrs_filing_view::key_facts(&self.filing_view).renaming)
-            || (self.monitor_shown() && self.monitor.filter_has_focus())
+            || self.key_page().is_some_and(|page| page.takes_text())
     }
 
     /// What the menu bar shows: what it lets the user run, which is nothing
@@ -53,17 +42,9 @@ impl App {
         };
         let availability = if self.overlay_is_open() {
             Availability::Blocked
-        } else if self.mail_shown() {
-            if self
-                .mail
-                .as_ref()
-                .is_some_and(|state| state.compose().is_some())
-            {
-                Availability::Form
-            } else {
-                Availability::PageKeys
-            }
-        } else if self.settings_shown() || self.notes_shown() {
+        } else if let Some(page) = self.key_page() {
+            page.menu_availability()
+        } else if self.trash_has_keys() {
             Availability::PageKeys
         } else if self.text_field_has_keys() {
             Availability::EditingText(scope)
@@ -352,8 +333,8 @@ impl App {
     }
 
     /// A dialog of a settings page is up (Hermes pages or Index/Hermes page
-    /// dialogs). Not part of `blocking_overlay_is_open`: Escape in these dialogs
-    /// is routed through `input.settings`, which depends on it.
+    /// dialogs). Not part of `blocking_overlay_is_open`: that sets `InputState::page_covered`,
+    /// which would take Escape from the settings page that closes these dialogs.
     pub(in crate::app) fn page_dialog_is_open(&self) -> bool {
         ncrs_hermes_ui::dialog_is_open(&self.hermes)
             || self

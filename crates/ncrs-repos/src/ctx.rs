@@ -1,6 +1,7 @@
 //! What the Repos tab takes from the app: data it reads, never state it changes.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use iced::Size;
@@ -39,6 +40,9 @@ pub struct Ctx {
     pub window_height: f32,
     /// The sizes of the clean-up pane and the log the user dragged to.
     pub panes: SavedPanes,
+    /// `[keys.repos]` applied, and the keymap of the app: the menu shows both.
+    pub keys: Arc<ReposKeys>,
+    pub keymap: Arc<Keymap>,
 }
 
 impl Ctx {
@@ -56,6 +60,8 @@ impl Ctx {
             window_width: STANDARD_WINDOW_WIDTH,
             window_height: STANDARD_WINDOW_HEIGHT,
             panes: SavedPanes::default(),
+            keys: Arc::default(),
+            keymap: Arc::default(),
         }
     }
 }
@@ -73,8 +79,6 @@ pub struct ViewCtx<'a> {
     pub window: Size,
     /// The keys of the actions, `[keys.repos]` applied.
     pub keys: &'a ReposKeys,
-    /// The keymap of the app: the menu shows the keys it has for opening, the terminal and copying the path.
-    pub keymap: &'a Keymap,
     /// What a leading `~` shortens in a place.
     pub home: Option<&'a Path>,
     /// The clock, for the relative times.

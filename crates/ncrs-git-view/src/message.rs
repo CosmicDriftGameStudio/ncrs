@@ -12,6 +12,7 @@ use crate::image_preview::LoadedDiff;
 use crate::state::Subject;
 
 use ncrs_ui_kit::git_rows::CommitColumn;
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::actions::{
@@ -128,6 +129,8 @@ pub enum Message {
     ToggleNewBranchCheckout,
     CreateBranch,
     CloseDialog,
+    /// A key of an open question: it moves between the buttons or presses one.
+    QuestionKey(PageKey),
     Cleanup(crate::cleanup::CleanupMessage),
     /// Enter or the confirm button of a question or the rename dialog.
     ConfirmDialog,
