@@ -256,10 +256,7 @@ fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>
     ));
     let cause = lang.fill(cause, &[("at", &(fault.column + 1))]);
     Some(ErrorBlock {
-        text: lang.fill(
-            Msg::ConditionEditorProblemRegexCause,
-            &[("cause", &cause)],
-        ),
+        text: lang.fill(Msg::ConditionEditorProblemRegexCause, &[("cause", &cause)]),
         fixes,
         preview: Some(preview.join(" ")),
         mark: Some(ErrorMark {

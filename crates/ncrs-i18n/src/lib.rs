@@ -124,7 +124,9 @@ impl Language {
             .iter()
             .map(|(name, value)| (format!("{{{name}}}"), value.to_string()))
             .collect();
-        let pairs = named.iter().map(|(name, word)| (name.as_str(), word.as_str()));
+        let pairs = named
+            .iter()
+            .map(|(name, word)| (name.as_str(), word.as_str()));
         fill_template(self.text(msg), &pairs.collect::<Vec<_>>())
     }
 

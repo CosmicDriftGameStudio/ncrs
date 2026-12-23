@@ -81,9 +81,7 @@ pub fn groups<'a>(page: &SavedQueries, ui: Ui<'_>) -> Vec<Group<'a, Message>> {
 fn problem_text(page: &SavedQueries, lang: Language) -> Option<String> {
     Some(match page.shown.problem.as_ref()? {
         Problem::NameMissing => lang.text(Msg::SavedQueriesProblemName).to_owned(),
-        Problem::Failed(detail) => {
-            lang.fill(Msg::SavedQueriesProblemFailed, &[("detail", detail)])
-        }
+        Problem::Failed(detail) => lang.fill(Msg::SavedQueriesProblemFailed, &[("detail", detail)]),
     })
 }
 
@@ -215,11 +213,7 @@ fn export_form<'a>(page: &SavedQueries, folder: &Path, ui: Ui<'_>) -> Element<'a
         let missing = hits - copies;
         ui.lang.fill(
             Msg::SavedQueriesExportCountOf,
-            &[
-                ("copies", &copies),
-                ("hits", &hits),
-                ("missing", &missing),
-            ],
+            &[("copies", &copies), ("hits", &hits), ("missing", &missing)],
         )
     };
     let csv_name = mono(ui.lang.text(Msg::SavedQueriesExportCsvName).to_owned());
