@@ -6,11 +6,15 @@ mod action;
 mod ctx;
 mod drives;
 mod gate;
+mod history;
 mod keys;
 mod kill;
 mod layout;
 mod message;
 mod panes;
+mod program_history;
+mod programs;
+mod recorder;
 mod sampler;
 mod snapshot;
 mod space_hint;
@@ -24,15 +28,18 @@ mod view;
 
 pub use action::Action;
 pub use ctx::{Ctx, ViewCtx};
-pub use drives::DriveProbe;
+pub use drives::{DriveDepth, DriveProbe};
+pub use history::{History, Metric, Sample, Window, KEPT_SECONDS};
 pub use keys::{monitor_key, KeyFacts, MonitorKey};
 pub use layout::visible_rows;
 pub use message::MonitorMessage;
 pub use panes::{SavedPanes, Split};
-pub use sampler::Depth;
+pub use program_history::{Growth, ProcessTrails, ProgramHistory, Totals, UseMetric};
+pub use programs::{group_programs, Program, ProgramFacts, ProgramUse, ServiceNote};
+pub use recorder::{Pace, Recorder, Recording};
 pub use snapshot::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow,
-    TaskStatus, Usage,
+    CpuInfo, DiskRate, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, Snapshot, TaskCounts,
+    TaskRow, TaskStatus, Usage,
 };
 pub use space_hint::{
     disk_hint, home_disk_hint, load_stamp, measure_home, save_stamp, stamp_file_beside, DiskHint,

@@ -22303,6 +22303,918 @@
       "de": "{percent} %"
     },
     {
+      "key": "monitor.service_spotlight",
+      "context": "Explains Spotlight, the macOS search in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "adds new files to the search",
+      "de": "nimmt neue Dateien in die Suche auf"
+    },
+    {
+      "key": "monitor.service_screen",
+      "context": "Explains the process that draws the screen in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "draws the screen",
+      "de": "zeichnet den Bildschirm"
+    },
+    {
+      "key": "monitor.service_sound",
+      "context": "Explains the audio service in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "plays sound",
+      "de": "gibt Ton aus"
+    },
+    {
+      "key": "monitor.service_bluetooth",
+      "context": "Explains the Bluetooth service in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "connects Bluetooth devices",
+      "de": "verbindet Bluetooth-Geräte"
+    },
+    {
+      "key": "monitor.service_wifi",
+      "context": "Explains the wireless network service in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "runs the Wi-Fi",
+      "de": "betreibt das WLAN"
+    },
+    {
+      "key": "monitor.service_system_log",
+      "context": "Explains the system log service in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "keeps the system log",
+      "de": "führt das Systemprotokoll"
+    },
+    {
+      "key": "monitor.service_kernel",
+      "context": "Explains the core of macOS (kernel_task) in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "keeps the computer cool and manages memory",
+      "de": "hält den Rechner kühl und verwaltet Speicher"
+    },
+    {
+      "key": "monitor.service_starts_programs",
+      "context": "Explains the service that launches programs (launchd, systemd) in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "starts programs",
+      "de": "startet Programme"
+    },
+    {
+      "key": "monitor.service_cloud_sync",
+      "context": "Explains the iCloud services in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "syncs files",
+      "de": "gleicht Dateien ab"
+    },
+    {
+      "key": "monitor.service_photos",
+      "context": "Explains the photo analysis services in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "analyzes photos",
+      "de": "wertet Fotos aus"
+    },
+    {
+      "key": "monitor.service_backup",
+      "context": "Explains Time Machine in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "backs up the computer",
+      "de": "sichert den Rechner"
+    },
+    {
+      "key": "monitor.service_security",
+      "context": "Explains the program and certificate checks in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "checks programs and certificates",
+      "de": "prüft Programme und Zertifikate"
+    },
+    {
+      "key": "monitor.service_updates",
+      "context": "Explains the software update services in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "looks after updates",
+      "de": "sucht und installiert Updates"
+    },
+    {
+      "key": "monitor.service_network",
+      "context": "Explains the network service on Linux in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "manages the network connection",
+      "de": "verwaltet die Netzwerkverbindung"
+    },
+    {
+      "key": "monitor.service_file_search",
+      "context": "Explains the file search indexer on Linux and Windows in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "adds files to the search",
+      "de": "nimmt Dateien in die Suche auf"
+    },
+    {
+      "key": "monitor.service_malware",
+      "context": "Explains Microsoft Defender in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "scans files for malware",
+      "de": "prüft Dateien auf Schadprogramme"
+    },
+    {
+      "key": "monitor.service_shared_services",
+      "context": "Explains the Windows service host (svchost) in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "runs services of Windows",
+      "de": "führt Dienste von Windows aus"
+    },
+    {
+      "key": "monitor.service_windows_core",
+      "context": "Explains the Windows process named System in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "runs the basics of Windows",
+      "de": "führt die Grundfunktionen von Windows aus"
+    },
+    {
+      "key": "monitor.service_settings",
+      "context": "Explains the Windows registry process in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "stores system settings",
+      "de": "speichert Einstellungen des Systems"
+    },
+    {
+      "key": "monitor.service_explorer",
+      "context": "Explains Windows Explorer in the program list of the System monitor. Shown after \"System · \", so keep it short, verb first, lower case, no full stop, no jargon.",
+      "en": "shows folders, desktop and taskbar",
+      "de": "zeigt Ordner, Schreibtisch und Taskleiste"
+    },
+    {
+      "key": "monitor.span_ten_minutes",
+      "context": "Segment of the time switch on the Monitor page: the last ten minutes",
+      "en": "10 min",
+      "de": "10 min"
+    },
+    {
+      "key": "monitor.span_hour",
+      "context": "Segment of the time switch on the Monitor page: the last hour",
+      "en": "1 h",
+      "de": "1 h"
+    },
+    {
+      "key": "monitor.span_day",
+      "context": "Segment of the time switch on the Monitor page: the last 24 hours",
+      "en": "24 h",
+      "de": "24 h"
+    },
+    {
+      "key": "monitor.kind_programs",
+      "context": "Segment of the list switch and heading of the list: processes put together as programs",
+      "en": "Programs",
+      "de": "Programme"
+    },
+    {
+      "key": "monitor.kind_tree",
+      "context": "Segment of the list switch: programs with their processes under them",
+      "en": "Tree",
+      "de": "Baum"
+    },
+    {
+      "key": "monitor.kind_processes",
+      "context": "Segment of the list switch: every single process",
+      "en": "All processes",
+      "de": "Alle Prozesse"
+    },
+    {
+      "key": "monitor.verdict_calm",
+      "context": "First words of the line at the top of the Monitor page when nothing is wrong",
+      "en": "All calm.",
+      "de": "Alles ruhig."
+    },
+    {
+      "key": "monitor.verdict_calm_more",
+      "context": "Follows \"All calm.\" at the top of the Monitor page",
+      "en": "Nothing to do.",
+      "de": "Nichts zu tun."
+    },
+    {
+      "key": "monitor.verdict_cpu",
+      "context": "First words at the top when the processor has been busy for {time}, e.g. \"6 min\"",
+      "en": "CPU busy for {time}.",
+      "de": "CPU seit {time} ausgelastet."
+    },
+    {
+      "key": "monitor.verdict_cpu_by",
+      "context": "Follows a program name in bold: its share {part} of the whole load {whole}, both percent",
+      "en": "uses {part} of the {whole} %.",
+      "de": "nutzt {part} der {whole} %."
+    },
+    {
+      "key": "monitor.verdict_wait",
+      "context": "Advice after naming the program that keeps the computer busy",
+      "en": "If you are waiting for it, let it run, otherwise end it.",
+      "de": "Wartest du darauf, lass es laufen, sonst beende es."
+    },
+    {
+      "key": "monitor.verdict_wait_system",
+      "context": "Advice when a part of the system keeps the computer busy; it cannot be ended",
+      "en": "It belongs to the system and finishes on its own.",
+      "de": "Es gehört zum System und wird von selbst fertig."
+    },
+    {
+      "key": "monitor.verdict_wait_unknown",
+      "context": "Advice in the App Store version, which may not see other programs; a button to Activity Monitor follows",
+      "en": "If you are waiting for something big, this is normal. Otherwise:",
+      "de": "Wartest du gerade auf etwas Großes, ist das normal. Sonst:"
+    },
+    {
+      "key": "monitor.verdict_memory",
+      "context": "First words at the top when the memory is nearly used up",
+      "en": "Memory is running short.",
+      "de": "Der Arbeitsspeicher wird knapp."
+    },
+    {
+      "key": "monitor.verdict_memory_by",
+      "context": "Follows a program name in bold: it uses {size}, e.g. \"6.3 GB\"",
+      "en": "uses {size}. Ending it frees the most.",
+      "de": "belegt {size}. Beenden gibt am meisten frei."
+    },
+    {
+      "key": "monitor.verdict_drive_busy",
+      "context": "First words at the top when a drive has been read or written fast for a while; {drive} is its name",
+      "en": "{drive} is busy.",
+      "de": "{drive} ist stark beschäftigt."
+    },
+    {
+      "key": "monitor.verdict_reads",
+      "context": "Follows a program name in bold: it reads {rate}, e.g. \"1.1 GB/s\"",
+      "en": "reads {rate}.",
+      "de": "liest {rate}."
+    },
+    {
+      "key": "monitor.verdict_writes",
+      "context": "Follows a program name in bold: it writes {rate}, e.g. \"230 MB/s\"",
+      "en": "writes {rate}.",
+      "de": "schreibt {rate}."
+    },
+    {
+      "key": "monitor.verdict_drive_full",
+      "context": "Follows a drive name in bold: only {free} are left, e.g. \"47 GB\"",
+      "en": "is nearly full ({free} free), free up space there.",
+      "de": "ist fast voll ({free} frei), dort Platz schaffen."
+    },
+    {
+      "key": "monitor.verdict_copying",
+      "context": "At the top while this app copies files; {rate} is its speed",
+      "en": "ncrs is copying at {rate}.",
+      "de": "ncrs kopiert gerade mit {rate}."
+    },
+    {
+      "key": "monitor.verdict_measuring",
+      "context": "At the top until the first measurement is there",
+      "en": "Measuring…",
+      "de": "Misst…"
+    },
+    {
+      "key": "monitor.verdict_past_calm",
+      "context": "Follows the time while looking back at a quiet moment",
+      "en": "All was calm.",
+      "de": "Alles war ruhig."
+    },
+    {
+      "key": "monitor.verdict_past_cpu",
+      "context": "While looking back; a program name in bold follows",
+      "en": "CPU busy,",
+      "de": "CPU ausgelastet,"
+    },
+    {
+      "key": "monitor.verdict_past_cpu_by",
+      "context": "Follows a program name in bold while looking back: its share {part} of {whole} percent",
+      "en": "used {part} of the {whole} %.",
+      "de": "nutzte {part} der {whole} %."
+    },
+    {
+      "key": "monitor.verdict_past_reads",
+      "context": "Follows a program name in bold while looking back: it read {rate}",
+      "en": "read {rate}.",
+      "de": "las {rate}."
+    },
+    {
+      "key": "monitor.verdict_past_writes",
+      "context": "Follows a program name in bold while looking back: it wrote {rate}",
+      "en": "wrote {rate}.",
+      "de": "schrieb {rate}."
+    },
+    {
+      "key": "monitor.verdict_past_memory",
+      "context": "While looking back at a moment the memory was nearly used up",
+      "en": "Memory was running short.",
+      "de": "Der Arbeitsspeicher war knapp."
+    },
+    {
+      "key": "monitor.verdict_past_note",
+      "context": "Dim end of the line while looking back",
+      "en": "Figures and list are from then.",
+      "de": "Zahlen und Liste sind von damals."
+    },
+    {
+      "key": "monitor.verdict_asleep",
+      "context": "While looking back at a moment nothing was measured because the computer slept",
+      "en": "The computer was asleep.",
+      "de": "Der Rechner war im Ruhezustand."
+    },
+    {
+      "key": "monitor.verdict_not_recorded",
+      "context": "While looking back at a moment before this app was running",
+      "en": "Nothing was recorded then.",
+      "de": "Da wurde nichts aufgezeichnet."
+    },
+    {
+      "key": "monitor.back_to_now",
+      "context": "Button that ends looking back; the key Esc stands beside it",
+      "en": "Back to now",
+      "de": "Zurück zu jetzt"
+    },
+    {
+      "key": "monitor.open_activity_monitor",
+      "context": "Button in the App Store version: opens the system's own Activity Monitor",
+      "en": "Open Activity Monitor",
+      "de": "Aktivitätsanzeige öffnen"
+    },
+    {
+      "key": "monitor.ago_seconds",
+      "context": "How long ago the moment shown was, in seconds",
+      "en": "{count} s ago",
+      "de": "vor {count} s"
+    },
+    {
+      "key": "monitor.ago_minutes",
+      "context": "How long ago the moment shown was, in minutes",
+      "en": "{count} min ago",
+      "de": "vor {count} min"
+    },
+    {
+      "key": "monitor.ago_hours",
+      "context": "How long ago the moment shown was, in hours with one decimal",
+      "en": "{count} h ago",
+      "de": "vor {count} h"
+    },
+    {
+      "key": "monitor.yesterday",
+      "context": "A start or a peak that was yesterday, alone in a column or before a clock time",
+      "en": "yesterday",
+      "de": "gestern"
+    },
+    {
+      "key": "monitor.yesterday_at",
+      "context": "A clock time of yesterday, e.g. \"yesterday 16:48\"",
+      "en": "yesterday {clock}",
+      "de": "gestern {clock}"
+    },
+    {
+      "key": "monitor.cpu_facts",
+      "context": "Dim text beside the CPU heading: processor name and number of cores",
+      "en": "{brand}, {cores} cores",
+      "de": "{brand}, {cores} Kerne"
+    },
+    {
+      "key": "monitor.up_since",
+      "context": "Follows the processor facts: how long the computer has been on, e.g. \"3 d 4 h\"",
+      "en": "on for {time}",
+      "de": "an seit {time}"
+    },
+    {
+      "key": "monitor.peak_at",
+      "context": "Dim text above a graph: the highest value and the clock time it was at",
+      "en": "Peak {value} at {clock}",
+      "de": "Spitze {value} um {clock}"
+    },
+    {
+      "key": "monitor.peak_yesterday",
+      "context": "Dim text above a graph: the highest value was yesterday at {clock}",
+      "en": "Peak {value} yesterday {clock}",
+      "de": "Spitze {value} gestern {clock}"
+    },
+    {
+      "key": "monitor.load",
+      "context": "The three load averages of the system above the CPU graph",
+      "en": "Load {one} / {five} / {fifteen}",
+      "de": "Last {one} / {five} / {fifteen}"
+    },
+    {
+      "key": "monitor.load_past",
+      "context": "The load average at the moment looked back at",
+      "en": "Load {one}",
+      "de": "Last {one}"
+    },
+    {
+      "key": "monitor.cores",
+      "context": "Heading over one bar per processor core",
+      "en": "Cores",
+      "de": "Kerne"
+    },
+    {
+      "key": "monitor.core_kinds",
+      "context": "Dim text beside \"Cores\": how many slow and fast ones there are",
+      "en": "{efficient} efficient · {fast} fast",
+      "de": "{efficient} sparsame · {fast} schnelle"
+    },
+    {
+      "key": "monitor.graphics",
+      "context": "Label before the use of the graphics processor in percent",
+      "en": "Graphics",
+      "de": "Grafik"
+    },
+    {
+      "key": "monitor.hottest",
+      "context": "Label before the temperature of the hottest sensor",
+      "en": "Hottest spot",
+      "de": "Wärmste Stelle"
+    },
+    {
+      "key": "monitor.memory",
+      "context": "Heading of the memory graph and label of the memory curve of a program",
+      "en": "Memory",
+      "de": "Arbeitsspeicher"
+    },
+    {
+      "key": "monitor.memory_used_of",
+      "context": "Follows the used memory: how much the computer has",
+      "en": "of {total} used",
+      "de": "von {total} belegt"
+    },
+    {
+      "key": "monitor.swapped",
+      "context": "How much memory the system moved to the drive",
+      "en": "{size} swapped out",
+      "de": "{size} ausgelagert"
+    },
+    {
+      "key": "monitor.pressure",
+      "context": "Label of the memory pressure in percent",
+      "en": "Memory pressure",
+      "de": "Speicherdruck"
+    },
+    {
+      "key": "monitor.pressure_enough",
+      "context": "Follows the memory pressure when there is enough memory",
+      "en": "enough",
+      "de": "reicht aus"
+    },
+    {
+      "key": "monitor.pressure_short",
+      "context": "Follows the memory pressure when the system reports a shortage",
+      "en": "running short",
+      "de": "wird knapp"
+    },
+    {
+      "key": "monitor.disk",
+      "context": "Heading of the graph of what is read and written",
+      "en": "Disk",
+      "de": "Platte"
+    },
+    {
+      "key": "monitor.disk_reads",
+      "context": "What is read now, beside the disk heading",
+      "en": "reads {rate}",
+      "de": "liest {rate}"
+    },
+    {
+      "key": "monitor.disk_writes",
+      "context": "What is written now, beside the disk heading",
+      "en": "writes {rate}",
+      "de": "schreibt {rate}"
+    },
+    {
+      "key": "monitor.drive_both",
+      "context": "What a drive reads and writes now, in its line",
+      "en": "reads {read}, writes {written}",
+      "de": "liest {read}, schreibt {written}"
+    },
+    {
+      "key": "monitor.drive_idle",
+      "context": "A drive that neither reads nor writes",
+      "en": "idle",
+      "de": "ruht"
+    },
+    {
+      "key": "monitor.asleep",
+      "context": "In the empty stretch of a graph: the computer slept",
+      "en": "asleep",
+      "de": "Ruhezustand"
+    },
+    {
+      "key": "monitor.not_recorded",
+      "context": "In the empty stretch of a graph: this app was not running",
+      "en": "not recorded",
+      "de": "nicht aufgezeichnet"
+    },
+    {
+      "key": "monitor.now",
+      "context": "The right end of the time axis",
+      "en": "now",
+      "de": "jetzt"
+    },
+    {
+      "key": "monitor.list_counts",
+      "context": "Beside the list heading: number of processes and programs",
+      "en": "{processes} processes in {programs} programs",
+      "de": "{processes} Prozesse in {programs} Programmen"
+    },
+    {
+      "key": "monitor.list_hour",
+      "context": "Beside the list heading when the figures are sums over the last hour",
+      "en": "Use in the last hour, without very small programs",
+      "de": "Verbrauch in der letzten Stunde, ohne ganz kleine Programme"
+    },
+    {
+      "key": "monitor.list_day",
+      "context": "Beside the list heading when the figures are sums over the last 24 hours",
+      "en": "Use in the last 24 h, without very small programs",
+      "de": "Verbrauch in den letzten 24 h, ohne ganz kleine Programme"
+    },
+    {
+      "key": "monitor.list_past",
+      "context": "Beside the list heading while looking back: only the biggest programs were kept",
+      "en": "the 10 biggest each by CPU, memory and disk",
+      "de": "die je 10 größten nach CPU, Speicher und Platte"
+    },
+    {
+      "key": "monitor.list_past_processes",
+      "context": "Beside the list heading while looking back in the tree or with all processes chosen",
+      "en": "Looking back shows programs, not single processes",
+      "de": "Im Rückblick stehen Programme, keine einzelnen Prozesse"
+    },
+    {
+      "key": "monitor.column_program",
+      "context": "Column heading: name of the program",
+      "en": "Program",
+      "de": "Programm"
+    },
+    {
+      "key": "monitor.column_process",
+      "context": "Column heading: name of a single process",
+      "en": "Process",
+      "de": "Prozess"
+    },
+    {
+      "key": "monitor.column_cpu_mean",
+      "context": "Column heading: mean share of the processor over the time shown",
+      "en": "Ø CPU",
+      "de": "Ø CPU"
+    },
+    {
+      "key": "monitor.column_memory",
+      "context": "Column heading: memory a program uses",
+      "en": "Memory",
+      "de": "Speicher"
+    },
+    {
+      "key": "monitor.column_memory_now",
+      "context": "Column heading beside sums over time: the memory is the value of now",
+      "en": "Memory now",
+      "de": "Speicher jetzt"
+    },
+    {
+      "key": "monitor.column_growth",
+      "context": "Column heading: how much the memory of a program grew over the time shown",
+      "en": "Growth",
+      "de": "Zuwachs"
+    },
+    {
+      "key": "monitor.column_reads",
+      "context": "Column heading: what a program reads per second",
+      "en": "Reads",
+      "de": "Liest"
+    },
+    {
+      "key": "monitor.column_writes",
+      "context": "Column heading: what a program writes per second",
+      "en": "Writes",
+      "de": "Schreibt"
+    },
+    {
+      "key": "monitor.column_read_total",
+      "context": "Column heading: what a program read over the time shown",
+      "en": "Read",
+      "de": "Gelesen"
+    },
+    {
+      "key": "monitor.column_written_total",
+      "context": "Column heading: what a program wrote over the time shown",
+      "en": "Written",
+      "de": "Geschrieben"
+    },
+    {
+      "key": "monitor.column_since",
+      "context": "Column heading: when the program started",
+      "en": "since",
+      "de": "seit"
+    },
+    {
+      "key": "monitor.written_note",
+      "context": "Beside the list heading while the list is sorted by what was written over the time shown",
+      "en": "Written is not occupied: the same file may be written many times",
+      "de": "Geschrieben heißt nicht belegt: Dieselbe Datei kann oft geschrieben werden"
+    },
+    {
+      "key": "monitor.grew_new",
+      "context": "In the growth column: the program started within the time shown",
+      "en": "new",
+      "de": "neu"
+    },
+    {
+      "key": "monitor.ended",
+      "context": "In place of a value: the program is no longer running",
+      "en": "ended",
+      "de": "beendet"
+    },
+    {
+      "key": "monitor.system_part",
+      "context": "Before the explanation of a system process in the list",
+      "en": "System · {what}",
+      "de": "System · {what}"
+    },
+    {
+      "key": "monitor.in_folder",
+      "context": "The folder a program works in",
+      "en": "in {folder}",
+      "de": "in {folder}"
+    },
+    {
+      "key": "monitor.in_folders_more",
+      "context": "The folders a program works in, {count} more are left out",
+      "en": "in {folders} and {count} more",
+      "de": "in {folders} und {count} weiteren"
+    },
+    {
+      "key": "monitor.more_one",
+      "context": "Last line under a program in the tree: one more process",
+      "en": "1 more",
+      "de": "1 weiterer"
+    },
+    {
+      "key": "monitor.more_many",
+      "context": "Last line under a program in the tree: {count} more processes",
+      "en": "{count} more",
+      "de": "{count} weitere"
+    },
+    {
+      "key": "monitor.this_app",
+      "context": "Beside the name of this app in the list",
+      "en": "this app",
+      "de": "diese App"
+    },
+    {
+      "key": "monitor.zombie",
+      "context": "Beside a process that ended but was not cleared away by its parent",
+      "en": "ended, not cleared away",
+      "de": "beendet, nicht aufgeräumt"
+    },
+    {
+      "key": "monitor.not_responding",
+      "context": "Beside a program on Windows whose window no longer answers",
+      "en": "not responding",
+      "de": "reagiert nicht"
+    },
+    {
+      "key": "monitor.detail_since",
+      "context": "Under the list: when the chosen program started",
+      "en": "running since {since}",
+      "de": "läuft seit {since}"
+    },
+    {
+      "key": "monitor.detail_runs",
+      "context": "Under the list: the program ran {count} times in the time shown, the latest since {since}",
+      "en": "{count} runs, the latest since {since}",
+      "de": "{count} Läufe, aktueller seit {since}"
+    },
+    {
+      "key": "monitor.detail_ended",
+      "context": "Under the list: the chosen program ended",
+      "en": "ended",
+      "de": "ist zu Ende"
+    },
+    {
+      "key": "monitor.detail_system",
+      "context": "Under the list: the chosen program is a part of the system",
+      "en": "belongs to the system",
+      "de": "gehört zum System"
+    },
+    {
+      "key": "monitor.detail_processes",
+      "context": "Under the list: number of processes of the chosen program",
+      "en": "{count} processes",
+      "de": "{count} Prozesse"
+    },
+    {
+      "key": "monitor.detail_pid",
+      "context": "Under the list: process number of the chosen program",
+      "en": "PID {pid}",
+      "de": "PID {pid}"
+    },
+    {
+      "key": "monitor.detail_user",
+      "context": "Under the list: the user the chosen program runs as",
+      "en": "user {user}",
+      "de": "Benutzer {user}"
+    },
+    {
+      "key": "monitor.detail_folder",
+      "context": "Under the list: the working folder of the chosen program",
+      "en": "Folder {folder}",
+      "de": "Ordner {folder}"
+    },
+    {
+      "key": "monitor.detail_started_by",
+      "context": "Under the list: what started the chosen program",
+      "en": "started by {parent}",
+      "de": "gestartet von {parent}"
+    },
+    {
+      "key": "monitor.detail_locked",
+      "context": "Under the list: why a system process has no End button",
+      "en": "It cannot be ended here, the system needs it.",
+      "de": "Beenden ist gesperrt, das System braucht diesen Prozess."
+    },
+    {
+      "key": "monitor.detail_sum",
+      "context": "Under the list: what the program used over a time; {when} is e.g. \"Last 24 h\"",
+      "en": "{when}: {cpu} % CPU on average, {read} read, {written} written",
+      "de": "{when}: im Schnitt {cpu} % CPU, {read} gelesen, {written} geschrieben"
+    },
+    {
+      "key": "monitor.detail_nothing",
+      "context": "In the sums of a program: neither read nor written",
+      "en": "nothing",
+      "de": "nichts"
+    },
+    {
+      "key": "monitor.when_ten_minutes",
+      "context": "Start of the sums under the list, for the last ten minutes",
+      "en": "Last 10 min",
+      "de": "Letzte 10 min"
+    },
+    {
+      "key": "monitor.when_hour",
+      "context": "Start of the sums under the list, for the last hour",
+      "en": "Last hour",
+      "de": "Letzte Stunde"
+    },
+    {
+      "key": "monitor.when_day",
+      "context": "Start of the sums under the list, for the last 24 hours",
+      "en": "Last 24 h",
+      "de": "Letzte 24 h"
+    },
+    {
+      "key": "monitor.when_before",
+      "context": "Start of the sums under the list while looking back; {span} is e.g. \"1 h\"",
+      "en": "In the {span} before",
+      "de": "In den {span} davor"
+    },
+    {
+      "key": "monitor.when_before_hour",
+      "context": "Start of the sums under the list while looking back with the span of one hour",
+      "en": "In the hour before",
+      "de": "In der Stunde davor"
+    },
+    {
+      "key": "monitor.detail_more",
+      "context": "Button in the one-line detail of a small window: shows the curves",
+      "en": "More",
+      "de": "Mehr"
+    },
+    {
+      "key": "monitor.end_program",
+      "context": "Button: asks to end the chosen program",
+      "en": "End…",
+      "de": "Beenden…"
+    },
+    {
+      "key": "monitor.to_folder",
+      "context": "Button: shows the folder of the chosen program in the panel",
+      "en": "Go to folder",
+      "de": "Zum Ordner"
+    },
+    {
+      "key": "monitor.copy_command",
+      "context": "Button: copies the command line of the chosen program",
+      "en": "Copy command",
+      "de": "Befehl kopieren"
+    },
+    {
+      "key": "monitor.end_title",
+      "context": "Title of the question before a program is ended",
+      "en": "End {name}",
+      "de": "{name} beenden"
+    },
+    {
+      "key": "monitor.end_facts",
+      "context": "In that question: since when the program runs",
+      "en": "Running since {since}.",
+      "de": "Läuft seit {since}."
+    },
+    {
+      "key": "monitor.end_facts_many",
+      "context": "In that question: number of processes and since when they run",
+      "en": "{count} processes, running since {since}.",
+      "de": "{count} Prozesse, läuft seit {since}."
+    },
+    {
+      "key": "monitor.end_ask_note",
+      "context": "In that question, after the bold word \"End\"",
+      "en": "asks the program to stop. It can still save; the work under way is broken off.",
+      "de": "bittet das Programm aufzuhören. Es kann noch speichern, die laufende Arbeit bricht ab."
+    },
+    {
+      "key": "monitor.end_force_note",
+      "context": "In that question, after the bold words \"End at once\"",
+      "en": "breaks it off without asking. Unsaved work is lost.",
+      "de": "bricht es ohne Rückfrage ab. Nicht gespeicherte Arbeit geht verloren."
+    },
+    {
+      "key": "monitor.end_ask",
+      "context": "Button in that question: asks the program to stop",
+      "en": "End",
+      "de": "Beenden"
+    },
+    {
+      "key": "monitor.end_force",
+      "context": "Button in that question: breaks the program off at once",
+      "en": "End at once",
+      "de": "Sofort beenden"
+    },
+    {
+      "key": "monitor.notice_asked",
+      "context": "In the status bar after a program was asked to stop",
+      "en": "{name} was asked to stop",
+      "de": "{name} wurde gebeten aufzuhören"
+    },
+    {
+      "key": "monitor.failure_end_some",
+      "context": "In the status bar: some of the processes are still running",
+      "en": "{name}: {count} processes are still running",
+      "de": "{name}: {count} Prozesse laufen noch"
+    },
+    {
+      "key": "monitor.failure_end_system",
+      "context": "In the status bar: a system process was not ended",
+      "en": "{name} belongs to the system and was not ended",
+      "de": "{name} gehört zum System und wurde nicht beendet"
+    },
+    {
+      "key": "monitor.failure_end_rights",
+      "context": "In the status bar: the program belongs to another user",
+      "en": "{name} belongs to another user and was not ended",
+      "de": "{name} gehört einem anderen Benutzer und wurde nicht beendet"
+    },
+    {
+      "key": "monitor.hint_key_back_in_time",
+      "context": "Status bar, after the arrow keys: go back in time, a click in a graph does the same",
+      "en": "or click: back in time",
+      "de": "oder Klick: zurück in der Zeit"
+    },
+    {
+      "key": "monitor.hint_key_previous_peak",
+      "context": "Status bar: jumps to the previous busy stretch",
+      "en": "previous peak",
+      "de": "vorige Spitze"
+    },
+    {
+      "key": "monitor.hint_key_span",
+      "context": "Status bar, after + and −: changes the time span shown",
+      "en": "time span",
+      "de": "Zeitraum"
+    },
+    {
+      "key": "monitor.hint_key_memory",
+      "context": "Status bar, after M: sorts by memory, pressed again by growth",
+      "en": "Memory/growth",
+      "de": "Speicher/Zuwachs"
+    },
+    {
+      "key": "monitor.hint_key_disk",
+      "context": "Status bar, after D: sorts by read, pressed again by written",
+      "en": "Reads/writes",
+      "de": "Liest/Schreibt"
+    },
+    {
+      "key": "monitor.hint_key_since",
+      "context": "Status bar, after S: sorts by start, the oldest first",
+      "en": "since",
+      "de": "seit"
+    },
+    {
+      "key": "monitor.hint_key_sort",
+      "context": "Status bar of a small window, after C M D S",
+      "en": "sort",
+      "de": "sortieren"
+    },
+    {
+      "key": "monitor.hint_key_kind",
+      "context": "Status bar, after G: programs, tree or all processes",
+      "en": "view",
+      "de": "Ansicht"
+    },
+    {
+      "key": "monitor.hint_key_end",
+      "context": "Status bar, after K: asks to end the chosen program",
+      "en": "end",
+      "de": "beenden"
+    },
+    {
+      "key": "monitor.no_programs_in_store",
+      "context": "Under the drives in the App Store version, where the list of programs is missing",
+      "en": "App Store apps may not see other programs.",
+      "de": "App-Store-Apps dürfen andere Programme nicht sehen."
+    },
+    {
+      "key": "monitor.record_history",
+      "context": "Setting of the Monitor page, on or off: keeps measuring while the page is closed",
+      "en": "Record history in the background",
+      "de": "Verlauf im Hintergrund aufzeichnen"
+    },
+    {
+      "key": "monitor.record_history_note",
+      "context": "Explanation under that setting: what it is good for",
+      "en": "So F12 can show what happened before you opened it. Kept in memory for 24 hours, never written to the drive.",
+      "de": "Damit F12 zeigt, was vor dem Öffnen war. Bleibt 24 Stunden im Arbeitsspeicher, nichts landet auf der Platte."
+    },
+    {
       "key": "status.space_free",
       "context": "Quiet text at the right of a status bar: the free space of the drive that holds the home folder. {free} and {total} are sizes.",
       "en": "Space · {free} free of {total}",

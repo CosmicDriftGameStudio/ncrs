@@ -1,51 +1,72 @@
-//! The only file that knows sysinfo. The objects live as long as the page or
-//! the status bar needs them: made new for every measurement, CPU use and
-//! rates would always read zero.
+//! The only file that knows sysinfo. The objects live as long as something is
+//! measured: made new for every measurement, CPU use and rates would always
+//! read zero.
 
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use ncrs_os_probe::{core_kinds, memory_pressure, CoreKinds, Pressure};
 use sysinfo::{
-    Components, CpuRefreshKind, DiskRefreshKind, Disks, MemoryRefreshKind, Networks, Pid,
+    Components, CpuRefreshKind, DiskRefreshKind, Disks, Gpus, MemoryRefreshKind, Networks, Pid,
     ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind, Users,
 };
 
-use crate::drives::{is_system_volume, DriveProbe};
+use crate::drives::{is_system_volume, DriveDepth, DriveProbe};
 use crate::kill::{check_kill, KillFailure, KillTarget};
 use crate::snapshot::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow,
-    TaskStatus, Usage,
+    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskCounts, TaskRow, TaskStatus,
+    Usage,
 };
 use crate::units::rate_per_second;
 
-/// What a measurement is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Depth {
-    /// The page is open: everything but the drives.
-    Full,
-    /// Only the values the status bar shows.
-    Light(Wanted),
+/// Readings outside of this are a broken sensor: an M4 Pro reports -9200.
+const PLAUSIBLE_CELSIUS: std::ops::Range<f32> = f32::MIN_POSITIVE..130.0;
+
+/// The values every step reads.
+#[derive(Debug)]
+pub struct Basics {
+    pub host: HostInfo,
+    pub cpu: CpuInfo,
+    pub memory: Usage,
+    pub swap: Usage,
+    pub pressure: Option<Pressure>,
+    pub load: Option<LoadInfo>,
+    pub networks: Vec<NetworkRow>,
+    pub gpu_percent: Option<f32>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Wanted {
-    pub cpu: bool,
-    pub memory: bool,
-    pub swap: bool,
-    pub load: bool,
-    pub network: bool,
+/// What a process had used in total when it was last looked at.
+#[derive(Debug, Clone, Copy, Default)]
+struct Counters {
+    cpu_millis: u64,
+    read: u64,
+    written: u64,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct LastLook {
+    at: Instant,
+    unix_seconds: u64,
 }
 
 pub struct Sampler {
     system: System,
+    // Apart from `system`: on Linux a look at the processes also reads the
+    // CPU times, which would shorten the stretch the CPU use is measured over.
+    processes: System,
+    counters: HashMap<(u32, u64), Counters>,
+    processes_looked_at: Option<LastLook>,
     networks: Networks,
     networks_read_at: Instant,
-    // sysinfo's App Store build offers neither, and no tasks either.
+    // sysinfo's App Store build may offer none of these, and no tasks either.
     components: Option<Components>,
     users: Option<Users>,
+    gpus: Option<Gpus>,
     host: HostInfo,
+    core_kinds: Option<CoreKinds>,
     cpu_refreshes: u32,
-    process_refreshes: u32,
 }
 
 impl std::fmt::Debug for Sampler {
@@ -57,13 +78,18 @@ impl std::fmt::Debug for Sampler {
 impl Sampler {
     pub fn open() -> Result<Self, String> {
         let system = System::new().map_err(|err| err.to_string())?;
+        let processes = System::new().map_err(|err| err.to_string())?;
         let networks = Networks::new_with_refreshed_list().map_err(|err| err.to_string())?;
         Ok(Self {
             system,
+            processes,
+            counters: HashMap::new(),
+            processes_looked_at: None,
             networks,
             networks_read_at: Instant::now(),
             components: Components::new().ok(),
             users: Users::new_with_refreshed_list().ok(),
+            gpus: Gpus::new().ok(),
             host: HostInfo {
                 name: System::host_name().unwrap_or_default(),
                 os: System::long_os_version().unwrap_or_default(),
@@ -71,74 +97,63 @@ impl Sampler {
                 arch: System::cpu_arch(),
                 uptime_seconds: None,
             },
+            core_kinds: core_kinds(),
             cpu_refreshes: 0,
-            process_refreshes: 0,
         })
     }
 
-    pub fn measure(&mut self, depth: Depth) -> Snapshot {
-        match depth {
-            Depth::Full => self.measure_full(),
-            Depth::Light(wanted) => self.measure_light(wanted),
-        }
-    }
-
-    fn measure_light(&mut self, wanted: Wanted) -> Snapshot {
-        let mut snapshot = Snapshot::default();
-        if wanted.cpu {
-            snapshot.cpu = Some(self.read_cpu());
-        }
-        if wanted.memory || wanted.swap {
-            self.system
-                .refresh_memory_specifics(MemoryRefreshKind::everything());
-            snapshot.memory = wanted.memory.then(|| self.memory());
-            snapshot.swap = wanted.swap.then(|| self.swap());
-        }
-        if wanted.load {
-            snapshot.load = load_average();
-        }
-        if wanted.network {
-            snapshot.networks = self.read_networks();
-        }
-        snapshot
-    }
-
-    fn measure_full(&mut self) -> Snapshot {
+    pub fn basics(&mut self) -> Basics {
         self.system
             .refresh_memory_specifics(MemoryRefreshKind::everything());
         let mut host = self.host.clone();
         host.uptime_seconds = System::uptime().ok();
-        if let Some(components) = &mut self.components {
-            components.refresh(true);
-        }
-        let (tasks, counts) = self.read_tasks();
-        Snapshot {
-            host: Some(host),
-            cpu: Some(self.read_cpu()),
-            memory: Some(self.memory()),
-            swap: Some(self.swap()),
+        let total = self.system.total_memory();
+        let used = self.system.used_memory();
+        Basics {
+            host,
+            cpu: self.read_cpu(),
+            memory: Usage {
+                total,
+                used,
+                // Not the untouched rest: caches are free for the taking.
+                free: total.saturating_sub(used),
+            },
+            swap: Usage {
+                total: self.system.total_swap(),
+                used: self.system.used_swap(),
+                free: self.system.free_swap(),
+            },
+            pressure: (total > 0).then(|| memory_pressure(total, self.system.available_memory())),
             load: load_average(),
             networks: self.read_networks(),
-            sensors: self
-                .components
-                .iter()
-                .flatten()
-                .filter_map(|component| {
-                    Some(SensorRow {
-                        label: component.label().to_owned(),
-                        celsius: component.temperature()?,
-                    })
-                })
-                .collect(),
-            tasks,
-            counts,
+            gpu_percent: self.read_gpu(),
         }
+    }
+
+    pub fn sensors(&mut self) -> Vec<SensorRow> {
+        let Some(components) = &mut self.components else {
+            return Vec::new();
+        };
+        components.refresh(true);
+        components
+            .iter()
+            .filter_map(|component| {
+                let celsius = component
+                    .temperature()
+                    .filter(|celsius| PLAUSIBLE_CELSIUS.contains(celsius))?;
+                Some(SensorRow {
+                    label: component.label().to_owned(),
+                    celsius,
+                })
+            })
+            .collect()
     }
 
     fn read_cpu(&mut self) -> CpuInfo {
         self.system
-            .refresh_cpu_specifics(CpuRefreshKind::everything());
+            .refresh_cpu_specifics(CpuRefreshKind::nothing().with_usage());
         self.cpu_refreshes = self.cpu_refreshes.saturating_add(1);
+        let measured_twice = self.cpu_refreshes >= 2;
         CpuInfo {
             brand: self
                 .system
@@ -147,24 +162,22 @@ impl Sampler {
                 .map(|cpu| cpu.brand().to_owned())
                 .unwrap_or_default(),
             cores: self.system.cpus().len(),
-            percent: (self.cpu_refreshes >= 2).then(|| self.system.global_cpu_usage()),
+            percent: measured_twice.then(|| self.system.global_cpu_usage()),
+            per_core: if measured_twice {
+                self.system.cpus().iter().map(sysinfo::Cpu::usage).collect()
+            } else {
+                Vec::new()
+            },
+            kinds: self.core_kinds,
         }
     }
 
-    fn memory(&self) -> Usage {
-        Usage {
-            total: self.system.total_memory(),
-            used: self.system.used_memory(),
-            free: self.system.free_memory(),
-        }
-    }
-
-    fn swap(&self) -> Usage {
-        Usage {
-            total: self.system.total_swap(),
-            used: self.system.used_swap(),
-            free: self.system.free_swap(),
-        }
+    fn read_gpu(&mut self) -> Option<f32> {
+        let gpus = self.gpus.as_mut()?;
+        gpus.refresh(true);
+        gpus.iter()
+            .filter_map(sysinfo::Gpu::usage)
+            .max_by(f32::total_cmp)
     }
 
     fn read_networks(&mut self) -> Vec<NetworkRow> {
@@ -185,22 +198,33 @@ impl Sampler {
         rows
     }
 
-    fn read_tasks(&mut self) -> (Vec<TaskRow>, Option<TaskCounts>) {
-        self.system.refresh_processes_specifics(
+    pub fn tasks(&mut self) -> (Vec<TaskRow>, Option<TaskCounts>) {
+        self.processes.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
             ProcessRefreshKind::nothing()
                 .without_tasks()
                 .with_cpu()
                 .with_memory()
+                .with_disk_usage()
+                .with_cwd(UpdateKind::OnlyIfNotSet)
                 .with_user(UpdateKind::OnlyIfNotSet)
                 .with_cmd(UpdateKind::OnlyIfNotSet)
                 .with_exe(UpdateKind::OnlyIfNotSet),
         );
-        self.process_refreshes = self.process_refreshes.saturating_add(1);
-        let measured_twice = self.process_refreshes >= 2;
+        let look = LastLook {
+            at: Instant::now(),
+            unix_seconds: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+        };
+        let previous = self.processes_looked_at.replace(look);
+        let elapsed: Duration = previous.map_or(Duration::ZERO, |last| {
+            look.at.saturating_duration_since(last.at)
+        });
+        let mut counters = HashMap::with_capacity(self.processes.processes().len());
         let tasks: Vec<TaskRow> = self
-            .system
+            .processes
             .processes()
             .values()
             .map(|process| {
@@ -211,9 +235,28 @@ impl Sampler {
                     .map(|part| part.to_string_lossy())
                     .collect::<Vec<_>>()
                     .join(" ");
+                let disk = process.disk_usage();
+                let now = Counters {
+                    cpu_millis: process.accumulated_cpu_time(),
+                    read: disk.total_read_bytes,
+                    written: disk.total_written_bytes,
+                };
+                let key = (process.pid().as_u32(), process.start_time());
+                counters.insert(key, now);
+                // A process that started since the last look did all of its
+                // work since then.
+                let used = previous.map(|last| match self.counters.get(&key) {
+                    Some(before) => Counters {
+                        cpu_millis: now.cpu_millis.saturating_sub(before.cpu_millis),
+                        read: now.read.saturating_sub(before.read),
+                        written: now.written.saturating_sub(before.written),
+                    },
+                    None if process.start_time() >= last.unix_seconds => now,
+                    None => Counters::default(),
+                });
                 TaskRow {
-                    pid: process.pid().as_u32(),
-                    start_time: process.start_time(),
+                    pid: key.0,
+                    start_time: key.1,
                     user: process
                         .user_id()
                         .map(|id| {
@@ -223,9 +266,11 @@ impl Sampler {
                                 .map_or_else(|| id.to_string(), |user| user.name().to_owned())
                         })
                         .unwrap_or_default(),
-                    cpu: measured_twice.then(|| process.cpu_usage()),
+                    cpu: used.map(|since| {
+                        (since.cpu_millis as f64 * 100.0 / elapsed.as_millis().max(1) as f64) as f32
+                    }),
                     resident: process.memory(),
-                    cpu_seconds: process.accumulated_cpu_time().div_euclid(1000),
+                    cpu_seconds: now.cpu_millis.div_euclid(1000),
                     status: task_status(process.status()),
                     command: if command.is_empty() {
                         name.clone()
@@ -233,39 +278,47 @@ impl Sampler {
                         command
                     },
                     program: process.exe().map(std::path::Path::to_path_buf),
+                    parent: process.parent().map(Pid::as_u32),
+                    folder: process.cwd().map(std::path::Path::to_path_buf),
+                    read_per_second: used.and_then(|since| rate_per_second(since.read, elapsed)),
+                    written_per_second: used
+                        .and_then(|since| rate_per_second(since.written, elapsed)),
                     name,
                 }
             })
             .collect();
+        self.counters = counters;
         let counts = cfg!(not(windows)).then(|| TaskCounts {
             total: tasks.len(),
             running: count_status(&tasks, TaskStatus::Running),
             sleeping: count_status(&tasks, TaskStatus::Sleeping),
-            other: count_status(&tasks, TaskStatus::Other),
+            other: count_status(&tasks, TaskStatus::Other)
+                + count_status(&tasks, TaskStatus::Zombie),
         });
         (tasks, counts)
     }
+}
 
-    /// Kills the task if it still is the one the page showed.
-    pub fn kill(&mut self, target: &KillTarget) -> Result<(), KillFailure> {
-        let pid = Pid::from_u32(target.pid);
-        self.system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[pid]),
-            true,
-            ProcessRefreshKind::nothing().without_tasks(),
-        );
-        let process = self.system.process(pid);
-        check_kill(
-            target,
-            std::process::id(),
-            process.map(sysinfo::Process::start_time),
-        )
-        .map_err(KillFailure::Refused)?;
-        if process.is_some_and(sysinfo::Process::kill) {
-            Ok(())
-        } else {
-            Err(KillFailure::NotKilled)
-        }
+/// Kills the task if it still is the one the page showed.
+pub fn kill_task(target: &KillTarget) -> Result<(), KillFailure> {
+    let mut system = System::new().map_err(|_unreadable| KillFailure::NotKilled)?;
+    let pid = Pid::from_u32(target.pid);
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing().without_tasks(),
+    );
+    let process = system.process(pid);
+    check_kill(
+        target,
+        std::process::id(),
+        process.map(sysinfo::Process::start_time),
+    )
+    .map_err(KillFailure::Refused)?;
+    if process.is_some_and(sysinfo::Process::kill) {
+        Ok(())
+    } else {
+        Err(KillFailure::NotKilled)
     }
 }
 
@@ -283,6 +336,7 @@ fn task_status(status: ProcessStatus) -> Option<TaskStatus> {
     Some(match status {
         ProcessStatus::Run => TaskStatus::Running,
         ProcessStatus::Sleep | ProcessStatus::Idle => TaskStatus::Sleeping,
+        ProcessStatus::Zombie => TaskStatus::Zombie,
         _ => TaskStatus::Other,
     })
 }
@@ -309,10 +363,43 @@ pub struct SystemDrives {
 struct DriveState {
     disks: Disks,
     read_at: Instant,
+    /// The first counters of a drive are its whole life, not a rate.
+    counted: HashSet<PathBuf>,
+    #[cfg(target_os = "macos")]
+    nodes: HashMap<u64, String>,
+}
+
+impl DriveState {
+    /// macOS names a disk after its volume; which disk it lies on only the
+    /// device node tells.
+    #[cfg(target_os = "macos")]
+    fn device(nodes: &mut HashMap<u64, String>, disk: &sysinfo::Disk) -> String {
+        let Some(id) = disk.id() else {
+            return disk.name().to_string_lossy().into_owned();
+        };
+        nodes
+            .entry(id)
+            .or_insert_with(|| {
+                device_node(id).unwrap_or_else(|| disk.name().to_string_lossy().into_owned())
+            })
+            .clone()
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn device_node(id: u64) -> Option<String> {
+    use std::os::unix::fs::MetadataExt as _;
+
+    std::fs::read_dir("/dev")
+        .ok()?
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("disk"))
+        .find(|entry| entry.metadata().is_ok_and(|node| node.rdev() == id))
+        .map(|entry| entry.path().display().to_string())
 }
 
 impl DriveProbe for SystemDrives {
-    fn measure(&self) -> Vec<DriveRow> {
+    fn measure(&self, depth: DriveDepth) -> Vec<DriveRow> {
         let mut slot = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.is_none() {
             let Ok(disks) = Disks::new() else {
@@ -321,35 +408,51 @@ impl DriveProbe for SystemDrives {
             *slot = Some(DriveState {
                 disks,
                 read_at: Instant::now(),
+                counted: HashSet::new(),
+                #[cfg(target_os = "macos")]
+                nodes: HashMap::new(),
             });
         }
         let Some(state) = slot.as_mut() else {
             return Vec::new();
         };
+        let kind = DiskRefreshKind::nothing().with_io_usage();
         state.disks.refresh_specifics(
             true,
-            DiskRefreshKind::nothing().with_storage().with_io_usage(),
+            match depth {
+                DriveDepth::Io => kind,
+                DriveDepth::Full => kind.with_storage(),
+            },
         );
         let elapsed = state.read_at.elapsed();
         state.read_at = Instant::now();
-        state
-            .disks
-            .iter()
-            .map(|disk| {
-                let usage = disk.usage();
-                let file_system = disk.file_system().to_string_lossy().into_owned();
-                DriveRow {
-                    name: disk.mount_point().display().to_string(),
-                    mount: disk.mount_point().to_path_buf(),
-                    is_system_volume: is_system_volume(disk.mount_point(), &file_system),
-                    file_system,
-                    total: disk.total_space(),
-                    available: disk.available_space(),
-                    read_per_second: rate_per_second(usage.read_bytes, elapsed),
-                    written_per_second: rate_per_second(usage.written_bytes, elapsed),
-                }
-            })
-            .collect()
+        let mut rows = Vec::new();
+        for disk in &state.disks {
+            if depth == DriveDepth::Full && disk.total_space() == 0 {
+                continue;
+            }
+            let usage = disk.usage();
+            let file_system = disk.file_system().to_string_lossy().into_owned();
+            let counted_before = !state.counted.insert(disk.mount_point().to_path_buf());
+            #[cfg(target_os = "macos")]
+            let device = DriveState::device(&mut state.nodes, disk);
+            #[cfg(not(target_os = "macos"))]
+            let device = disk.name().to_string_lossy().into_owned();
+            rows.push(DriveRow {
+                name: disk.mount_point().display().to_string(),
+                mount: disk.mount_point().to_path_buf(),
+                is_system_volume: is_system_volume(disk.mount_point(), &file_system),
+                file_system,
+                total: disk.total_space(),
+                available: disk.available_space(),
+                read_per_second: rate_per_second(usage.read_bytes, elapsed)
+                    .filter(|_| counted_before),
+                written_per_second: rate_per_second(usage.written_bytes, elapsed)
+                    .filter(|_| counted_before),
+                device,
+            });
+        }
+        rows
     }
 }
 
@@ -360,30 +463,16 @@ mod tests {
     #[test]
     fn the_second_measurement_has_cpu_use_and_the_first_has_none() {
         let mut sampler = Sampler::open().unwrap();
-        let first = sampler.measure(Depth::Full);
-        assert_eq!(first.cpu.as_ref().unwrap().percent, None);
-        assert!(first.tasks.iter().all(|task| task.cpu.is_none()));
+        assert_eq!(sampler.basics().cpu.percent, None);
+        assert!(sampler.tasks().0.iter().all(|task| task.cpu.is_none()));
         std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
-        let second = sampler.measure(Depth::Full);
-        assert!(second.cpu.unwrap().percent.is_some());
-        assert!(second.tasks.iter().all(|task| task.cpu.is_some()));
-        assert!(second.memory.unwrap().total > 0);
-        assert!(second
-            .tasks
-            .iter()
-            .any(|task| task.pid == std::process::id()));
-    }
-
-    #[test]
-    fn a_light_measurement_reads_only_what_was_asked_for() {
-        let mut sampler = Sampler::open().unwrap();
-        let snapshot = sampler.measure(Depth::Light(Wanted {
-            memory: true,
-            ..Wanted::default()
-        }));
-        assert!(snapshot.memory.is_some());
-        assert!(snapshot.cpu.is_none() && snapshot.swap.is_none());
-        assert!(snapshot.tasks.is_empty() && snapshot.sensors.is_empty());
-        assert!(snapshot.host.is_none());
+        let basics = sampler.basics();
+        let (tasks, _) = sampler.tasks();
+        assert!(basics.cpu.percent.is_some());
+        assert_eq!(basics.cpu.per_core.len(), basics.cpu.cores);
+        assert!(tasks.iter().all(|task| task.cpu.is_some()));
+        assert!(basics.memory.total > 0);
+        assert_eq!(basics.memory.free, basics.memory.total - basics.memory.used);
+        assert!(tasks.iter().any(|task| task.pid == std::process::id()));
     }
 }

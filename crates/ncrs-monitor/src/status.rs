@@ -13,7 +13,7 @@ const BARS: [char; 8] = [
 ];
 
 /// Loopback carries no traffic that left the computer.
-fn is_loopback(name: &str) -> bool {
+pub fn is_loopback(name: &str) -> bool {
     matches!(name, "lo" | "lo0") || name.starts_with("Loopback")
 }
 

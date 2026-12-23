@@ -1,7 +1,7 @@
 use super::*;
 use ncrs_config::system_monitor::{
-    DriveColumn, NetworkUnit, RefreshEvery, StatusStyle, StatusValue, SystemSettings, TaskSort,
-    Visibility,
+    DriveColumn, NetworkUnit, RecordHistory, RefreshEvery, StatusStyle, StatusValue,
+    SystemSettings, TaskSort, Visibility,
 };
 
 pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
@@ -77,7 +77,22 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             .collect::<Vec<_>>(),
         |a, b| a.drive_column == b.drive_column,
     );
-    let mut rows = vec![refresh, sort, unit, drive];
+    let records = current.record_history == RecordHistory::On;
+    let record_change = SettingChange::System(with(&|s| {
+        s.record_history = if records {
+            RecordHistory::Off
+        } else {
+            RecordHistory::On
+        };
+    }));
+    let record = simple_row(
+        Msg::MonitorRecordHistory,
+        Some(Msg::MonitorRecordHistoryNote),
+        switch(records, record_change.clone(), view),
+        lang,
+    )
+    .keyed(RowKey::Press(change(record_change)));
+    let mut rows = vec![record, refresh, sort, unit, drive];
     rows.extend(
         StatusValue::ALL
             .iter()

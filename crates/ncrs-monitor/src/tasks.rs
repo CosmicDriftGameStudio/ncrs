@@ -156,6 +156,7 @@ fn sum_group(name: &str, mut members: Vec<usize>, tasks: &[TaskRow]) -> Option<G
         status: None,
         command: name.to_owned(),
         program: first.program.clone(),
+        ..TaskRow::default()
     };
     Some(Group {
         name: name.to_owned(),
@@ -225,6 +226,7 @@ mod tests {
             status: Some(TaskStatus::Running),
             command: format!("/bin/{name} --flag"),
             program: None,
+            ..TaskRow::default()
         }
     }
 

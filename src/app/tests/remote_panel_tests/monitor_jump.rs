@@ -4,6 +4,8 @@
 use super::common::*;
 use super::*;
 use ncrs_monitor::MonitorMessage;
+#[cfg(not(feature = "sandbox"))]
+use ncrs_monitor::{Snapshot, TaskRow};
 
 /// A panel on the server and the System page open with a measurement on it.
 async fn page_over_a_server_panel(fixture: &Fixture) -> App {
@@ -20,12 +22,19 @@ async fn page_over_a_server_panel(fixture: &Fixture) -> App {
 #[cfg(not(feature = "sandbox"))]
 async fn cursor_on_own_process(app: &mut App) -> std::path::PathBuf {
     let own = std::process::id();
+    let program = std::env::current_exe().expect("the path of this test");
+    let measured = Snapshot {
+        tasks: vec![TaskRow {
+            pid: own,
+            program: Some(program.clone()),
+            ..TaskRow::default()
+        }],
+        ..Snapshot::default()
+    };
+    let measured = MonitorMessage::Measured(Box::new(measured));
+    settle(app, Message::Monitor(measured)).await;
     settle(app, Message::Monitor(MonitorMessage::SelectRow(own))).await;
-    app.monitor_for_test()
-        .snapshot()
-        .and_then(|snapshot| snapshot.tasks.iter().find(|task| task.pid == own))
-        .and_then(|task| task.program.clone())
-        .expect("the measurement knows this process and where its program is")
+    program
 }
 
 #[cfg(not(feature = "sandbox"))]

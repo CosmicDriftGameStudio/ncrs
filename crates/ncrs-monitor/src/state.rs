@@ -1,24 +1,21 @@
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use iced::Point;
-use ncrs_config::system_monitor::{StatusValue, SystemSettings};
+use ncrs_config::system_monitor::{RecordHistory, SystemSettings};
 use ncrs_ui_kit::list_window::ListWindow;
 use ncrs_ui_kit::splitter::SplitState;
 
-use crate::drives::{DriveMeasurer, DriveProbe};
-use crate::gate::Gate;
 use crate::kill::{KillFailure, KillTarget};
 use crate::panes::Split;
-use crate::sampler::{Depth, Sampler, SystemDrives, Wanted};
+use crate::recorder::{Pace, Recorder};
+use crate::sampler::SystemDrives;
 use crate::snapshot::{DriveRow, NetworkRow, Snapshot, TaskRow};
 use crate::tasks::{order_groups, order_tasks, Group, TaskColumn};
 
 /// The kill is not offered in the App Sandbox build.
 pub const KILL_OFFERED: bool = cfg!(not(feature = "sandbox"));
-
-pub type SharedSampler = Arc<Mutex<Option<Sampler>>>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MenuEntry {
@@ -75,9 +72,13 @@ pub struct State {
     pub space: SpaceFacts,
     pub settings: SystemSettings,
     pub open: bool,
-    pub sampler: Option<SharedSampler>,
-    pub measuring: Gate,
-    pub drives: Arc<DriveMeasurer>,
+    /// None in tests and pictures, which never start a thread.
+    pub recorder: Option<Recorder>,
+    /// The last round of the recorder the page has taken over.
+    pub seen_round: u64,
+    /// The recorder's round when the page opened, until the first complete
+    /// measurement has arrived.
+    pub awaiting_since: Option<u64>,
     pub snapshot: Option<Snapshot>,
     pub drive_rows: Option<Vec<DriveRow>>,
     pub column: TaskColumn,
@@ -111,21 +112,15 @@ pub struct State {
 
 impl Default for State {
     fn default() -> Self {
-        Self::with_drive_probe(Arc::new(SystemDrives::default()))
-    }
-}
-
-impl State {
-    pub fn with_drive_probe(probe: Arc<dyn DriveProbe>) -> Self {
         let settings = SystemSettings::default();
         Self {
             space: SpaceFacts::default(),
             column: TaskColumn::from_setting(settings.sort),
             settings,
             open: false,
-            sampler: None,
-            measuring: Gate::default(),
-            drives: Arc::new(DriveMeasurer::new(probe)),
+            recorder: None,
+            seen_round: 0,
+            awaiting_since: None,
             snapshot: None,
             drive_rows: None,
             filter: String::new(),
@@ -146,6 +141,21 @@ impl State {
             split: SplitState::default(),
         }
     }
+}
+
+impl State {
+    /// Measures on a thread of its own from here on. Only the running app
+    /// does this; tests and pictures give the page its values themselves.
+    pub fn start_recorder(&mut self) {
+        if self.recorder.is_some() {
+            return;
+        }
+        match Recorder::spawn(Arc::new(SystemDrives::default())) {
+            Ok(recorder) => self.recorder = Some(recorder),
+            Err(err) => self.failure = Some(Failure::Measure(err.to_string())),
+        }
+        self.pace_recorder();
+    }
 
     pub fn is_open(&self) -> bool {
         self.open
@@ -155,11 +165,11 @@ impl State {
         &self.settings
     }
 
-    /// Takes over what the config says. Without a reason to measure any more,
-    /// the sampler and what it found are let go.
+    /// Takes over what the config says.
     pub fn set_settings(&mut self, settings: SystemSettings) {
         self.settings = settings;
-        self.release_if_idle();
+        self.pace_recorder();
+        self.forget_if_idle();
     }
 
     pub fn snapshot(&self) -> Option<&Snapshot> {
@@ -202,36 +212,32 @@ impl State {
         self.menu.is_some()
     }
 
-    pub fn has_sampler(&self) -> bool {
-        self.sampler.is_some()
+    /// Whether something on screen shows what is measured.
+    pub(crate) fn shows_values(&self) -> bool {
+        self.open || !self.settings.badge_values().is_empty()
     }
 
-    pub(crate) fn release_if_idle(&mut self) {
-        if self.depth().is_none() {
-            self.sampler = None;
+    pub(crate) fn pace_recorder(&self) {
+        let Some(recorder) = &self.recorder else {
+            return;
+        };
+        let keep = self.settings.record_history == RecordHistory::On;
+        let pace = if self.open {
+            Pace::Open(self.refresh_every())
+        } else if keep || self.shows_values() {
+            Pace::Background
+        } else {
+            Pace::Off
+        };
+        recorder.set(pace, keep);
+    }
+
+    pub(crate) fn forget_if_idle(&mut self) {
+        if !self.shows_values() {
             self.snapshot = None;
             self.drive_rows = None;
             self.order.clear();
         }
-    }
-
-    /// What the next tick measures; `None` when nothing needs measuring.
-    pub(crate) fn depth(&self) -> Option<Depth> {
-        if self.open {
-            return Some(Depth::Full);
-        }
-        let values = self.settings.badge_values();
-        if values.is_empty() {
-            return None;
-        }
-        let has = |value| values.contains(&value);
-        Some(Depth::Light(Wanted {
-            cpu: has(StatusValue::Cpu),
-            memory: has(StatusValue::Memory),
-            swap: has(StatusValue::Swap),
-            load: has(StatusValue::Load),
-            network: has(StatusValue::Network),
-        }))
     }
 
     pub(crate) fn tasks(&self) -> &[TaskRow] {

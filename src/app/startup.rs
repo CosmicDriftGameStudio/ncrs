@@ -175,6 +175,12 @@ impl App {
         (app, then_install_native_menu(loading))
     }
 
+    /// For the running program only: a test would measure the computer in
+    /// the background.
+    pub fn start_monitor_recorder(&mut self) {
+        self.monitor.start_recorder();
+    }
+
     /// `new` with the places it reads and writes given instead of looked up,
     /// and nothing remembered from an earlier run.
     #[cfg(test)]

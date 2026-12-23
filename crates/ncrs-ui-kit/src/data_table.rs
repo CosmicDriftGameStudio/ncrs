@@ -5,6 +5,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, mouse_area, row, text, Row};
 use iced::{alignment, Color, Element, Length};
 
+use crate::history_graph::Column as HistoryColumn;
 use crate::layout::ROW_HEIGHT;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
@@ -50,6 +51,9 @@ pub struct TableCell {
     pub meter: Option<(u64, u64, usize)>,
     /// A dim text after the text.
     pub note: Option<String>,
+    /// A small history over the whole width of the column instead of a text,
+    /// and the value its full height stands for.
+    pub trail: Option<(Vec<Option<HistoryColumn>>, f32)>,
 }
 
 impl TableCell {
@@ -61,6 +65,15 @@ impl TableCell {
             swatch: None,
             meter: None,
             note: None,
+            trail: None,
+        }
+    }
+
+    /// A cell that holds only a small history.
+    pub fn trail(columns: Vec<Option<HistoryColumn>>, max: f32) -> Self {
+        Self {
+            trail: Some((columns, max)),
+            ..Self::plain(String::new())
         }
     }
 
@@ -244,6 +257,8 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
                     .into()
                 } else if let Some((part, whole, series)) = cell.meter {
                     share_bar(part, whole, series, palette)
+                } else if let Some((trail, max)) = cell.trail {
+                    crate::mini_history::mini_history(&trail, max, table_row.is_cursor, palette)
                 } else {
                     noted
                 };

@@ -1,0 +1,664 @@
+//! Processes put together into the programs a user knows: a whole app with its
+//! helpers, a command with everything it started, a system service by its
+//! common name.
+
+mod services;
+
+use std::collections::HashMap;
+use std::path::{Component, Path, PathBuf};
+
+pub use services::ServiceNote;
+
+use crate::snapshot::TaskRow;
+use crate::tasks::group_key;
+
+/// Also ends the walk through a parent chain that loops.
+const MAX_ANCESTORS: usize = 32;
+const MAX_SHOWN_ARGUMENT: usize = 24;
+/// The app's own bundle name, so the app and what it simulates are one program.
+const SIMULATOR: &str = "Simulator";
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProgramFacts {
+    /// Both the key and what is shown.
+    pub name: String,
+    /// The script or sub-command.
+    pub detail: Option<String>,
+    /// Working folders of the members: the leading process's first, then the
+    /// most frequent.
+    pub folders: Vec<PathBuf>,
+    /// The most frequent child process with another name, from two on.
+    pub children: Option<(usize, String)>,
+    pub service: Option<ServiceNote>,
+    /// Belongs to the system and is not ended.
+    pub is_system: bool,
+    pub user: String,
+    pub command: String,
+    pub program: Option<PathBuf>,
+    /// Of the leading process, as is `start_time`.
+    pub pid: u32,
+    pub start_time: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ProgramUse {
+    /// Share of the whole computer, 0 to 100.
+    pub cpu: f32,
+    pub memory: u64,
+    pub read: u64,
+    pub written: u64,
+    pub processes: u32,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Program {
+    pub facts: ProgramFacts,
+    pub usage: ProgramUse,
+    /// Positions in the tasks, the leading one first.
+    pub members: Vec<usize>,
+}
+
+struct Process<'a> {
+    task: &'a TaskRow,
+    name: &'a str,
+    bundle: Option<String>,
+    service: Option<(&'static str, ServiceNote)>,
+}
+
+impl<'a> Process<'a> {
+    fn new(task: &'a TaskRow) -> Self {
+        let name = readable_name(task);
+        let program = task.program.as_deref();
+        // Before the services: a simulated logd or mediaanalysisd is not the
+        // one of this computer.
+        if program.is_some_and(is_simulator_part) {
+            return Self {
+                task,
+                name,
+                bundle: Some(SIMULATOR.to_owned()),
+                service: None,
+            };
+        }
+        let bundle = program.and_then(outermost_bundle);
+        // XprotectService ships inside an .app; a user's own app that happens
+        // to hold a process of the same name stays that app.
+        let service = services::lookup(name)
+            .filter(|_| bundle.is_none() || program.is_some_and(is_in_system_folder));
+        Self {
+            task,
+            name,
+            bundle,
+            service,
+        }
+    }
+
+    fn keeps_its_children_apart(&self) -> bool {
+        self.task.pid <= 1
+            || self.bundle.is_some()
+            || self.service.is_some()
+            || is_shell(self.name)
+            || matches!(self.name, "init" | "services")
+    }
+
+    fn program_name(&self) -> String {
+        if let Some((name, _)) = self.service {
+            return name.to_owned();
+        }
+        if let Some(bundle) = &self.bundle {
+            return bundle.clone();
+        }
+        match subcommand(self.name, &arguments(self.task)) {
+            Some(sub) => format!("{} {sub}", self.name),
+            None => self.name.to_owned(),
+        }
+    }
+
+    fn detail(&self) -> Option<String> {
+        if self.service.is_some() || self.bundle.is_some() || has_subcommands(self.name) {
+            return None;
+        }
+        detail_of(self.name, &arguments(self.task))
+    }
+
+    fn is_system(&self) -> bool {
+        if self.bundle.as_deref() == Some(SIMULATOR) {
+            return false;
+        }
+        if let Some((_, note)) = self.service {
+            return note != ServiceNote::Explorer;
+        }
+        let program = self.task.program.as_deref();
+        if program
+            .is_some_and(|path| is_macos_system_path(path) || is_windows_core(path, self.task))
+        {
+            return true;
+        }
+        // macOS tells no path for many processes of other accounts.
+        self.bundle.is_none()
+            && is_unix_system_account(&self.task.user)
+            && (program.is_none() || cfg!(target_os = "linux"))
+    }
+}
+
+fn plain_name(name: &str) -> &str {
+    let key = group_key(name);
+    let cut = key.len().saturating_sub(4);
+    let without_extension = match (key.get(..cut), key.get(cut..)) {
+        (Some(stem), Some(end)) if !stem.is_empty() && end.eq_ignore_ascii_case(".exe") => stem,
+        _ => key,
+    };
+    // A login shell calls itself "-zsh".
+    without_extension
+        .strip_prefix('-')
+        .unwrap_or(without_extension)
+}
+
+fn is_number(text: &str) -> bool {
+    !text.is_empty() && text.chars().all(|one| one.is_ascii_digit() || one == '.')
+}
+
+/// macOS names a process after the resolved file, which for a versioned install
+/// behind a link is just "2.1.357".
+fn readable_name(task: &TaskRow) -> &str {
+    let name = plain_name(&task.name);
+    if !(name.contains('.') && is_number(name)) {
+        return name;
+    }
+    let called = task.command.split_whitespace().next().map(last_part);
+    if let Some(word) = called.filter(|word| !is_number(word)) {
+        return plain_name(word);
+    }
+    task.program
+        .as_deref()
+        .and_then(Path::parent)
+        .and_then(|folders| {
+            folders
+                .components()
+                .rev()
+                .filter_map(|part| part.as_os_str().to_str())
+                .find(|folder| !is_number(folder) && !matches!(*folder, "versions" | "bin" | "/"))
+        })
+        .unwrap_or(name)
+}
+
+fn is_simulator_part(program: &Path) -> bool {
+    let runtime = program.starts_with("/Library/Developer/CoreSimulator/Volumes")
+        && program
+            .components()
+            .any(|part| part.as_os_str() == "RuntimeRoot");
+    runtime
+        || program.starts_with("/Library/Developer/PrivateFrameworks/CoreSimulator.framework")
+        || program == Path::new("/usr/libexec/CoreSimulatorBridge")
+}
+
+fn is_shell(name: &str) -> bool {
+    const SHELLS: [&str; 14] = [
+        "sh",
+        "bash",
+        "zsh",
+        "fish",
+        "dash",
+        "tcsh",
+        "nu",
+        "pwsh",
+        "powershell",
+        "cmd",
+        "login",
+        "tmux",
+        "screen",
+        "sshd",
+    ];
+    let lowercase = name.to_ascii_lowercase();
+    // The tmux server is named "tmux: server".
+    SHELLS.contains(&lowercase.as_str()) || lowercase.starts_with("tmux:")
+}
+
+/// The outermost `.app` of the path, so helpers count to their app.
+fn outermost_bundle(program: &Path) -> Option<String> {
+    let mut parts = program.components();
+    while let Some(part) = parts.next() {
+        let Component::Normal(segment) = part else {
+            continue;
+        };
+        let folder = segment.to_string_lossy();
+        // The interpreter of a framework (Python.app) is not an app of its own.
+        if folder.ends_with(".framework") {
+            return None;
+        }
+        if let Some(name) = folder.strip_suffix(".app") {
+            // The tools Xcode ships (git, clang) run without Xcode being open.
+            if parts.as_path().starts_with("Contents/Developer") {
+                continue;
+            }
+            return Some(name.to_owned());
+        }
+    }
+    None
+}
+
+fn is_in_system_folder(path: &Path) -> bool {
+    ["/System", "/usr", "/sbin", "/Library/Apple"]
+        .iter()
+        .any(|folder| path.starts_with(folder))
+}
+
+fn is_macos_system_path(path: &Path) -> bool {
+    if ["/usr/libexec", "/usr/sbin", "/sbin"]
+        .iter()
+        .any(|folder| path.starts_with(folder))
+    {
+        return true;
+    }
+    let text = path.to_string_lossy();
+    // Safari lies under a cryptex path that still holds "/System/Applications/".
+    path.starts_with("/System")
+        && !text.contains("/System/Applications/")
+        && !text.contains("/Finder.app/")
+}
+
+fn is_windows_core(path: &Path, task: &TaskRow) -> bool {
+    let text = path.to_string_lossy().replace('\\', "/").to_lowercase();
+    let user = task.user.to_uppercase();
+    text.contains(":/windows/system32/")
+        && ["SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE"]
+            .iter()
+            .any(|account| user.ends_with(account))
+}
+
+fn is_unix_system_account(user: &str) -> bool {
+    matches!(
+        user,
+        "root" | "daemon" | "nobody" | "messagebus" | "syslog" | "polkitd" | "avahi" | "rtkit"
+    ) || user.starts_with('_')
+        || user.starts_with("systemd-")
+}
+
+/// The command line without the executable. It is joined with spaces, so the
+/// known executable is cut off first: its path may hold spaces itself.
+fn arguments(task: &TaskRow) -> Vec<&str> {
+    let command = task.command.as_str();
+    let path = task.program.as_deref();
+    let full = path.and_then(Path::to_str);
+    let file = path
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str());
+    let rest = [full, file, Some(task.name.as_str())]
+        .into_iter()
+        .flatten()
+        .filter_map(|start| command.strip_prefix(start))
+        .find(|rest| rest.is_empty() || rest.starts_with(' '))
+        .or_else(|| command.split_once(' ').map(|(_, rest)| rest))
+        .unwrap_or_default();
+    rest.split_whitespace().collect()
+}
+
+fn is_secret(argument: &str) -> bool {
+    let lowercase = argument.to_lowercase();
+    ["=", "token", "key", "password", "passwd", "secret"]
+        .iter()
+        .any(|mark| lowercase.contains(mark))
+        || (lowercase.contains("://") && lowercase.contains('@'))
+}
+
+fn showable(argument: &str) -> Option<String> {
+    (!is_secret(argument)).then(|| argument.to_owned())
+}
+
+fn short_argument(argument: &str) -> Option<String> {
+    if argument.starts_with('-') || argument.chars().count() > MAX_SHOWN_ARGUMENT {
+        return None;
+    }
+    showable(argument)
+}
+
+fn has_subcommands(name: &str) -> bool {
+    matches!(name, "cargo" | "git" | "docker" | "kubectl" | "brew")
+}
+
+fn subcommand<'a>(name: &str, arguments: &[&'a str]) -> Option<&'a str> {
+    if !has_subcommands(name) {
+        return None;
+    }
+    let mut rest = arguments.iter();
+    while let Some(&argument) = rest.next() {
+        if matches!(
+            argument,
+            "-C" | "-c"
+                | "-n"
+                | "-Z"
+                | "-H"
+                | "--context"
+                | "--namespace"
+                | "--config"
+                | "--color"
+                | "--git-dir"
+                | "--work-tree"
+                | "--manifest-path"
+        ) {
+            rest.next();
+        } else if !argument.starts_with('-') && !argument.starts_with('+') {
+            // Only what looks like a sub-command: never a path or a value.
+            let looks_like_one = argument.len() <= MAX_SHOWN_ARGUMENT
+                && argument.starts_with(|first: char| first.is_ascii_lowercase())
+                && argument
+                    .chars()
+                    .all(|one| one.is_ascii_lowercase() || one.is_ascii_digit() || one == '-');
+            return (looks_like_one && !is_secret(argument)).then_some(argument);
+        }
+    }
+    None
+}
+
+fn is_runtime(name: &str) -> bool {
+    let lowercase = name.to_ascii_lowercase();
+    matches!(
+        lowercase.as_str(),
+        "node" | "bun" | "deno" | "ruby" | "java" | "php"
+    ) || lowercase.strip_prefix("python").is_some_and(|version| {
+        version
+            .chars()
+            .all(|one| one.is_ascii_digit() || one == '.')
+    })
+}
+
+fn detail_of(name: &str, arguments: &[&str]) -> Option<String> {
+    if is_runtime(name) {
+        return script_of(name, arguments);
+    }
+    match arguments {
+        ["run", script, ..] if matches!(name, "npm" | "yarn" | "pnpm") => run_script(script),
+        [first, ..] => short_argument(first),
+        [] => None,
+    }
+}
+
+fn run_script(script: &str) -> Option<String> {
+    showable(script).map(|shown| format!("run {shown}"))
+}
+
+fn has_script_extension(argument: &str) -> bool {
+    Path::new(argument)
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            matches!(
+                extension,
+                "js" | "ts" | "mjs" | "cjs" | "jsx" | "tsx" | "py" | "rb" | "php" | "jar"
+            )
+        })
+}
+
+fn last_part(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// The script, module or class a runtime runs.
+fn script_of(runtime: &str, arguments: &[&str]) -> Option<String> {
+    let mut at = 0;
+    while let Some(&argument) = arguments.get(at) {
+        at += 1;
+        if argument == "-m" {
+            return showable(arguments.get(at)?);
+        }
+        if matches!(argument, "-c" | "-e" | "--eval" | "--print") {
+            return None;
+        }
+        if argument.starts_with('-') {
+            let takes_value = matches!(
+                argument,
+                "-r" | "-I"
+                    | "-W"
+                    | "--require"
+                    | "--import"
+                    | "--loader"
+                    | "-cp"
+                    | "-classpath"
+                    | "--class-path"
+                    | "--module-path"
+                    | "--add-opens"
+                    | "--add-exports"
+            ) || (is_secret(argument) && !argument.contains('='));
+            if takes_value {
+                at += 1;
+            }
+            continue;
+        }
+        let following = arguments.get(at..).unwrap_or_default();
+        if argument == "run" {
+            let script = following.iter().find(|one| !one.starts_with('-'))?;
+            return if has_script_extension(script) {
+                showable(last_part(script))
+            } else {
+                run_script(script)
+            };
+        }
+        // A path with spaces arrives in pieces; its end carries the extension.
+        let script = if argument.starts_with('/') && !has_script_extension(argument) {
+            following
+                .iter()
+                .take_while(|piece| !piece.starts_with(['-', '/']))
+                .find(|piece| has_script_extension(piece))
+                .copied()
+                .unwrap_or(argument)
+        } else {
+            argument
+        };
+        let file = last_part(script);
+        if file.starts_with("npm-cli") || matches!(file, "npm" | "yarn" | "yarn.js" | "pnpm") {
+            return detail_of("npm", arguments.get(at..).unwrap_or_default());
+        }
+        // A Java class comes with its package in front.
+        let is_class = runtime.eq_ignore_ascii_case("java") && !has_script_extension(file);
+        let shown = if is_class {
+            file.rsplit('.').next().unwrap_or(file)
+        } else {
+            file
+        };
+        return showable(shown);
+    }
+    None
+}
+
+/// The position of the process that stands for the program of `from`: the
+/// topmost ancestor that does not keep its children apart.
+fn leader_of(from: usize, processes: &[Process<'_>], by_pid: &HashMap<u32, usize>) -> usize {
+    let Some(own) = processes.get(from) else {
+        return from;
+    };
+    if own.bundle.is_some() || own.service.is_some() {
+        return from;
+    }
+    let mut chain = vec![from];
+    let mut current = own;
+    while chain.len() <= MAX_ANCESTORS {
+        let Some(&above) = current.task.parent.and_then(|pid| by_pid.get(&pid)) else {
+            break;
+        };
+        let Some(parent) = processes.get(above) else {
+            break;
+        };
+        // A younger "parent" got the pid of the real one after it had ended.
+        if parent.keeps_its_children_apart() || parent.task.start_time > current.task.start_time {
+            break;
+        }
+        if let Some(seen) = chain.iter().position(|&one| one == above) {
+            // Every member of a loop has to arrive at the same leader.
+            return chain
+                .get(seen..)
+                .unwrap_or_default()
+                .iter()
+                .copied()
+                .min_by_key(|&one| processes.get(one).map(|process| process.task.pid))
+                .unwrap_or(from);
+        }
+        chain.push(above);
+        current = parent;
+    }
+    chain.last().copied().unwrap_or(from)
+}
+
+fn shared_folders(
+    members: &[usize],
+    processes: &[Process<'_>],
+    home: Option<&Path>,
+) -> Vec<PathBuf> {
+    // Whether the leading process works there, then the count.
+    let mut counts: HashMap<&Path, (bool, usize)> = HashMap::new();
+    for (rank, &member) in members.iter().enumerate() {
+        let Some(folder) = processes
+            .get(member)
+            .and_then(|process| process.task.folder.as_deref())
+        else {
+            continue;
+        };
+        let in_bundle = folder
+            .components()
+            .any(|part| part.as_os_str().to_string_lossy().ends_with(".app"));
+        if folder.parent().is_none() || Some(folder) == home || in_bundle {
+            continue;
+        }
+        let entry = counts.entry(folder).or_default();
+        entry.0 |= rank == 0;
+        entry.1 += 1;
+    }
+    let mut folders: Vec<(&Path, (bool, usize))> = counts.into_iter().collect();
+    folders.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    folders
+        .into_iter()
+        .map(|(folder, _)| folder.to_path_buf())
+        .collect()
+}
+
+fn frequent_child(
+    name: &str,
+    members: &[usize],
+    processes: &[Process<'_>],
+    by_pid: &HashMap<u32, usize>,
+    program_of: &[usize],
+    program: usize,
+) -> Option<(usize, String)> {
+    let leader = processes.get(*members.first()?)?;
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for process in members.iter().filter_map(|&one| processes.get(one)) {
+        let has_parent_inside = process
+            .task
+            .parent
+            .and_then(|pid| by_pid.get(&pid))
+            .and_then(|&above| program_of.get(above))
+            == Some(&program);
+        // "Brave Browser Helper" is the app itself, not something it started.
+        if has_parent_inside && process.name != leader.name && !process.name.starts_with(name) {
+            *counts.entry(process.name).or_default() += 1;
+        }
+    }
+    counts
+        .into_iter()
+        .filter(|&(_, count)| count >= 2)
+        .max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(a.0)))
+        .map(|(child, count)| (count, child.to_owned()))
+}
+
+/// The programs among the tasks, unsorted.
+pub fn group_programs(tasks: &[TaskRow], cores: usize) -> Vec<Program> {
+    group_with_home(tasks, cores, std::env::home_dir().as_deref())
+}
+
+fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<Program> {
+    let processes: Vec<Process<'_>> = tasks.iter().map(Process::new).collect();
+    let by_pid: HashMap<u32, usize> = tasks
+        .iter()
+        .enumerate()
+        .map(|(position, task)| (task.pid, position))
+        .collect();
+
+    let mut index_of_name: HashMap<String, usize> = HashMap::new();
+    let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut program_of: Vec<usize> = Vec::with_capacity(processes.len());
+    for position in 0..processes.len() {
+        let leader = leader_of(position, &processes, &by_pid);
+        let name = processes
+            .get(leader)
+            .map(Process::program_name)
+            .unwrap_or_default();
+        let group = *index_of_name.entry(name).or_insert_with_key(|new_name| {
+            groups.push((new_name.clone(), Vec::new()));
+            groups.len() - 1
+        });
+        if let Some((_, members)) = groups.get_mut(group) {
+            members.push(position);
+        }
+        program_of.push(group);
+    }
+
+    groups
+        .into_iter()
+        .enumerate()
+        .filter_map(|(index, (name, mut members))| {
+            let age = |one: usize| {
+                processes
+                    .get(one)
+                    .map(|process| (process.task.start_time, process.task.pid))
+            };
+            let is_leading = |one: usize| {
+                processes
+                    .get(one)
+                    .and_then(|process| process.task.parent)
+                    .and_then(|pid| by_pid.get(&pid))
+                    .and_then(|&above| program_of.get(above))
+                    != Some(&index)
+            };
+            let leading: Vec<usize> = members
+                .iter()
+                .copied()
+                .filter(|&one| is_leading(one))
+                .collect();
+            let first = leading
+                .iter()
+                .copied()
+                .min_by_key(|&one| age(one))
+                .or_else(|| members.iter().copied().min_by_key(|&one| age(one)))?;
+            members.sort_by_key(|&one| (one != first, age(one).map(|(_, pid)| pid)));
+
+            let leader = processes.get(first)?;
+            // Said only where every leading process says the same.
+            let detail = leader.detail().filter(|detail| {
+                leading
+                    .iter()
+                    .filter_map(|&one| processes.get(one))
+                    .all(|process| process.detail().as_ref() == Some(detail))
+            });
+            let mut usage = ProgramUse::default();
+            for process in members.iter().filter_map(|&one| processes.get(one)) {
+                let task = process.task;
+                usage.cpu += task.cpu.unwrap_or(0.0);
+                usage.memory += task.resident;
+                usage.read += task.read_per_second.unwrap_or(0);
+                usage.written += task.written_per_second.unwrap_or(0);
+                usage.processes += 1;
+            }
+            usage.cpu /= cores.max(1) as f32;
+            let children = frequent_child(&name, &members, &processes, &by_pid, &program_of, index);
+            let facts = ProgramFacts {
+                detail,
+                folders: shared_folders(&members, &processes, home),
+                children,
+                service: leader.service.map(|(_, note)| note),
+                is_system: leader.is_system(),
+                user: leader.task.user.clone(),
+                command: leader.task.command.clone(),
+                program: leader.task.program.clone(),
+                pid: leader.task.pid,
+                start_time: leader.task.start_time,
+                name,
+            };
+            Some(Program {
+                facts,
+                usage,
+                members,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests;

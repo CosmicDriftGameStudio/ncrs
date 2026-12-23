@@ -60,16 +60,26 @@ fn open_page(
 ) {
     let dir = scratch(label);
     let mut session = session_in(dir.path());
+    session.app.start_monitor_recorder();
     f12(&mut session);
     session.settle();
     assert!(
         session.app.monitor_for_test().is_open(),
         "F12 did not open the page"
     );
-    assert!(
-        session.app.monitor_for_test().snapshot().is_some(),
-        "the measurement did not arrive"
-    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    // CPU use is there from the second measurement on.
+    while !session
+        .app
+        .monitor_for_test()
+        .snapshot()
+        .is_some_and(|snapshot| snapshot.tasks.iter().any(|task| task.cpu.is_some()))
+    {
+        assert!(Instant::now() < deadline, "the measurement did not arrive");
+        std::thread::sleep(Duration::from_millis(20));
+        session.send(Message::Monitor(MonitorMessage::Tick));
+        session.settle();
+    }
     (dir, session)
 }
 

@@ -78,6 +78,14 @@ named_choice!(Visibility {
     Show => "show",
 });
 
+named_choice!(
+    /// Whether the history is recorded while the page is closed.
+    RecordHistory {
+        On => "on",
+        Off => "off",
+    }
+);
+
 impl StatusValue {
     /// The load average does not exist on Windows.
     pub const fn available(self) -> bool {
@@ -96,6 +104,7 @@ pub struct SystemSettings {
     pub status_style: StatusStyle,
     pub idle_interfaces: Visibility,
     pub system_volumes: Visibility,
+    pub record_history: RecordHistory,
 }
 
 impl Default for SystemSettings {
@@ -109,6 +118,7 @@ impl Default for SystemSettings {
             status_style: StatusStyle::Number,
             idle_interfaces: Visibility::Hide,
             system_volumes: Visibility::Hide,
+            record_history: RecordHistory::On,
         }
     }
 }
@@ -151,12 +161,16 @@ mod tests {
     #[test]
     fn partial_section_keeps_the_other_defaults() {
         let settings = toml_edit::de::from_str::<SystemSettings>(
-            "refresh = \"5s\"\nstatus_values = [\"swap\", \"cpu\"]",
+            "refresh = \"5s\"\nstatus_values = [\"swap\", \"cpu\"]\nrecord_history = \"off\"",
         )
         .ok();
         assert_eq!(
             settings.as_ref().map(|chosen| chosen.refresh),
             Some(RefreshEvery::FiveSeconds)
+        );
+        assert_eq!(
+            settings.as_ref().map(|chosen| chosen.record_history),
+            Some(RecordHistory::Off)
         );
         assert_eq!(
             settings.as_ref().map(|chosen| chosen.sort),

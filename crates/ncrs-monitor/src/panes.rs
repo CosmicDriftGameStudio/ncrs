@@ -153,10 +153,8 @@ pub const fn takes_the_keys_back(message: &MonitorMessage) -> bool {
             | M::DriveMove(_)
             | M::DriveOpen
             | M::Tick
-            | M::MeasureAgain
             | M::Measured(..)
             | M::DrivesMeasured(_)
-            | M::MeasureFailed(_)
             | M::Killed { .. }
             | M::FilterFocusChecked(_)
     )

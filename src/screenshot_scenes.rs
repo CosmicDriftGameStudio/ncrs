@@ -26,7 +26,7 @@ use ncrs_index::{
 };
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget};
 use ncrs_monitor::{
-    CpuInfo, Depth, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
+    CpuInfo, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
     TaskCounts, TaskRow, TaskStatus, Usage,
 };
 use ncrs_notes::store::scan;
@@ -399,6 +399,7 @@ fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskR
         }),
         command: format!("/Applications/{name}.app/Contents/MacOS/{name}"),
         program: Some(PathBuf::from(format!("/Applications/{name}.app/Contents/MacOS")).join(name)),
+        ..TaskRow::default()
     }
 }
 
@@ -431,6 +432,8 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
             brand: "Apple M3 Pro".to_owned(),
             cores: 12,
             percent: Some(41.0),
+            per_core: Vec::new(),
+            kinds: None,
         }),
         memory: Some(Usage {
             total: 36 << 30,
@@ -474,6 +477,7 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
             sleeping: total - 3,
             other: 0,
         }),
+        ..Snapshot::default()
     };
     let ctx = ncrs_monitor::Ctx {
         window_size: window,
@@ -484,7 +488,7 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
     let mut state = ncrs_monitor::State::default();
     for message in [
         MonitorMessage::Toggle,
-        MonitorMessage::Measured(Depth::Full, Box::new(snapshot)),
+        MonitorMessage::Measured(Box::new(snapshot)),
         MonitorMessage::DrivesMeasured(vec![
             drive("Macintosh HD", "/", "apfs", 994, 412),
             drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
@@ -505,6 +509,7 @@ fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb
         read_per_second: Some(3 << 20),
         written_per_second: Some(1 << 20),
         is_system_volume: false,
+        device: name.to_owned(),
     }
 }
 

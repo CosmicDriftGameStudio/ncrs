@@ -4,6 +4,8 @@
 
 use std::path::PathBuf;
 
+use ncrs_os_probe::{CoreKinds, Pressure};
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
     pub host: Option<HostInfo>,
@@ -16,6 +18,16 @@ pub struct Snapshot {
     pub tasks: Vec<TaskRow>,
     /// Missing where the system does not tell what a task is doing.
     pub counts: Option<TaskCounts>,
+    pub pressure: Option<Pressure>,
+    pub gpu_percent: Option<f32>,
+    pub disk: Option<DiskRate>,
+}
+
+/// Bytes per second, every disk counted once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct DiskRate {
+    pub read: u64,
+    pub written: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -33,6 +45,8 @@ pub struct CpuInfo {
     pub cores: usize,
     /// `None` until the CPU has been measured twice.
     pub percent: Option<f32>,
+    pub per_core: Vec<f32>,
+    pub kinds: Option<CoreKinds>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +92,7 @@ pub struct DriveRow {
     pub read_per_second: Option<u64>,
     pub written_per_second: Option<u64>,
     pub is_system_volume: bool,
+    pub device: String,
 }
 
 impl DriveRow {
@@ -104,6 +119,7 @@ pub struct SensorRow {
 pub enum TaskStatus {
     Running,
     Sleeping,
+    Zombie,
     Other,
 }
 
@@ -112,12 +128,13 @@ impl TaskStatus {
         match self {
             Self::Running => 'R',
             Self::Sleeping => 'S',
+            Self::Zombie => 'Z',
             Self::Other => 'O',
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct TaskRow {
     pub pid: u32,
     /// Seconds since the epoch; with the pid it tells one task from a later
@@ -132,6 +149,11 @@ pub struct TaskRow {
     pub status: Option<TaskStatus>,
     pub command: String,
     pub program: Option<PathBuf>,
+    pub parent: Option<u32>,
+    /// The working folder.
+    pub folder: Option<PathBuf>,
+    pub read_per_second: Option<u64>,
+    pub written_per_second: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

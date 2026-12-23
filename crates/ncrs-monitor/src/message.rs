@@ -5,7 +5,6 @@ use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::kill::KillFailure;
 use crate::panes::Split;
-use crate::sampler::Depth;
 use crate::snapshot::{DriveRow, Snapshot};
 use crate::tasks::TaskColumn;
 
@@ -15,11 +14,8 @@ pub enum MonitorMessage {
     Toggle,
     Close,
     Tick,
-    /// The second measurement after opening, which gives CPU use a reading.
-    MeasureAgain,
-    Measured(Depth, Box<Snapshot>),
+    Measured(Box<Snapshot>),
     DrivesMeasured(Vec<DriveRow>),
-    MeasureFailed(String),
 
     Move(isize),
     PageMove(isize),

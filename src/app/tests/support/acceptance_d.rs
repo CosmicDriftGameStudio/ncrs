@@ -453,6 +453,7 @@ fn drive(
         read_per_second: Some(read),
         written_per_second: Some(written),
         is_system_volume: false,
+        device: name.to_owned(),
     }
 }
 
@@ -580,6 +581,7 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
                 }),
                 command: command.to_owned(),
                 program: None,
+                ..TaskRow::default()
             },
         )
         .collect();
@@ -601,6 +603,8 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
             brand: "Apple M3 Max".to_owned(),
             cores: 16,
             percent: Some(34.0),
+            per_core: Vec::new(),
+            kinds: None,
         }),
         memory: Some(Usage {
             total: 64 * GB,
@@ -638,6 +642,7 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
             sleeping: 598,
             other: 10,
         }),
+        ..ncrs_monitor::Snapshot::default()
     }
 }
 
@@ -647,7 +652,6 @@ pub(in crate::app) fn monitor_app() -> App {
     drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Toggle)));
     drop(
         app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Measured(
-            ncrs_monitor::Depth::Full,
             Box::new(board_snapshot()),
         ))),
     );

@@ -1,0 +1,552 @@
+//! Measures on its own thread, also while the page is closed, so that what
+//! happened before it was opened can still be seen.
+
+use std::collections::HashMap;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use crate::drives::{disk_rate, DriveDepth, DriveMeasurer, DriveProbe};
+use crate::history::{History, Sample};
+use crate::program_history::{ProcessTrails, ProgramHistory};
+use crate::programs::{group_programs, Program, ProgramFacts, ProgramUse};
+use crate::sampler::{Basics, Sampler};
+use crate::snapshot::{DiskRate, DriveRow, SensorRow, Snapshot, TaskCounts, TaskRow};
+use crate::status::is_loopback;
+
+const BACKGROUND_STEP: Duration = Duration::from_secs(2);
+const BACKGROUND_TASKS_EVERY: Duration = Duration::from_secs(10);
+const BACKGROUND_SENSORS_EVERY: Duration = Duration::from_secs(60);
+const OPEN_SLOW_EVERY: Duration = Duration::from_secs(10);
+const PROGRAMS_EVERY: Duration = Duration::from_secs(10);
+/// A wake-up this much early still counts.
+const EARLY: Duration = Duration::from_millis(500);
+/// CPU use needs two readings, at least 200 ms apart.
+const SECOND_MEASUREMENT_AFTER: Duration = Duration::from_millis(300);
+const DRIVE_RATE_HOLDS: Duration = Duration::from_secs(10);
+const ROUND_SECONDS: u64 = 10;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Pace {
+    Off,
+    Background,
+    Open(Duration),
+}
+
+impl Pace {
+    fn step(self) -> Option<Duration> {
+        match self {
+            Self::Off => None,
+            Self::Background => Some(BACKGROUND_STEP),
+            Self::Open(every) => Some(every),
+        }
+    }
+
+    fn is_open(self) -> bool {
+        matches!(self, Self::Open(_))
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct Recording {
+    pub history: History,
+    pub programs: ProgramHistory,
+    pub trails: ProcessTrails,
+    pub latest: Option<Snapshot>,
+    /// The programs of `latest.tasks`; their `members` are positions in it.
+    pub grouped: Vec<Program>,
+    pub drives: Vec<DriveRow>,
+    /// Counts every measurement.
+    pub round: u64,
+    pub failure: Option<String>,
+}
+
+#[derive(Debug)]
+enum Command {
+    Set(Pace, bool),
+    MeasureNow,
+}
+
+/// Holds the thread; dropping it ends the thread.
+#[derive(Debug)]
+pub struct Recorder {
+    commands: Sender<Command>,
+    shared: Arc<Mutex<Recording>>,
+}
+
+impl Recorder {
+    pub fn spawn(probe: Arc<dyn DriveProbe>) -> std::io::Result<Self> {
+        let (commands, inbox) = mpsc::channel();
+        let shared = Arc::new(Mutex::new(Recording::default()));
+        let written = Arc::clone(&shared);
+        thread::Builder::new()
+            .name("monitor-recorder".to_owned())
+            .spawn(move || Worker::new(written, probe).run(&inbox))?;
+        Ok(Self { commands, shared })
+    }
+
+    /// `keep`: whether the history is recorded.
+    pub fn set(&self, pace: Pace, keep: bool) {
+        // Fails only when the thread is gone, and then nothing is measured.
+        let _ = self.commands.send(Command::Set(pace, keep));
+    }
+
+    pub fn measure_now(&self) {
+        let _ = self.commands.send(Command::MeasureNow);
+    }
+
+    pub fn shared(&self) -> Arc<Mutex<Recording>> {
+        Arc::clone(&self.shared)
+    }
+
+    /// Without a thread: a test writes the measurements itself.
+    #[cfg(test)]
+    pub fn detached() -> Self {
+        let (commands, _) = mpsc::channel();
+        Self {
+            commands,
+            shared: Arc::default(),
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// What a step measures besides the basic values and the drive IO, which are
+/// due at every step.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Due {
+    tasks: bool,
+    sensors: bool,
+    drive_sizes: bool,
+    program_round: bool,
+}
+
+/// When each kind was last due, as time since the thread started.
+#[derive(Debug, Default)]
+struct Schedule {
+    tasks: Option<Duration>,
+    sensors: Option<Duration>,
+    drive_sizes: Option<Duration>,
+    program_round: Option<Duration>,
+}
+
+impl Schedule {
+    fn due(&mut self, pace: Pace, now: Duration) -> Due {
+        let take = |last: &mut Option<Duration>, every: Duration| {
+            let due = last.is_none_or(|at| now.saturating_add(EARLY) >= at.saturating_add(every));
+            if due {
+                *last = Some(now);
+            }
+            due
+        };
+        match pace {
+            Pace::Off => Due::default(),
+            Pace::Background => Due {
+                tasks: take(&mut self.tasks, BACKGROUND_TASKS_EVERY),
+                sensors: take(&mut self.sensors, BACKGROUND_SENSORS_EVERY),
+                drive_sizes: false,
+                program_round: take(&mut self.program_round, PROGRAMS_EVERY),
+            },
+            Pace::Open(_) => Due {
+                tasks: take(&mut self.tasks, Duration::ZERO),
+                sensors: take(&mut self.sensors, OPEN_SLOW_EVERY),
+                drive_sizes: take(&mut self.drive_sizes, OPEN_SLOW_EVERY),
+                program_round: take(&mut self.program_round, PROGRAMS_EVERY),
+            },
+        }
+    }
+
+    /// The page has just opened: everything it shows is wanted now.
+    fn open_page(&mut self) {
+        self.tasks = None;
+        self.sensors = None;
+        self.drive_sizes = None;
+    }
+}
+
+#[derive(Debug)]
+struct Summed {
+    facts: ProgramFacts,
+    usage: ProgramUse,
+    present: u32,
+}
+
+/// The task measurements of one round, averaged per program.
+#[derive(Debug, Default)]
+struct ProgramRound {
+    measurements: u32,
+    programs: HashMap<String, Summed>,
+}
+
+impl ProgramRound {
+    fn add(&mut self, programs: &[Program]) {
+        self.measurements = self.measurements.saturating_add(1);
+        for program in programs {
+            let summed = self
+                .programs
+                .entry(program.facts.name.clone())
+                .or_insert_with(|| Summed {
+                    facts: program.facts.clone(),
+                    usage: ProgramUse::default(),
+                    present: 0,
+                });
+            summed.facts.clone_from(&program.facts);
+            summed.present = summed.present.saturating_add(1);
+            summed.usage.cpu += program.usage.cpu;
+            summed.usage.memory = summed.usage.memory.saturating_add(program.usage.memory);
+            summed.usage.read = summed.usage.read.saturating_add(program.usage.read);
+            summed.usage.written = summed.usage.written.saturating_add(program.usage.written);
+            summed.usage.processes = summed.usage.processes.max(program.usage.processes);
+        }
+    }
+
+    /// Rates are averaged over the whole round, memory over the measurements
+    /// the program was there for.
+    fn take(&mut self) -> Vec<(ProgramFacts, ProgramUse)> {
+        let measurements = std::mem::take(&mut self.measurements).max(1);
+        std::mem::take(&mut self.programs)
+            .into_values()
+            .map(|summed| {
+                let usage = ProgramUse {
+                    cpu: summed.usage.cpu / measurements as f32,
+                    memory: share(summed.usage.memory, summed.present),
+                    read: share(summed.usage.read, measurements),
+                    written: share(summed.usage.written, measurements),
+                    processes: summed.usage.processes,
+                };
+                (summed.facts, usage)
+            })
+            .collect()
+    }
+}
+
+fn share(sum: u64, over: u32) -> u64 {
+    sum.checked_div(u64::from(over)).unwrap_or_default()
+}
+
+/// The processes, their counts and the programs they make up.
+type ProcessMeasurement = (Vec<TaskRow>, Option<TaskCounts>, Vec<Program>);
+
+struct Measurement {
+    at: u64,
+    basics: Basics,
+    tasks: Option<ProcessMeasurement>,
+    sensors: Option<Vec<SensorRow>>,
+    disk: Option<DiskRate>,
+}
+
+impl Recording {
+    fn take_measurement(&mut self, measured: Measurement, keep: bool, open: bool) {
+        let Measurement {
+            at,
+            basics,
+            tasks,
+            sensors,
+            disk,
+        } = measured;
+        let latest = self.latest.get_or_insert_with(Snapshot::default);
+        if let Some(measured_sensors) = sensors {
+            latest.sensors = measured_sensors;
+        }
+        if let Some((rows, counts, grouped)) = tasks {
+            if open {
+                let cores = basics.cpu.cores;
+                self.trails.push(at, &rows, cores);
+            }
+            latest.tasks = rows;
+            self.grouped = grouped;
+            latest.counts = counts;
+        }
+        if let (true, Some(cpu)) = (keep, basics.cpu.percent) {
+            let sum = |rate: fn(&crate::snapshot::NetworkRow) -> Option<u64>| {
+                basics
+                    .networks
+                    .iter()
+                    .filter(|network| !is_loopback(&network.name))
+                    .filter_map(rate)
+                    .fold(0, u64::saturating_add)
+            };
+            let sample = Sample {
+                at,
+                cpu,
+                memory: basics.memory.used,
+                swap: basics.swap.used,
+                pressure: basics.pressure.map(|pressure| pressure.percent),
+                pressure_raised: basics.pressure.is_some_and(|pressure| pressure.raised),
+                received: sum(|network| network.received_per_second),
+                sent: sum(|network| network.transmitted_per_second),
+                read: disk.map_or(0, |rate| rate.read),
+                written: disk.map_or(0, |rate| rate.written),
+                gpu: basics.gpu_percent,
+                hottest: latest
+                    .sensors
+                    .iter()
+                    .map(|sensor| sensor.celsius)
+                    .max_by(f32::total_cmp),
+                load: basics
+                    .load
+                    .map(|load| [load.one as f32, load.five as f32, load.fifteen as f32]),
+            };
+            self.history.push(sample, &basics.cpu.per_core);
+        }
+        latest.host = Some(basics.host);
+        latest.cpu = Some(basics.cpu);
+        latest.memory = Some(basics.memory);
+        latest.swap = Some(basics.swap);
+        latest.load = basics.load;
+        latest.networks = basics.networks;
+        latest.pressure = basics.pressure;
+        latest.gpu_percent = basics.gpu_percent;
+        latest.disk = disk;
+        self.failure = None;
+        self.round = self.round.saturating_add(1);
+    }
+}
+
+struct Worker {
+    shared: Arc<Mutex<Recording>>,
+    drives: DriveMeasurer,
+    /// Written by the drive thread, with the time it came back.
+    disk: Arc<Mutex<Option<(Instant, DiskRate)>>>,
+    sampler: Option<Sampler>,
+    pace: Pace,
+    keep: bool,
+    started: Instant,
+    schedule: Schedule,
+    round: ProgramRound,
+    round_taken_at: Option<u64>,
+    second_measurement_pending: bool,
+}
+
+impl Worker {
+    fn new(shared: Arc<Mutex<Recording>>, probe: Arc<dyn DriveProbe>) -> Self {
+        Self {
+            shared,
+            drives: DriveMeasurer::new(probe),
+            disk: Arc::default(),
+            sampler: None,
+            pace: Pace::Off,
+            keep: false,
+            started: Instant::now(),
+            schedule: Schedule::default(),
+            round: ProgramRound::default(),
+            round_taken_at: None,
+            second_measurement_pending: false,
+        }
+    }
+
+    fn run(mut self, inbox: &Receiver<Command>) {
+        let mut next: Option<Instant> = None;
+        loop {
+            let received = match next {
+                Some(at) => inbox.recv_timeout(at.saturating_duration_since(Instant::now())),
+                None => inbox
+                    .recv()
+                    .map_err(|_closed| RecvTimeoutError::Disconnected),
+            };
+            match received {
+                Ok(Command::Set(pace, keep)) => next = self.apply(pace, keep, next),
+                Ok(Command::MeasureNow) => next = self.pace.step().map(|_| Instant::now()),
+                Err(RecvTimeoutError::Disconnected) => return,
+                Err(RecvTimeoutError::Timeout) => {
+                    self.measure();
+                    let step = if std::mem::take(&mut self.second_measurement_pending) {
+                        Some(SECOND_MEASUREMENT_AFTER)
+                    } else {
+                        self.pace.step()
+                    };
+                    let now = Instant::now();
+                    next = step.map(|pause| {
+                        next.and_then(|at| at.checked_add(pause))
+                            .filter(|at| *at > now)
+                            .unwrap_or_else(|| now + pause)
+                    });
+                }
+            }
+        }
+    }
+
+    /// Returns when to measure next.
+    fn apply(&mut self, pace: Pace, keep: bool, next: Option<Instant>) -> Option<Instant> {
+        if !keep && self.keep {
+            let mut recording = lock(&self.shared);
+            recording.history = History::default();
+            recording.programs = ProgramHistory::default();
+        }
+        self.keep = keep;
+        let before = std::mem::replace(&mut self.pace, pace);
+        if before == pace {
+            return next;
+        }
+        if before.is_open() && !pace.is_open() {
+            let mut recording = lock(&self.shared);
+            recording.trails.clear();
+            recording.drives.clear();
+        }
+        self.second_measurement_pending = pace.is_open() && !before.is_open();
+        match pace {
+            Pace::Off => {
+                {
+                    let mut recording = lock(&self.shared);
+                    recording.latest = None;
+                    recording.grouped.clear();
+                };
+                self.sampler = None;
+                self.round = ProgramRound::default();
+                None
+            }
+            Pace::Open(_) if !before.is_open() => {
+                self.schedule.open_page();
+                Some(Instant::now())
+            }
+            Pace::Background if before == Pace::Off => Some(Instant::now()),
+            _ => pace.step().map(|step| Instant::now() + step),
+        }
+    }
+
+    fn measure(&mut self) {
+        if self.sampler.is_none() {
+            match Sampler::open() {
+                Ok(sampler) => self.sampler = Some(sampler),
+                Err(reason) => {
+                    let mut recording = lock(&self.shared);
+                    recording.failure = Some(reason);
+                    recording.round = recording.round.saturating_add(1);
+                    return;
+                }
+            }
+        }
+        let due = self.schedule.due(self.pace, self.started.elapsed());
+        self.measure_drives(due.drive_sizes);
+        let Some(sampler) = self.sampler.as_mut() else {
+            return;
+        };
+        let basics = sampler.basics();
+        let tasks = due.tasks.then(|| {
+            let (rows, counts) = sampler.tasks();
+            let grouped = group_programs(&rows, basics.cpu.cores);
+            (rows, counts, grouped)
+        });
+        let sensors = due.sensors.then(|| sampler.sensors());
+        let at = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |since| since.as_secs());
+        // The first task measurement has no CPU use to record.
+        if let Some((_, _, grouped)) = tasks
+            .as_ref()
+            .filter(|(rows, _, _)| rows.iter().any(|task| task.cpu.is_some()))
+        {
+            self.round.add(grouped);
+        }
+        let disk = lock(&self.disk)
+            .filter(|(came_back, _)| came_back.elapsed() < DRIVE_RATE_HOLDS)
+            .map(|(_, rate)| rate);
+        let round = (due.program_round && self.round.measurements > 0).then(|| self.round.take());
+        let mut recording = lock(&self.shared);
+        if let Some(programs) = round {
+            let since = self
+                .round_taken_at
+                .replace(at)
+                .map_or(ROUND_SECONDS, |last| at.saturating_sub(last));
+            // Longer than that, the computer was asleep in between.
+            let covered = if since > 2 * ROUND_SECONDS {
+                ROUND_SECONDS
+            } else {
+                since
+            };
+            if self.keep {
+                recording.programs.push(at, covered as u32, programs);
+            }
+        }
+        recording.take_measurement(
+            Measurement {
+                at,
+                basics,
+                tasks,
+                sensors,
+                disk,
+            },
+            self.keep,
+            self.pace.is_open(),
+        );
+    }
+
+    /// On a thread of its own: a drive that hangs stops only the drives.
+    fn measure_drives(&mut self, with_sizes: bool) {
+        let Some(run) = self.drives.start() else {
+            if with_sizes {
+                self.schedule.drive_sizes = None;
+            }
+            return;
+        };
+        let depth = if with_sizes {
+            DriveDepth::Full
+        } else {
+            DriveDepth::Io
+        };
+        let open = self.pace.is_open();
+        let shared = Arc::clone(&self.shared);
+        let disk = Arc::clone(&self.disk);
+        // Without a thread the run is dropped and the next step tries again.
+        let _ = thread::Builder::new()
+            .name("monitor-drives".to_owned())
+            .spawn(move || {
+                let mut rows = run.run(depth);
+                *lock(&disk) = disk_rate(&rows).map(|rate| (Instant::now(), rate));
+                rows.retain(|row| row.total > 0);
+                if open && !rows.is_empty() {
+                    let mut recording = lock(&shared);
+                    recording.drives = rows;
+                    recording.round = recording.round.saturating_add(1);
+                }
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn due_seconds(pace: Pace, step: u64, pick: fn(Due) -> bool) -> Vec<u64> {
+        let mut schedule = Schedule::default();
+        (0..=60)
+            .step_by(step as usize)
+            .filter(|&second| pick(schedule.due(pace, Duration::from_secs(second))))
+            .collect()
+    }
+
+    #[test]
+    fn the_background_reads_tasks_every_ten_and_sensors_every_sixty_seconds() {
+        let pace = Pace::Background;
+        assert_eq!(
+            due_seconds(pace, 2, |due| due.tasks),
+            [0, 10, 20, 30, 40, 50, 60]
+        );
+        assert_eq!(
+            due_seconds(pace, 2, |due| due.program_round),
+            [0, 10, 20, 30, 40, 50, 60]
+        );
+        assert_eq!(due_seconds(pace, 2, |due| due.sensors), [0, 60]);
+        assert!(due_seconds(pace, 2, |due| due.drive_sizes).is_empty());
+    }
+
+    #[test]
+    fn the_open_page_reads_tasks_every_step_and_the_slow_values_every_ten_seconds() {
+        let pace = Pace::Open(Duration::from_secs(5));
+        assert_eq!(due_seconds(pace, 5, |due| due.tasks).len(), 13);
+        let slow = [0, 10, 20, 30, 40, 50, 60];
+        assert_eq!(due_seconds(pace, 5, |due| due.sensors), slow);
+        assert_eq!(due_seconds(pace, 5, |due| due.drive_sizes), slow);
+        assert_eq!(due_seconds(pace, 5, |due| due.program_round), slow);
+    }
+
+    #[test]
+    fn nothing_is_due_while_off() {
+        let mut schedule = Schedule::default();
+        assert_eq!(schedule.due(Pace::Off, Duration::ZERO), Due::default());
+    }
+}

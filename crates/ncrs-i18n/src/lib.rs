@@ -364,6 +364,14 @@ mod tests {
         matches!(
             msg,
             Msg::ColumnName
+                // Units and abbreviations that are the same in German.
+                | Msg::MonitorSpanTenMinutes
+                | Msg::MonitorSpanHour
+                | Msg::MonitorSpanDay
+                | Msg::MonitorColumnCpuMean
+                | Msg::MonitorSystemPart
+                | Msg::MonitorInFolder
+                | Msg::MonitorDetailPid
                 // The same word in both languages, like ColumnName.
                 | Msg::TrashColumnName
                 // The abbreviation for seconds is the same in German.

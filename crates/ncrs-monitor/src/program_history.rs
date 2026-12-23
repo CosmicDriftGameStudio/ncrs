@@ -1,0 +1,666 @@
+//! What the programs used over the last 24 hours, and the single processes
+//! while the page is open.
+
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::Arc;
+
+use ncrs_ui_kit::history_graph::Column;
+
+use crate::history::{column_series, packed_kib, Window, KEPT_SECONDS};
+use crate::programs::{ProgramFacts, ProgramUse};
+use crate::snapshot::TaskRow;
+
+const ROUND_SECONDS: u64 = 10;
+/// Three rounds apart, nothing was measured in between.
+const GAP_SECONDS: u64 = 3 * ROUND_SECONDS;
+const KEPT_PER_METRIC: usize = 10;
+
+const TRAIL_POINTS: usize = 360;
+const TRAIL_CPU_FROM: f32 = 0.1;
+const TRAIL_MEMORY_FROM: u64 = 50 * 1024 * 1024;
+
+const CPU_STEPS_PER_PERCENT: f32 = 100.0;
+const KIBIBYTE: u64 = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UseMetric {
+    Cpu,
+    Memory,
+    Read,
+    Written,
+}
+
+impl UseMetric {
+    const ALL: [Self; 4] = [Self::Cpu, Self::Memory, Self::Read, Self::Written];
+
+    fn of(self, usage: ProgramUse) -> f32 {
+        match self {
+            Self::Cpu => usage.cpu,
+            Self::Memory => usage.memory as f32,
+            Self::Read => usage.read as f32,
+            Self::Written => usage.written as f32,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Totals {
+    pub cpu_mean: f32,
+    pub read: u64,
+    pub written: u64,
+    /// `None`: the program has ended.
+    pub memory: Option<u64>,
+    pub growth: Growth,
+    /// Different start times within the window.
+    pub runs: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Growth {
+    #[default]
+    Unchanged,
+    New,
+    By(i64),
+}
+
+/// One program of one round, packed: a day holds several hundred thousand.
+#[derive(Debug, Clone, Copy)]
+struct Kept {
+    facts: u32,
+    cpu: u16,
+    processes: u16,
+    memory_kib: u32,
+    read_kib: u32,
+    written_kib: u32,
+}
+
+impl Kept {
+    fn pack(facts: u32, usage: ProgramUse) -> Self {
+        Self {
+            facts,
+            cpu: (usage.cpu.clamp(0.0, 100.0) * CPU_STEPS_PER_PERCENT).round() as u16,
+            processes: u16::try_from(usage.processes).unwrap_or(u16::MAX),
+            memory_kib: packed_kib(usage.memory),
+            read_kib: packed_kib(usage.read),
+            written_kib: packed_kib(usage.written),
+        }
+    }
+
+    fn usage(self) -> ProgramUse {
+        ProgramUse {
+            cpu: f32::from(self.cpu) / CPU_STEPS_PER_PERCENT,
+            memory: u64::from(self.memory_kib) * KIBIBYTE,
+            read: u64::from(self.read_kib) * KIBIBYTE,
+            written: u64::from(self.written_kib) * KIBIBYTE,
+            processes: u32::from(self.processes),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Round {
+    at: u64,
+    covered_seconds: u32,
+    programs: Box<[Kept]>,
+}
+
+/// Every distinct description is stored once, as long as a round uses it.
+#[derive(Debug, Default)]
+struct FactsTable {
+    slots: Vec<Option<(Arc<ProgramFacts>, u32)>>,
+    ids: HashMap<Arc<ProgramFacts>, u32>,
+    free: Vec<u32>,
+}
+
+impl FactsTable {
+    fn hold(&mut self, facts: ProgramFacts) -> u32 {
+        if let Some(&id) = self.ids.get(&facts) {
+            if let Some(Some((_, uses))) = self.slots.get_mut(id as usize) {
+                *uses = uses.saturating_add(1);
+            }
+            return id;
+        }
+        let shared = Arc::new(facts);
+        let slot = Some((Arc::clone(&shared), 1));
+        let id = match self.free.pop() {
+            Some(id) => {
+                if let Some(empty) = self.slots.get_mut(id as usize) {
+                    *empty = slot;
+                }
+                id
+            }
+            None => {
+                self.slots.push(slot);
+                u32::try_from(self.slots.len() - 1).unwrap_or(u32::MAX)
+            }
+        };
+        self.ids.insert(shared, id);
+        id
+    }
+
+    fn release(&mut self, id: u32) {
+        let Some(slot) = self.slots.get_mut(id as usize) else {
+            return;
+        };
+        let Some((facts, uses)) = slot.as_mut() else {
+            return;
+        };
+        *uses = uses.saturating_sub(1);
+        if *uses == 0 {
+            self.ids.remove(facts);
+            *slot = None;
+            self.free.push(id);
+        }
+    }
+
+    fn get(&self, id: u32) -> Option<&ProgramFacts> {
+        let (facts, _) = self.slots.get(id as usize)?.as_ref()?;
+        Some(facts)
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct ProgramHistory {
+    rounds: VecDeque<Round>,
+    facts: FactsTable,
+    /// Pid and start time of every program of the latest round, kept or not.
+    running: HashSet<(u32, u64)>,
+}
+
+struct Sum<'a> {
+    facts: &'a ProgramFacts,
+    cpu_seconds: f64,
+    read: u64,
+    written: u64,
+    first_memory: u64,
+    last_memory: u64,
+    last_round: u64,
+    earliest_start: u64,
+    starts: HashSet<u64>,
+    still_runs: bool,
+}
+
+impl ProgramHistory {
+    /// Keeps the ten largest of each metric.
+    pub fn push(
+        &mut self,
+        at: u64,
+        covered_seconds: u32,
+        programs: Vec<(ProgramFacts, ProgramUse)>,
+    ) {
+        // The clock was set back: what lies ahead of it now never happened.
+        while self.rounds.back().is_some_and(|last| last.at >= at) {
+            let round = self.rounds.pop_back();
+            self.release(round);
+        }
+        self.running = programs
+            .iter()
+            .map(|(facts, _)| (facts.pid, facts.start_time))
+            .collect();
+        let mut chosen = HashSet::new();
+        for metric in UseMetric::ALL {
+            let mut ranked: Vec<(usize, f32)> = programs
+                .iter()
+                .enumerate()
+                .map(|(position, (_, usage))| (position, metric.of(*usage)))
+                .filter(|&(_, value)| value > 0.0)
+                .collect();
+            ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+            chosen.extend(
+                ranked
+                    .iter()
+                    .take(KEPT_PER_METRIC)
+                    .map(|&(position, _)| position),
+            );
+        }
+        let kept: Box<[Kept]> = programs
+            .into_iter()
+            .enumerate()
+            .filter(|(position, _)| chosen.contains(position))
+            .map(|(_, (facts, usage))| Kept::pack(self.facts.hold(facts), usage))
+            .collect();
+        self.rounds.push_back(Round {
+            at,
+            covered_seconds,
+            programs: kept,
+        });
+        while self
+            .rounds
+            .front()
+            .is_some_and(|first| first.at.saturating_add(KEPT_SECONDS) <= at)
+        {
+            let round = self.rounds.pop_front();
+            self.release(round);
+        }
+    }
+
+    fn release(&mut self, round: Option<Round>) {
+        for kept in round.iter().flat_map(|gone| gone.programs.iter()) {
+            self.facts.release(kept.facts);
+        }
+    }
+
+    pub fn at(&self, at: u64) -> Vec<(&ProgramFacts, ProgramUse)> {
+        let after = self.rounds.partition_point(|round| round.at <= at);
+        let Some(round) = after
+            .checked_sub(1)
+            .and_then(|position| self.rounds.get(position))
+        else {
+            return Vec::new();
+        };
+        let reaches_to = self.rounds.get(after).map_or(at, |next| next.at);
+        if round.at != at && reaches_to.saturating_sub(round.at) > GAP_SECONDS {
+            return Vec::new();
+        }
+        round
+            .programs
+            .iter()
+            .filter_map(|kept| Some((self.facts.get(kept.facts)?, kept.usage())))
+            .collect()
+    }
+
+    pub fn columns(
+        &self,
+        name: &str,
+        metric: UseMetric,
+        window: Window,
+        count: usize,
+    ) -> Vec<Option<Column>> {
+        self.columns_of(&[name], metric, window, count)
+            .pop()
+            .unwrap_or_default()
+    }
+
+    /// The columns of several programs from one pass over the rounds, in the
+    /// order of `names`.
+    pub fn columns_of(
+        &self,
+        names: &[&str],
+        metric: UseMetric,
+        window: Window,
+        count: usize,
+    ) -> Vec<Vec<Option<Column>>> {
+        let wanted: HashMap<u32, usize> = self
+            .facts
+            .ids
+            .iter()
+            .filter_map(|(facts, &id)| {
+                let position = names.iter().position(|name| *name == facts.name)?;
+                Some((id, position))
+            })
+            .collect();
+        let first = self
+            .rounds
+            .partition_point(|round| round.at.saturating_add(GAP_SECONDS) < window.from);
+        // One round past the window, to see whether the last one reaches its end.
+        let end = self
+            .rounds
+            .partition_point(|round| round.at <= window.to)
+            .saturating_add(1)
+            .min(self.rounds.len());
+        let mut points: Vec<Vec<(u64, f32)>> = vec![Vec::new(); names.len()];
+        for round in self.rounds.range(first.min(end)..end) {
+            for series in &mut points {
+                series.push((round.at, 0.0));
+            }
+            for kept in round.programs.iter() {
+                let value = wanted
+                    .get(&kept.facts)
+                    .and_then(|&position| points.get_mut(position))
+                    .and_then(|series| series.last_mut());
+                if let Some((_, sum)) = value {
+                    *sum += metric.of(kept.usage());
+                }
+            }
+        }
+        points
+            .into_iter()
+            .map(|series| column_series(series.into_iter(), window, count, GAP_SECONDS))
+            .collect()
+    }
+
+    pub fn totals(&self, window: Window) -> Vec<(&ProgramFacts, Totals)> {
+        let mut awake_seconds: u64 = 0;
+        let mut last_round = 0;
+        let mut sums: HashMap<&str, Sum<'_>> = HashMap::new();
+        for round in self
+            .rounds
+            .iter()
+            .filter(|round| (window.from..=window.to).contains(&round.at))
+        {
+            let covered = u64::from(round.covered_seconds);
+            awake_seconds = awake_seconds.saturating_add(covered);
+            last_round = round.at;
+            for kept in round.programs.iter() {
+                let Some(facts) = self.facts.get(kept.facts) else {
+                    continue;
+                };
+                let usage = kept.usage();
+                let sum = sums.entry(facts.name.as_str()).or_insert_with(|| Sum {
+                    facts,
+                    cpu_seconds: 0.0,
+                    read: 0,
+                    written: 0,
+                    first_memory: usage.memory,
+                    last_memory: usage.memory,
+                    last_round: round.at,
+                    earliest_start: facts.start_time,
+                    starts: HashSet::new(),
+                    still_runs: false,
+                });
+                sum.facts = facts;
+                sum.cpu_seconds += f64::from(usage.cpu) * covered as f64;
+                sum.read = sum.read.saturating_add(usage.read.saturating_mul(covered));
+                sum.written = sum
+                    .written
+                    .saturating_add(usage.written.saturating_mul(covered));
+                sum.last_memory = usage.memory;
+                sum.last_round = round.at;
+                sum.earliest_start = sum.earliest_start.min(facts.start_time);
+                sum.starts.insert(facts.start_time);
+                sum.still_runs |= self.running.contains(&(facts.pid, facts.start_time));
+            }
+        }
+        sums.into_values()
+            .map(|sum| {
+                let growth = if sum.earliest_start >= window.from {
+                    Growth::New
+                } else {
+                    match sum.last_memory as i64 - sum.first_memory as i64 {
+                        0 => Growth::Unchanged,
+                        by => Growth::By(by),
+                    }
+                };
+                let totals = Totals {
+                    cpu_mean: (sum.cpu_seconds / awake_seconds.max(1) as f64) as f32,
+                    read: sum.read,
+                    written: sum.written,
+                    memory: (sum.last_round == last_round || sum.still_runs)
+                        .then_some(sum.last_memory),
+                    growth,
+                    runs: u32::try_from(sum.starts.len()).unwrap_or(u32::MAX),
+                };
+                (sum.facts, totals)
+            })
+            .collect()
+    }
+
+    /// Without the descriptions, of which there is one per program.
+    #[cfg(test)]
+    fn kept_bytes(&self) -> usize {
+        self.rounds.capacity() * size_of::<Round>()
+            + self
+                .rounds
+                .iter()
+                .map(|round| size_of_val(&*round.programs))
+                .sum::<usize>()
+    }
+
+    #[cfg(test)]
+    fn facts_kept(&self) -> usize {
+        self.facts.ids.len()
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Point {
+    at: u64,
+    usage: ProgramUse,
+    readings: u32,
+}
+
+/// The history of single processes, only while the page is open.
+#[derive(Debug, Default)]
+pub struct ProcessTrails {
+    since: Option<u64>,
+    trails: HashMap<(u32, u64), VecDeque<Point>>,
+}
+
+impl ProcessTrails {
+    pub fn push(&mut self, at: u64, tasks: &[TaskRow], cores: usize) {
+        self.since.get_or_insert(at);
+        let present: HashSet<(u32, u64)> = tasks
+            .iter()
+            .map(|task| (task.pid, task.start_time))
+            .collect();
+        self.trails.retain(|key, _| present.contains(key));
+        for task in tasks {
+            let usage = ProgramUse {
+                cpu: task.cpu.unwrap_or(0.0) / cores.max(1) as f32,
+                memory: task.resident,
+                read: task.read_per_second.unwrap_or(0),
+                written: task.written_per_second.unwrap_or(0),
+                processes: 1,
+            };
+            let key = (task.pid, task.start_time);
+            let is_worth_a_trail = usage.cpu >= TRAIL_CPU_FROM
+                || usage.memory >= TRAIL_MEMORY_FROM
+                || usage.read > 0
+                || usage.written > 0;
+            if !is_worth_a_trail && !self.trails.contains_key(&key) {
+                continue;
+            }
+            let trail = self.trails.entry(key).or_default();
+            match trail.back_mut() {
+                Some(point) if at.saturating_sub(point.at) < ROUND_SECONDS => {
+                    point.add_reading(usage);
+                }
+                _ => trail.push_back(Point {
+                    at,
+                    usage,
+                    readings: 1,
+                }),
+            }
+            while trail.len() > TRAIL_POINTS {
+                trail.pop_front();
+            }
+        }
+    }
+
+    pub fn columns(
+        &self,
+        pid: u32,
+        start_time: u64,
+        metric: UseMetric,
+        window: Window,
+        count: usize,
+    ) -> Vec<Option<Column>> {
+        let points = self
+            .trails
+            .get(&(pid, start_time))
+            .into_iter()
+            .flatten()
+            .map(|point| (point.at, metric.of(point.usage)));
+        column_series(points, window, count, GAP_SECONDS)
+    }
+
+    pub fn since(&self) -> Option<u64> {
+        self.since
+    }
+
+    pub fn clear(&mut self) {
+        self.since = None;
+        self.trails = HashMap::new();
+    }
+}
+
+impl Point {
+    /// The running mean of the readings that fall into one point.
+    fn add_reading(&mut self, next: ProgramUse) {
+        let before = u64::from(self.readings);
+        self.readings = self.readings.saturating_add(1);
+        let count = u64::from(self.readings);
+        let mean = |old: u64, new: u64| {
+            old.saturating_mul(before)
+                .saturating_add(new)
+                .checked_div(count)
+                .unwrap_or(new)
+        };
+        self.usage.cpu = (self.usage.cpu * before as f32 + next.cpu) / count as f32;
+        self.usage.memory = mean(self.usage.memory, next.memory);
+        self.usage.read = mean(self.usage.read, next.read);
+        self.usage.written = mean(self.usage.written, next.written);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::history::{History, Sample};
+
+    const DAY: Window = Window {
+        from: 1_000,
+        to: 1_000 + KEPT_SECONDS,
+    };
+
+    fn facts(name: &str, pid: u32, start_time: u64) -> ProgramFacts {
+        ProgramFacts {
+            name: name.to_owned(),
+            detail: None,
+            folders: Vec::new(),
+            children: None,
+            service: None,
+            is_system: false,
+            user: "marc".to_owned(),
+            command: name.to_owned(),
+            program: None,
+            pid,
+            start_time,
+        }
+    }
+
+    fn usage(cpu: f32, memory: u64, read: u64) -> ProgramUse {
+        ProgramUse {
+            cpu,
+            memory,
+            read,
+            written: 2 * read,
+            processes: 1,
+        }
+    }
+
+    fn of<'a>(totals: &'a [(&ProgramFacts, Totals)], name: &str) -> &'a Totals {
+        &totals
+            .iter()
+            .find(|(facts, _)| facts.name == name)
+            .unwrap()
+            .1
+    }
+
+    #[test]
+    fn a_program_that_ran_thirty_seconds_and_ended_is_summed_over_the_day() {
+        let mut history = ProgramHistory::default();
+        let editor = facts("editor", 1, 10);
+        let rounds: std::ops::Range<u64> = 0..10;
+        for round in rounds {
+            let mut programs = vec![(editor.clone(), usage(1.0, 4096, 0))];
+            if (2..5).contains(&round) {
+                programs.push((facts("build", 2, 1_015), usage(50.0, 8192, 2048)));
+            }
+            history.push(1_010 + 10 * round, 10, programs);
+        }
+        let totals = history.totals(DAY);
+        let build = of(&totals, "build");
+        assert_eq!(build.cpu_mean, 15.0);
+        assert_eq!(build.read, 2048 * 30);
+        assert_eq!(build.written, 4096 * 30);
+        assert_eq!(build.memory, None);
+        assert_eq!(build.growth, Growth::New);
+        assert_eq!(build.runs, 1);
+        assert_eq!(of(&totals, "editor").memory, Some(4096));
+    }
+
+    #[test]
+    fn a_program_from_before_the_window_grew_by_the_difference() {
+        let mut history = ProgramHistory::default();
+        history.push(1_010, 10, vec![(facts("a", 1, 10), usage(1.0, 4096, 0))]);
+        history.push(1_020, 10, vec![(facts("a", 1, 10), usage(1.0, 10_240, 0))]);
+        let totals = history.totals(DAY);
+        assert_eq!(of(&totals, "a").growth, Growth::By(6144));
+    }
+
+    #[test]
+    fn every_start_time_is_a_run() {
+        let mut history = ProgramHistory::default();
+        history.push(1_010, 10, vec![(facts("a", 1, 1_001), usage(1.0, 1024, 0))]);
+        history.push(1_020, 10, vec![(facts("a", 2, 1_011), usage(1.0, 1024, 0))]);
+        assert_eq!(of(&history.totals(DAY), "a").runs, 2);
+    }
+
+    #[test]
+    fn a_program_that_still_runs_keeps_its_memory_when_it_leaves_the_largest() {
+        let mut history = ProgramHistory::default();
+        history.push(1_010, 10, vec![(facts("a", 1, 10), usage(1.0, 1024, 0))]);
+        history.push(1_020, 10, vec![(facts("a", 1, 10), usage(0.0, 0, 0))]);
+        assert_eq!(of(&history.totals(DAY), "a").memory, Some(1024));
+    }
+
+    #[test]
+    fn columns_of_several_programs_come_in_the_order_asked_for() {
+        let mut history = ProgramHistory::default();
+        history.push(
+            1_000,
+            10,
+            vec![
+                (facts("a", 1, 1), usage(10.0, 1024, 0)),
+                (facts("b", 2, 2), usage(20.0, 1024, 0)),
+            ],
+        );
+        let window = Window {
+            from: 1_000,
+            to: 1_010,
+        };
+        let columns = history.columns_of(&["b", "gone", "a"], UseMetric::Cpu, window, 1);
+        let means: Vec<Option<f32>> = columns
+            .iter()
+            .map(|series| series[0].map(|column| column.mean))
+            .collect();
+        assert_eq!(means, [Some(20.0), Some(0.0), Some(10.0)]);
+    }
+
+    #[test]
+    fn a_day_takes_at_most_ten_megabytes() {
+        let mut machine = History::default();
+        for at in (0..KEPT_SECONDS).step_by(2) {
+            let sample = Sample {
+                at,
+                ..Sample::default()
+            };
+            machine.push(sample, &[0.0; 12]);
+        }
+        let mut programs = ProgramHistory::default();
+        // Ten lead by CPU, ten by memory and five by reading: all are kept.
+        let listed: u32 = 25;
+        let round: Vec<_> = (0..listed)
+            .map(|index| {
+                let cpu = if index >= 15 { 50.0 } else { 1.0 };
+                let memory = if index < 10 { 1 << 30 } else { 1 << 20 };
+                let read = if (10..15).contains(&index) { 4096 } else { 0 };
+                (
+                    facts(&format!("program-{index}"), index, 1),
+                    usage(cpu, memory, read),
+                )
+            })
+            .collect();
+        for number in 0..8_640 {
+            programs.push(10 * number, 10, round.clone());
+        }
+        assert!(programs.rounds.iter().all(|kept| kept.programs.len() == 25));
+        let bytes = machine.kept_bytes() + programs.kept_bytes();
+        assert!(bytes <= 10_000_000, "{bytes} bytes");
+    }
+
+    #[test]
+    fn descriptions_nobody_uses_are_forgotten() {
+        let mut history = ProgramHistory::default();
+        history.push(10, 10, vec![(facts("old", 1, 1), usage(1.0, 1, 0))]);
+        history.push(20, 10, vec![(facts("new", 2, 2), usage(1.0, 1, 0))]);
+        assert_eq!(history.facts_kept(), 2);
+        history.push(
+            10 + KEPT_SECONDS,
+            10,
+            vec![(facts("new", 2, 2), usage(1.0, 1, 0))],
+        );
+        assert_eq!(history.facts_kept(), 1);
+    }
+}

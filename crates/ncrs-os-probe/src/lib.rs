@@ -27,10 +27,12 @@ mod platform;
 #[path = "other.rs"]
 mod platform;
 
+mod machine;
 mod processes;
 mod usage;
 mod volume;
 
+pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
 #[cfg(windows)]
 pub use platform::volume_serial_of;
 pub use processes::running_processes;

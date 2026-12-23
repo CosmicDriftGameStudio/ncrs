@@ -32,11 +32,7 @@ fn ctx_at(now: Instant) -> Ctx {
 
 /// A measurement as the page takes it.
 fn measured(state: &mut State, snapshot: Snapshot) {
-    let _ = update(
-        state,
-        MonitorMessage::Measured(sampler::Depth::Full, Box::new(snapshot)),
-        &ctx(),
-    );
+    let _ = update(state, MonitorMessage::Measured(Box::new(snapshot)), &ctx());
 }
 
 /// Only a path with a drive letter is absolute on Windows.
@@ -60,6 +56,7 @@ fn task(pid: u32, name: &str, cpu: f32, resident: u64) -> TaskRow {
         status: Some(TaskStatus::Sleeping),
         command: format!("/usr/bin/{name} --flag"),
         program: Some(bin_folder().join(name)),
+        ..TaskRow::default()
     }
 }
 
@@ -85,6 +82,8 @@ fn snapshot() -> Snapshot {
             brand: "Test CPU".to_owned(),
             cores: 8,
             percent: Some(69.0),
+            per_core: Vec::new(),
+            kinds: None,
         }),
         memory: Some(Usage {
             total: 16 << 30,
@@ -121,6 +120,7 @@ fn snapshot() -> Snapshot {
             sleeping: 2,
             other: 0,
         }),
+        ..Snapshot::default()
     }
 }
 
@@ -141,25 +141,6 @@ fn badge_settings(values: &[StatusValue], style: StatusStyle) -> SystemSettings 
 }
 
 #[test]
-fn a_full_reading_without_cpu_use_asks_for_a_second_one_only_while_open() {
-    use crate::update::lacks_cpu_reading;
-    let mut first = snapshot();
-    if let Some(cpu) = first.cpu.as_mut() {
-        cpu.percent = None;
-    }
-    let open = open_state(snapshot());
-    assert!(lacks_cpu_reading(&open, sampler::Depth::Full, &first));
-    assert!(!lacks_cpu_reading(&open, sampler::Depth::Full, &snapshot()));
-    let light = sampler::Depth::Light(sampler::Wanted::default());
-    assert!(!lacks_cpu_reading(&open, light, &first));
-    assert!(!lacks_cpu_reading(
-        &State::default(),
-        sampler::Depth::Full,
-        &first
-    ));
-}
-
-#[test]
 fn the_tick_follows_what_there_is_to_show() {
     let mut state = State::default();
     assert_eq!(tick_every(&state), None, "closed, nothing selected");
@@ -176,15 +157,39 @@ fn the_tick_follows_what_there_is_to_show() {
     assert_eq!(tick_every(&state), Some(Duration::from_secs(2)), "open");
 }
 
+/// What the recorder's thread would have written.
+fn record(state: &State, snapshot: Snapshot) {
+    let shared = state.recorder.as_ref().map(Recorder::shared).unwrap();
+    let mut recording = shared.lock().unwrap();
+    recording.latest = Some(snapshot);
+    recording.drives = vec![drive("root", "/", "apfs")];
+    recording.round += 1;
+}
+
 #[test]
-fn nothing_selected_frees_the_sampler_and_the_snapshot() {
+fn the_page_asks_often_until_the_first_measurement_has_arrived() {
+    let mut state = State {
+        recorder: Some(Recorder::detached()),
+        ..State::default()
+    };
+    let _ = update(&mut state, MonitorMessage::Toggle, &ctx());
+    assert_eq!(tick_every(&state), Some(Duration::from_millis(150)));
+
+    record(&state, snapshot());
+    let _ = update(&mut state, MonitorMessage::Tick, &ctx());
+    assert_eq!(state.snapshot(), Some(&snapshot()));
+    assert!(state.drives_are_listed());
+    assert_eq!(tick_every(&state), Some(Duration::from_secs(2)));
+}
+
+#[test]
+fn nothing_selected_forgets_the_snapshot() {
     let mut state = State::default();
     state.set_settings(badge_settings(&[StatusValue::Cpu], StatusStyle::Number));
     state.test_put_snapshot(snapshot());
     assert!(state.snapshot().is_some());
     state.set_settings(badge_settings(&[], StatusStyle::Number));
     assert!(state.snapshot().is_none());
-    assert!(!state.has_sampler());
     assert_eq!(tick_every(&state), None);
 }
 
@@ -286,17 +291,18 @@ fn a_measurement_keeps_the_cursor_on_its_task_and_in_the_window() {
 
 #[test]
 fn a_tick_waits_while_a_key_moved_the_cursor_less_than_one_interval_ago() {
-    use iced_test::runtime::task;
-
     let start = Instant::now();
     let interval = Duration::from_secs(2);
     let mut state = open_state(snapshot());
+    state.recorder = Some(Recorder::detached());
     assert_eq!(state.refresh_every(), interval);
 
     let (_, _) = update(&mut state, MonitorMessage::Move(1), &ctx_at(start));
     let ticked = |shown: &mut State, after: Duration| {
-        let (task, _) = update(shown, MonitorMessage::Tick, &ctx_at(start + after));
-        task::into_stream(task).is_some()
+        record(shown, snapshot());
+        let before = shown.seen_round;
+        let _ = update(shown, MonitorMessage::Tick, &ctx_at(start + after));
+        shown.seen_round != before
     };
     assert!(!ticked(&mut state, Duration::from_millis(1_999)), "held");
     assert!(
@@ -504,6 +510,7 @@ fn idle_interfaces_and_system_volumes_are_hidden_until_shown() {
         read_per_second: None,
         written_per_second: None,
         is_system_volume: system,
+        device: String::new(),
     };
     state.test_put_drives(vec![volume("data", false), volume("vm", true)]);
     assert_eq!(state.test_drive_names(), ["data"]);
@@ -562,6 +569,7 @@ fn drive(name: &str, mount: &str, file_system: &str) -> DriveRow {
         read_per_second: Some(1 << 20),
         written_per_second: Some(2 << 20),
         is_system_volume: false,
+        device: String::new(),
     }
 }
 
@@ -617,7 +625,7 @@ fn the_rows_fill_the_page_without_a_cut_off_row() {
         let mut state = open_state(many_tasks(80));
         let _ = update(
             &mut state,
-            MonitorMessage::Measured(sampler::Depth::Full, Box::new(many_tasks(80))),
+            MonitorMessage::Measured(Box::new(many_tasks(80))),
             &Ctx {
                 window_size: window,
                 ..ctx()
@@ -907,37 +915,4 @@ fn make_space_asks_hermes_why_the_drive_is_full() {
     let mut state = open_state(snapshot());
     let (_, action) = update(&mut state, MonitorMessage::OpenSpace, &ctx());
     assert_eq!(action, Some(Action::AskWhyDiskFull));
-}
-
-#[tokio::test]
-async fn a_full_reading_without_cpu_use_makes_the_page_measure_again() {
-    use iced_test::futures::futures::StreamExt as _;
-    use iced_test::runtime::{task, Action};
-
-    let mut first = snapshot();
-    if let Some(cpu) = first.cpu.as_mut() {
-        cpu.percent = None;
-    }
-    let mut state = open_state(snapshot());
-
-    let (without_cpu, _) = update(
-        &mut state,
-        MonitorMessage::Measured(sampler::Depth::Full, Box::new(first)),
-        &ctx(),
-    );
-    let mut stream = task::into_stream(without_cpu).expect("a follow-up measurement is scheduled");
-    let mut follow_up = None;
-    while let Some(action) = stream.next().await {
-        if let Action::Output(message) = action {
-            follow_up = Some(message);
-        }
-    }
-    assert!(matches!(follow_up, Some(MonitorMessage::MeasureAgain)));
-
-    let (with_cpu, _) = update(
-        &mut state,
-        MonitorMessage::Measured(sampler::Depth::Full, Box::new(snapshot())),
-        &ctx(),
-    );
-    assert!(task::into_stream(with_cpu).is_none());
 }

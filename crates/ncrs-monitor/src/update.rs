@@ -1,4 +1,4 @@
-use std::sync::{Arc, PoisonError};
+use std::sync::PoisonError;
 use std::time::Duration;
 
 use iced::widget::operation;
@@ -12,20 +12,27 @@ use crate::kill::{KillFailure, KillTarget};
 use crate::layout::{rows_top, visible_rows};
 use crate::message::MonitorMessage;
 use crate::panes::{move_focus, takes_the_keys_back, Layout};
-use crate::sampler::{Depth, Sampler};
+use crate::recorder::{Recorder, Recording};
+use crate::sampler::kill_task;
 use crate::snapshot::{Snapshot, TaskRow};
-use crate::state::{program_folder, Failure, KillDialog, Menu, MenuEntry, SharedSampler, State};
+use crate::state::{program_folder, Failure, KillDialog, Menu, MenuEntry, State};
 use crate::tasks::{clamp_command_offset, shifted_command_offset};
 use crate::view::FILTER_ID;
 
-/// CPU use needs two readings, at least 200 ms apart.
-const SECOND_MEASUREMENT_AFTER: Duration = Duration::from_millis(250);
+/// How often the page asks while it waits for the first measurement.
+const FIRST_MEASUREMENT_POLL: Duration = Duration::from_millis(150);
+/// Measurements after which the page stops waiting for drives that hang.
+const AWAITED_ROUNDS: u64 = 4;
 
 type Outcome = (Task<MonitorMessage>, Option<Action>);
 
 /// How long between two ticks, or `None` for no tick at all.
 pub fn tick_every(state: &State) -> Option<Duration> {
-    state.depth().map(|_| state.refresh_every())
+    if state.open && state.awaiting_since.is_some() {
+        Some(FIRST_MEASUREMENT_POLL)
+    } else {
+        state.shows_values().then(|| state.refresh_every())
+    }
 }
 
 pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
@@ -41,27 +48,23 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
     }
     match message {
         M::Toggle if state.open => close(state),
-        M::Toggle => open(state),
+        M::Toggle => open(state, visible),
         M::Close => close(state),
         M::Tick if state.is_navigating(ctx.now) => none(),
-        M::Tick | M::MeasureAgain => (measure(state), None),
-        M::Measured(depth, snapshot) => {
-            let wants_second_reading = lacks_cpu_reading(state, depth, &snapshot);
-            take_snapshot(state, depth, *snapshot, visible);
-            if wants_second_reading {
-                (second_measurement_later(), None)
-            } else {
-                none()
+        M::Tick => {
+            read_recorder(state, visible);
+            none()
+        }
+        M::Measured(snapshot) => {
+            if state.shows_values() {
+                show_snapshot(state, *snapshot, visible);
             }
+            none()
         }
         M::DrivesMeasured(rows) => {
             if state.open {
                 state.drive_rows = Some(rows);
             }
-            none()
-        }
-        M::MeasureFailed(reason) => {
-            state.failure = Some(Failure::Measure(reason));
             none()
         }
         M::Move(by) => {
@@ -164,7 +167,10 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::Killed { name, result } => {
             report_kill(state, &name, result);
-            (measure(state), None)
+            if let Some(recorder) = &state.recorder {
+                recorder.measure_now();
+            }
+            none()
         }
         M::OpenMenu(pid) => {
             if let Some(row) = row_of(state, pid) {
@@ -284,7 +290,7 @@ fn row_of(state: &State, pid: u32) -> Option<usize> {
         .position(|&at| state.tasks().get(at).is_some_and(|task| task.pid == pid))
 }
 
-fn open(state: &mut State) -> Outcome {
+fn open(state: &mut State, visible: usize) -> Outcome {
     state.open = true;
     state.column = crate::tasks::TaskColumn::from_setting(state.settings.sort);
     state.filter.clear();
@@ -299,26 +305,58 @@ fn open(state: &mut State) -> Outcome {
     state.failure = None;
     state.notice = None;
     state.reorder();
-    (measure(state), Some(Action::Opened))
+    state.pace_recorder();
+    // What the background measured shows at once.
+    state.seen_round = 0;
+    state.awaiting_since = state.recorder.as_ref().map(Recorder::shared).map(|shared| {
+        let recording = shared.lock().unwrap_or_else(PoisonError::into_inner);
+        recording.round
+    });
+    read_recorder(state, visible);
+    (Task::none(), Some(Action::Opened))
 }
 
-/// The first full reading has no CPU percentage; the page asks for the next
-/// one only once the first has arrived, because a measurement still running
-/// would swallow an earlier request.
-pub fn lacks_cpu_reading(state: &State, depth: Depth, snapshot: &Snapshot) -> bool {
-    state.open
-        && depth == Depth::Full
-        && snapshot
-            .cpu
-            .as_ref()
-            .is_some_and(|cpu| cpu.percent.is_none())
+/// Takes over what the recorder measured since the last look.
+fn read_recorder(state: &mut State, visible: usize) {
+    if !state.shows_values() {
+        return;
+    }
+    let Some(shared) = state.recorder.as_ref().map(Recorder::shared) else {
+        return;
+    };
+    let recording = shared.lock().unwrap_or_else(PoisonError::into_inner);
+    if recording.round <= state.seen_round {
+        return;
+    }
+    state.seen_round = recording.round;
+    let is_complete = state.awaiting_since.is_some_and(|since| {
+        recording.round >= since.saturating_add(AWAITED_ROUNDS)
+            || recording.failure.is_some()
+            || (recording.round > since && has_every_value(&recording))
+    });
+    if is_complete {
+        state.awaiting_since = None;
+    }
+    let failure = recording.failure.clone();
+    let latest = recording.latest.clone();
+    let drives = recording.drives.clone();
+    drop(recording);
+    if state.open && !drives.is_empty() {
+        state.drive_rows = Some(drives);
+    }
+    if let Some(reason) = failure {
+        state.failure = Some(Failure::Measure(reason));
+    } else if let Some(snapshot) = latest {
+        show_snapshot(state, snapshot, visible);
+    }
 }
 
-fn second_measurement_later() -> Task<MonitorMessage> {
-    Task::perform(
-        async { tokio::time::sleep(SECOND_MEASUREMENT_AFTER).await },
-        |()| MonitorMessage::MeasureAgain,
-    )
+fn has_every_value(recording: &Recording) -> bool {
+    !recording.drives.is_empty()
+        && recording.latest.as_ref().is_some_and(|latest| {
+            latest.cpu.as_ref().is_some_and(|cpu| cpu.percent.is_some())
+                && latest.tasks.iter().any(|task| task.cpu.is_some())
+        })
 }
 
 fn close(state: &mut State) -> Outcome {
@@ -332,7 +370,9 @@ fn close(state: &mut State) -> Outcome {
     state.drive_rows = None;
     state.drive_focus = None;
     state.bar_focus = None;
-    state.release_if_idle();
+    state.awaiting_since = None;
+    state.pace_recorder();
+    state.forget_if_idle();
     (release_focus(), Some(Action::Closed))
 }
 
@@ -354,57 +394,7 @@ fn escape(state: &mut State) -> Outcome {
     }
 }
 
-fn measure(state: &mut State) -> Task<MonitorMessage> {
-    let Some(depth) = state.depth() else {
-        return Task::none();
-    };
-    let mut tasks = Vec::new();
-    if let Some(guard) = state.measuring.enter() {
-        let slot: SharedSampler = Arc::clone(state.sampler.get_or_insert_with(Default::default));
-        tasks.push(Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    let _running = guard;
-                    measure_with(&slot, depth)
-                })
-                .await
-            },
-            move |joined| match joined {
-                Ok(Ok(snapshot)) => MonitorMessage::Measured(depth, Box::new(snapshot)),
-                Ok(Err(reason)) => MonitorMessage::MeasureFailed(reason),
-                Err(err) => MonitorMessage::MeasureFailed(err.to_string()),
-            },
-        ));
-    }
-    if depth == Depth::Full {
-        if let Some(run) = state.drives.start() {
-            tasks.push(Task::perform(
-                async move { tokio::task::spawn_blocking(move || run.run()).await },
-                |joined| match joined {
-                    Ok(rows) => MonitorMessage::DrivesMeasured(rows),
-                    Err(err) => MonitorMessage::MeasureFailed(err.to_string()),
-                },
-            ));
-        }
-    }
-    Task::batch(tasks)
-}
-
-fn measure_with(slot: &SharedSampler, depth: Depth) -> Result<Snapshot, String> {
-    let mut sampler = slot.lock().unwrap_or_else(PoisonError::into_inner);
-    if sampler.is_none() {
-        *sampler = Some(Sampler::open()?);
-    }
-    sampler
-        .as_mut()
-        .map(|open| open.measure(depth))
-        .ok_or_else(|| String::from("no sampler"))
-}
-
-fn take_snapshot(state: &mut State, depth: Depth, snapshot: Snapshot, visible: usize) {
-    if state.depth() != Some(depth) {
-        return;
-    }
+fn show_snapshot(state: &mut State, snapshot: Snapshot, visible: usize) {
     // A cursor nobody moved stays on the top row, whatever task a refresh puts there.
     let cursor_was_moved = state.last_navigation.is_some() || state.cursor_index != 0;
     let followed = state.pid_under_cursor().filter(|_| cursor_was_moved);
@@ -455,22 +445,9 @@ fn confirm_kill(state: &mut State) -> Outcome {
     let Some(dialog) = state.kill_dialog.take() else {
         return none();
     };
-    let Some(slot) = state.sampler.as_ref().map(Arc::clone) else {
-        return none();
-    };
     let name = dialog.target.name.clone();
     let task = Task::perform(
-        async move {
-            tokio::task::spawn_blocking(move || {
-                let mut sampler = slot.lock().unwrap_or_else(PoisonError::into_inner);
-                sampler
-                    .as_mut()
-                    .map_or(Err(KillFailure::NotKilled), |open| {
-                        open.kill(&dialog.target)
-                    })
-            })
-            .await
-        },
+        async move { tokio::task::spawn_blocking(move || kill_task(&dialog.target)).await },
         move |joined| MonitorMessage::Killed {
             name: name.clone(),
             result: joined.unwrap_or(Err(KillFailure::NotKilled)),
