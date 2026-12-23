@@ -4,10 +4,10 @@
 
 use iced::Task;
 use ncrs_git::askpass::{self, AskRequest, PromptKind, Secret};
+use ncrs_ui_kit::page::keys::PageKey;
 
-use crate::message::Message;
+use crate::message::{CredentialMessage, Message};
 use crate::state::State;
-use crate::update::Outcome;
 
 /// A question git asked and the answer typed so far.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,47 +28,16 @@ impl Credential {
         }
     }
 
+    pub fn is_yes_or_no(&self) -> bool {
+        self.kind == PromptKind::Confirm
+    }
+
     fn answer(&self) -> Secret {
         match self.kind {
             PromptKind::Confirm => Secret::new("yes"),
             PromptKind::Text | PromptKind::Secret => self.typed.clone(),
         }
     }
-}
-
-fn quiet() -> Outcome {
-    (Task::none(), Vec::new())
-}
-
-/// Keys that act on the list, the menu or the bars behind the dialog.
-const fn is_list_key(message: &Message) -> bool {
-    matches!(
-        message,
-        Message::Up
-            | Message::Down
-            | Message::Left
-            | Message::Right
-            | Message::SwitchFocus
-            | Message::ExtendUp
-            | Message::ExtendDown
-            | Message::ExtendLeft
-            | Message::ExtendRight
-            | Message::PageUp
-            | Message::PageDown
-            | Message::First
-            | Message::Last
-            | Message::Mark
-            | Message::MarkAll
-            | Message::Enter
-            | Message::ToggleFavouriteAtCursor
-            | Message::RemoveAtCursor
-            | Message::FocusFilter
-            | Message::OpenMenuKey
-            | Message::ShowInFilesAtCursor
-            | Message::OpenTerminalAtCursor
-            | Message::CopyPathAtCursor
-            | Message::Bulk(_)
-    )
 }
 
 fn show_next(state: &mut State) {
@@ -90,7 +59,7 @@ fn send(state: &mut State, id: u64) {
     let Some(open) = state.credential.as_ref().filter(|open| open.id == id) else {
         return;
     };
-    if open.kind != PromptKind::Confirm && open.typed.expose().is_empty() {
+    if !open.is_yes_or_no() && open.typed.expose().is_empty() {
         return;
     }
     askpass::answer(open.id, Some(open.answer()));
@@ -98,57 +67,48 @@ fn send(state: &mut State, id: u64) {
     show_next(state);
 }
 
-/// Handles the messages of the dialog and swallows the keys of the list while
-/// it is open; any other message comes back.
-pub fn update(state: &mut State, message: Message) -> Result<Outcome, Message> {
-    Ok(match message {
-        Message::CredentialAsked(request) => {
-            if state.credential.is_some() {
-                state.waiting_credentials.push(request);
-            } else {
-                state.credential = Some(Credential::of(&request));
-            }
-            state.filter_focused = false;
-            quiet()
-        }
-        Message::CredentialTyped(id, typed) => {
+/// Git asks: the dialog opens, or the question waits behind the one that is open.
+pub fn asked(state: &mut State, request: AskRequest) -> Task<Message> {
+    if state.credential.is_some() {
+        state.waiting_credentials.push(request);
+    } else {
+        state.credential = Some(Credential::of(&request));
+    }
+    state.page.shut().map(Message::Page)
+}
+
+pub fn update(state: &mut State, message: CredentialMessage) {
+    match message {
+        CredentialMessage::Typed(id, typed) => {
             if let Some(open) = state.credential.as_mut().filter(|open| open.id == id) {
                 open.typed = typed;
             }
-            quiet()
         }
-        Message::CredentialSend(id) => {
-            send(state, id);
-            quiet()
-        }
-        Message::CredentialCancel(id) => {
+        CredentialMessage::Send(id) => send(state, id),
+        CredentialMessage::Cancel(id) => {
             if state.credential.as_ref().is_some_and(|open| open.id == id) {
                 refuse(state);
             }
-            quiet()
         }
-        Message::Escape if state.credential.is_some() => {
-            refuse(state);
-            quiet()
-        }
-        // A yes or no question (an unknown host key) is refused by Enter:
-        // it is the safe answer, "Connect" is the button's.
-        Message::Enter
-            if state
-                .credential
-                .as_ref()
-                .is_some_and(|open| open.kind == PromptKind::Confirm) =>
-        {
-            refuse(state);
-            quiet()
-        }
-        other if state.credential.is_some() && is_list_key(&other) => quiet(),
-        other => return Err(other),
-    })
+    }
+}
+
+/// A key while the dialog is open. A yes or no question (an unknown host key) is refused by Enter:
+/// it is the safe answer, "Connect" is the button's.
+pub fn key(state: &mut State, pressed: PageKey) {
+    let asks_yes_or_no = state
+        .credential
+        .as_ref()
+        .is_some_and(Credential::is_yes_or_no);
+    if pressed == PageKey::Escape || (asks_yes_or_no && pressed == PageKey::Enter) {
+        refuse(state);
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use ncrs_ui_kit::page::keys::Step;
+
     use super::*;
     use crate::store::Store;
 
@@ -166,7 +126,7 @@ mod tests {
     }
 
     fn ask(state: &mut State, request: AskRequest) {
-        drop(update(state, Message::CredentialAsked(request)).unwrap());
+        drop(asked(state, request));
     }
 
     #[test]
@@ -175,8 +135,8 @@ mod tests {
         ask(&mut state, request(10, PromptKind::Text));
         ask(&mut state, request(11, PromptKind::Secret));
         assert_eq!(state.credential.as_ref().map(|open| open.id), Some(10));
-        drop(update(&mut state, Message::CredentialTyped(10, Secret::new("me"))).unwrap());
-        drop(update(&mut state, Message::CredentialSend(10)).unwrap());
+        update(&mut state, CredentialMessage::Typed(10, Secret::new("me")));
+        update(&mut state, CredentialMessage::Send(10));
         assert_eq!(state.credential.as_ref().map(|open| open.id), Some(11));
     }
 
@@ -184,19 +144,18 @@ mod tests {
     fn an_empty_answer_to_a_text_question_stays_unsent() {
         let mut state = state();
         ask(&mut state, request(10, PromptKind::Secret));
-        drop(update(&mut state, Message::CredentialSend(10)).unwrap());
+        update(&mut state, CredentialMessage::Send(10));
         assert!(state.credential.is_some());
     }
 
     #[test]
-    fn the_keys_of_the_list_do_nothing_behind_the_dialog() {
+    fn enter_leaves_a_question_for_a_password_open_and_escape_refuses_it() {
         let mut state = state();
-        update(&mut state, Message::Enter).unwrap_err();
         ask(&mut state, request(10, PromptKind::Secret));
-        drop(update(&mut state, Message::Enter).unwrap());
-        drop(update(&mut state, Message::Down).unwrap());
+        key(&mut state, PageKey::Enter);
+        key(&mut state, PageKey::Move(Step::Down));
         assert!(state.credential.is_some());
-        drop(update(&mut state, Message::Escape).unwrap());
+        key(&mut state, PageKey::Escape);
         assert!(state.credential.is_none());
     }
 
@@ -204,7 +163,7 @@ mod tests {
     fn enter_refuses_a_yes_or_no_question() {
         let mut state = state();
         ask(&mut state, request(10, PromptKind::Confirm));
-        drop(update(&mut state, Message::Enter).unwrap());
+        key(&mut state, PageKey::Enter);
         assert!(state.credential.is_none());
     }
 }

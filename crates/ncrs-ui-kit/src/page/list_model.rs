@@ -3,6 +3,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::kit::Check;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StopKind {
     /// The head of a group, or the line that stands for its small rows.
@@ -232,6 +234,19 @@ impl<K: Ord + Clone> ListModel<K> {
     pub fn ticked<'a>(&self, rows: &'a [Stop<K>]) -> impl Iterator<Item = &'a K> + use<'a, '_, K> {
         let on = rows.iter().filter(|row| self.is_on(row) == Some(true));
         on.map(|row| &row.key)
+    }
+
+    /// The box of the head of `rows`: a row without a box says nothing.
+    pub fn check(&self, rows: &[Stop<K>]) -> Check {
+        let is_on = |row| self.is_on(row);
+        match (
+            rows.iter().filter_map(is_on).any(|on| on),
+            rows.iter().filter_map(is_on).all(|on| on),
+        ) {
+            (false, _) => Check::Off,
+            (true, true) => Check::On,
+            (true, false) => Check::Mixed,
+        }
     }
 
     /// Drops the marks of rows that are gone for good, not only filtered or folded away.
@@ -584,5 +599,18 @@ mod tests {
             Stop::row("row", 1, Some(false)),
         ];
         assert_eq!(at(&list, &open), "head");
+    }
+
+    #[test]
+    fn the_box_of_a_head_shows_all_some_or_none_of_its_rows() {
+        let mut list = List::default();
+        let mut group = rows(&["a", "b"]);
+        group.push(Stop::row("no box", 1, None));
+        assert_eq!(list.check(&group), Check::Off);
+        assert_eq!(list.check(&[]), Check::Off);
+        list.toggle_row(&group[0]);
+        assert_eq!(list.check(&group), Check::Mixed);
+        list.toggle_row(&group[1]);
+        assert_eq!(list.check(&group), Check::On);
     }
 }

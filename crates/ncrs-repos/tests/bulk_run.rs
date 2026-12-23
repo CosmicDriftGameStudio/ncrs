@@ -11,8 +11,8 @@
 
 mod common;
 
-use common::{fixture, read, repo, summary, Fixture};
-use ncrs_repos::{BulkAction, MenuEntry, Message, Outcome, Scope};
+use common::{done, fixture, read, repo, shown, summary, ui, Fixture};
+use ncrs_repos::{BulkAction, Done, Outcome, Scope, Ui};
 use ncrs_ui_kit::git_state::RunOutcome;
 
 const NAMES: [&str; 6] = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
@@ -26,20 +26,23 @@ fn behind_fixture(favourites: usize) -> Fixture {
 }
 
 fn finish(fixture: &mut Fixture, name: &str, outcome: Outcome) {
-    fixture.send(Message::StepDone(
+    fixture.send(done(Done::StepDone(
         repo(name),
         Box::new(ncrs_repos::Executed {
             outcome,
             ran: Vec::new(),
             after: None,
         }),
-    ));
+    )));
 }
+
+/// The place of the fetch entry in the menu of a row.
+const FETCH_MENU_ENTRY: usize = 1;
 
 #[test]
 fn the_action_runs_on_the_favourites_when_nothing_is_marked() {
     let mut fixture = behind_fixture(3);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     let run = fixture.state.run().unwrap();
     assert_eq!(run.scope(), Scope::Favourites(3));
     assert_eq!(run.targets().len(), 3);
@@ -48,8 +51,8 @@ fn the_action_runs_on_the_favourites_when_nothing_is_marked() {
 #[test]
 fn marked_repos_win_over_the_favourites() {
     let mut fixture = behind_fixture(3);
-    fixture.send(Message::RowToggled(repo("echo")));
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.tick("echo");
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     let run = fixture.state.run().unwrap();
     assert_eq!(run.scope(), Scope::Marked(1));
     assert_eq!(run.targets(), [repo("echo")]);
@@ -58,8 +61,8 @@ fn marked_repos_win_over_the_favourites() {
 #[test]
 fn without_marks_and_favourites_the_row_of_the_cursor_is_meant() {
     let mut fixture = behind_fixture(0);
-    fixture.send(Message::RowPressed(repo("delta")));
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.click("delta");
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     let run = fixture.state.run().unwrap();
     assert_eq!(run.scope(), Scope::Row);
     assert_eq!(run.targets(), [repo("delta")]);
@@ -69,10 +72,9 @@ fn without_marks_and_favourites_the_row_of_the_cursor_is_meant() {
 fn the_menu_of_a_row_means_that_row_or_the_marks_it_is_one_of() {
     for (row, scope) in [("delta", Scope::Row), ("echo", Scope::Marked(2))] {
         let mut opened = behind_fixture(3);
-        opened.send(Message::RowToggled(repo("echo")));
-        opened.send(Message::RowToggled(repo("foxtrot")));
-        opened.send(Message::OpenMenuAt(repo(row)));
-        opened.send(Message::MenuPicked(MenuEntry::Bulk(BulkAction::Fetch)));
+        opened.tick("echo");
+        opened.tick("foxtrot");
+        opened.pick(row, FETCH_MENU_ENTRY);
         assert_eq!(opened.state.run().unwrap().scope(), scope, "{row}");
     }
 }
@@ -80,7 +82,7 @@ fn the_menu_of_a_row_means_that_row_or_the_marks_it_is_one_of() {
 #[test]
 fn no_more_than_the_concurrency_run_at_once_and_the_queue_moves_up() {
     let mut fixture = behind_fixture(6);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     let run = fixture.state.run().unwrap();
     assert_eq!((run.running(), run.waiting()), (2, 4));
     finish(&mut fixture, "alpha", Outcome::Updated { behind: 2 });
@@ -92,7 +94,7 @@ fn no_more_than_the_concurrency_run_at_once_and_the_queue_moves_up() {
 #[test]
 fn the_banner_counts_what_came_of_each_repo() {
     let mut fixture = behind_fixture(4);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     finish(&mut fixture, "alpha", Outcome::Updated { behind: 2 });
     finish(&mut fixture, "bravo", Outcome::AlreadyCurrent);
     finish(
@@ -114,15 +116,15 @@ fn the_banner_counts_what_came_of_each_repo() {
 #[test]
 fn a_second_action_is_ignored_while_the_first_runs() {
     let mut fixture = behind_fixture(3);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
-    fixture.send(Message::Bulk(BulkAction::Both));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    fixture.send(ui(Ui::Bulk(BulkAction::Both)));
     assert_eq!(fixture.state.run().unwrap().action(), BulkAction::Fetch);
 }
 
 #[test]
 fn retry_runs_only_the_repos_that_failed() {
     let mut fixture = behind_fixture(3);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     finish(&mut fixture, "alpha", Outcome::Updated { behind: 2 });
     finish(
         &mut fixture,
@@ -132,7 +134,7 @@ fn retry_runs_only_the_repos_that_failed() {
         },
     );
     finish(&mut fixture, "charlie", Outcome::AlreadyCurrent);
-    fixture.send(Message::RetryFailed);
+    fixture.send(ui(Ui::RetryFailed));
     let run = fixture.state.run().unwrap();
     assert_eq!(run.running(), 1);
     assert!(run
@@ -144,18 +146,18 @@ fn retry_runs_only_the_repos_that_failed() {
 #[test]
 fn escape_closes_a_finished_run_but_not_a_running_one() {
     let mut fixture = behind_fixture(1);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
-    fixture.send(Message::Escape);
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
+    fixture.press("esc");
     assert!(fixture.state.run().is_some());
     finish(&mut fixture, "alpha", Outcome::AlreadyCurrent);
-    fixture.send(Message::Escape);
+    fixture.press("esc");
     assert!(fixture.state.run().is_none());
 }
 
 #[test]
 fn only_problems_keeps_the_repos_that_went_wrong() {
     let mut fixture = behind_fixture(3);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     finish(&mut fixture, "alpha", Outcome::Updated { behind: 2 });
     finish(
         &mut fixture,
@@ -165,15 +167,15 @@ fn only_problems_keeps_the_repos_that_went_wrong() {
         },
     );
     finish(&mut fixture, "charlie", Outcome::AlreadyCurrent);
-    fixture.send(Message::OnlyProblemsToggled);
-    let shown: Vec<_> = fixture.state.visible();
+    fixture.send(ui(Ui::OnlyProblemsToggled));
+    let shown: Vec<_> = shown(&fixture.state);
     assert_eq!(shown, [repo("bravo")]);
 }
 
 #[test]
 fn a_run_writes_one_log_line_per_finished_repo() {
     let mut fixture = behind_fixture(2);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     finish(
         &mut fixture,
         "alpha",
@@ -191,7 +193,7 @@ fn a_run_writes_one_log_line_per_finished_repo() {
 fn nothing_runs_in_the_sandbox() {
     let mut fixture = behind_fixture(3);
     fixture.ctx.actions_available = false;
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     assert!(fixture.state.run().is_none());
 }
 
@@ -199,7 +201,7 @@ fn nothing_runs_in_the_sandbox() {
 fn a_repo_whose_folder_is_gone_fails_at_once_instead_of_hanging() {
     let mut fixture = fixture(&["alpha"], 1);
     fixture.reading("alpha", ncrs_repos::Reading::Gone);
-    fixture.send(Message::Bulk(BulkAction::Fetch));
+    fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     let run = fixture.state.run().unwrap();
     assert!(run.is_finished());
     assert!(run.result(&repo("alpha")).is_some_and(Outcome::is_failure));

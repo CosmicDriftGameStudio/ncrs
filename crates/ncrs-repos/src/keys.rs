@@ -2,13 +2,14 @@
 //! does while the tab is up. The app builds [`ReposKeys`] from the config and
 //! hands them to the tab; the key handler, the menus and the tooltips read them.
 
-use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_config::keymap::{ChordTable, ChordTableError, TabActions};
+use ncrs_ui_kit::page::keys::{page_key, KeyMode};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 pub use ncrs_config::keymap::{Chord, KeyOverride};
 
-use crate::message::Message;
+use crate::message::{AtCursor, Message, Ui};
 use crate::shortcuts::Shortcut;
 
 /// Why `[keys.repos]` cannot be applied: the place of the line in the
@@ -102,89 +103,31 @@ pub enum AppKey {
     CopyPath,
 }
 
-impl AppKey {
-    fn message(self) -> Message {
-        match self {
-            Self::ContextMenu => Message::OpenMenuKey,
-            Self::OpenTerminal => Message::OpenTerminalAtCursor,
-            Self::CopyPath => Message::CopyPathAtCursor,
-        }
-    }
-}
-
 /// The message of a press; `app_key` is what the app's keymap makes of it.
-/// Escape is not here: the app sends [`Message::Escape`] whatever field took
-/// the key. While the filter has the keyboard only the keys that leave it count.
 pub fn repos_key(
     keys: &ReposKeys,
+    mode: KeyMode,
     key: &Key,
-    modifiers: Modifiers,
-    filter_focused: bool,
-    menu_open: bool,
+    held: Modifiers,
     app_key: Option<AppKey>,
 ) -> Option<Message> {
-    if menu_open {
-        if !modifiers.is_empty() {
-            return None;
-        }
-        return match key.as_ref() {
-            Key::Named(Named::ArrowUp) => Some(Message::MenuUp),
-            Key::Named(Named::ArrowDown) => Some(Message::MenuDown),
-            Key::Named(Named::Enter | Named::Space) => Some(Message::MenuEnter),
-            _ => None,
-        };
-    }
-    if filter_focused {
-        return match (modifiers.is_empty(), key.as_ref()) {
-            (true, Key::Named(Named::ArrowDown)) => Some(Message::Down),
-            (true, Key::Named(Named::ArrowUp)) => Some(Message::Up),
-            // Only when the field itself has lost the keyboard: it takes Enter.
-            (true, Key::Named(Named::Enter)) => Some(Message::FilterSubmitted),
-            _ => None,
-        };
-    }
-    if let Some(bound_key) = app_key {
-        return Some(bound_key.message());
-    }
-    if let Some(shortcut) = keys.pressed(key, modifiers) {
-        return Some(shortcut.message());
-    }
-    // "/" is a shifted key on some layouts.
-    let slash_modifiers = modifiers.is_empty() || modifiers == Modifiers::SHIFT;
-    if slash_modifiers && key.as_ref() == Key::Character("/") {
-        return Some(Message::FocusFilter);
-    }
-    if modifiers == Modifiers::SHIFT {
-        return match key.as_ref() {
-            Key::Named(Named::ArrowUp) => Some(Message::ExtendUp),
-            Key::Named(Named::ArrowDown) => Some(Message::ExtendDown),
-            Key::Named(Named::ArrowLeft) => Some(Message::ExtendLeft),
-            Key::Named(Named::ArrowRight) => Some(Message::ExtendRight),
-            Key::Named(Named::Tab) => Some(Message::SwitchFocus),
-            _ => None,
-        };
-    }
-    if !modifiers.is_empty() {
-        return None;
-    }
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(Message::Up),
-        Key::Named(Named::ArrowDown) => Some(Message::Down),
-        Key::Named(Named::ArrowLeft) => Some(Message::Left),
-        Key::Named(Named::Tab) => Some(Message::SwitchFocus),
-        Key::Named(Named::ArrowRight) => Some(Message::Right),
-        Key::Named(Named::PageUp) => Some(Message::PageUp),
-        Key::Named(Named::PageDown) => Some(Message::PageDown),
-        Key::Named(Named::Home) => Some(Message::First),
-        Key::Named(Named::End) => Some(Message::Last),
-        Key::Named(Named::Space) => Some(Message::Mark),
-        Key::Named(Named::Enter) => Some(Message::Enter),
-        _ => None,
-    }
+    let at_cursor = |shortcut| Some(Message::Ui(Ui::AtCursor(shortcut)));
+    let own = || match app_key {
+        Some(AppKey::OpenTerminal) => at_cursor(AtCursor::OpenTerminal),
+        Some(AppKey::CopyPath) => at_cursor(AtCursor::CopyPath),
+        Some(AppKey::ContextMenu) | None => keys.pressed(key, held).map(Shortcut::message),
+    };
+    let menu_pressed = app_key == Some(AppKey::ContextMenu);
+    page_key(mode, key, held, menu_pressed, own, |pressed| {
+        Message::Page(PageMessage::Key(pressed))
+    })
 }
 
 #[cfg(test)]
 mod tests {
+    use iced::keyboard::key::Named;
+    use ncrs_ui_kit::page::keys::{PageKey, Step};
+
     use super::*;
 
     fn chord(held: Modifiers, letter: &str) -> Chord {
@@ -294,66 +237,55 @@ mod tests {
         assert!(refused.reason.contains("teleport"));
     }
 
+    fn page(key: PageKey) -> Option<Message> {
+        Some(Message::Page(PageMessage::Key(key)))
+    }
+
     #[test]
     fn the_arrows_move_and_shift_extends() {
         let keys = ReposKeys::defaults_for(false);
-        let down = Key::Named(Named::ArrowDown);
-        assert!(matches!(
-            repos_key(&keys, &down, Modifiers::empty(), false, false, None),
-            Some(Message::Down)
-        ));
-        assert!(matches!(
-            repos_key(&keys, &down, Modifiers::SHIFT, false, false, None),
-            Some(Message::ExtendDown)
-        ));
+        let press = |held| {
+            let down = Key::Named(Named::ArrowDown);
+            repos_key(&keys, KeyMode::List, &down, held, None)
+        };
+        assert_eq!(press(Modifiers::empty()), page(PageKey::Move(Step::Down)));
+        assert_eq!(press(Modifiers::SHIFT), page(PageKey::Extend(Step::Down)));
     }
 
     #[test]
     fn the_keys_open_and_walk_the_menu() {
         let keys = ReposKeys::defaults_for(false);
-        let press = |key: Named, menu_open| {
+        let press =
+            |key: Named, mode| repos_key(&keys, mode, &Key::Named(key), Modifiers::empty(), None);
+        let menu_key = Some(AppKey::ContextMenu);
+        let f10 = |mode, app_key| {
             repos_key(
                 &keys,
-                &Key::Named(key),
-                Modifiers::empty(),
-                false,
-                menu_open,
-                None,
+                mode,
+                &Key::Named(Named::F10),
+                Modifiers::SHIFT,
+                app_key,
             )
         };
-        let menu_key = Some(AppKey::ContextMenu);
-        let f10 = Key::Named(Named::F10);
-        assert_eq!(
-            repos_key(&keys, &f10, Modifiers::SHIFT, false, false, menu_key),
-            Some(Message::OpenMenuKey)
-        );
-        assert_eq!(
-            repos_key(&keys, &f10, Modifiers::SHIFT, false, false, None),
-            None
-        );
-        assert_eq!(
-            repos_key(&keys, &f10, Modifiers::SHIFT, true, false, menu_key),
-            None
-        );
-        assert_eq!(
-            repos_key(&keys, &f10, Modifiers::SHIFT, false, true, menu_key),
-            None
-        );
-        assert_eq!(press(Named::ArrowDown, true), Some(Message::MenuDown));
-        assert_eq!(press(Named::ArrowUp, true), Some(Message::MenuUp));
-        assert_eq!(press(Named::Enter, true), Some(Message::MenuEnter));
-        assert_eq!(press(Named::Space, true), Some(Message::MenuEnter));
-        assert_eq!(press(Named::Delete, true), None);
+        assert_eq!(f10(KeyMode::List, menu_key), page(PageKey::Menu));
+        assert_eq!(f10(KeyMode::List, None), None);
+        assert_eq!(f10(KeyMode::Field, menu_key), None);
+        assert_eq!(f10(KeyMode::Menu, menu_key), page(PageKey::Menu));
+        let up = page(PageKey::Move(Step::Up));
+        assert_eq!(press(Named::ArrowUp, KeyMode::Menu), up);
+        assert_eq!(press(Named::Enter, KeyMode::Menu), page(PageKey::Enter));
+        assert_eq!(press(Named::Space, KeyMode::Menu), page(PageKey::Space));
+        assert_eq!(press(Named::Delete, KeyMode::Menu), None);
     }
 
     #[test]
     fn the_filter_takes_the_letters() {
         let keys = ReposKeys::defaults_for(false);
-        let space = Key::Named(Named::Space);
-        assert!(repos_key(&keys, &space, Modifiers::empty(), true, false, None).is_none());
-        assert!(matches!(
-            repos_key(&keys, &space, Modifiers::empty(), false, false, None),
-            Some(Message::Mark)
-        ));
+        let press = |mode| {
+            let space = Key::Named(Named::Space);
+            repos_key(&keys, mode, &space, Modifiers::empty(), None)
+        };
+        assert_eq!(press(KeyMode::Field), None);
+        assert_eq!(press(KeyMode::List), page(PageKey::Space));
     }
 }

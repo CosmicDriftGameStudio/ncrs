@@ -11,9 +11,10 @@
 
 mod common;
 
-use common::{fixture, read, repo, summary, Fixture};
+use common::{done, fixture, read, repo, summary, ui, Fixture};
+use iced::keyboard::key::Named;
 use ncrs_git::askpass::{AskRequest, PromptKind};
-use ncrs_repos::{BulkAction, Executed, Message, Outcome};
+use ncrs_repos::{BulkAction, Done, Executed, Outcome, Ui};
 
 const NAMES: [&str; 4] = ["alpha", "bravo", "charlie", "delta"];
 
@@ -26,21 +27,21 @@ fn ahead_fixture() -> Fixture {
 }
 
 fn pushed(fixture: &mut Fixture, name: &str) {
-    fixture.send(Message::StepDone(
+    fixture.send(done(Done::StepDone(
         repo(name),
         Box::new(Executed {
             outcome: Outcome::Pushed { ahead: 2 },
             ran: Vec::new(),
             after: None,
         }),
-    ));
+    )));
 }
 
 #[test]
 fn pushes_start_one_after_the_other_whatever_the_concurrency() {
     let mut fixture = ahead_fixture();
     assert_eq!(fixture.ctx.settings.concurrency, 2);
-    fixture.send(Message::Bulk(BulkAction::Push));
+    fixture.send(ui(Ui::Bulk(BulkAction::Push)));
     let run = fixture.state.run().unwrap();
     assert_eq!((run.running(), run.waiting()), (1, 3));
 
@@ -59,9 +60,9 @@ fn pushes_start_one_after_the_other_whatever_the_concurrency() {
 #[test]
 fn a_failed_push_is_retried_one_at_a_time_too() {
     let mut fixture = ahead_fixture();
-    fixture.send(Message::Bulk(BulkAction::Push));
+    fixture.send(ui(Ui::Bulk(BulkAction::Push)));
     for name in NAMES {
-        fixture.send(Message::StepDone(
+        fixture.send(done(Done::StepDone(
             repo(name),
             Box::new(Executed {
                 outcome: Outcome::Failed {
@@ -70,9 +71,9 @@ fn a_failed_push_is_retried_one_at_a_time_too() {
                 ran: Vec::new(),
                 after: None,
             }),
-        ));
+        )));
     }
-    fixture.send(Message::RetryFailed);
+    fixture.send(ui(Ui::RetryFailed));
     let run = fixture.state.run().unwrap();
     assert_eq!((run.running(), run.waiting()), (1, 3));
 }
@@ -81,24 +82,25 @@ fn a_failed_push_is_retried_one_at_a_time_too() {
 fn nothing_is_pushed_where_the_write_actions_are_off() {
     let mut fixture = ahead_fixture();
     fixture.ctx.actions_available = false;
-    fixture.send(Message::Bulk(BulkAction::Push));
+    fixture.send(ui(Ui::Bulk(BulkAction::Push)));
     assert!(fixture.state.run().is_none());
 }
 
 #[test]
 fn a_login_question_of_the_tab_shows_a_dialog_and_holds_the_list_keys() {
     let mut fixture = ahead_fixture();
-    fixture.send(Message::Bulk(BulkAction::Push));
-    fixture.send(Message::CredentialAsked(AskRequest {
+    fixture.send(ui(Ui::Bulk(BulkAction::Push)));
+    let job = fixture.state.job;
+    fixture.send(done(Done::CredentialAsked(AskRequest {
         id: 1,
-        job: fixture.state.job,
+        job,
         prompt: "Username for 'https://example.invalid': ".to_owned(),
         kind: PromptKind::Text,
-    }));
+    })));
     assert!(fixture.state.credential.is_some());
     let cursor = fixture.state.cursor();
-    fixture.send(Message::Down);
+    assert!(fixture.leaves_to_the_field(Named::ArrowDown));
     assert_eq!(fixture.state.cursor(), cursor);
-    fixture.send(Message::Escape);
+    fixture.press("esc");
     assert!(fixture.state.credential.is_none());
 }

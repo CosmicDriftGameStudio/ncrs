@@ -18955,6 +18955,78 @@
       "de": "{count} löschen in {repos} Repos"
     },
     {
+      "key": "cleanup.ask_title",
+      "context": "Title of the question before the clean-up deletes what is ticked. {count} is the number of ticked entries, branches and worktrees together.",
+      "en": "Delete {count}?",
+      "de": "{count} löschen?"
+    },
+    {
+      "key": "cleanup.ask_body",
+      "context": "First sentence of the question before the clean-up deletes. {what} is a count of branches, of worktrees, or both joined by cleanup.ask_both.",
+      "en": "To be deleted: {what}.",
+      "de": "Gelöscht wird: {what}."
+    },
+    {
+      "key": "cleanup.ask_both",
+      "context": "Joins the two counts inside cleanup.ask_body. {branches} and {worktrees} are counts with their noun.",
+      "en": "{branches} and {worktrees}",
+      "de": "{branches} und {worktrees}"
+    },
+    {
+      "key": "cleanup.ask_branch_one",
+      "context": "Inside cleanup.ask_body: exactly one branch is deleted.",
+      "en": "1 branch",
+      "de": "1 Branch"
+    },
+    {
+      "key": "cleanup.ask_branches",
+      "context": "Inside cleanup.ask_body: {count} branches are deleted, two or more.",
+      "en": "{count} branches",
+      "de": "{count} Branches"
+    },
+    {
+      "key": "cleanup.ask_worktree_one",
+      "context": "Inside cleanup.ask_body: exactly one worktree is deleted.",
+      "en": "1 worktree",
+      "de": "1 Worktree"
+    },
+    {
+      "key": "cleanup.ask_worktrees",
+      "context": "Inside cleanup.ask_body: {count} worktrees are deleted, two or more.",
+      "en": "{count} worktrees",
+      "de": "{count} Worktrees"
+    },
+    {
+      "key": "cleanup.ask_note_worktree",
+      "context": "Bold warning in the question before the clean-up deletes, when one worktree is among the ticked entries: undo does not restore its folder.",
+      "en": "The worktree folder does not come back.",
+      "de": "Der Worktree-Ordner kommt nicht zurück."
+    },
+    {
+      "key": "cleanup.ask_note_worktrees",
+      "context": "Bold warning in the question before the clean-up deletes, when two or more worktrees are among the ticked entries: undo does not restore their folders.",
+      "en": "The worktree folders do not come back.",
+      "de": "Die Worktree-Ordner kommen nicht zurück."
+    },
+    {
+      "key": "cleanup.ask_note_remote_one",
+      "context": "Bold warning in the question before the clean-up deletes, when one branch on the server is deleted as well: undo does not restore it.",
+      "en": "1 branch on the server is deleted too and does not come back.",
+      "de": "1 Branch auf dem Server wird mitgelöscht und kommt nicht zurück."
+    },
+    {
+      "key": "cleanup.ask_note_remote",
+      "context": "Bold warning in the question before the clean-up deletes, when {count} branches on the server (two or more) are deleted as well: undo does not restore them.",
+      "en": "{count} branches on the server are deleted too and do not come back.",
+      "de": "{count} Branches auf dem Server werden mitgelöscht und kommen nicht zurück."
+    },
+    {
+      "key": "repos.cleanup_ask_title",
+      "context": "Title of the question before the clean-up pane of the Repos tab deletes what is ticked in two or more repositories. {count} branches and worktrees in {repos} repositories.",
+      "en": "Delete {count} in {repos} repos?",
+      "de": "{count} löschen in {repos} Repos?"
+    },
+    {
       "key": "repos.cleanup_chosen",
       "context": "Right side of the status bar while the clean-up pane of the Repos tab is open: how many of the offered entries are ticked.",
       "en": "{chosen} of {count} chosen for deletion",
@@ -19877,72 +19949,6 @@
       "context": "Git tab, clean-up dialog, button that deletes what is ticked; {count} is how many.",
       "en": "Delete {count}",
       "de": "{count} löschen"
-    },
-    {
-      "key": "cleanup.ask_title",
-      "context": "Title of the question before the clean-up deletes what is ticked. {count} is the number of ticked entries, branches and worktrees together.",
-      "en": "Delete {count}?",
-      "de": "{count} löschen?"
-    },
-    {
-      "key": "cleanup.ask_body",
-      "context": "First sentence of the question before the clean-up deletes. {what} is a count of branches, of worktrees, or both joined by cleanup.ask_both.",
-      "en": "To be deleted: {what}.",
-      "de": "Gelöscht wird: {what}."
-    },
-    {
-      "key": "cleanup.ask_both",
-      "context": "Joins the two counts inside cleanup.ask_body. {branches} and {worktrees} are counts with their noun.",
-      "en": "{branches} and {worktrees}",
-      "de": "{branches} und {worktrees}"
-    },
-    {
-      "key": "cleanup.ask_branch_one",
-      "context": "Inside cleanup.ask_body: exactly one branch is deleted.",
-      "en": "1 branch",
-      "de": "1 Branch"
-    },
-    {
-      "key": "cleanup.ask_branches",
-      "context": "Inside cleanup.ask_body: {count} branches are deleted, two or more.",
-      "en": "{count} branches",
-      "de": "{count} Branches"
-    },
-    {
-      "key": "cleanup.ask_worktree_one",
-      "context": "Inside cleanup.ask_body: exactly one worktree is deleted.",
-      "en": "1 worktree",
-      "de": "1 Worktree"
-    },
-    {
-      "key": "cleanup.ask_worktrees",
-      "context": "Inside cleanup.ask_body: {count} worktrees are deleted, two or more.",
-      "en": "{count} worktrees",
-      "de": "{count} Worktrees"
-    },
-    {
-      "key": "cleanup.ask_note_worktree",
-      "context": "Bold warning in the question before the clean-up deletes, when one worktree is among the ticked entries: undo does not restore its folder.",
-      "en": "The worktree folder does not come back.",
-      "de": "Der Worktree-Ordner kommt nicht zurück."
-    },
-    {
-      "key": "cleanup.ask_note_worktrees",
-      "context": "Bold warning in the question before the clean-up deletes, when two or more worktrees are among the ticked entries: undo does not restore their folders.",
-      "en": "The worktree folders do not come back.",
-      "de": "Die Worktree-Ordner kommen nicht zurück."
-    },
-    {
-      "key": "cleanup.ask_note_remote_one",
-      "context": "Bold warning in the question before the clean-up deletes, when one branch on the server is deleted as well: undo does not restore it.",
-      "en": "1 branch on the server is deleted too and does not come back.",
-      "de": "1 Branch auf dem Server wird mitgelöscht und kommt nicht zurück."
-    },
-    {
-      "key": "cleanup.ask_note_remote",
-      "context": "Bold warning in the question before the clean-up deletes, when {count} branches on the server (two or more) are deleted as well: undo does not restore them.",
-      "en": "{count} branches on the server are deleted too and do not come back.",
-      "de": "{count} Branches auf dem Server werden mitgelöscht und kommen nicht zurück."
     },
     {
       "key": "git_view.cleanup_deleting",

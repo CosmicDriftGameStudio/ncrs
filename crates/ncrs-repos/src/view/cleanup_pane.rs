@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, row, text, Space};
+use iced::widget::{column, container, row, sensor, text, Space};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_git::KeepReason;
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -15,6 +15,7 @@ use ncrs_ui_kit::check_rows::{
 use ncrs_ui_kit::format::time;
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::repo_row::result_strip;
@@ -26,7 +27,7 @@ use crate::cleanup::{
     Cleanup, CleanupMessage, Item, Line, Offer, OfferReason, Phase, RepoState, CLEANUP_LIST_ID,
 };
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::rows::name_of;
 use crate::shortcuts::Shortcut;
 
@@ -95,13 +96,18 @@ fn outcome(cleanup: &Cleanup, item: &Item, ctx: ViewCtx<'_>) -> Option<RowOutcom
     })
 }
 
-fn item_row<'a>(cleanup: &Cleanup, item: Item, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let cursor =
-        !cleanup.list_focus && cleanup.cursor_line() == Some(Line::Item(item.pick.clone()));
+fn item_row<'a>(
+    cleanup: &Cleanup,
+    item: Item,
+    cursor: Option<&Line>,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let line = Line::Item(item.pick.clone());
+    let has_cursor = cursor == Some(&line);
     let ready = cleanup.phase == Phase::Ready;
     let built = check_row(
         CheckRow {
-            check: if cleanup.is_ticked(&item.pick) {
+            check: if cleanup.is_ticked(&item) {
                 Check::On
             } else {
                 Check::Off
@@ -119,22 +125,29 @@ fn item_row<'a>(cleanup: &Cleanup, item: Item, ctx: ViewCtx<'a>) -> Element<'a, 
             },
             worktree: matches!(item.pick.offer, Offer::Worktree(_)),
             kept: false,
-            cursor,
-            on_toggle: ready.then(|| Message::Cleanup(CleanupMessage::Toggle(item.pick.clone()))),
+            cursor: has_cursor,
+            on_toggle: ready.then_some(Message::Pane(PageMessage::Ticked(line))),
             outcome: outcome(cleanup, &item, ctx),
         },
         ctx.palette,
     );
-    if cursor {
+    if has_cursor {
         container(built).id(FOCUSED_ROW_ID).into()
     } else {
         built
     }
 }
 
-fn group<'a>(cleanup: &Cleanup, repo: &Path, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn group<'a>(
+    cleanup: &Cleanup,
+    repo: &Path,
+    cursor: Option<&Line>,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let items = cleanup.items(repo);
-    let open = !cleanup.folded.contains(repo);
+    let open = cleanup.is_open(repo);
+    let line = Line::Group(repo.to_path_buf());
+    let has_cursor = cursor == Some(&line);
     let subtitle = if open {
         repo.display().to_string()
     } else {
@@ -157,17 +170,20 @@ fn group<'a>(cleanup: &Cleanup, repo: &Path, ctx: ViewCtx<'a>) -> Element<'a, Me
             count: items.len(),
             open,
             check: cleanup.group_check(repo),
-            cursor: !cleanup.list_focus
-                && cleanup.cursor_line() == Some(Line::Group(repo.to_path_buf())),
-            on_toggle_open: Message::Cleanup(CleanupMessage::FoldGroup(repo.to_path_buf())),
-            on_toggle_check: Message::Cleanup(CleanupMessage::ToggleGroup(repo.to_path_buf())),
+            cursor: has_cursor,
+            on_toggle_open: Message::Pane(PageMessage::Folded(line.clone())),
+            on_toggle_check: Message::Pane(PageMessage::Ticked(line)),
         },
         ctx.palette,
     );
-    let mut body = column![head];
+    let mut body = column![if has_cursor {
+        container(head).id(FOCUSED_ROW_ID).into()
+    } else {
+        head
+    }];
     if open {
         for item in items {
-            body = body.push(item_row(cleanup, item, ctx));
+            body = body.push(item_row(cleanup, item, cursor, ctx));
         }
         let stays = cleanup.scan(repo).map_or(&[][..], |scan| &*scan.list.kept);
         for kept in stays.iter().filter(|kept| kept.is_worktree) {
@@ -214,7 +230,7 @@ fn keep_section<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Option<Element<'a, M
             count: kept.len(),
             open: cleanup.keep_open,
             has_focus: false,
-            on_toggle: Message::Cleanup(CleanupMessage::ToggleKeep),
+            on_toggle: Message::Ui(Ui::Cleanup(CleanupMessage::ToggleKeep)),
         },
         ctx.palette,
     )];
@@ -401,7 +417,7 @@ fn remote_option<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message
             } else {
                 Check::Off
             },
-            ready.then_some(Message::Cleanup(CleanupMessage::ToggleRemote)),
+            ready.then_some(Message::Ui(Ui::Cleanup(CleanupMessage::ToggleRemote))),
             ctx.palette,
         ),
         text_cell,
@@ -428,7 +444,7 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         line = line.push(kit::button(
             &confirm,
             (cleanup.phase == Phase::Ready && entries > 0)
-                .then_some(Message::Cleanup(CleanupMessage::Confirm)),
+                .then_some(Message::Ui(Ui::Cleanup(CleanupMessage::Ask))),
             Tone::Danger,
             ctx.palette,
         ));
@@ -440,7 +456,7 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 ctx.lang.text(Msg::ReposCleanupUndo),
                 ctx.keys.label(Shortcut::UndoCleanup)
             ),
-            can_undo.then_some(Message::Cleanup(CleanupMessage::Undo)),
+            can_undo.then_some(Message::Ui(Ui::Cleanup(CleanupMessage::Undo))),
             Tone::Secondary,
             ctx.palette,
         ));
@@ -452,7 +468,8 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             } else {
                 Msg::ReposCleanupCancel
             }),
-            (cleanup.phase != Phase::Deleting).then_some(Message::Cleanup(CleanupMessage::Close)),
+            (cleanup.phase != Phase::Deleting)
+                .then_some(Message::Ui(Ui::Cleanup(CleanupMessage::Close))),
             Tone::Secondary,
             ctx.palette,
         ))
@@ -460,7 +477,12 @@ fn buttons<'a>(cleanup: &Cleanup, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 /// The pane, with a rule at its left edge.
-pub fn view<'a>(cleanup: &'a Cleanup, width: f32, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+pub fn view<'a>(
+    cleanup: &'a Cleanup,
+    width: f32,
+    shows_cursor: bool,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
     let palette = ctx.palette;
     let title = match cleanup.order.as_slice() {
         [only] => fill_template(
@@ -472,9 +494,16 @@ pub fn view<'a>(cleanup: &'a Cleanup, width: f32, ctx: ViewCtx<'a>) -> Element<'
             &[("{count}", &repos.len().to_string())],
         ),
     };
+    let stops = cleanup.stops();
+    let cursor = cleanup
+        .page
+        .list()
+        .cursor(&stops)
+        .filter(|_| shows_cursor)
+        .map(|stop| &stop.key);
     let mut entries = column![].width(Length::Fill);
     for repo in cleanup.offering() {
-        entries = entries.push(group(cleanup, repo, ctx));
+        entries = entries.push(group(cleanup, repo, cursor, ctx));
     }
     if let Some(keep) = keep_section(cleanup, ctx) {
         entries = entries.push(keep);
@@ -504,7 +533,7 @@ pub fn view<'a>(cleanup: &'a Cleanup, width: f32, ctx: ViewCtx<'a>) -> Element<'
             Space::new().width(Length::Fill),
             close_cross(
                 (cleanup.phase != Phase::Deleting)
-                    .then_some(Message::Cleanup(CleanupMessage::Close)),
+                    .then_some(Message::Ui(Ui::Cleanup(CleanupMessage::Close))),
                 palette,
             ),
         ]
@@ -513,7 +542,13 @@ pub fn view<'a>(cleanup: &'a Cleanup, width: f32, ctx: ViewCtx<'a>) -> Element<'
         dim(ctx.lang.text(Msg::ReposCleanupIntro).to_owned(), ctx),
         summary_line(cleanup, ctx),
         notes,
-        page_scroll_padded(CLEANUP_LIST_ID, entries.into(), Padding::from(0.0)),
+        sensor(page_scroll_padded(
+            CLEANUP_LIST_ID,
+            entries.into(),
+            Padding::from(0.0)
+        ))
+        .on_show(|room| Message::Pane(PageMessage::Sized(room)))
+        .on_resize(|room| Message::Pane(PageMessage::Sized(room))),
         remote_option(cleanup, ctx),
         dim(ctx.lang.text(Msg::ReposCleanupUndoHint).to_owned(), ctx),
         buttons(cleanup, ctx),

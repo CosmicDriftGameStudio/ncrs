@@ -8,7 +8,7 @@ use iced::Task;
 use ncrs_git::RepoSummary;
 
 use crate::bulk::{self, BulkAction, Executed, Outcome};
-use crate::message::Message;
+use crate::message::{Done, Message};
 use crate::scan::{self, ScanRequest};
 use crate::summary::{self, Reading};
 
@@ -22,7 +22,7 @@ pub fn read(path: PathBuf, stop: Arc<AtomicBool>) -> Task<Message> {
                 .unwrap_or_else(|error| Reading::Unreadable(error.to_string()));
             (path, reading)
         },
-        |(root, reading)| Message::SummaryRead(root, Box::new(reading)),
+        |(root, reading)| Message::Done(Done::SummaryRead(root, Box::new(reading))),
     );
     Task::batch([summary, cleanable])
 }
@@ -34,7 +34,7 @@ pub fn scan(request: ScanRequest) -> Task<Message> {
                 .await
                 .unwrap_or_default()
         },
-        |result| Message::Scanned(Box::new(result)),
+        |result| Message::Done(Done::Scanned(Box::new(result))),
     )
 }
 
@@ -62,6 +62,6 @@ pub fn step(
             });
             (path, executed)
         },
-        |(root, executed)| Message::StepDone(root, Box::new(executed)),
+        |(root, executed)| Message::Done(Done::StepDone(root, Box::new(executed))),
     )
 }

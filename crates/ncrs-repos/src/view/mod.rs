@@ -1,31 +1,33 @@
 //! The Repos tab: head, bulk bar, result banner, grouped list, log and status bar.
 
 mod cleanup_pane;
+mod cleanup_question;
 mod clone;
 mod credential;
 mod head;
 mod list;
 mod log;
 
-use iced::widget::{column, row, stack, Space};
-use iced::{Element, Length, Point};
-use ncrs_config::keymap::KeyAction;
+use iced::widget::{column, container, row, stack, Space};
+use iced::{Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::kit::scrim;
+use ncrs_ui_kit::page::list_page::{PageMessage, RowMenu};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
-    menu_rows_height, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
+    menu_rows_height, popup_at_row, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
     POPUP_MENU_WIDTH,
 };
+use ncrs_ui_kit::row_scroll::PAGE_ID;
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
-use ncrs_ui_kit::theme::{size, spacing};
+use ncrs_ui_kit::theme::spacing;
 
 use crate::cleanup::Phase;
 use crate::ctx::ViewCtx;
-use crate::menu::{menu_items, MenuKey};
-use crate::message::Message;
-use crate::panes::{Layout, Split};
+use crate::message::{Message, Ui};
+use crate::panes::{tab_stops, Area, Layout, Split};
 use crate::state::State;
+use crate::view::cleanup_question::cleanup_question;
 
 /// Where the menu opens horizontally; its height follows the row of the cursor.
 const MENU_X: f32 = 280.0;
@@ -35,49 +37,54 @@ pub fn tab_title(ctx: ViewCtx<'_>) -> String {
     ctx.lang.text(Msg::ReposTitle).to_owned()
 }
 
-fn menu_key_label(key: MenuKey, ctx: ViewCtx<'_>) -> Option<String> {
-    let app_key = |action| ctx.keymap.shortcut_label_of(action);
-    match key {
-        MenuKey::Own(shortcut) => Some(ctx.keys.label(shortcut)),
-        MenuKey::AppOpen => app_key(KeyAction::Open),
-        MenuKey::AppTerminal => app_key(KeyAction::OpenTerminal),
-        MenuKey::AppCopyPath => app_key(KeyAction::CopyPath),
-    }
-    .filter(|label| !label.is_empty())
-}
-
-/// The menu of the cursor row as the menu of the file panels draws it: groups
-/// with a line between them, what destroys something last.
-fn menu_rows(state: &State, ctx: ViewCtx<'_>) -> Vec<MenuRow<Message>> {
+/// The menu of a row as the menu of the file panels draws it: groups with a line between them,
+/// what destroys something last.
+fn menu_rows(menu: &RowMenu<Message>, ctx: ViewCtx<'_>) -> Vec<MenuRow<Message>> {
     let mut rows = Vec::new();
-    for (index, item) in menu_items(state, ctx.actions_available)
-        .into_iter()
-        .enumerate()
-    {
-        if item.starts_group {
+    let mut at = 0;
+    for group in menu.groups() {
+        if !rows.is_empty() {
             rows.push(MenuRow::Separator);
         }
-        let entry = PopupEntry {
-            label: ctx.lang.text(item.label).to_owned(),
-            key: menu_key_label(item.key, ctx),
-            is_selected: index == state.menu_cursor,
-            on_press: item.enabled.then_some(Message::MenuPicked(item.entry)),
-            on_hover: item.enabled.then_some(Message::MenuCursor(index)),
-        };
-        rows.push(if item.is_danger {
-            MenuRow::Danger(entry)
-        } else {
-            MenuRow::Entry(entry)
-        });
+        for item in group {
+            let on = |heard| item.message.is_some().then_some(Message::Page(heard));
+            let entry = PopupEntry {
+                label: ctx.lang.text(item.label).to_owned(),
+                key: Some(item.key.clone()).filter(|key| !key.is_empty()),
+                is_selected: at == menu.cursor(),
+                on_press: on(PageMessage::MenuPressed(at)),
+                on_hover: on(PageMessage::MenuHovered(at)),
+            };
+            rows.push(if item.is_danger {
+                MenuRow::Danger(entry)
+            } else {
+                MenuRow::Entry(entry)
+            });
+            at += 1;
+        }
     }
     rows
 }
 
+/// The menu under its row, once the place of the row is known.
+fn menu_layer<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    let menu = state.page.menu()?;
+    let row = menu.row()?;
+    let rows = menu_rows(menu, ctx);
+    let height = menu_rows_height(&rows);
+    let origin = popup_at_row(row.y, row.height, ctx.window.height, MENU_X, height);
+    Some(popup_layer(
+        popup_menu_rows(rows, POPUP_MENU_WIDTH, origin, ctx.palette),
+        Some(Message::Page(PageMessage::MenuClosed)),
+        RightPress::Dismiss,
+    ))
+}
+
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let progress;
-    let bar_hint = state.bar.map(|bar| {
+    let bar_hint = state.focus.bar(&tab_stops(state)).map(|(_, axis, _)| {
         fill_template(
-            ctx.lang.text(match bar.axis() {
+            ctx.lang.text(match axis {
                 Axis::Columns => Msg::SplitterStatus,
                 Axis::Rows => Msg::SplitterStatusRows,
             }),
@@ -125,7 +132,7 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             line,
             right: right.as_deref(),
         },
-        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskWhyDiskFull)
+        DiskWarning::of(ctx.disk_warning, ctx.lang, Message::Ui(Ui::AskWhyDiskFull))
             .map(|warning| warning.with_key(ctx.space_key)),
         ctx.palette,
     )
@@ -134,12 +141,13 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let layout = Layout::of(state, ctx.window, ctx.panes);
+    let bar_with_keys = state.focus.bar(&tab_stops(state)).map(|(bar, ..)| bar);
     let bar = |split: Split| {
         handle(
             &state.panes,
             split,
             split.axis(),
-            state.bar == Some(split),
+            bar_with_keys == Some(split),
             Message::PaneSplit,
             ctx.lang,
             palette,
@@ -163,6 +171,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                     state
                         .panes
                         .size_of(Split::Cleanup, layout.pane(Split::Cleanup)),
+                    state.is_area(Area::Cleanup),
                     ctx
                 ),
             ]
@@ -193,49 +202,15 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang,
         palette,
     );
-    let mut layers = stack![layered];
+    let mut layers = stack![container(layered).id(PAGE_ID)];
     if let Some(ask) = &state.credential {
         layers = layers.push(scrim(credential::dialog(ask, ctx)));
     } else if let Some(draft) = state.clone_draft() {
         layers = layers.push(scrim(clone::dialog(draft, ctx)));
-    } else if state.menu_open() {
-        let rows = menu_rows(state, ctx);
-        let origin = menu_origin(state, ctx, menu_rows_height(&rows));
-        let menu = popup_menu_rows(rows, POPUP_MENU_WIDTH, origin, palette);
-        layers = layers.push(popup_layer(
-            menu,
-            Some(Message::CloseMenu),
-            RightPress::Dismiss,
-        ));
+    } else if let Some(question) = cleanup_question(state, ctx) {
+        layers = layers.push(scrim(question));
+    } else if let Some(menu) = menu_layer(state, ctx) {
+        layers = layers.push(menu);
     }
     layers.into()
-}
-/// The menu opens under the visible row of the cursor, and above it where it
-/// would run past the bottom of the window. The row is placed from the scroll
-/// of the list; a scroll the keyboard made is not reported, so the row is
-/// taken to be kept in view the way `row_into_view` does it.
-fn menu_origin(state: &State, ctx: ViewCtx<'_>, height: f32) -> Point {
-    let cursor = state.cursor();
-    let mut content_top = 0.0;
-    'found: for group in state.groups() {
-        content_top += size::SECTION_HEAD;
-        for row in &group.rows {
-            if Some(&row.path) == cursor.as_ref() {
-                break 'found;
-            }
-            content_top += size::REPO_ROW;
-        }
-    }
-    let layout = Layout::of(state, ctx.window, ctx.panes);
-    let list_top = layout.list_top();
-    let viewport = (ctx.window.height - list_top - layout.below_list()).max(size::REPO_ROW);
-    let in_view = (content_top - state.list_scroll).clamp(0.0, viewport - size::REPO_ROW);
-    let row_top = list_top + in_view;
-    let below = row_top + size::REPO_ROW;
-    let y = if below + height > ctx.window.height {
-        (row_top - height).max(0.0)
-    } else {
-        below
-    };
-    Point::new(MENU_X, y)
 }

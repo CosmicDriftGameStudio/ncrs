@@ -4,11 +4,13 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_i18n::{Language, Msg};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::bulk::BulkAction;
 use crate::cleanup::CleanupMessage;
 use crate::keys::{Chord, ReposKeys};
-use crate::message::Message;
+use crate::message::{AtCursor, Message, Ui};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shortcut {
@@ -137,22 +139,22 @@ impl Shortcut {
     }
 
     pub fn message(self) -> Message {
-        match self {
-            Self::Fetch => Message::Bulk(BulkAction::Fetch),
-            Self::SwitchToDefault => Message::Bulk(BulkAction::SwitchToDefault),
-            Self::PullFastForward => Message::Bulk(BulkAction::PullFastForward),
-            Self::Both => Message::Bulk(BulkAction::Both),
-            Self::Push => Message::Bulk(BulkAction::Push),
-            Self::RetryFailed => Message::RetryFailed,
-            Self::OpenInTabs => Message::OpenInTabs,
-            Self::CleanUp => Message::Cleanup(CleanupMessage::Open),
-            Self::UndoCleanup => Message::Cleanup(CleanupMessage::Undo),
-            Self::SelectAll => Message::MarkAll,
-            Self::Favourite => Message::ToggleFavouriteAtCursor,
-            Self::Remove => Message::RemoveAtCursor,
-            Self::ShowInFiles => Message::ShowInFilesAtCursor,
-            Self::ShowWorktrees => Message::ShowWorktreesToggled,
-        }
+        Message::Ui(match self {
+            Self::Fetch => Ui::Bulk(BulkAction::Fetch),
+            Self::SwitchToDefault => Ui::Bulk(BulkAction::SwitchToDefault),
+            Self::PullFastForward => Ui::Bulk(BulkAction::PullFastForward),
+            Self::Both => Ui::Bulk(BulkAction::Both),
+            Self::Push => Ui::Bulk(BulkAction::Push),
+            Self::RetryFailed => Ui::RetryFailed,
+            Self::OpenInTabs => Ui::OpenInTabs,
+            Self::CleanUp => Ui::Cleanup(CleanupMessage::Open),
+            Self::UndoCleanup => Ui::Cleanup(CleanupMessage::Undo),
+            Self::SelectAll => return Message::Page(PageMessage::Key(PageKey::MarkAll)),
+            Self::Favourite => Ui::AtCursor(AtCursor::Favourite),
+            Self::Remove => Ui::AtCursor(AtCursor::Remove),
+            Self::ShowInFiles => Ui::AtCursor(AtCursor::ShowInFiles),
+            Self::ShowWorktrees => Ui::ShowWorktreesToggled,
+        })
     }
 }
 

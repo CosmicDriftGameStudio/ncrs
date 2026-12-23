@@ -1,16 +1,17 @@
 //! The groups and rows of the list, in both shapes: the list itself and the
 //! list of a run, where the last column holds the result.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use iced::widget::{column, container, mouse_area};
+use iced::widget::{column, container, mouse_area, sensor};
 use iced::{Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
 use ncrs_ui_kit::git_state::{outcome_mark, outcome_mark_inked};
 use ncrs_ui_kit::kit::{self, Check, Tone};
-use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::repo_row::{
     path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumn,
@@ -21,13 +22,12 @@ use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
-use crate::message::Message;
-use crate::panes::Layout;
+use crate::message::{Message, Ui};
+use crate::panes::{Area, Layout};
 use crate::resize::{pane_of, shown_widths};
-use crate::rows::{name_of, Group, GroupKey, Row, RowKind};
-use crate::state::State;
+use crate::rows::{name_of, Group, GroupKey, RepoStop, Row, RowKind};
+use crate::state::{State, LIST_ID};
 use crate::summary::Reading;
-use crate::update::LIST_ID;
 
 /// The widest a location gets before its start is cut.
 const LOCATION_CHARS: usize = 52;
@@ -106,7 +106,7 @@ fn result_cell<'a>(
 fn one_row<'a>(
     row: &Row,
     state: &'a State,
-    cursor: Option<&PathBuf>,
+    cursor: Option<&RepoStop>,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let path = row.path.clone();
@@ -137,11 +137,8 @@ fn one_row<'a>(
         ),
         None => (Vec::new(), Vec::new()),
     };
-    let list_has_keys = state
-        .cleanup
-        .as_ref()
-        .is_none_or(|cleanup| cleanup.list_focus);
-    let is_cursor = cursor == Some(&path) && list_has_keys;
+    let stop = RepoStop::Row(path.clone());
+    let is_cursor = cursor == Some(&stop);
     let note_ink = if is_cursor {
         ctx.palette.cursor_text
     } else {
@@ -157,7 +154,7 @@ fn one_row<'a>(
     } else if unreachable {
         Some(kit::button(
             ctx.lang.text(Msg::ReposRemove),
-            Some(Message::RowRemoved(path.clone())),
+            Some(Message::Ui(Ui::RowRemoved(path.clone()))),
             Tone::Secondary,
             ctx.palette,
         ))
@@ -180,9 +177,9 @@ fn one_row<'a>(
         cursor: is_cursor,
         worktree: is_worktree,
         unreachable,
-        on_toggle: (!is_worktree).then(|| Message::RowToggled(path.clone())),
-        on_favourite: (!is_worktree).then(|| Message::FavouriteClicked(path.clone())),
-        on_standing: is_run.then(|| Message::ShowDetails(path.clone())),
+        on_toggle: (!is_worktree).then(|| Message::Page(PageMessage::Ticked(stop.clone()))),
+        on_favourite: (!is_worktree).then(|| Message::Ui(Ui::FavouriteClicked(path.clone()))),
+        on_standing: is_run.then(|| Message::Ui(Ui::ShowDetails(path.clone()))),
         actions,
     };
     let built = repo_row(item, columns(state, ctx), ctx.lang, ctx.palette);
@@ -192,31 +189,36 @@ fn one_row<'a>(
         built
     };
     mouse_area(framed)
-        .on_press(Message::RowPressed(path.clone()))
-        .on_enter(Message::Hovered(Some(path.clone())))
-        .on_exit(Message::Hovered(None))
-        .on_right_press(Message::OpenMenuAt(path.clone()))
-        .on_double_click(Message::RowOpened(path))
+        .on_press(Message::Page(PageMessage::Pressed(stop.clone())))
+        .on_right_press(Message::Page(PageMessage::MenuAt(stop.clone())))
+        .on_double_click(Message::Page(PageMessage::Opened(stop)))
         .into()
 }
 
 fn group_view<'a>(
     group: &Group,
     state: &'a State,
-    cursor: Option<&PathBuf>,
+    cursor: Option<&RepoStop>,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let title = group_title(&group.key, ctx);
-    let mut body = column![section_head(
+    let stop = RepoStop::Group(group.key.clone());
+    let has_focus = cursor == Some(&stop);
+    let head = section_head(
         SectionHead {
             title: &title,
             count: group.count,
             open: group.open,
-            has_focus: false,
-            on_toggle: Message::GroupToggled(group.key.clone()),
+            has_focus,
+            on_toggle: Message::Page(PageMessage::Folded(stop)),
         },
         ctx.palette,
-    )];
+    );
+    let mut body = column![if has_focus {
+        container(head).id(FOCUSED_ROW_ID).into()
+    } else {
+        head
+    }];
     for row in &group.rows {
         body = body.push(one_row(row, state, cursor, ctx));
     }
@@ -250,7 +252,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang,
         ctx.palette,
         all_checked(state),
-        Some(Message::AllToggled),
+        Some(Message::Page(PageMessage::AllTicked)),
         cleanable_title,
         Some(ColumnGrips {
             state: &state.split,
@@ -259,8 +261,14 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         }),
     ))
     .padding(Padding::from([0.0, spacing::PAGE_INSET]));
-    let cursor = state.cursor();
     let groups = state.groups();
+    let stops = state.stops();
+    let cursor = state
+        .page
+        .list()
+        .cursor(&stops)
+        .filter(|_| state.is_area(Area::List))
+        .map(|stop| &stop.key);
     let body: Element<'a, Message> = if groups.is_empty() {
         container(page_line(
             ctx.lang.text(Msg::ReposEmpty),
@@ -273,19 +281,20 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         column(
             groups
                 .iter()
-                .map(|group| group_view(group, state, cursor.as_ref(), ctx)),
+                .map(|group| group_view(group, state, cursor, ctx)),
         )
         .width(Length::Fill)
         .into()
     };
     column![
         header,
-        page_scroll_tracked_padded(
+        sensor(page_scroll_floating(
             LIST_ID,
             body,
             Padding::from([0.0, spacing::PAGE_INSET]),
-            Message::ListScrolled
-        ),
+        ))
+        .on_show(|room| Message::Page(PageMessage::Sized(room)))
+        .on_resize(|room| Message::Page(PageMessage::Sized(room))),
         footnote(is_run, state, ctx),
     ]
     .height(Length::Fill)
