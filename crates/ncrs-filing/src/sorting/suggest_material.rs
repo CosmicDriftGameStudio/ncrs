@@ -145,7 +145,7 @@ impl Material {
     }
 
     pub fn docs_at<'m>(&'m self, at: &'m [usize]) -> impl Iterator<Item = &'m Doc> {
-        at.iter().filter_map(|at| self.docs.get(*at))
+        at.iter().filter_map(|index| self.docs.get(*index))
     }
 }
 
@@ -262,15 +262,15 @@ pub fn try_word(
         if !words.has(at, word) {
             continue;
         }
-        let in_group = in_group.contains(&at);
+        let is_in_group = in_group.contains(&at);
         match material.decide(doc, rules, None) {
             RowState::Place(place) => {
                 tried.filed.push(at);
-                if in_group {
+                if is_in_group {
                     tried.example.get_or_insert(place);
                 }
             }
-            RowState::MissingValue { .. } | RowState::BadName { .. } if in_group => {
+            RowState::MissingValue { .. } | RowState::BadName { .. } if is_in_group => {
                 tried.group_unrenderable = true;
             }
             _ => {}

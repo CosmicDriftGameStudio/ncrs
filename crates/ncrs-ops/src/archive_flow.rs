@@ -185,8 +185,9 @@ pub fn copy_into_archive(
         move |progress| {
             // The whole job, not only the fields read: its `staging` folder
             // holds the sources and has to live until they are written.
-            let job = job;
-            fs::archive::add(&archive, &inner, &job.sources, job.on_conflict, progress)
+            let whole_job = job;
+            let sources = &whole_job.sources;
+            fs::archive::add(&archive, &inner, sources, whole_job.on_conflict, progress)
         },
         ctx,
     )

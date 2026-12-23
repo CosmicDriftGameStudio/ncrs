@@ -429,7 +429,7 @@ fn app_searching_over_reports(
     index.save_query("Anna", &of_2025)?;
     index.save_query("Bert", &ncrs_index::QuerySpec::default())?;
     let rows = index.saved_queries()?;
-    let edited = edited.and_then(|at| rows.get(at)).map(|query| query.id);
+    let edited_id = edited.and_then(|at| rows.get(at)).map(|query| query.id);
     let mut list = crate::saved_queries::SavedQueries::new(THIS_YEAR);
     list.loaded(rows);
     list.select(0);
@@ -437,12 +437,12 @@ fn app_searching_over_reports(
     let hit = crate::saved_queries::fixtures::hit("x.pdf", false);
     list.ran(serial, vec![hit]);
 
-    let mut app = App::with_fixed_panels();
-    app.hermes.filing = Some(FilingModule::in_phase_over_index(Phase::Ready, index));
-    let mut app = app.searching_filters_for_test("telekom", |_| {
+    let mut fixed = App::with_fixed_panels();
+    fixed.hermes.filing = Some(FilingModule::in_phase_over_index(Phase::Ready, index));
+    let mut app = fixed.searching_filters_for_test("telekom", |_| {
         let mut filters = ncrs_search::filters::SearchFilters::new(Default::default());
         filters.ask("telekom");
-        if let Some(id) = edited {
+        if let Some(id) = edited_id {
             filters.edit_report(id, &ncrs_index::QuerySpec::default());
         }
         filters
@@ -465,9 +465,9 @@ async fn a_search_saved_as_a_report_over_the_open_page_makes_a_new_one() -> Test
     let name = SavedQueriesMessage::NameChanged("Telekom".to_owned());
     settle(&mut app, saved_queries_message(name)).await;
     settle(&mut app, saved_queries_message(SavedQueriesMessage::Save)).await;
-    let page = app.saved_queries_for_test().ok_or("the page is up")?;
-    assert_eq!(page.rows.len(), 3);
-    assert!(page
+    let saved = app.saved_queries_for_test().ok_or("the page is up")?;
+    assert_eq!(saved.rows.len(), 3);
+    assert!(saved
         .rows
         .iter()
         .any(|query| query.name == "Anna" && query.spec.year == Some(2025)));

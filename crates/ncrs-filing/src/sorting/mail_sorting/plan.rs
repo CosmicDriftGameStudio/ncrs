@@ -180,7 +180,7 @@ fn row_of(
     let rule = attachments
         .iter()
         .find_map(|row| match &row.state {
-            RowState::Place(place) => Some(place.rule),
+            RowState::Place(planned) => Some(planned.rule),
             _ => None,
         })
         .or_else(|| decider.targets.iter().find_map(rule_of_text));

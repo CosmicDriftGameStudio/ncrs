@@ -23,12 +23,12 @@ pub enum RunStart {
 }
 
 pub struct RunLog<'a> {
-    pub access: &'a SortingAccess,
+    access: &'a SortingAccess,
     /// What the history calls the run.
-    pub name: &'a str,
-    pub start: RunStart,
+    name: &'a str,
+    start: RunStart,
     /// The targets of the source.
-    pub allowed: &'a [TargetId],
+    allowed: &'a [TargetId],
     batches: Vec<(BatchId, Option<(TargetId, Transfer)>)>,
 }
 
@@ -51,6 +51,14 @@ impl<'a> RunLog<'a> {
             allowed,
             batches: Vec::new(),
         })
+    }
+
+    pub fn access(&self) -> &'a SortingAccess {
+        self.access
+    }
+
+    pub fn name(&self) -> &'a str {
+        self.name
     }
 
     /// The first batch, which is the id of the run.
@@ -86,8 +94,8 @@ impl<'a> RunLog<'a> {
     /// The target of a place, asked again before every file.
     pub fn target_of(&self, place: &RunPlace) -> Result<SortTarget, PlaceOutcome> {
         let is_allowed = self.allowed.contains(&place.target) && is_usable(&place.relative);
-        let target = self.access.target(&place.target).filter(|_| is_allowed);
-        let target = target.ok_or(PlaceOutcome::BadPlace)?;
+        let found = self.access.target(&place.target).filter(|_| is_allowed);
+        let target = found.ok_or(PlaceOutcome::BadPlace)?;
         match self.access.target_state(&place.target) {
             TargetState::Waiting(reason) => Err(PlaceOutcome::Waiting(reason)),
             TargetState::Ready => Ok(target),

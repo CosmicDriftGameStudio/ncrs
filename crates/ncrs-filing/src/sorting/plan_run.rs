@@ -151,7 +151,7 @@ pub fn plan_as(
     )?;
     let now = how.now.unwrap_or_else(SystemTime::now);
 
-    let rows = in_parallel(&files, access.load, |file| {
+    let outcomes = in_parallel(&files, access.load, |file| {
         if is_stopped(how.stop) {
             return Err(SortError::Stopped);
         }
@@ -191,7 +191,7 @@ pub fn plan_as(
         progress.done.fetch_add(1, Ordering::Relaxed);
         Ok(Some((row, is_held)))
     });
-    let mut rows: Vec<(PlanRow, bool)> = rows
+    let mut rows: Vec<(PlanRow, bool)> = outcomes
         .into_iter()
         .filter_map(Result::transpose)
         .collect::<Result<_, _>>()?;

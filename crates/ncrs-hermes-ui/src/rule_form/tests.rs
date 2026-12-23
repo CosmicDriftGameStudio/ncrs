@@ -54,6 +54,26 @@ fn a_new_form_starts_with_one_empty_word_row_and_no_pattern() {
 }
 
 #[test]
+fn a_form_is_valid_only_with_a_row_and_good_values() {
+    let edits = [
+        ConditionEdit::Value(0, " ".to_owned()),
+        ConditionEdit::Kind(0, ConditionKind::Regex),
+        ConditionEdit::Kind(0, ConditionKind::Iban),
+        ConditionEdit::Remove(0),
+    ];
+    for edit in edits {
+        let mut form = filled_new();
+        form.update(RuleFormMessage::Condition(ConditionEdit::Value(
+            0,
+            "[".to_owned(),
+        )));
+        assert!(form.is_valid(), "a bracket is a word");
+        form.update(RuleFormMessage::Condition(edit.clone()));
+        assert!(!form.is_valid(), "{edit:?}");
+    }
+}
+
+#[test]
 fn an_edit_form_starts_from_the_rule_and_its_target() {
     let mut rule = stored_rule();
     rule.target = second_target();

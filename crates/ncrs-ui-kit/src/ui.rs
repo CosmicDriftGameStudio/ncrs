@@ -42,8 +42,8 @@ impl Ui<'_> {
         control: impl Into<Element<'a, M>>,
         hint: Option<impl Into<Element<'a, M>>>,
     ) -> Element<'a, M> {
-        let (label, hint) = (self.lang.text(label), hint.map(Into::into));
-        page_kit::form_row(label, control.into(), hint, self.palette)
+        let (label_text, hint_element) = (self.lang.text(label), hint.map(Into::into));
+        page_kit::form_row(label_text, control.into(), hint_element, self.palette)
     }
 
     /// A dropdown of `values`, each with its label, with `chosen` selected.
@@ -54,8 +54,8 @@ impl Ui<'_> {
         chosen: T,
         choose: impl Fn(T) -> M,
     ) -> Element<'a, M> {
-        let items = values.iter();
-        let items: Vec<_> = items
+        let pairs = values.iter();
+        let items: Vec<_> = pairs
             .map(|&(label, value)| MenuItem::new(self.lang.text(label), choose(value)))
             .collect();
         page_kit::dropdown(width, &items, position(values, chosen), self.palette)
@@ -68,8 +68,8 @@ impl Ui<'_> {
         chosen: T,
         choose: impl Fn(T) -> M,
     ) -> Element<'a, M> {
-        let options = values.iter();
-        let options: Vec<_> = options
+        let pairs = values.iter();
+        let options: Vec<_> = pairs
             .map(|&(label, value)| (self.lang.text(label), choose(value)))
             .collect();
         page_kit::segmented(&options, position(values, chosen), self.palette)

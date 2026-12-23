@@ -322,7 +322,7 @@ pub fn update(
 }
 
 fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
-    let access = hermes.sorting_access(&ctx.trash.0);
+    let opened = hermes.sorting_access(&ctx.trash.0);
     let Some(page) = hermes.activity.as_mut() else {
         return Task::none();
     };
@@ -339,7 +339,7 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
         ));
         return Task::none();
     }
-    let Some(access) = access else {
+    let Some(access) = opened else {
         page.cancel_undo();
         actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
         return Task::none();

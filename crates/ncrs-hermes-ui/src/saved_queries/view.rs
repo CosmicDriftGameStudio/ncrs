@@ -92,11 +92,11 @@ fn file_name(path: &Path) -> String {
 
 /// What a query asks for, as name and value, in the order of the filters.
 fn criteria(spec: &QuerySpec, kinds: &KindCatalog, lang: Language) -> Vec<(&'static str, String)> {
-    let kind = spec.kind.as_ref();
+    let chosen_kind = spec.kind.as_ref();
     let mut found = vec![
         (
             Msg::SavedQueriesFieldKind,
-            kind.map(|kind| lang.kind_label(kinds, kind).into_owned()),
+            chosen_kind.map(|kind| lang.kind_label(kinds, kind).into_owned()),
         ),
         (
             Msg::SavedQueriesFieldYear,
@@ -172,10 +172,10 @@ pub fn dialog<'a>(page: &SavedQueries, cx: &ViewCtx<'_>) -> Option<Element<'a, M
             (title, DialogSize::Board, edit_form(page, cx.home, ui), save)
         }
     };
-    let (title, window) = (ui.lang.text(title), cx.window_size);
+    let (heading, window) = (ui.lang.text(title), cx.window_size);
     let cancel_label = Msg::SavedQueriesCancel;
     Some(
-        Frame::new(title, body, size, window, ui.lang, ui.palette)
+        Frame::new(heading, body, size, window, ui.lang, ui.palette)
             .buttons(vec![
                 ui.button(cancel_label, Some(cancel.clone()), Tone::Secondary),
                 confirm,
@@ -311,7 +311,7 @@ fn result_rows<'a>(hits: &[QueryHit], ui: Ui<'_>) -> Vec<Element<'a, Message>> {
             (0, _) => Msg::SavedQueriesMissingWhyGone,
             _ => Msg::SavedQueriesMissingWhy,
         };
-        let count = page_kit::count_with_note(
+        let missing_count = page_kit::count_with_note(
             missing.to_string(),
             ui.palette.error,
             lang.fill(why, &[("gone", &gone), ("away", &away)]),
@@ -322,7 +322,7 @@ fn result_rows<'a>(hits: &[QueryHit], ui: Ui<'_>) -> Vec<Element<'a, Message>> {
             Msg::SavedQueriesSummaryMissingOne,
             Msg::SavedQueriesSummaryMissingOther,
         );
-        rows.push(ui.row(lang.one_or(missing, one, other), count));
+        rows.push(ui.row(lang.one_or(missing, one, other), missing_count));
     }
     rows
 }
@@ -340,12 +340,12 @@ fn hit_rows<'a>(page: &SavedQueries, home: &Path, ui: Ui<'_>) -> Vec<Element<'a,
             let marked = page.shown.marked.contains(&hit.path);
             let tick = if marked { "\u{2713} " } else { "" };
             let name = format::ellipsize_middle(&file_name(&hit.path), HIT_NAME_CHARS);
-            let amount = hit.fields.amount.as_ref();
-            let is_credit = amount.is_some_and(|amount| amount.minor_units < 0);
+            let hit_amount = hit.fields.amount.as_ref();
+            let is_credit = hit_amount.is_some_and(|amount| amount.minor_units < 0);
             let content = RowTwo {
                 primary: format!("{tick}{name}"),
                 secondary: about(hit, lang),
-                right: amount.map(|amount| format::amount_shown(amount, lang)),
+                right: hit_amount.map(|amount| format::amount_shown(amount, lang)),
                 right_second: is_credit.then(|| lang.text(Msg::SavedQueriesHitCredit).to_owned()),
                 middle: hit.missing.then(|| missing_place(hit, home, lang)),
                 action: hit.is_gone().then(|| RowAction {
@@ -374,8 +374,8 @@ fn about(hit: &QueryHit, lang: Language) -> String {
     if hit.missing {
         return lang.text(Msg::SavedQueriesHitGoneReason).to_owned();
     }
-    let date = hit.fields.date;
-    let day = date.map(|date| format::iso_day_in(&date.to_string(), lang));
+    let dated = hit.fields.date;
+    let day = dated.map(|date| format::iso_day_in(&date.to_string(), lang));
     let known: Vec<_> = day.into_iter().chain(hit.fields.sender.clone()).collect();
     if known.is_empty() {
         return lang.text(Msg::SavedQueriesHitNoFields).to_owned();
@@ -386,11 +386,11 @@ fn about(hit: &QueryHit, lang: Language) -> String {
 /// The place of a missing hit as a column of two lines: where it was last (with `~` for the home
 /// folder) and when it was last seen.
 fn missing_place(hit: &QueryHit, home: &Path, lang: Language) -> (String, String) {
-    let folder = hit
+    let parent_shown = hit
         .path
         .parent()
         .map(|parent| format::shown_path(parent, home));
-    let place = folder.map(|folder| {
+    let place = parent_shown.map(|folder| {
         if hit.is_on_absent_drive() {
             return folder;
         }
@@ -410,8 +410,8 @@ fn absent_drive_row<'a>(hits: &[QueryHit], ui: Ui<'_>) -> Option<Element<'a, Mes
     // The drive is the second folder of the path, as in `/Volumes/name`.
     let mut folders = away.path.components();
     let is_name = |part: &Component<'_>| matches!(part, Component::Normal(_));
-    let drive = folders.by_ref().filter(is_name).nth(1);
-    let drive = drive.map_or("".into(), |part| part.as_os_str().to_string_lossy());
+    let volume = folders.by_ref().filter(is_name).nth(1);
+    let drive = volume.map_or("".into(), |part| part.as_os_str().to_string_lossy());
     let text = Msg::SavedQueriesDriveStillCounts;
     let sentence = ui.lang.fill(text, &[("drive", &drive)]);
     Some(page_kit::hint(sentence, ui.palette))

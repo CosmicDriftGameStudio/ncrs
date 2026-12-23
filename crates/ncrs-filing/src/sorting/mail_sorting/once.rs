@@ -82,8 +82,8 @@ pub fn file_mail_once(
         }],
     };
     let report = run_mail(access, server, &request, &mut Counting)?;
-    let outcome = report.entries.into_iter().next();
-    match outcome.map(|(_, outcome)| outcome) {
+    let first_entry = report.entries.into_iter().next();
+    match first_entry.map(|(_, outcome)| outcome) {
         Some(MailOutcome::Filed { placed, .. }) => Ok(placed),
         Some(MailOutcome::MoveFailed(reason)) => Err(SortError::Failed(reason)),
         Some(MailOutcome::ServerFailed(err)) => Err(err.into()),

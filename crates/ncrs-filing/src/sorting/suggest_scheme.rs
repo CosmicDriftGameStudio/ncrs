@@ -72,7 +72,7 @@ pub fn suggest_scheme(
             .into_iter()
             .collect();
         if group.in_target {
-            patterns.extend(asked.ask(|model| model_pattern(model, &material, &group.docs)));
+            patterns.extend(asked.ask(|chat| model_pattern(chat, &material, &group.docs)));
         }
         patterns.extend(group.structural.clone());
         let others: Vec<usize> = (0..material.docs.len())

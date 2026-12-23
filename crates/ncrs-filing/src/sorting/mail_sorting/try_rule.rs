@@ -80,14 +80,14 @@ pub fn try_mail_rule(
     };
     let mut mails = taken_by(rule)?;
     mails.sort_by_key(|mail| std::cmp::Reverse(mail.sent_at));
-    let before = taken_by(&RuleTry {
+    let mails_before = taken_by(&RuleTry {
         replaces: rule.replaces,
         spec: before.clone(),
     })?;
     Ok(MailTry {
         lying: lying(&mails),
         mails,
-        before: before.len(),
-        before_lying: lying(&before),
+        before: mails_before.len(),
+        before_lying: lying(&mails_before),
     })
 }

@@ -260,7 +260,7 @@ impl Look<'_> {
         group: SenderGroup<'_>,
         asked: &mut Asked<'_>,
     ) -> Option<MailSuggestion> {
-        let filed = group.mails.iter().map(|&mail| Filed {
+        let entries = group.mails.iter().map(|&mail| Filed {
             mail,
             documents: self
                 .by_mail
@@ -273,7 +273,7 @@ impl Look<'_> {
                 })
                 .collect(),
         });
-        let filed: Vec<Filed<'_>> = filed.collect();
+        let filed: Vec<Filed<'_>> = entries.collect();
         let total = filed.len();
         let best = best_target(&filed, self.materials.len())?;
         let material = self.materials.get(best)?;
@@ -299,15 +299,15 @@ impl Look<'_> {
         };
         // The word is of the mail, not of the filed documents the example is rendered from.
         if matching.len() * 100 < total * MIN_SHARE_IN_GROUP_PERCENT {
-            let word = text_word(
+            let proposed = text_word(
                 self.access,
                 asked.model?,
                 &group.display,
                 &matching,
                 &others,
             );
-            let word = word.map(|word| Condition::new(ConditionKind::Substring, &word));
-            spec.conditions.list.extend(word);
+            let condition = proposed.map(|word| Condition::new(ConditionKind::Substring, &word));
+            spec.conditions.list.extend(condition);
         }
         Some(MailSuggestion {
             sender_name: group.display,
@@ -372,9 +372,9 @@ fn text_word(
     };
     let word = model.propose_mail_condition(&request).ok()??;
     let needle = word.to_lowercase();
-    let with_word = |samples: &[MailSample]| {
+    let with_word = |searched: &[MailSample]| {
         let has = |sample: &&MailSample| sample.text.to_lowercase().contains(&needle);
-        samples.iter().filter(has).count()
+        searched.iter().filter(has).count()
     };
     let (fitting, other) = (with_word(&request.fitting), with_word(&request.others));
     (fitting >= MIN_MAILS && fitting * 100 >= (fitting + other) * MIN_SHARE_IN_GROUP_PERCENT)
@@ -479,8 +479,8 @@ fn rule_name(display: &str, material: &Material, docs: &[usize]) -> String {
         .filter_map(|doc| doc.fields.kind.as_deref())
         .filter(|kind| !kind.is_empty());
     let most_used = counted(kinds).into_iter().max_by_key(|(_, count)| *count);
-    let word = most_used.map(|(kind, _)| material.words.kinds.kind_word(kind));
-    match word.filter(|word| !letters_of(display).contains(&letters_of(word))) {
+    let kind_word = most_used.map(|(kind, _)| material.words.kinds.kind_word(kind));
+    match kind_word.filter(|word| !letters_of(display).contains(&letters_of(word))) {
         Some(word) => format!("{display} {word}"),
         None => display.to_owned(),
     }
@@ -502,10 +502,10 @@ fn first_rendered(
     docs: &[usize],
     facts: &MailFacts,
 ) -> Option<String> {
-    let rendered = material.docs_at(docs).filter_map(|doc| {
-        let name = doc.relative.file_name();
+    let paths = material.docs_at(docs).filter_map(|doc| {
+        let file_name = doc.relative.file_name();
         let mail = MailFacts {
-            attachment_name: name.map(|name| name.to_string_lossy().into_owned()),
+            attachment_name: file_name.map(|name| name.to_string_lossy().into_owned()),
             ..facts.clone()
         };
         match material.decide(doc, std::slice::from_ref(rule), Some(&mail)) {
@@ -513,7 +513,7 @@ fn first_rendered(
             _ => None,
         }
     });
-    let rendered: Vec<String> = rendered.collect();
+    let rendered: Vec<String> = paths.collect();
     let is_enough = rendered.len() * 100 >= docs.len() * MIN_SHARE_IN_GROUP_PERCENT;
     rendered.into_iter().next().filter(|_| is_enough)
 }

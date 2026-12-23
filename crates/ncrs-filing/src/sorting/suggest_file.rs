@@ -47,14 +47,14 @@ pub fn suggest_rule_for(
     let conditions = conditions_for(&material, at, doc);
 
     let mut asked = Asked::new(model);
-    let mut patterns = Vec::from_iter(asked.ask(|model| model_pattern(model, &material, doc)));
+    let mut patterns = Vec::from_iter(asked.ask(|chat| model_pattern(chat, &material, doc)));
     patterns.extend(fallback_patterns(&material, doc));
 
     for pattern in &patterns {
-        for conditions in &conditions {
+        for tried_conditions in &conditions {
             go_on(stop)?;
             if let Some((rule, also)) =
-                try_rule(access, &material, target, doc, conditions, pattern)?
+                try_rule(access, &material, target, doc, tried_conditions, pattern)?
             {
                 return Ok(RuleForFile {
                     target: target.clone(),
@@ -81,13 +81,13 @@ fn spelled_path(path: &Path) -> PathBuf {
 /// The conditions to try, best first: the sender when no model read it, then
 /// the words of the file the other documents have least.
 fn conditions_for(material: &Material, at: usize, doc: &Doc) -> Vec<RuleConditions> {
-    let sender = doc.fields.sender.as_deref();
-    let sender = sender.filter(|_| sender_is_firm(doc));
+    let named = doc.fields.sender.as_deref();
+    let sender = named.filter(|_| sender_is_firm(doc));
     let others: Vec<usize> = (0..material.docs.len())
         .filter(|&other| other != at)
         .collect();
-    let words = WordIndex::of(&material.docs).words_of_group(&[at], &others);
-    let words = words
+    let rare_words = WordIndex::of(&material.docs).words_of_group(&[at], &others);
+    let words = rare_words
         .iter()
         .map(|word| condition(ConditionKind::Word, word));
     let mut list = Vec::from_iter(sender.map(|name| condition(ConditionKind::Sender, name)));
@@ -142,7 +142,7 @@ fn model_pattern(
             let folder = other.relative.parent().map(slashed);
             ContextDocument {
                 fields: other.fields.clone(),
-                folder: folder.filter(|folder| !folder.is_empty()),
+                folder: folder.filter(|path| !path.is_empty()),
             }
         })
         .collect();
