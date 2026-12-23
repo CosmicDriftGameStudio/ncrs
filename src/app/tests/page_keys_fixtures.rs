@@ -6,7 +6,7 @@ use ncrs_git::{
     BranchInfo, ChangeKind, ChangedFile, CleanupBranch, CleanupList, CleanupReason, CommitDetail,
     GraphRow, Log, LogCommit, RefsOverview, WorktreeInfo,
 };
-use ncrs_git_view::actions::{Dialog, LocalChanges, TagDraft, WipFocus};
+use ncrs_git_view::actions::{Dialog, LocalChanges, Question, TagDraft, WipFocus};
 use ncrs_git_view::cleanup::{CleanupDialog, Phase};
 use ncrs_git_view::state::{Area, DiffState, Subject};
 use ncrs_git_view::sync_menu::SyncKind;
@@ -91,6 +91,7 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("Git, filter", git_filter),
     ("Git, branch picker", git_picker),
     ("Git, tag dialog", git_dialog),
+    ("Git, delete question", git_question),
     ("Git, clean-up", git_cleanup),
     ("Git, Pull menu", git_pull_menu),
     ("Git, commit menu", git_commit_menu),
@@ -100,6 +101,7 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("Repos, clone dialog", repos_clone),
     ("Repos, login dialog", repos_login),
     ("Repos, clean-up pane", repos_cleanup),
+    ("Repos, clean-up question", repos_cleanup_question),
     ("Repos, bar", repos_bar),
     ("Space, list", platz_app),
     ("Space, filter", space_filter),
@@ -517,21 +519,34 @@ fn git_dialog() -> App {
     })
 }
 
+fn git_question() -> App {
+    git_with(|state| {
+        state.actions.dialog = Some(Dialog::ask(Question::DropStash {
+            sha: COMMIT.to_owned(),
+            message: "half done".to_owned(),
+        }));
+    })
+}
+
+fn one_merged_branch() -> CleanupList {
+    CleanupList {
+        branches: vec![CleanupBranch {
+            name: "fix".to_owned(),
+            sha: COMMIT.to_owned(),
+            reason: CleanupReason::InDefault,
+            upstream: None,
+            tip_time: 0,
+            remote_tip: None,
+        }],
+        ..Default::default()
+    }
+}
+
 fn git_cleanup() -> App {
     git_with(|state| {
         let mut dialog = CleanupDialog {
             phase: Phase::Ready,
-            list: CleanupList {
-                branches: vec![CleanupBranch {
-                    name: "fix".to_owned(),
-                    sha: COMMIT.to_owned(),
-                    reason: CleanupReason::InDefault,
-                    upstream: None,
-                    tip_time: 0,
-                    remote_tip: None,
-                }],
-                ..Default::default()
-            },
+            list: one_merged_branch(),
             ticked: std::collections::HashSet::new(),
             cursor: 0,
             delete_remote: false,
@@ -641,6 +656,31 @@ fn repos_login() -> App {
 fn repos_cleanup() -> App {
     let app = repos_after(vec![ReposMessage::Ui(Ui::Cleanup(CleanupMessage::Open))]);
     assert!(repos_state(&app).cleanup.is_some());
+    app
+}
+
+fn repos_cleanup_question() -> App {
+    let scanned = ["one", "two"].map(|name| {
+        let scan = ncrs_repos::Scan {
+            list: one_merged_branch(),
+            default_branch: Some("main".to_owned()),
+            fetch_error: None,
+        };
+        let path = Path::new("/code").join(name);
+        ReposMessage::Done(Done::Cleanup(ncrs_repos::CleanupDone::Scanned(
+            1,
+            path,
+            Box::new(Ok(scan)),
+        )))
+    });
+    let mut messages = vec![ReposMessage::Ui(Ui::Cleanup(CleanupMessage::Open))];
+    messages.extend(scanned);
+    messages.push(ReposMessage::Ui(Ui::Cleanup(CleanupMessage::Ask)));
+    let app = repos_after(messages);
+    assert_eq!(
+        repos_state(&app).key_mode(),
+        ncrs_ui_kit::page::keys::KeyMode::Question
+    );
     app
 }
 

@@ -656,14 +656,19 @@ mod tests {
                 }));
             }),
         ];
+        // These have no text field that takes the key first; in all others one may.
+        let without_field = ["mail", "space", "filing_question"];
         for (name, open) in overlays {
             let mut input = InputState::default();
             open(&mut input);
             let escape = key_pressed(Key::Named(Named::Escape));
+            let status = if without_field.contains(&name) {
+                event::Status::Ignored
+            } else {
+                event::Status::Captured
+            };
             assert!(
-                [event::Status::Captured, event::Status::Ignored]
-                    .into_iter()
-                    .any(|status| input.handle(&escape, status).is_some()),
+                input.handle(&escape, status).is_some(),
                 "Escape does not close {name}"
             );
             let tap = [modifiers(Modifiers::ALT), modifiers(Modifiers::empty())];

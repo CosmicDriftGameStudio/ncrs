@@ -13,6 +13,7 @@ use ncrs_ui_kit::repo_row::RunSummary;
 use ncrs_ui_kit::theme::size;
 
 use crate::bulk::{BulkAction, Outcome};
+use crate::cleanup::Cleanup;
 use crate::credential::Credential;
 use crate::log::Log;
 use crate::message::Message;
@@ -160,9 +161,9 @@ pub struct State {
     pub credential: Option<Credential>,
     /// Questions that came while another one was shown.
     pub waiting_credentials: Vec<ncrs_git::askpass::AskRequest>,
-    pub cleanup: Option<crate::cleanup::Cleanup>,
+    pub cleanup: Option<Cleanup>,
     /// The last closed clean-up that undo can still take back.
-    pub undoable: Option<crate::cleanup::Cleanup>,
+    pub undoable: Option<Cleanup>,
     /// The edges of the column head: the one dragged and the one under the pointer.
     pub split: ncrs_ui_kit::splitter::SplitState<ncrs_ui_kit::repo_row::RepoColumn>,
     /// The bars of the clean-up pane and the log: the one dragged and the one under the pointer.
@@ -217,7 +218,7 @@ impl State {
     pub fn can_undo_cleanup(&self) -> bool {
         match &self.cleanup {
             Some(open) => open.can_undo(),
-            None => !self.is_busy() && self.undoable.is_some(),
+            None => !self.is_busy() && self.undoable.as_ref().is_some_and(Cleanup::can_undo),
         }
     }
 
