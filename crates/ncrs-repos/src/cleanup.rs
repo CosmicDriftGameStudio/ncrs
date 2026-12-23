@@ -153,6 +153,8 @@ pub struct Cleanup {
     pub reports: BTreeMap<PathBuf, Result<CleanupReport, String>>,
     pub undos: Vec<(PathBuf, UndoRecord)>,
     pub undone: Option<Undone>,
+    /// An undo runs: a second one would find its branches there again and report an error.
+    pub undoing: bool,
     /// Which opening of the pane this is; results of an earlier one are dropped.
     pub generation: u64,
     /// What the user confirmed, per repository; the deletes run from exactly this.
@@ -202,6 +204,7 @@ impl Cleanup {
             reports: BTreeMap::new(),
             undos: Vec::new(),
             undone: None,
+            undoing: false,
             generation,
             plans: BTreeMap::new(),
         };
@@ -210,6 +213,11 @@ impl Cleanup {
     }
 
     pub fn can_undo(&self) -> bool {
+        !self.undoing && self.keeps_undos()
+    }
+
+    /// Worth keeping when closed: undo can take it back, or the result of an undo is on its way.
+    fn keeps_undos(&self) -> bool {
         self.phase == Phase::Done && !self.undos.is_empty()
     }
 
@@ -632,9 +640,10 @@ fn undo(state: &mut State) -> Outcome {
     if state.can_undo_cleanup() && state.cleanup.is_none() {
         state.cleanup = state.undoable.take();
     }
-    let Some(cleanup) = state.cleanup.as_ref().filter(|open| open.can_undo()) else {
+    let Some(cleanup) = state.cleanup.as_mut().filter(|open| open.can_undo()) else {
         return quiet(Task::none());
     };
+    cleanup.undoing = true;
     quiet(cleanup_tasks::undo(
         cleanup.generation,
         cleanup.undos.clone(),
@@ -674,7 +683,8 @@ fn undone(
         }
     }
     cleanup.undone = Some(outcome);
-    state.undoable = state.undoable.take().filter(Cleanup::can_undo);
+    cleanup.undoing = false;
+    state.undoable = state.undoable.take().filter(Cleanup::keeps_undos);
     for path in touched {
         enqueue_read(state, path);
     }
@@ -758,7 +768,7 @@ pub fn close(state: &mut State) -> bool {
         return false;
     };
     if cleanup.phase != Phase::Deleting {
-        let closed = state.cleanup.take().filter(Cleanup::can_undo);
+        let closed = state.cleanup.take().filter(Cleanup::keeps_undos);
         state.undoable = closed.or_else(|| state.undoable.take());
         state.focus.go_to(Area::List);
     }

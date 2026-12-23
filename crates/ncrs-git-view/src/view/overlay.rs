@@ -10,7 +10,7 @@ use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus}
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{
     button, dim, enter_button, error_line, labelled_checkbox, paragraph, radio_choice, scrim,
-    text_field, Check, Tone,
+    text_field, Check, Tone, ENTER_KEY,
 };
 use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{
@@ -34,8 +34,6 @@ use crate::state::State;
 use crate::update::menu_target_of;
 
 pub const MENU_WIDTH: f32 = 300.0;
-const ESCAPE_KEY: &str = "Esc";
-const ENTER_KEY: &str = "\u{21b5}";
 pub const NAME_ID: &str = "git-new-branch-name";
 pub const RENAME_ID: &str = "git-rename-branch-name";
 
@@ -404,7 +402,10 @@ pub(in crate::view) fn asking<'a>(
             body: asked.body,
             note: None,
             list: asked.list,
-            cancel: ConfirmButton::new(lang.text(Msg::GitViewDialogCancel), Some(ESCAPE_KEY)),
+            cancel: ConfirmButton::new(
+                lang.text(Msg::GitViewDialogCancel),
+                Some(lang.text(Msg::SpaceKeyNameEscape)),
+            ),
             confirm: ConfirmButton::new(
                 asked.confirm,
                 (focus == ConfirmFocus::Confirm).then_some(ENTER_KEY),

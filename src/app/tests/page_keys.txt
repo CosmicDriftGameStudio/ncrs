@@ -1189,6 +1189,28 @@ captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
 nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- true
 
+== Git, delete question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
+GitView(GitTabId(0), QuestionKey(Enter)) <- Enter
+GitView(GitTabId(0), QuestionKey(NextStop { back: false })) <- Tab
+GitView(GitTabId(0), QuestionKey(NextStop { back: true })) <- Shift+Tab
+GitView(GitTabId(0), QuestionKey(Side { right: false, coarse: false })) <- Left
+GitView(GitTabId(0), QuestionKey(Side { right: false, coarse: true })) <- Shift+Left
+GitView(GitTabId(0), QuestionKey(Side { right: true, coarse: false })) <- Right
+GitView(GitTabId(0), QuestionKey(Side { right: true, coarse: true })) <- Shift+Right
+GitView(GitTabId(0), QuestionKey(Space)) <- Space
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
 == Git, clean-up
 CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
 FilingStatus(OpenQuestion) <- Cmd+Shift+d
@@ -1485,6 +1507,28 @@ Repos(Ui(Bulk(SwitchToDefault))) <- Cmd+Shift+o
 Repos(Ui(Cleanup(Undo))) <- Cmd+Shift+y
 Repos(Ui(RetryFailed)) <- Cmd+r
 nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- false
+
+== Repos, clean-up question
+CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
+FilingStatus(OpenQuestion) <- Cmd+Shift+d
+HermesPage(SavedQueries) <- Cmd+Shift+a
+HermesPage(Sorting) <- Cmd+Shift+b
+KeyBindings(Open) <- Cmd+k
+Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
+Monitor(Toggle) <- F12, Shift+F12
+OpenRepos <- Cmd+Shift+k
+Quit <- F10, Cmd+q, Cmd+Shift+q
+Repos(Page(Key(Enter))) <- Enter
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+Repos(Page(Key(NextStop { back: false }))) <- Tab
+Repos(Page(Key(NextStop { back: true }))) <- Shift+Tab
+Repos(Page(Key(Side { right: false, coarse: false }))) <- Left
+Repos(Page(Key(Side { right: false, coarse: true }))) <- Shift+Left
+Repos(Page(Key(Side { right: true, coarse: false }))) <- Right
+Repos(Page(Key(Side { right: true, coarse: true }))) <- Shift+Right
+Repos(Page(Key(Space))) <- Space
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == Repos, bar

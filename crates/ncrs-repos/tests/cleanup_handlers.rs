@@ -15,7 +15,9 @@ use ncrs_git::{
     ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupRow,
     CleanupTarget, KeepReason, Kept, UndoAction, UndoRecord, UndoSummary,
 };
-use ncrs_repos::{CleanupDone, CleanupMessage, Done, Line, Phase, RepoState, Scan, Split, Ui};
+use ncrs_repos::{
+    update, CleanupDone, CleanupMessage, Done, Line, Phase, RepoState, Scan, Split, Ui,
+};
 
 const NAMES: [&str; 2] = ["alpha", "bravo"];
 
@@ -242,8 +244,15 @@ fn a_result_of_an_earlier_opening_is_dropped() {
     assert!(pane.scan(&repo("alpha")).is_none());
 }
 
-#[test]
-fn undo_takes_a_deletion_back_after_its_pane_was_closed() {
+/// How many tasks another press of undo starts.
+fn undo_starts(fixture: &mut Fixture) -> usize {
+    let tab = &mut **fixture;
+    let undo = ui(Ui::Cleanup(CleanupMessage::Undo));
+    update(&mut tab.state, undo, &tab.ctx).0.units()
+}
+
+/// Both repositories lost a branch that undo can bring back.
+fn deleted() -> Fixture {
     let mut fixture = ready();
     fixture.press("enter tab enter");
     let generation = fixture.state.cleanup_generation;
@@ -261,16 +270,44 @@ fn undo_takes_a_deletion_back_after_its_pane_was_closed() {
             })),
         ))));
     }
+    fixture
+}
+
+fn undone(fixture: &mut Fixture, result: Result<(), String>) {
+    let generation = fixture.state.cleanup_generation;
+    let results = NAMES.map(|name| (repo(name), result.clone())).to_vec();
+    fixture.send(done(Done::Cleanup(CleanupDone::Undone(
+        generation, results,
+    ))));
+}
+
+#[test]
+fn undo_takes_a_deletion_back_after_its_pane_was_closed() {
+    let mut fixture = deleted();
     fixture.press("esc");
     assert!(fixture.state.cleanup.is_none());
     assert!(fixture.state.can_undo_cleanup());
 
-    fixture.send(ui(Ui::Cleanup(CleanupMessage::Undo)));
+    assert_eq!(undo_starts(&mut fixture), 1);
     assert_eq!(pane(&fixture).undos.len(), NAMES.len());
-    fixture.press("esc");
-    let undone = NAMES.map(|name| (repo(name), Ok(()))).to_vec();
-    fixture.send(done(Done::Cleanup(CleanupDone::Undone(generation, undone))));
+    undone(&mut fixture, Ok(()));
+    assert_eq!(pane(&fixture).undone.as_ref().unwrap().branches, 2);
     assert!(!fixture.state.can_undo_cleanup());
+}
+
+#[test]
+fn an_undo_that_runs_is_not_started_again() {
+    let mut fixture = deleted();
+    assert_eq!(undo_starts(&mut fixture), 1);
+    assert_eq!(undo_starts(&mut fixture), 0, "the pane is open");
+    fixture.press("esc");
+    assert_eq!(undo_starts(&mut fixture), 0, "the pane was closed");
+
+    undone(&mut fixture, Err("the disk is gone".to_owned()));
+    assert_eq!(undo_starts(&mut fixture), 1, "it failed, so once more");
+    fixture.press("esc");
+    undone(&mut fixture, Ok(()));
+    assert_eq!(undo_starts(&mut fixture), 0, "all is back");
 }
 
 #[test]
