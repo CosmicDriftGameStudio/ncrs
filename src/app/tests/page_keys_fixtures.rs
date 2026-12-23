@@ -17,8 +17,10 @@ use ncrs_monitor::MonitorMessage;
 use ncrs_notes::store::{Kind, Note, Scan};
 use ncrs_notes::tree::RowKey;
 use ncrs_notes::{KeyMode, Message as NotesMessage};
-use ncrs_repos::{CleanupMessage, Message as ReposMessage, Origin, Reading};
+use ncrs_repos::{CleanupMessage, Done, Message as ReposMessage, Origin, Reading, Ui};
 use ncrs_space_view::Message as SpaceMessage;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::app::tests::support::acceptance_b::trouble_source;
 use crate::app::tests::support::acceptance_d::{confirm_app, decide_app, monitor_app, platz_app};
@@ -572,11 +574,14 @@ fn repos_after(messages: Vec<ReposMessage>) -> App {
             default_branch: Some("main".to_owned()),
             ..Default::default()
         };
-        ReposMessage::SummaryRead(path, Box::new(Reading::Read(Box::new(summary))))
+        ReposMessage::Done(Done::SummaryRead(
+            path,
+            Box::new(Reading::Read(Box::new(summary))),
+        ))
     });
     for message in reads
         .into_iter()
-        .chain([ReposMessage::Down])
+        .chain([repos_key(PageKey::Move(Step::Down))])
         .chain(messages)
     {
         drop(ncrs_repos::update(&mut state, message, &ctx));
@@ -588,6 +593,10 @@ fn repos_after(messages: Vec<ReposMessage>) -> App {
     app
 }
 
+const fn repos_key(key: PageKey) -> ReposMessage {
+    ReposMessage::Page(PageMessage::Key(key))
+}
+
 fn repos_state(app: &App) -> &ncrs_repos::State {
     app.repos.as_ref().unwrap()
 }
@@ -597,19 +606,19 @@ fn repos() -> App {
 }
 
 fn repos_filter() -> App {
-    let app = repos_after(vec![ReposMessage::FocusFilter]);
-    assert!(repos_state(&app).filter_focused);
+    let app = repos_after(vec![repos_key(PageKey::Find)]);
+    assert!(repos_state(&app).filter_focused());
     app
 }
 
 fn repos_menu() -> App {
-    let app = repos_after(vec![ReposMessage::OpenMenuKey]);
+    let app = repos_after(vec![repos_key(PageKey::Menu)]);
     assert!(repos_state(&app).menu_open());
     app
 }
 
 fn repos_clone() -> App {
-    let app = repos_after(vec![ReposMessage::CloneOpen]);
+    let app = repos_after(vec![ReposMessage::Ui(Ui::CloneOpen)]);
     assert!(repos_state(&app).clone.is_some());
     app
 }
@@ -617,31 +626,32 @@ fn repos_clone() -> App {
 fn repos_login() -> App {
     let mut app = repos();
     let job = repos_state(&app).job;
-    drop(app.update_repos(ReposMessage::CredentialAsked(
+    drop(app.update_repos(ReposMessage::Done(Done::CredentialAsked(
         ncrs_git::askpass::AskRequest {
             id: 1,
             job,
             prompt: "Username for 'https://example.invalid': ".to_owned(),
             kind: ncrs_git::askpass::PromptKind::Text,
         },
-    )));
+    ))));
     assert!(repos_state(&app).credential.is_some());
     app
 }
 
 fn repos_cleanup() -> App {
-    let app = repos_after(vec![ReposMessage::Cleanup(CleanupMessage::Open)]);
+    let app = repos_after(vec![ReposMessage::Ui(Ui::Cleanup(CleanupMessage::Open))]);
     assert!(repos_state(&app).cleanup.is_some());
     app
 }
 
 fn repos_bar() -> App {
     let app = repos_after(vec![
-        ReposMessage::Cleanup(CleanupMessage::Open),
-        ReposMessage::SwitchFocus,
-        ReposMessage::SwitchFocus,
+        ReposMessage::Ui(Ui::Cleanup(CleanupMessage::Open)),
+        repos_key(PageKey::NextStop { back: false }),
+        repos_key(PageKey::NextStop { back: false }),
     ]);
-    assert!(repos_state(&app).bar.is_some());
+    let state = repos_state(&app);
+    assert!(state.focus.bar(&ncrs_repos::tab_stops(state)).is_some());
     app
 }
 

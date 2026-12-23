@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use iced::Task;
 use ncrs_git::{
-    cleanup_list, refs, remote_state, remote_tips, CleanupPlan, CleanupReport, CleanupRow,
-    CleanupTarget, Git, RemoteState, UndoRecord,
+    cleanup_list, refs, remote_state, remote_tips, CleanupPlan, CleanupReport, Git, RemoteState,
+    UndoRecord,
 };
 
 use crate::bulk::error_line;
@@ -79,38 +79,6 @@ pub fn scan(generation: u64, path: PathBuf, stop: Arc<AtomicBool>) -> Task<Messa
     )
 }
 
-#[derive(Debug, PartialEq, Eq)]
-struct RemoteDelete {
-    remote: String,
-    branch: String,
-    tip: String,
-}
-
-/// The remote branches of the local ones that went; a branch that stayed keeps its own.
-fn remote_deletes(plan: &CleanupPlan, report: &CleanupReport) -> Vec<RemoteDelete> {
-    let went = |name: &str| {
-        report.rows.iter().any(|row| {
-            row.result.is_ok()
-                && matches!(&row.target, CleanupTarget::Branch(branch) if branch == name)
-        })
-    };
-    plan.worktrees
-        .iter()
-        .map(|worktree| &worktree.branch)
-        .chain(&plan.branches)
-        .filter(|branch| went(&branch.name))
-        .filter_map(|branch| {
-            let tip = branch.remote_tip.clone()?;
-            let (remote, name) = branch.upstream.as_deref()?.split_once('/')?;
-            Some(RemoteDelete {
-                remote: remote.to_owned(),
-                branch: name.to_owned(),
-                tip,
-            })
-        })
-        .collect()
-}
-
 /// Local deletes run with the repository's filters, which `worktree remove`
 /// needs to see a clean folder; only the calls to a remote are unattended, so
 /// one that hangs or asks for a login ends.
@@ -124,15 +92,10 @@ fn delete_blocking(path: &Path, plan: &CleanupPlan) -> Result<CleanupReport, Str
         .map_err(|error| error_line(&error))?;
     if plan.delete_remote {
         let unattended = Git::open_unattended(path);
-        for delete in remote_deletes(plan, &report) {
-            let result = unattended.clone().and_then(|git| {
-                git.delete_remote_branch(&delete.remote, &delete.branch, Some(&delete.tip))
-            });
-            report.rows.push(CleanupRow {
-                target: CleanupTarget::RemoteBranch(format!("{}/{}", delete.remote, delete.branch)),
-                result,
-            });
-        }
+        plan.delete_remote_branches(&mut report, |branch| {
+            let git = unattended.clone()?;
+            git.delete_remote_branch(branch.remote, branch.name, Some(branch.tip))
+        });
     }
     Ok(report)
 }
@@ -175,69 +138,4 @@ pub fn undo(generation: u64, records: Vec<(PathBuf, UndoRecord)>) -> Task<Messag
         },
         move |results| Message::Done(Done::Cleanup(CleanupDone::Undone(generation, results))),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use ncrs_git::{ActionError, CleanupBranch, CleanupReason, CleanupWorktree};
-
-    fn branch(name: &str) -> CleanupBranch {
-        CleanupBranch {
-            name: name.to_owned(),
-            sha: "abc".to_owned(),
-            reason: CleanupReason::InDefault,
-            upstream: Some(format!("origin/{name}")),
-            tip_time: 0,
-            remote_tip: Some("def".to_owned()),
-        }
-    }
-
-    fn row(name: &str, result: Result<(), ActionError>) -> CleanupRow {
-        CleanupRow {
-            target: CleanupTarget::Branch(name.to_owned()),
-            result,
-        }
-    }
-
-    #[test]
-    fn a_branch_that_stayed_keeps_its_remote_branch() {
-        let plan = CleanupPlan {
-            branches: vec![
-                branch("gone"),
-                branch("moved"),
-                CleanupBranch {
-                    remote_tip: None,
-                    ..branch("not-proven")
-                },
-            ],
-            worktrees: vec![CleanupWorktree {
-                path: PathBuf::from("/code/kept"),
-                branch: branch("in-kept-worktree"),
-                ignored_files: Vec::new(),
-            }],
-            delete_remote: true,
-        };
-        let report = CleanupReport {
-            rows: vec![
-                row("gone", Ok(())),
-                row(
-                    "moved",
-                    Err(ActionError::Other {
-                        git_output: "moved changed since the scan".to_owned(),
-                    }),
-                ),
-                row("not-proven", Ok(())),
-            ],
-            undo: None,
-        };
-        assert_eq!(
-            remote_deletes(&plan, &report),
-            [RemoteDelete {
-                remote: "origin".to_owned(),
-                branch: "gone".to_owned(),
-                tip: "def".to_owned(),
-            }]
-        );
-    }
 }

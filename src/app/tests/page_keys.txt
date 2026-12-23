@@ -1324,35 +1324,40 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Bulk(Both)) <- Cmd+Shift+j
-Repos(Bulk(Fetch)) <- Cmd+Shift+e
-Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
-Repos(Bulk(Push)) <- Cmd+Shift+u
-Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
-Repos(Cleanup(Undo)) <- Cmd+Shift+y
-Repos(Down) <- Down
-Repos(Enter) <- Enter
-Repos(Escape) <- Escape, Shift+Escape
-Repos(ExtendDown) <- Shift+Down
-Repos(ExtendLeft) <- Shift+Left
-Repos(ExtendRight) <- Shift+Right
-Repos(ExtendUp) <- Shift+Up
-Repos(First) <- Home
-Repos(FocusFilter) <- /
-Repos(Last) <- End
-Repos(Left) <- Left
-Repos(Mark) <- Space
-Repos(MarkAll) <- Cmd+a
-Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
-Repos(PageDown) <- PageDown
-Repos(PageUp) <- PageUp
-Repos(RemoveAtCursor) <- Delete
-Repos(RetryFailed) <- Cmd+r
-Repos(Right) <- Right
-Repos(SwitchFocus) <- Tab, Shift+Tab
-Repos(ToggleFavouriteAtCursor) <- *
-Repos(Up) <- Up
-nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+Repos(Page(Key(Enter))) <- Enter
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+Repos(Page(Key(Extend(Down)))) <- Shift+Down
+Repos(Page(Key(Extend(First)))) <- Shift+Home
+Repos(Page(Key(Extend(Last)))) <- Shift+End
+Repos(Page(Key(Extend(PageDown)))) <- Shift+PageDown
+Repos(Page(Key(Extend(PageUp)))) <- Shift+PageUp
+Repos(Page(Key(Extend(Up)))) <- Shift+Up
+Repos(Page(Key(Find))) <- /, Cmd+f
+Repos(Page(Key(MarkAll))) <- Cmd+a
+Repos(Page(Key(Menu))) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(Page(Key(Move(Down)))) <- Down
+Repos(Page(Key(Move(First)))) <- Home
+Repos(Page(Key(Move(Last)))) <- End
+Repos(Page(Key(Move(PageDown)))) <- PageDown
+Repos(Page(Key(Move(PageUp)))) <- PageUp
+Repos(Page(Key(Move(Up)))) <- Up
+Repos(Page(Key(NextStop { back: false }))) <- Tab
+Repos(Page(Key(NextStop { back: true }))) <- Shift+Tab
+Repos(Page(Key(Side { right: false, coarse: false }))) <- Left
+Repos(Page(Key(Side { right: false, coarse: true }))) <- Shift+Left
+Repos(Page(Key(Side { right: true, coarse: false }))) <- Right
+Repos(Page(Key(Side { right: true, coarse: true }))) <- Shift+Right
+Repos(Page(Key(Space))) <- Space
+Repos(Ui(AtCursor(Favourite))) <- *
+Repos(Ui(AtCursor(Remove))) <- Delete
+Repos(Ui(Bulk(Both))) <- Cmd+Shift+j
+Repos(Ui(Bulk(Fetch))) <- Cmd+Shift+e
+Repos(Ui(Bulk(PullFastForward))) <- Cmd+Shift+l
+Repos(Ui(Bulk(Push))) <- Cmd+Shift+u
+Repos(Ui(Bulk(SwitchToDefault))) <- Cmd+Shift+o
+Repos(Ui(Cleanup(Undo))) <- Cmd+Shift+y
+Repos(Ui(RetryFailed)) <- Cmd+r
+nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == Repos, filter
@@ -1365,12 +1370,16 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Down) <- Down
-Repos(Escape) <- Escape, Shift+Escape
-Repos(FilterSubmitted) <- Enter
-Repos(Up) <- Up
-captured: Repos(Escape) <- Escape, Shift+Escape
-nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+Repos(Page(Key(Enter))) <- Enter
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+Repos(Page(Key(Move(Down)))) <- Down
+Repos(Page(Key(Move(PageDown)))) <- PageDown
+Repos(Page(Key(Move(PageUp)))) <- PageUp
+Repos(Page(Key(Move(Up)))) <- Up
+Repos(Page(Key(NextStop { back: false }))) <- Tab
+Repos(Page(Key(NextStop { back: true }))) <- Shift+Tab
+captured: Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- true
 
 == Repos, row menu
@@ -1383,11 +1392,23 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Escape) <- Escape, Shift+Escape
-Repos(MenuDown) <- Down
-Repos(MenuEnter) <- Enter, Space
-Repos(MenuUp) <- Up
-nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+Repos(Page(Key(Enter))) <- Enter
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+Repos(Page(Key(Menu))) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(Page(Key(Move(Down)))) <- Down
+Repos(Page(Key(Move(First)))) <- Home
+Repos(Page(Key(Move(Last)))) <- End
+Repos(Page(Key(Move(PageDown)))) <- PageDown
+Repos(Page(Key(Move(PageUp)))) <- PageUp
+Repos(Page(Key(Move(Up)))) <- Up
+Repos(Page(Key(NextStop { back: false }))) <- Tab
+Repos(Page(Key(NextStop { back: true }))) <- Shift+Tab
+Repos(Page(Key(Side { right: false, coarse: false }))) <- Left
+Repos(Page(Key(Side { right: false, coarse: true }))) <- Shift+Left
+Repos(Page(Key(Side { right: true, coarse: false }))) <- Right
+Repos(Page(Key(Side { right: true, coarse: true }))) <- Shift+Right
+Repos(Page(Key(Space))) <- Space
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == Repos, clone dialog
@@ -1400,12 +1421,9 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Down) <- Down
-Repos(Escape) <- Escape, Shift+Escape
-Repos(FilterSubmitted) <- Enter
-Repos(Up) <- Up
-captured: Repos(Escape) <- Escape, Shift+Escape
-nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+captured: Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- true
 
 == Repos, login dialog
@@ -1418,36 +1436,10 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Bulk(Both)) <- Cmd+Shift+j
-Repos(Bulk(Fetch)) <- Cmd+Shift+e
-Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
-Repos(Bulk(Push)) <- Cmd+Shift+u
-Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
-Repos(Cleanup(Undo)) <- Cmd+Shift+y
-Repos(Down) <- Down
-Repos(Enter) <- Enter
-Repos(Escape) <- Escape, Shift+Escape
-Repos(ExtendDown) <- Shift+Down
-Repos(ExtendLeft) <- Shift+Left
-Repos(ExtendRight) <- Shift+Right
-Repos(ExtendUp) <- Shift+Up
-Repos(First) <- Home
-Repos(FocusFilter) <- /
-Repos(Last) <- End
-Repos(Left) <- Left
-Repos(Mark) <- Space
-Repos(MarkAll) <- Cmd+a
-Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
-Repos(PageDown) <- PageDown
-Repos(PageUp) <- PageUp
-Repos(RemoveAtCursor) <- Delete
-Repos(RetryFailed) <- Cmd+r
-Repos(Right) <- Right
-Repos(SwitchFocus) <- Tab, Shift+Tab
-Repos(ToggleFavouriteAtCursor) <- *
-Repos(Up) <- Up
-nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
-text field has the keys <- false
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+captured: Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Enter, Shift+Enter, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+text field has the keys <- true
 
 == Repos, clean-up pane
 CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
@@ -1459,35 +1451,40 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Bulk(Both)) <- Cmd+Shift+j
-Repos(Bulk(Fetch)) <- Cmd+Shift+e
-Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
-Repos(Bulk(Push)) <- Cmd+Shift+u
-Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
-Repos(Cleanup(Undo)) <- Cmd+Shift+y
-Repos(Down) <- Down
-Repos(Enter) <- Enter
-Repos(Escape) <- Escape, Shift+Escape
-Repos(ExtendDown) <- Shift+Down
-Repos(ExtendLeft) <- Shift+Left
-Repos(ExtendRight) <- Shift+Right
-Repos(ExtendUp) <- Shift+Up
-Repos(First) <- Home
-Repos(FocusFilter) <- /
-Repos(Last) <- End
-Repos(Left) <- Left
-Repos(Mark) <- Space
-Repos(MarkAll) <- Cmd+a
-Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
-Repos(PageDown) <- PageDown
-Repos(PageUp) <- PageUp
-Repos(RemoveAtCursor) <- Delete
-Repos(RetryFailed) <- Cmd+r
-Repos(Right) <- Right
-Repos(SwitchFocus) <- Tab, Shift+Tab
-Repos(ToggleFavouriteAtCursor) <- *
-Repos(Up) <- Up
-nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+Repos(Page(Key(Enter))) <- Enter
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+Repos(Page(Key(Extend(Down)))) <- Shift+Down
+Repos(Page(Key(Extend(First)))) <- Shift+Home
+Repos(Page(Key(Extend(Last)))) <- Shift+End
+Repos(Page(Key(Extend(PageDown)))) <- Shift+PageDown
+Repos(Page(Key(Extend(PageUp)))) <- Shift+PageUp
+Repos(Page(Key(Extend(Up)))) <- Shift+Up
+Repos(Page(Key(Find))) <- /, Cmd+f
+Repos(Page(Key(MarkAll))) <- Cmd+a
+Repos(Page(Key(Menu))) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(Page(Key(Move(Down)))) <- Down
+Repos(Page(Key(Move(First)))) <- Home
+Repos(Page(Key(Move(Last)))) <- End
+Repos(Page(Key(Move(PageDown)))) <- PageDown
+Repos(Page(Key(Move(PageUp)))) <- PageUp
+Repos(Page(Key(Move(Up)))) <- Up
+Repos(Page(Key(NextStop { back: false }))) <- Tab
+Repos(Page(Key(NextStop { back: true }))) <- Shift+Tab
+Repos(Page(Key(Side { right: false, coarse: false }))) <- Left
+Repos(Page(Key(Side { right: false, coarse: true }))) <- Shift+Left
+Repos(Page(Key(Side { right: true, coarse: false }))) <- Right
+Repos(Page(Key(Side { right: true, coarse: true }))) <- Shift+Right
+Repos(Page(Key(Space))) <- Space
+Repos(Ui(AtCursor(Favourite))) <- *
+Repos(Ui(AtCursor(Remove))) <- Delete
+Repos(Ui(Bulk(Both))) <- Cmd+Shift+j
+Repos(Ui(Bulk(Fetch))) <- Cmd+Shift+e
+Repos(Ui(Bulk(PullFastForward))) <- Cmd+Shift+l
+Repos(Ui(Bulk(Push))) <- Cmd+Shift+u
+Repos(Ui(Bulk(SwitchToDefault))) <- Cmd+Shift+o
+Repos(Ui(Cleanup(Undo))) <- Cmd+Shift+y
+Repos(Ui(RetryFailed)) <- Cmd+r
+nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == Repos, bar
@@ -1500,35 +1497,40 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-Repos(Bulk(Both)) <- Cmd+Shift+j
-Repos(Bulk(Fetch)) <- Cmd+Shift+e
-Repos(Bulk(PullFastForward)) <- Cmd+Shift+l
-Repos(Bulk(Push)) <- Cmd+Shift+u
-Repos(Bulk(SwitchToDefault)) <- Cmd+Shift+o
-Repos(Cleanup(Undo)) <- Cmd+Shift+y
-Repos(Down) <- Down
-Repos(Enter) <- Enter
-Repos(Escape) <- Escape, Shift+Escape
-Repos(ExtendDown) <- Shift+Down
-Repos(ExtendLeft) <- Shift+Left
-Repos(ExtendRight) <- Shift+Right
-Repos(ExtendUp) <- Shift+Up
-Repos(First) <- Home
-Repos(FocusFilter) <- /
-Repos(Last) <- End
-Repos(Left) <- Left
-Repos(Mark) <- Space
-Repos(MarkAll) <- Cmd+a
-Repos(OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
-Repos(PageDown) <- PageDown
-Repos(PageUp) <- PageUp
-Repos(RemoveAtCursor) <- Delete
-Repos(RetryFailed) <- Cmd+r
-Repos(Right) <- Right
-Repos(SwitchFocus) <- Tab, Shift+Tab
-Repos(ToggleFavouriteAtCursor) <- *
-Repos(Up) <- Up
-nothing <- Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
+Repos(Page(Key(Enter))) <- Enter
+Repos(Page(Key(Escape))) <- Escape, Shift+Escape
+Repos(Page(Key(Extend(Down)))) <- Shift+Down
+Repos(Page(Key(Extend(First)))) <- Shift+Home
+Repos(Page(Key(Extend(Last)))) <- Shift+End
+Repos(Page(Key(Extend(PageDown)))) <- Shift+PageDown
+Repos(Page(Key(Extend(PageUp)))) <- Shift+PageUp
+Repos(Page(Key(Extend(Up)))) <- Shift+Up
+Repos(Page(Key(Find))) <- /, Cmd+f
+Repos(Page(Key(MarkAll))) <- Cmd+a
+Repos(Page(Key(Menu))) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+Repos(Page(Key(Move(Down)))) <- Down
+Repos(Page(Key(Move(First)))) <- Home
+Repos(Page(Key(Move(Last)))) <- End
+Repos(Page(Key(Move(PageDown)))) <- PageDown
+Repos(Page(Key(Move(PageUp)))) <- PageUp
+Repos(Page(Key(Move(Up)))) <- Up
+Repos(Page(Key(NextStop { back: false }))) <- Tab
+Repos(Page(Key(NextStop { back: true }))) <- Shift+Tab
+Repos(Page(Key(Side { right: false, coarse: false }))) <- Left
+Repos(Page(Key(Side { right: false, coarse: true }))) <- Shift+Left
+Repos(Page(Key(Side { right: true, coarse: false }))) <- Right
+Repos(Page(Key(Side { right: true, coarse: true }))) <- Shift+Right
+Repos(Page(Key(Space))) <- Space
+Repos(Ui(AtCursor(Favourite))) <- *
+Repos(Ui(AtCursor(Remove))) <- Delete
+Repos(Ui(Bulk(Both))) <- Cmd+Shift+j
+Repos(Ui(Bulk(Fetch))) <- Cmd+Shift+e
+Repos(Ui(Bulk(PullFastForward))) <- Cmd+Shift+l
+Repos(Ui(Bulk(Push))) <- Cmd+Shift+u
+Repos(Ui(Bulk(SwitchToDefault))) <- Cmd+Shift+o
+Repos(Ui(Cleanup(Undo))) <- Cmd+Shift+y
+Repos(Ui(RetryFailed)) <- Cmd+r
+nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, 1, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+p, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == Space, list

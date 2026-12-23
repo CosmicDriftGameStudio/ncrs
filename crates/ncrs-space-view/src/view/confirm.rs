@@ -270,7 +270,7 @@ pub fn dialog<'a>(
                 Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
             ),
             confirm: ConfirmButton {
-                label: ask.confirm_label.clone(),
+                label: ask.confirm_label(ctx.lang),
                 key: Some(ctx.keys.label(delete_key)).filter(|label| !label.is_empty()),
             },
             tone: Tone::Danger,

@@ -11,6 +11,7 @@
 mod common;
 
 use common::{done, fixture, read, repo, shown, summary, ui, with_worktree, Fixture};
+use ncrs_config::repos::ReposSettings;
 use ncrs_repos::{Action, BulkAction, Done, Outcome, RepoStop, Ui};
 use ncrs_ui_kit::page::list_page::PageMessage;
 
@@ -50,6 +51,13 @@ fn a_run_on_one_row_leaves_the_list_as_it_is_and_the_result_lies_at_the_row() {
     assert_eq!(run.result(&repo("alpha")), None);
 }
 
+fn remembers(fixture: &Fixture, show_worktrees: bool) -> Vec<Action> {
+    vec![Action::SettingsChanged(ReposSettings {
+        show_worktrees,
+        ..fixture.ctx.settings.clone()
+    })]
+}
+
 #[test]
 fn switching_the_worktrees_off_drops_their_rows_and_moves_the_cursor_to_the_repo() {
     let mut fixture = with_worktrees();
@@ -71,13 +79,13 @@ fn switching_the_worktrees_off_drops_their_rows_and_moves_the_cursor_to_the_repo
 
     let switched_off = fixture.send(ui(Ui::ShowWorktreesToggled));
 
-    assert_eq!(switched_off, vec![Action::ShowWorktreesChanged(false)]);
+    assert_eq!(switched_off, remembers(&fixture, false));
     assert_eq!(worktree_rows(&fixture), 0);
     assert_eq!(shown(&fixture.state).len(), NAMES.len());
     assert_eq!(fixture.state.cursor(), Some(repo("bravo")));
 
     let switched_on = fixture.send(ui(Ui::ShowWorktreesToggled));
-    assert_eq!(switched_on, vec![Action::ShowWorktreesChanged(true)]);
+    assert_eq!(switched_on, remembers(&fixture, true));
     assert_eq!(worktree_rows(&fixture), 1);
 }
 

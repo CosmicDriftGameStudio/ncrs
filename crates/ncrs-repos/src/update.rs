@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::time::{Duration, UNIX_EPOCH};
 
 use iced::{Size, Task};
+use ncrs_config::repos::ReposSettings;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
 use ncrs_ui_kit::page::list_model::Stop;
@@ -73,13 +74,7 @@ fn refresh(state: &mut State, ctx: &Ctx) -> Task<Message> {
         return Task::none();
     }
     state.refreshed_at = Some(ctx.now);
-    let paths: Vec<PathBuf> = state
-        .store
-        .repos
-        .iter()
-        .map(|entry| entry.path.clone())
-        .collect();
-    for path in paths {
+    for path in state.store.paths() {
         enqueue_read(state, path);
     }
     pump_reads(state, ctx)
@@ -389,13 +384,15 @@ fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
         }
         return quiet(Task::none());
     }
-    if state.page.mode() != KeyMode::List {
-        return list(state, PageMessage::Key(key), ctx);
-    }
+    let left = match (state.page.mode(), key) {
+        (KeyMode::List, _) => Task::none(),
+        (KeyMode::Field, PageKey::NextStop { .. }) => state.page.shut().map(Message::Page),
+        _ => return list(state, PageMessage::Key(key), ctx),
+    };
     let stops = tab_stops(state);
     match state.focus.key(key, &stops) {
         BarKey::NotMine => {}
-        BarKey::Done => return quiet(Task::none()),
+        BarKey::Done => return quiet(left),
         BarKey::Split(message) => return pane_split(state, message, ctx),
     }
     match key {
@@ -421,12 +418,15 @@ fn column_split(state: &mut State, message: SplitMessage<RepoColumn>, ctx: &Ctx)
     let resized = state.split.update(message, |column| {
         crate::resize::pane_of(column, &ctx.settings, ctx.window_width, cleanup_room)
     });
-    let widths = resized.map(|split| crate::resize::widths_after(split, ctx.settings.columns));
-    let actions = widths.map(Action::ColumnsResized).into_iter().collect();
+    let changed = resized.map(|split| ReposSettings {
+        columns: crate::resize::widths_after(split, ctx.settings.columns),
+        ..ctx.settings.clone()
+    });
+    let actions = changed.map(Action::SettingsChanged).into_iter().collect();
     (Task::none(), actions)
 }
 
-fn toggle_worktrees(state: &mut State) -> Outcome {
+fn toggle_worktrees(state: &mut State, ctx: &Ctx) -> Outcome {
     let owner_of_worktree = state
         .cursor()
         .and_then(|path| state.row(&path))
@@ -438,7 +438,10 @@ fn toggle_worktrees(state: &mut State) -> Outcome {
     }
     (
         state.page.into_view().map(Message::Page),
-        vec![Action::ShowWorktreesChanged(state.show_worktrees)],
+        vec![Action::SettingsChanged(ReposSettings {
+            show_worktrees: state.show_worktrees,
+            ..ctx.settings.clone()
+        })],
     )
 }
 
@@ -482,7 +485,7 @@ fn ui(state: &mut State, incoming: Ui, ctx: &Ctx) -> Outcome {
         Ui::OpenTerminal(path) => actions.push(Action::OpenTerminal(path)),
         Ui::CopyPath(path) => actions.push(Action::CopyPath(path)),
         Ui::OnlyNeedingActionToggled => state.only_needing_action = !state.only_needing_action,
-        Ui::ShowWorktreesToggled => return toggle_worktrees(state),
+        Ui::ShowWorktreesToggled => return toggle_worktrees(state, ctx),
         Ui::ScanNow => {
             state.scan_again = false;
             if let Some(flag) = &state.scanning {

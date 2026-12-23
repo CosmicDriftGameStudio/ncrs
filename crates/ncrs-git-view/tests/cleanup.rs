@@ -105,6 +105,14 @@ fn the_list_comes_with_everything_ticked_and_the_remote_off() {
     assert_eq!(shown.phase, Phase::Ready);
     assert_eq!(shown.ticked.len(), 3);
     assert!(!shown.delete_remote);
+    let with_remote = CleanupDialog {
+        delete_remote: true,
+        ..shown.clone()
+    };
+    assert_eq!(
+        shown.remote_count(),
+        with_remote.plan().remote_branches().count()
+    );
     assert_eq!(state.actions.busy, None);
 }
 

@@ -41,7 +41,7 @@ pub struct Ctx {
     /// The sizes of the clean-up pane and the log the user dragged to.
     pub panes: SavedPanes,
     /// `[keys.repos]` applied, and the keymap of the app: the menu shows both.
-    pub keys: ReposKeys,
+    pub keys: Arc<ReposKeys>,
     pub keymap: Arc<Keymap>,
 }
 
@@ -60,7 +60,7 @@ impl Ctx {
             window_width: STANDARD_WINDOW_WIDTH,
             window_height: STANDARD_WINDOW_HEIGHT,
             panes: SavedPanes::default(),
-            keys: ReposKeys::default(),
+            keys: Arc::default(),
             keymap: Arc::default(),
         }
     }

@@ -289,6 +289,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .width(Length::Fill)
         .into()
     };
+    let has_cleanable = !is_run && !groups.is_empty();
     column![
         header,
         scrolling_list(
@@ -297,17 +298,14 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             Padding::from([0.0, spacing::PAGE_INSET]),
             Message::Page
         ),
-        footnote(is_run, state, ctx),
+        has_cleanable.then(|| footnote(state, ctx)),
     ]
     .height(Length::Fill)
     .into()
 }
 
 /// The note under the list, cut with `…` where the list is too narrow for it.
-fn footnote<'a>(is_run: bool, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    if is_run {
-        return iced::widget::Space::new().into();
-    }
+fn footnote<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let list_width = ctx.window.width
         - Layout::of(state, ctx.window, ctx.panes)
             .cleanup_room()

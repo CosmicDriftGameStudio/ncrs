@@ -91,16 +91,9 @@ impl Picked {
 
     fn into_dialog(self, kind: ConfirmKind, ctx: &Ctx) -> ConfirmState {
         let unknown_use = !ctx.processes_known && self.runs_something();
-        let mut ask = ConfirmState::new(kind, self.safe, self.worktrees, unknown_use, ctx.lang)
-            .with_held_and_own(
-                self.in_use,
-                self.in_use_worktrees,
-                self.holders,
-                self.own,
-                ctx.lang,
-            );
+        let mut ask = ConfirmState::new(kind, self.safe, self.worktrees, unknown_use)
+            .with_held_and_own(self.in_use, self.in_use_worktrees, self.holders, self.own);
         ask.with_worktrees = ask.offers_worktrees(ctx.store_build);
-        ask.refresh_label(ctx.lang);
         ask
     }
 }

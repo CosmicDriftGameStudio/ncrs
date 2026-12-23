@@ -284,14 +284,12 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 } else if confirm.asks_about_in_use() {
                     confirm.with_in_use = !confirm.with_in_use;
                 }
-                confirm.refresh_label(ctx.lang);
             }
             nothing()
         }
         Message::ConfirmInUseToggled => {
             if let Some(confirm) = state.confirm.as_mut().filter(|c| c.asks_about_in_use()) {
                 confirm.with_in_use = !confirm.with_in_use;
-                confirm.refresh_label(ctx.lang);
             }
             nothing()
         }

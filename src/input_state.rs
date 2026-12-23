@@ -629,10 +629,7 @@ mod tests {
                 });
             }),
             ("repos", |input| {
-                input.page = Some(KeyPage::Repos {
-                    text: true,
-                    menu: false,
-                });
+                input.page = Some(KeyPage::Repos(ncrs_ui_kit::page::keys::KeyMode::Field));
             }),
             ("mail", |input| {
                 input.page = Some(KeyPage::Mail(ncrs_mail_view::KeyMode {

@@ -337,30 +337,21 @@ impl Cleanup {
         (entries, repos)
     }
 
-    /// What `plan_for` would delete from a remote: ticked branches that are in
-    /// the default branch and have a remote branch. The count, and the remote.
+    /// What the box for the remote adds to the deletion when it is ticked: how many branches, and
+    /// the remote of the first.
     pub fn remote_candidates(&self) -> (usize, Option<String>) {
-        let mut count = 0;
-        let mut remote = None;
-        for repo in self.offering() {
-            let Some(plan) = self.plan_for(repo) else {
-                continue;
-            };
-            let branches = plan
-                .branches
-                .iter()
-                .chain(plan.worktrees.iter().map(|found| &found.branch));
-            for branch in branches.filter(|branch| branch.remote_tip.is_some()) {
-                if let Some(name) = &branch.upstream {
-                    count += 1;
-                    remote.get_or_insert_with(|| {
-                        name.split_once('/')
-                            .map_or(name.clone(), |(first, _)| first.to_owned())
-                    });
-                }
-            }
-        }
-        (count, remote)
+        let plans: Vec<CleanupPlan> = self
+            .offering()
+            .into_iter()
+            .filter_map(|repo| self.plan_for(repo))
+            .map(|plan| CleanupPlan {
+                delete_remote: true,
+                ..plan
+            })
+            .collect();
+        let mut branches = plans.iter().flat_map(CleanupPlan::remote_branches);
+        let first = branches.next().map(|branch| branch.remote.to_owned());
+        (usize::from(first.is_some()) + branches.count(), first)
     }
 
     /// What is ticked in `repo`; none when nothing is.

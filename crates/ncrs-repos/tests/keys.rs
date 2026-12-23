@@ -89,6 +89,18 @@ fn escape_takes_one_layer_for_each_press_and_closes_the_tab_last() {
 }
 
 #[test]
+fn tab_out_of_the_filter_goes_to_the_next_area() {
+    let mut fixture = fixture(&NAMES, 1);
+    fixture.press("/ tab");
+    assert_eq!(fixture.state.key_mode(), KeyMode::List);
+    assert_eq!(bar(&fixture.state), None);
+    fixture.send(ui(Ui::Cleanup(CleanupMessage::Open)));
+    fixture.press("/ tab");
+    assert_eq!(fixture.state.key_mode(), KeyMode::List);
+    assert_eq!(bar(&fixture.state), Some(Split::Cleanup));
+}
+
+#[test]
 fn escape_closes_the_clean_up_pane_after_the_filter_and_before_the_tab() {
     let mut fixture = fixture(&NAMES, 1);
     fixture.page(PageMessage::Typed("al".to_owned()));

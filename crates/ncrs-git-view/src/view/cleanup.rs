@@ -228,19 +228,11 @@ pub fn question<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let plan = dialog.plan();
-    // A worktree takes its branch along, on the server too.
-    let on_server = plan
-        .worktrees
-        .iter()
-        .map(|worktree| &worktree.branch)
-        .chain(&plan.branches)
-        .filter(|branch| plan.delete_remote && branch.remote_tip.is_some())
-        .count();
     let goes = CleanupNumbers {
         repos: 1,
         branches: plan.branches.len(),
         worktrees: plan.worktrees.len(),
-        on_server,
+        on_server: plan.remote_branches().count(),
     };
     let answer = |is_yes| {
         if is_yes {
