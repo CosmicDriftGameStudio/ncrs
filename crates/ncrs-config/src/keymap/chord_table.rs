@@ -2,6 +2,8 @@
 //! chords an action holds once the overrides of the file are applied. The tab
 //! names its actions and ships the default chords; the rules are the same.
 
+use std::marker::PhantomData;
+
 use super::*;
 
 use iced_core::keyboard::key::Named;
@@ -30,49 +32,83 @@ pub struct ChordTableError {
     pub reason: String,
 }
 
-/// What a tab says about its actions, by their place in its list.
-#[derive(Debug, Clone, Copy)]
-pub struct TabActions<'a> {
-    /// `[keys.<tab>]`, for the messages.
-    pub table: &'a str,
-    pub place_of: fn(&str) -> Option<usize>,
-    pub name_of: fn(usize) -> &'static str,
+/// What a tab says about its actions; [`tab_shortcuts!`](crate::tab_shortcuts)
+/// writes it from one row per action.
+pub trait TabShortcut: Copy + PartialEq + std::fmt::Debug + 'static {
+    /// The table in the config: `[keys.<TABLE>]`.
+    const TABLE: &'static str;
     /// Names earlier versions accepted: a file that still lists one loads, the line binds nothing.
-    pub retired: &'a [&'a str],
+    const RETIRED: &'static [&'static str];
+    /// A symbol that needs Shift on some layouts (`*`, `/`) counts with or without it.
+    const SYMBOLS_WITH_SHIFT: bool;
+    /// Only the keys the user rebinds are checked against the keys of the app.
+    const ONLY_REBOUND_CLASH: bool;
+    const ALL: &'static [Self];
+
+    /// The name of the action in `[keys.<TABLE>]`.
+    fn name(self) -> &'static str;
+    /// The keys it ships with, written as in the config; bare letters count here.
+    fn default_keys(self) -> &'static [&'static str];
+    /// The name in the command list; `None` for a movement that is not a command.
+    fn text(self) -> Option<Msg>;
+    /// The default key means the same to the whole app, or only counts where
+    /// the app's does not: the check against the app keymap skips it.
+    fn shares_an_app_key(self) -> bool;
 }
 
-/// The chords of every action of a tab, the first one of an action is the one
-/// shown.
+/// The chords of every action of a tab once `[keys.<tab>]` is applied, the
+/// first one of an action is the one shown.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ChordTable {
+pub struct ShortcutKeys<S> {
+    /// In the order of `S::ALL`.
     chords: Vec<Vec<Chord>>,
+    shortcuts: PhantomData<S>,
 }
 
-impl ChordTable {
-    /// One list of chords per action, in the order of the tab's actions.
-    pub fn new(chords: Vec<Vec<Chord>>) -> Self {
-        Self { chords }
+impl<S: TabShortcut> Default for ShortcutKeys<S> {
+    fn default() -> Self {
+        Self::defaults_for(cfg!(target_os = "macos"))
+    }
+}
+
+impl<S: TabShortcut> ShortcutKeys<S> {
+    /// The keys the actions ship with on a Mac (`mac`) or elsewhere, whatever
+    /// this binary runs on.
+    pub fn defaults_for(mac: bool) -> Self {
+        let chords = S::ALL.iter().map(|shortcut| {
+            shortcut
+                .default_keys()
+                .iter()
+                // A row that does not parse fails the tests of its table.
+                .filter_map(|text| read_chord(text, mac).ok())
+                .map(|binding| (binding.modifiers, binding.key))
+                .collect()
+        });
+        Self {
+            chords: chords.collect(),
+            shortcuts: PhantomData,
+        }
     }
 
-    /// These chords with the actions of `overrides` rebound: a named action
-    /// loses its default key and gets exactly the listed ones, `[]` leaves it
-    /// without a key. Two actions on one key are refused.
-    pub fn with_overrides(
-        mut self,
-        overrides: &[KeyOverride],
-        actions: &TabActions<'_>,
-    ) -> Result<Self, ChordTableError> {
+    /// The default keys with the actions of `overrides` rebound: a named
+    /// action loses its default key and gets exactly the listed ones, `[]`
+    /// leaves it without a key. Two actions on one key are refused.
+    pub fn with_overrides(overrides: &[KeyOverride], mac: bool) -> Result<Self, ChordTableError> {
+        let mut keys = Self::defaults_for(mac);
         let mut rebound: Vec<Option<usize>> = Vec::new();
         for (place, entry) in overrides.iter().enumerate() {
-            if actions.retired.contains(&entry.action.as_str()) {
+            if S::RETIRED.contains(&entry.action.as_str()) {
                 rebound.push(None);
                 continue;
             }
-            let index = (actions.place_of)(&entry.action).ok_or_else(|| ChordTableError {
-                place,
-                reason: format!("unknown action {:?}", entry.action),
-            })?;
-            if let Some(slot) = self.chords.get_mut(index) {
+            let index = S::ALL
+                .iter()
+                .position(|shortcut| shortcut.name() == entry.action)
+                .ok_or_else(|| ChordTableError {
+                    place,
+                    reason: format!("unknown action {:?}", entry.action),
+                })?;
+            if let Some(slot) = keys.chords.get_mut(index) {
                 slot.clone_from(&entry.chords);
             }
             rebound.push(Some(index));
@@ -82,48 +118,174 @@ impl ChordTable {
                 continue;
             };
             for chord in &entry.chords {
-                let holder = (0..self.chords.len())
-                    .find(|other| *other != index && self.holds(*other, chord));
-                if let Some(other) = holder {
+                let holder = S::ALL
+                    .iter()
+                    .enumerate()
+                    .find(|(other, shortcut)| *other != index && keys.holds(**shortcut, chord));
+                if let Some((_, other)) = holder {
                     return Err(ChordTableError {
                         place,
-                        reason: format!(
-                            "already bound to {} in [keys.{}]",
-                            (actions.name_of)(other),
-                            actions.table
-                        ),
+                        reason: format!("already bound to {} in [keys.{}]", other.name(), S::TABLE),
                     });
                 }
             }
         }
-        Ok(self)
+        Ok(keys)
     }
 
-    fn holds(&self, index: usize, chord: &Chord) -> bool {
-        self.chords(index)
+    fn holds(&self, shortcut: S, chord: &Chord) -> bool {
+        self.chords(shortcut)
             .iter()
             .any(|(held, key)| *held == chord.0 && same_key(key, &chord.1))
     }
 
     /// The keys of one action, the one shown first.
-    pub fn chords(&self, index: usize) -> &[Chord] {
-        self.chords.get(index).map_or(&[], Vec::as_slice)
+    pub fn chords(&self, shortcut: S) -> &[Chord] {
+        S::ALL
+            .iter()
+            .position(|known| *known == shortcut)
+            .and_then(|index| self.chords.get(index))
+            .map_or(&[], Vec::as_slice)
     }
 
-    /// The first action that holds the press.
-    pub fn pressed(&self, key: &Key, modifiers: Modifiers) -> Option<usize> {
-        let chord = (modifiers, key.clone());
-        (0..self.chords.len()).find(|index| self.holds(*index, &chord))
+    /// The action a press stands for.
+    pub fn pressed(&self, key: &Key, modifiers: Modifiers) -> Option<S> {
+        let find = |held: Modifiers| {
+            let chord = (held, key.clone());
+            S::ALL
+                .iter()
+                .copied()
+                .find(|shortcut| self.holds(*shortcut, &chord))
+        };
+        find(modifiers).or_else(|| {
+            let is_symbol =
+                matches!(key, Key::Character(text) if text.chars().all(|c| !c.is_alphanumeric()));
+            (S::SYMBOLS_WITH_SHIFT && is_symbol && modifiers == Modifiers::SHIFT)
+                .then(|| find(Modifiers::empty()))
+                .flatten()
+        })
     }
 
     /// The first key of the action as this platform spells it: `⇧⌘E` on a
     /// Mac, `Ctrl+Shift+E` elsewhere; empty for an action without a key.
-    pub fn label(&self, index: usize) -> String {
-        self.chords(index)
+    pub fn label(&self, shortcut: S) -> String {
+        self.chords(shortcut)
             .first()
-            .map(|(held, key)| chord_label(*held, key))
-            .unwrap_or_default()
+            .map_or_else(String::new, |(held, key)| chord_label(*held, key))
     }
+
+    /// Every action that is a command, with its text and key. The place in the
+    /// list is what [`Self::command_at`] takes.
+    pub fn commands(&self, lang: Language) -> Vec<(String, String)> {
+        S::ALL
+            .iter()
+            .filter_map(|&shortcut| {
+                let label = lang.text(shortcut.text()?).to_owned();
+                Some((label, self.label(shortcut)))
+            })
+            .collect()
+    }
+
+    /// The action at `place` in [`Self::commands`].
+    pub fn command_at(place: usize) -> Option<S> {
+        S::ALL
+            .iter()
+            .copied()
+            .filter(|shortcut| shortcut.text().is_some())
+            .nth(place)
+    }
+}
+
+/// The table of a tab's actions from one row per action: name in `[keys.<tab>]`,
+/// keys, text and message. The header gives the enum, its message, the table of
+/// the config and what differs between the tabs; `tab_shortcuts!` then writes
+/// the enum, `commands` and `message_of_command`.
+#[macro_export]
+macro_rules! tab_shortcuts {
+    (
+        $(#[$doc:meta])*
+        $name:ident -> $message:ty;
+        table: $table:literal,
+        retired: [$($retired:literal),*],
+        symbols_with_shift: $symbols:literal,
+        only_rebound_clash: $only:literal,
+        shares_app_keys: [$($shared:ident),*],
+        fn $text_fn:ident -> $text_type:ty;
+        $(
+            $(#[$row:meta])*
+            $variant:ident, $action:literal, [$($key:literal),*], $text:expr, $sent:expr;
+        )+
+    ) => {
+        $(#[$doc])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $($(#[$row])* $variant),+
+        }
+
+        impl $name {
+            pub const ALL: &'static [Self] = &[$(Self::$variant),+];
+
+            pub fn label(self, keys: &$crate::keymap::ShortcutKeys<Self>) -> String {
+                keys.label(self)
+            }
+
+            /// The name in the command list and in the menu.
+            pub const fn $text_fn(self) -> $text_type {
+                match self {
+                    $(Self::$variant => $text),+
+                }
+            }
+
+            pub fn message(self) -> $message {
+                match self {
+                    $(Self::$variant => $sent),+
+                }
+            }
+        }
+
+        impl $crate::keymap::TabShortcut for $name {
+            const TABLE: &'static str = $table;
+            const RETIRED: &'static [&'static str] = &[$($retired),*];
+            const SYMBOLS_WITH_SHIFT: bool = $symbols;
+            const ONLY_REBOUND_CLASH: bool = $only;
+            const ALL: &'static [Self] = Self::ALL;
+
+            fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => $action),+
+                }
+            }
+
+            fn default_keys(self) -> &'static [&'static str] {
+                match self {
+                    $(Self::$variant => &[$($key),*]),+
+                }
+            }
+
+            fn text(self) -> Option<::ncrs_i18n::Msg> {
+                self.$text_fn().into()
+            }
+
+            fn shares_an_app_key(self) -> bool {
+                false $(|| matches!(self, Self::$shared))*
+            }
+        }
+
+        /// Every action the command list offers while the tab is shown, with
+        /// its label and key. The place in the list is what the app sends back
+        /// to [`message_of_command`].
+        pub fn commands(
+            lang: ::ncrs_i18n::Language,
+            keys: &$crate::keymap::ShortcutKeys<$name>,
+        ) -> Vec<(String, String)> {
+            keys.commands(lang)
+        }
+
+        /// The message of the command at `place` in [`commands`].
+        pub fn message_of_command(place: usize) -> Option<$message> {
+            $crate::keymap::ShortcutKeys::<$name>::command_at(place).map($name::message)
+        }
+    };
 }
 
 /// Letters ignore case: a press with Shift arrives as the capital.

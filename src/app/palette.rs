@@ -15,41 +15,22 @@ impl App {
 
     /// The Git actions, while a Git tab is shown that offers them.
     pub(in crate::app) fn command_palette_git_commands(&self) -> Vec<GitCommandEntry> {
-        if self.mail_shown() {
-            return ncrs_mail_view::commands(self.lang, &self.mail_keys)
-                .into_iter()
-                .map(|(label, shortcut)| GitCommandEntry {
-                    label,
-                    shortcut: Some(shortcut).filter(|key| !key.is_empty()),
-                })
-                .collect();
-        }
-        if self.space_shown() {
-            return ncrs_space_view::commands(self.lang, &self.space_keys)
-                .into_iter()
-                .map(|(label, shortcut)| GitCommandEntry {
-                    label,
-                    shortcut: Some(shortcut).filter(|key| !key.is_empty()),
-                })
-                .collect();
-        }
-        if self.repos_shown() {
-            return ncrs_repos::commands(self.lang, &self.repos_keys)
-                .into_iter()
-                .map(|(label, shortcut)| GitCommandEntry {
-                    label,
-                    shortcut: Some(shortcut).filter(|key| !key.is_empty()),
-                })
-                .collect();
-        }
-        let offered = self
+        let commands = if self.mail_shown() {
+            ncrs_mail_view::commands(self.lang, &self.mail_keys)
+        } else if self.space_shown() {
+            ncrs_space_view::commands(self.lang, &self.space_keys)
+        } else if self.repos_shown() {
+            ncrs_repos::commands(self.lang, &self.repos_keys)
+        } else if self
             .shown_git_tab()
             .and_then(|id| self.git_tabs.get(id))
-            .is_some_and(ncrs_git_view::actions_available);
-        if !offered {
-            return Vec::new();
-        }
-        ncrs_git_view::commands(self.lang, &self.git_keys)
+            .is_some_and(ncrs_git_view::actions_available)
+        {
+            ncrs_git_view::commands(self.lang, &self.git_keys)
+        } else {
+            Vec::new()
+        };
+        commands
             .into_iter()
             .map(|(label, shortcut)| GitCommandEntry {
                 label,

@@ -912,8 +912,16 @@ mod unused_strings {
         for dir in ["src", "tests", "crates"] {
             collect_sources(&workspace.join(dir), &mut source);
         }
-        let messages = named_after(&source, "Msg::");
-        let futurama_names = named_after(&source, "FuturamaName::");
+        let mut messages = named_after(&source, "Msg::");
+        let mut futurama_names = named_after(&source, "FuturamaName::");
+        // A row of the command table (`key_actions!`) names its text without the path.
+        for row in source.lines().filter(|line| line.contains("), Action")) {
+            let labels = named_after(row, "), ");
+            if row.contains(", themed]") {
+                futurama_names.extend(&labels);
+            }
+            messages.extend(labels);
+        }
         let mut unused: Vec<String> = ALL
             .iter()
             .filter(|msg| !messages.contains(format!("{msg:?}").as_str()))

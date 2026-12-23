@@ -11,6 +11,7 @@ use std::path::PathBuf;
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use ncrs_config::keymap::TabShortcut as _;
 use ncrs_git::{
     ActionError, CleanupBranch, CleanupList, CleanupReason, CleanupReport, CleanupResult,
     CleanupRow, CleanupTarget, CleanupWorktree,
@@ -313,7 +314,8 @@ fn while_the_dialog_is_open_its_keys_apply() {
 fn the_clean_up_key_is_alt_command_a_and_can_be_rebound() {
     use ncrs_git_view::shortcuts::Shortcut;
     assert_eq!(Shortcut::CleanUp.name(), "cleanup");
-    let chord = Shortcut::CleanUp.default_chord(Modifiers::COMMAND).unwrap();
+    let keys = ncrs_git_view::GitKeys::defaults_for(cfg!(target_os = "macos"));
+    let chord = keys.chords(Shortcut::CleanUp)[0].clone();
     assert_eq!(chord.0, Modifiers::COMMAND | Modifiers::ALT);
     assert_eq!(chord.1, Key::Character("a".into()));
 }

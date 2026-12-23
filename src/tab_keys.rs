@@ -1,25 +1,26 @@
-//! The keys of the Platz tab as the config asks for them: `[keys.space]` read by
-//! `ncrs-config`, named and checked here against the Platz actions and the keys
-//! of the rest of the app.
+//! The keys of a tab as the config asks for them: `[keys.<tab>]` read by
+//! `ncrs-config`, named and checked here against the actions of the tab and
+//! the keys of the rest of the app.
 
-use ncrs_config::keymap::{Binding, KeyAction, Keymap, TabKeys};
-use ncrs_space_view::{KeyOverride, Shortcut, SpaceKeys};
+use ncrs_config::keymap::{
+    same_key, Binding, KeyAction, KeyOverride, Keymap, ShortcutKeys, TabKeys, TabShortcut,
+};
 
-/// Where in the file and why `[keys.space]` cannot be used.
+/// Where in the file and why `[keys.<tab>]` cannot be used.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SpaceKeysProblem {
+pub struct TabKeysProblem {
     pub line: Option<usize>,
     pub reason: String,
 }
 
-/// The Platz keys for `overrides` of `[keys.space]`, built on the keys of the
+/// The keys of a tab for `overrides` of `[keys.<tab>]`, built on the keys of the
 /// platform `mac`. A key that an action of the app also holds is refused: the
 /// tab would shadow it, or the app would never see it.
-pub fn resolve(
+pub fn resolve<S: TabShortcut>(
     overrides: &TabKeys,
     keymap: &Keymap,
     mac: bool,
-) -> Result<SpaceKeys, SpaceKeysProblem> {
+) -> Result<ShortcutKeys<S>, TabKeysProblem> {
     let entries: Vec<KeyOverride> = overrides
         .entries
         .iter()
@@ -33,15 +34,18 @@ pub fn resolve(
         })
         .collect();
     let line_of = |place: usize| overrides.entries.get(place)?.line;
-    let keys = SpaceKeys::with_overrides(&entries, mac).map_err(|err| SpaceKeysProblem {
+    let keys = ShortcutKeys::<S>::with_overrides(&entries, mac).map_err(|err| TabKeysProblem {
         line: line_of(err.place),
         reason: err.reason,
     })?;
-    if let Some((shortcut, action)) = clashes(&keys, keymap.bindings()).into_iter().next() {
+    for (shortcut, action) in clashes(&keys, keymap.bindings()) {
         let place = entries
             .iter()
             .position(|entry| entry.action == shortcut.name());
-        return Err(SpaceKeysProblem {
+        if S::ONLY_REBOUND_CLASH && place.is_none() {
+            continue;
+        }
+        return Err(TabKeysProblem {
             line: place.and_then(line_of),
             reason: format!("also bound to {} in [keys]", action.name()),
         });
@@ -49,31 +53,23 @@ pub fn resolve(
     Ok(keys)
 }
 
-/// The Platz actions whose key is also the key of an action of the app.
-pub fn clashes(
-    keys: &SpaceKeys,
+/// The actions of a tab whose key is also the key of an action of the app.
+pub fn clashes<S: TabShortcut>(
+    keys: &ShortcutKeys<S>,
     app_bindings: &[(KeyAction, Binding)],
-) -> Vec<(Shortcut, KeyAction)> {
+) -> Vec<(S, KeyAction)> {
     let mut found = Vec::new();
-    for shortcut in Shortcut::ALL {
+    for &shortcut in S::ALL {
         if shortcut.shares_an_app_key() {
             continue;
         }
-        for (modifiers, key) in keys.chords(*shortcut) {
+        for (modifiers, key) in keys.chords(shortcut) {
             for (action, binding) in app_bindings {
                 if binding.modifiers == *modifiers && same_key(&binding.key, key) {
-                    found.push((*shortcut, *action));
+                    found.push((shortcut, *action));
                 }
             }
         }
     }
     found
-}
-
-fn same_key(left: &iced::keyboard::Key, right: &iced::keyboard::Key) -> bool {
-    use iced::keyboard::Key;
-    match (left, right) {
-        (Key::Character(a), Key::Character(b)) => a.eq_ignore_ascii_case(b),
-        _ => left == right,
-    }
 }

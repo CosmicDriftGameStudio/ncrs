@@ -2,8 +2,8 @@
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
-use ncrs_config::keymap::{Chord, ChordTable, ChordTableError, KeyOverride, TabActions};
-use ncrs_i18n::{Language, Msg};
+use ncrs_config::keymap::{ChordTableError, ShortcutKeys};
+use ncrs_i18n::Msg;
 
 use crate::compose::Message as ComposeMessage;
 use crate::message::Message;
@@ -12,179 +12,31 @@ use crate::message::Message;
 /// wrong with it.
 pub type MailKeysError = ChordTableError;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shortcut {
-    OpenBig,
-    SaveAttachments,
-    Move,
-    Delete,
-    Reply,
-    ReplyAll,
-    NextMail,
-    PreviousMail,
-    Mailboxes,
-    Undo,
-}
-
-impl Shortcut {
-    pub const ALL: &'static [Self] = &[
-        Self::OpenBig,
-        Self::SaveAttachments,
-        Self::Move,
-        Self::Delete,
-        Self::Reply,
-        Self::ReplyAll,
-        Self::NextMail,
-        Self::PreviousMail,
-        Self::Mailboxes,
-        Self::Undo,
-    ];
-
-    /// The name of the action in `[keys.mail]`.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::OpenBig => "open_big",
-            Self::SaveAttachments => "save_attachments",
-            Self::Move => "move",
-            Self::Delete => "delete",
-            Self::Reply => "reply",
-            Self::ReplyAll => "reply_all",
-            Self::NextMail => "next_mail",
-            Self::PreviousMail => "previous_mail",
-            Self::Mailboxes => "mailboxes",
-            Self::Undo => "undo",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|shortcut| shortcut.name() == name)
-    }
-
-    /// The place in [`Self::ALL`], which is where [`MailKeys`] keeps the keys.
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|shortcut| *shortcut == self)
-            .unwrap_or_default()
-    }
-
-    /// The key it ships with; `command` is what Cmd or Ctrl is on the platform.
-    pub fn default_chord(self, command: Modifiers) -> Chord {
-        let named = |held: Modifiers, named: Named| (held, Key::Named(named));
-        let none = Modifiers::empty();
-        match self {
-            Self::OpenBig => named(none, Named::F3),
-            Self::SaveAttachments => named(none, Named::F5),
-            Self::Move => named(none, Named::F6),
-            Self::Delete => named(none, Named::F8),
-            Self::Reply => (command, Key::Character("r".into())),
-            Self::ReplyAll => (command | Modifiers::SHIFT, Key::Character("r".into())),
-            Self::NextMail => named(Modifiers::ALT, Named::ArrowDown),
-            Self::PreviousMail => named(Modifiers::ALT, Named::ArrowUp),
-            Self::Mailboxes => named(Modifiers::ALT, Named::F1),
-            Self::Undo => (command, Key::Character("z".into())),
-        }
-    }
-
-    pub const fn label_message(self) -> Msg {
-        match self {
-            Self::OpenBig => Msg::MailViewKeyOpen,
-            Self::SaveAttachments => Msg::MailViewKeySave,
-            Self::Move => Msg::MailViewKeyMove,
-            Self::Delete => Msg::MailViewKeyDelete,
-            Self::Reply => Msg::MailViewKeyReply,
-            Self::ReplyAll => Msg::MailViewKeyReplyAll,
-            Self::NextMail => Msg::MailViewKeyNext,
-            Self::PreviousMail => Msg::MailViewKeyPrevious,
-            Self::Mailboxes => Msg::MailViewKeyMailboxes,
-            Self::Undo => Msg::MailViewKeyUndo,
-        }
-    }
-
-    pub fn message(self) -> Message {
-        match self {
-            Self::OpenBig => Message::OpenBig,
-            Self::SaveAttachments => Message::SaveAttachments,
-            Self::Move => Message::Move,
-            Self::Delete => Message::Delete,
-            Self::Reply => Message::Reply,
-            Self::ReplyAll => Message::ReplyAll,
-            Self::NextMail => Message::NextMail,
-            Self::PreviousMail => Message::PreviousMail,
-            Self::Mailboxes => Message::OpenMailboxes,
-            Self::Undo => Message::Undo,
-        }
-    }
-}
-
 /// The keys of every action of the tab, the first one of an action is the one shown.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct MailKeys {
-    /// By [`Shortcut::index`].
-    table: ChordTable,
+pub type MailKeys = ShortcutKeys<Shortcut>;
+
+ncrs_config::tab_shortcuts! {
+    Shortcut -> Message;
+    table: "mail",
+    retired: ["ask_hermes"],
+    symbols_with_shift: false,
+    // The keys the tab ships with share the function keys with the panels on purpose.
+    only_rebound_clash: true,
+    shares_app_keys: [],
+    fn label_message -> Msg;
+    OpenBig, "open_big", ["f3"], Msg::MailViewKeyOpen, Message::OpenBig;
+    SaveAttachments, "save_attachments", ["f5"], Msg::MailViewKeySave, Message::SaveAttachments;
+    Move, "move", ["f6"], Msg::MailViewKeyMove, Message::Move;
+    Delete, "delete", ["f8"], Msg::MailViewKeyDelete, Message::Delete;
+    Reply, "reply", ["primary+r"], Msg::MailViewKeyReply, Message::Reply;
+    ReplyAll, "reply_all", ["primary+shift+r"], Msg::MailViewKeyReplyAll, Message::ReplyAll;
+    NextMail, "next_mail", ["alt+down"], Msg::MailViewKeyNext, Message::NextMail;
+    PreviousMail, "previous_mail", ["alt+up"], Msg::MailViewKeyPrevious, Message::PreviousMail;
+    Mailboxes, "mailboxes", ["alt+f1"], Msg::MailViewKeyMailboxes, Message::OpenMailboxes;
+    Undo, "undo", ["primary+z"], Msg::MailViewKeyUndo, Message::Undo;
 }
 
-impl Default for MailKeys {
-    fn default() -> Self {
-        Self::defaults_for(cfg!(target_os = "macos"))
-    }
-}
-
-impl MailKeys {
-    /// The keys the actions ship with on a Mac (`mac`) or elsewhere, whatever this binary runs on.
-    pub fn defaults_for(mac: bool) -> Self {
-        let command = if mac {
-            Modifiers::LOGO
-        } else {
-            Modifiers::CTRL
-        };
-        Self {
-            table: ChordTable::new(
-                Shortcut::ALL
-                    .iter()
-                    .map(|&shortcut| vec![shortcut.default_chord(command)])
-                    .collect(),
-            ),
-        }
-    }
-
-    /// The default keys with the actions of `overrides` rebound: a named action loses its
-    /// default key and gets exactly the listed ones, `[]` leaves it without a key.
-    pub fn with_overrides(overrides: &[KeyOverride], mac: bool) -> Result<Self, MailKeysError> {
-        let table = Self::defaults_for(mac).table.with_overrides(
-            overrides,
-            &TabActions {
-                table: "mail",
-                place_of: |name| Shortcut::from_name(name).map(Shortcut::index),
-                name_of: |index| {
-                    Shortcut::ALL
-                        .get(index)
-                        .map_or("", |shortcut| shortcut.name())
-                },
-                retired: &["ask_hermes"],
-            },
-        )?;
-        Ok(Self { table })
-    }
-
-    /// The keys of one action, the one shown first.
-    pub fn chords(&self, shortcut: Shortcut) -> &[Chord] {
-        self.table.chords(shortcut.index())
-    }
-
-    pub fn pressed(&self, key: &Key, modifiers: Modifiers) -> Option<Shortcut> {
-        let index = self.table.pressed(key, modifiers)?;
-        Shortcut::ALL.get(index).copied()
-    }
-
-    /// The first key of the action as this platform spells it; empty for an action without a key.
-    pub fn label(&self, shortcut: Shortcut) -> String {
-        self.table.label(shortcut.index())
-    }
-}
+ncrs_config::tab_shortcut_tests!(Shortcut, OpenBig, SaveAttachments);
 
 /// What has the keyboard besides the list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -305,23 +157,4 @@ pub fn mail_key(
         Key::Named(Named::Space) => Some(Message::ToggleMark),
         _ => None,
     }
-}
-
-/// Every action the command list offers while the mail tab is shown, with its label and key.
-/// The place in the list is what the app sends back to [`message_of_command`].
-pub fn commands(lang: Language, keys: &MailKeys) -> Vec<(String, String)> {
-    Shortcut::ALL
-        .iter()
-        .map(|shortcut| {
-            (
-                lang.text(shortcut.label_message()).to_owned(),
-                keys.label(*shortcut),
-            )
-        })
-        .collect()
-}
-
-/// The message of the command at `place` in [`commands`].
-pub fn message_of_command(place: usize) -> Option<Message> {
-    Shortcut::ALL.get(place).map(|shortcut| shortcut.message())
 }

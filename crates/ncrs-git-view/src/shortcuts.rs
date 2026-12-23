@@ -2,10 +2,9 @@
 //! does what once `[keys.git]` is applied. The key handler, the menus, the
 //! tooltips and the status bar read that.
 
-use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
-use ncrs_i18n::{Language, Msg};
+use ncrs_i18n::Msg;
 
 use crate::actions::{ConflictAction, MenuAction, Side};
 use crate::commit_menu::CommitAction;
@@ -15,365 +14,85 @@ use crate::picker::PickerKind;
 use crate::sync_menu::{SyncAction, SyncKind};
 use ncrs_git::PullStrategy;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Shortcut {
-    Fetch,
-    Pull,
-    Push,
-    PullMenu,
-    PushMenu,
-    ForcePush,
-    PullFastForward,
-    PullMerge,
-    PullRebase,
-    Stash,
-    Undo,
-    Commit,
-    CommitAndPush,
-    FocusCommitTitle,
-    Ignore,
-    ToggleStage,
-    PreviousFile,
-    NextFile,
-    StageAll,
-    UnstageAll,
-    DiscardAll,
-    NewBranch,
-    Checkout,
-    Rename,
-    Delete,
-    Merge,
-    Rebase,
-    StashApply,
-    StashPop,
-    TakeMine,
-    TakeTheirs,
-    TakeBoth,
-    OpenEditor,
-    MarkResolved,
-    ResetConflict,
-    RepoPicker,
-    BranchPicker,
-    JumpHead,
-    JumpWip,
-    CopySha,
-    GoParent,
-    ToggleTree,
-    CherryPick,
-    CleanUp,
-    FileHistory,
-    Blame,
+ncrs_config::tab_shortcuts! {
+    Shortcut -> Message;
+    table: "git",
+    retired: [],
+    symbols_with_shift: false,
+    only_rebound_clash: false,
+    // The default key is one the whole app already gives the same meaning:
+    // edit, menu, rename, history and blame of a file; Space, ⌘↑ and ⌘↓ are
+    // the app's keys too, but the tab only reads them where its files are.
+    shares_app_keys: [
+        OpenEditor, Rename, CopySha, GoParent, ToggleStage, PreviousFile, NextFile, FileHistory,
+        Blame
+    ],
+    fn command_label -> Option<Msg>;
+    // `primary+shift` plus a letter: the page keys of the app (⌘P, ⇧⌘P, ⇧⌘F,
+    // ⇧⌘B, ⇧⌘D, ⇧⌘H, ⌘K, ⌘,) stay free.
+    Fetch, "fetch", ["primary+shift+e"], Some(Msg::GitViewToolbarFetch), Message::Fetch;
+    Pull, "pull", ["primary+shift+l"], Some(Msg::GitViewToolbarPull), Message::Pull;
+    Push, "push", ["primary+shift+u"], Some(Msg::GitViewToolbarPush), Message::Push;
+    PullMenu, "pull_menu", ["primary+shift+alt+l"], Some(Msg::GitViewCommandPullMenu), Message::OpenSyncMenu(SyncKind::Pull);
+    PushMenu, "push_menu", ["primary+shift+alt+u"], Some(Msg::GitViewCommandPushMenu), Message::OpenSyncMenu(SyncKind::Push);
+    ForcePush, "force_push", ["primary+shift+alt+f"], Some(Msg::GitViewCommandForcePush), Message::ForcePush;
+    // Picked by the letters of the Pull menu and by F1 only.
+    PullFastForward, "pull_fast_forward", [], Some(Msg::GitViewCommandPullFastForward), Message::SyncMenuPressed(SyncAction::Pull(PullStrategy::FastForwardOnly));
+    PullMerge, "pull_merge", [], Some(Msg::GitViewCommandPullMerge), Message::SyncMenuPressed(SyncAction::Pull(PullStrategy::Merge));
+    PullRebase, "pull_rebase", [], Some(Msg::GitViewCommandPullRebase), Message::SyncMenuPressed(SyncAction::Pull(PullStrategy::Rebase));
+    Stash, "stash", ["primary+shift+s"], Some(Msg::GitViewCommandStash), Message::Stash;
+    Undo, "undo", ["primary+shift+y"], Some(Msg::GitViewCommandUndo), Message::Undo;
+    Commit, "commit", ["primary+enter"], Some(Msg::GitViewCommandCommit), Message::Commit;
+    CommitAndPush, "commit_and_push", ["primary+alt+enter"], Some(Msg::GitViewCommandCommitPush), Message::CommitAndPush;
+    FocusCommitTitle, "focus_commit_title", ["primary+l"], Some(Msg::GitViewCommandFocusTitle), Message::FocusCommitTitle;
+    Ignore, "ignore", ["primary+alt+i"], Some(Msg::GitViewCommandIgnore), Message::IgnoreSelected;
+    // The app lists CherryPick, FileHistory and Blame itself: they work over the
+    // panels too.
+    ToggleStage, "toggle_stage", ["space"], None, Message::ToggleStageSelected;
+    PreviousFile, "previous_file", ["primary+up"], None, Message::PreviousFile;
+    NextFile, "next_file", ["primary+down"], None, Message::NextFile;
+    StageAll, "stage_all", ["primary+shift+i"], Some(Msg::GitViewStageAll), Message::StageAll;
+    UnstageAll, "unstage_all", ["primary+shift+r"], Some(Msg::GitViewUnstageAll), Message::UnstageAll;
+    DiscardAll, "discard_all", ["primary+shift+backspace"], Some(Msg::GitViewDiscardAll), Message::DiscardAll;
+    NewBranch, "new_branch", ["primary+shift+t"], Some(Msg::GitViewMenuNewBranchFrom), Message::MenuPressed(MenuAction::NewBranchFrom);
+    Checkout, "checkout", ["primary+shift+o"], Some(Msg::GitViewMenuCheckout), Message::MenuPressed(MenuAction::Checkout);
+    Rename, "rename", ["shift+f6"], Some(Msg::GitViewMenuRename), Message::MenuPressed(MenuAction::Rename);
+    Delete, "delete", ["primary+backspace"], Some(Msg::GitViewMenuDelete), Message::MenuPressed(MenuAction::Delete);
+    Merge, "merge", ["primary+shift+alt+m"], Some(Msg::GitViewCommandMerge), Message::MenuPressed(MenuAction::MergeInto);
+    Rebase, "rebase", ["primary+shift+x"], Some(Msg::GitViewCommandRebase), Message::MenuPressed(MenuAction::RebaseOnto);
+    StashApply, "stash_apply", ["primary+shift+enter"], Some(Msg::GitViewCommandStashApply), Message::MenuPressed(MenuAction::StashApply);
+    StashPop, "stash_pop", ["primary+shift+w"], Some(Msg::GitViewCommandStashPop), Message::MenuPressed(MenuAction::StashApplyAndDrop);
+    TakeMine, "take_mine", ["primary+shift+left"], Some(Msg::GitViewConflictTakeMine), Message::ConflictShortcut(ConflictAction::Take(Side::Mine));
+    TakeTheirs, "take_theirs", ["primary+shift+right"], Some(Msg::GitViewConflictTakeTheirs), Message::ConflictShortcut(ConflictAction::Take(Side::Theirs));
+    TakeBoth, "take_both", ["primary+shift+down"], Some(Msg::GitViewConflictTakeBoth), Message::ConflictShortcut(ConflictAction::Take(Side::Both));
+    OpenEditor, "open_editor", ["f4"], Some(Msg::GitViewConflictOpenEditor), Message::ConflictShortcut(ConflictAction::OpenEditor);
+    MarkResolved, "mark_resolved", ["primary+shift+j"], Some(Msg::GitViewConflictMarkResolved), Message::ConflictShortcut(ConflictAction::MarkResolved);
+    ResetConflict, "reset_conflict", ["primary+shift+z"], Some(Msg::GitViewCommandConflictReset), Message::ConflictShortcut(ConflictAction::Reset);
+    RepoPicker, "repo_picker", ["primary+o"], Some(Msg::GitViewCommandRepoPicker), Message::OpenPicker(PickerKind::Repository);
+    BranchPicker, "branch_picker", ["primary+b"], Some(Msg::GitViewCommandBranchPicker), Message::OpenPicker(PickerKind::Branch);
+    JumpHead, "jump_head", ["h"], Some(Msg::GitViewCommandJumpHead), Message::JumpToHead;
+    JumpWip, "jump_wip", ["w"], Some(Msg::GitViewCommandJumpWip), Message::JumpToWip;
+    CopySha, "copy_sha", ["primary+c"], Some(Msg::GitViewCommandCopySha), Message::CopySha;
+    GoParent, "parent", ["backspace"], Some(Msg::GitViewCommandParent), Message::GoToParent;
+    ToggleTree, "toggle_tree", ["t"], Some(Msg::GitViewCommandToggleTree), Message::ToggleTreeKey;
+    CherryPick, "cherry_pick", ["primary+alt+k"], None, Message::CommitAction(CommitAction::CherryPick);
+    CleanUp, "cleanup", ["primary+alt+a"], Some(Msg::GitViewCommandCleanup), Message::Cleanup(crate::cleanup::CleanupMessage::Open);
+    FileHistory, "file_history", ["primary+y"], None, Message::HistoryKey;
+    Blame, "blame", ["primary+i"], None, Message::BlameKey;
 }
 
+ncrs_config::tab_shortcut_tests!(Shortcut, Fetch, Pull);
+
 impl Shortcut {
-    pub const ALL: &'static [Self] = &[
-        Self::Fetch,
-        Self::Pull,
-        Self::Push,
-        Self::PullMenu,
-        Self::PushMenu,
-        Self::ForcePush,
-        Self::PullFastForward,
-        Self::PullMerge,
-        Self::PullRebase,
-        Self::Stash,
-        Self::Undo,
-        Self::Commit,
-        Self::CommitAndPush,
-        Self::FocusCommitTitle,
-        Self::Ignore,
-        Self::ToggleStage,
-        Self::PreviousFile,
-        Self::NextFile,
-        Self::StageAll,
-        Self::UnstageAll,
-        Self::DiscardAll,
-        Self::NewBranch,
-        Self::Checkout,
-        Self::Rename,
-        Self::Delete,
-        Self::Merge,
-        Self::Rebase,
-        Self::StashApply,
-        Self::StashPop,
-        Self::TakeMine,
-        Self::TakeTheirs,
-        Self::TakeBoth,
-        Self::OpenEditor,
-        Self::MarkResolved,
-        Self::ResetConflict,
-        Self::RepoPicker,
-        Self::BranchPicker,
-        Self::JumpHead,
-        Self::JumpWip,
-        Self::CopySha,
-        Self::GoParent,
-        Self::ToggleTree,
-        Self::CherryPick,
-        Self::CleanUp,
-        Self::FileHistory,
-        Self::Blame,
-    ];
-
-    /// The name of the action in `[keys.git]`.
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::Fetch => "fetch",
-            Self::Pull => "pull",
-            Self::Push => "push",
-            Self::PullMenu => "pull_menu",
-            Self::PushMenu => "push_menu",
-            Self::ForcePush => "force_push",
-            Self::PullFastForward => "pull_fast_forward",
-            Self::PullMerge => "pull_merge",
-            Self::PullRebase => "pull_rebase",
-            Self::Stash => "stash",
-            Self::Undo => "undo",
-            Self::Commit => "commit",
-            Self::CommitAndPush => "commit_and_push",
-            Self::FocusCommitTitle => "focus_commit_title",
-            Self::Ignore => "ignore",
-            Self::ToggleStage => "toggle_stage",
-            Self::PreviousFile => "previous_file",
-            Self::NextFile => "next_file",
-            Self::StageAll => "stage_all",
-            Self::UnstageAll => "unstage_all",
-            Self::DiscardAll => "discard_all",
-            Self::NewBranch => "new_branch",
-            Self::Checkout => "checkout",
-            Self::Rename => "rename",
-            Self::Delete => "delete",
-            Self::Merge => "merge",
-            Self::Rebase => "rebase",
-            Self::StashApply => "stash_apply",
-            Self::StashPop => "stash_pop",
-            Self::TakeMine => "take_mine",
-            Self::TakeTheirs => "take_theirs",
-            Self::TakeBoth => "take_both",
-            Self::OpenEditor => "open_editor",
-            Self::MarkResolved => "mark_resolved",
-            Self::ResetConflict => "reset_conflict",
-            Self::RepoPicker => "repo_picker",
-            Self::BranchPicker => "branch_picker",
-            Self::JumpHead => "jump_head",
-            Self::JumpWip => "jump_wip",
-            Self::CopySha => "copy_sha",
-            Self::GoParent => "parent",
-            Self::ToggleTree => "toggle_tree",
-            Self::CherryPick => "cherry_pick",
-            Self::CleanUp => "cleanup",
-            Self::FileHistory => "file_history",
-            Self::Blame => "blame",
-        }
-    }
-
-    pub fn from_name(name: &str) -> Option<Self> {
-        Self::ALL
-            .iter()
-            .copied()
-            .find(|shortcut| shortcut.name() == name)
-    }
-
-    /// The place in [`Self::ALL`], which is where [`GitKeys`] keeps the keys.
-    pub fn index(self) -> usize {
-        Self::ALL
-            .iter()
-            .position(|shortcut| *shortcut == self)
-            .unwrap_or_default()
-    }
-
-    /// The default key is one the whole app already gives the same meaning:
-    /// edit, menu, rename, history and blame of a file; Space, ⌘↑ and ⌘↓ are
-    /// the app's keys too, but the tab only reads them where its files are.
-    /// The check against the app keymap skips these.
-    pub const fn shares_an_app_key(self) -> bool {
-        matches!(
-            self,
-            Self::OpenEditor
-                | Self::Rename
-                | Self::CopySha
-                | Self::GoParent
-                | Self::ToggleStage
-                | Self::PreviousFile
-                | Self::NextFile
-                | Self::FileHistory
-                | Self::Blame
-        )
-    }
-
-    /// The key it ships with; `command` is what Cmd or Ctrl is on the
-    /// platform. ⇧⌘ plus a letter, the page keys of the app (⌘P, ⇧⌘P, ⇧⌘F,
-    /// ⇧⌘B, ⇧⌘D, ⇧⌘H, ⌘K, ⌘,) stay free.
-    pub fn default_chord(self, command: Modifiers) -> Option<Chord> {
-        let shifted = command | Modifiers::SHIFT;
-        let letter = |held: Modifiers, letter: &str| Some((held, Key::Character(letter.into())));
-        let named = |held: Modifiers, named: Named| Some((held, Key::Named(named)));
-        match self {
-            // Picked by the letters of the Pull menu and by F1 only.
-            Self::PullFastForward | Self::PullMerge | Self::PullRebase => None,
-            Self::Fetch => letter(shifted, "e"),
-            Self::Pull => letter(shifted, "l"),
-            Self::Push => letter(shifted, "u"),
-            Self::PullMenu => letter(shifted | Modifiers::ALT, "l"),
-            Self::PushMenu => letter(shifted | Modifiers::ALT, "u"),
-            Self::ForcePush => letter(shifted | Modifiers::ALT, "f"),
-            Self::Stash => letter(shifted, "s"),
-            Self::Undo => letter(shifted, "y"),
-            Self::Commit => named(command, Named::Enter),
-            Self::CommitAndPush => named(command | Modifiers::ALT, Named::Enter),
-            Self::FocusCommitTitle => letter(command, "l"),
-            Self::Ignore => letter(command | Modifiers::ALT, "i"),
-            Self::ToggleStage => named(Modifiers::empty(), Named::Space),
-            Self::PreviousFile => named(command, Named::ArrowUp),
-            Self::NextFile => named(command, Named::ArrowDown),
-            Self::StageAll => letter(shifted, "i"),
-            Self::UnstageAll => letter(shifted, "r"),
-            Self::DiscardAll => named(shifted, Named::Backspace),
-            Self::NewBranch => letter(shifted, "t"),
-            Self::Checkout => letter(shifted, "o"),
-            Self::Rename => named(Modifiers::SHIFT, Named::F6),
-            Self::Delete => named(command, Named::Backspace),
-            Self::Merge => letter(shifted | Modifiers::ALT, "m"),
-            Self::Rebase => letter(shifted, "x"),
-            Self::StashApply => named(shifted, Named::Enter),
-            Self::StashPop => letter(shifted, "w"),
-            Self::TakeMine => named(shifted, Named::ArrowLeft),
-            Self::TakeTheirs => named(shifted, Named::ArrowRight),
-            Self::TakeBoth => named(shifted, Named::ArrowDown),
-            Self::OpenEditor => named(Modifiers::empty(), Named::F4),
-            Self::MarkResolved => letter(shifted, "j"),
-            Self::ResetConflict => letter(shifted, "z"),
-            Self::RepoPicker => letter(command, "o"),
-            Self::BranchPicker => letter(command, "b"),
-            Self::JumpHead => letter(Modifiers::empty(), "h"),
-            Self::JumpWip => letter(Modifiers::empty(), "w"),
-            Self::CopySha => letter(command, "c"),
-            Self::GoParent => named(Modifiers::empty(), Named::Backspace),
-            Self::ToggleTree => letter(Modifiers::empty(), "t"),
-            Self::CherryPick => letter(command | Modifiers::ALT, "k"),
-            Self::CleanUp => letter(command | Modifiers::ALT, "a"),
-            Self::FileHistory => letter(command, "y"),
-            Self::Blame => letter(command, "i"),
-        }
-    }
-
     /// The first key of the action, as the app-wide keymap spells it; none
     /// when `[keys.git]` took it away.
     pub fn binding(self, keys: &GitKeys) -> Option<Chord> {
         keys.chords(self).first().cloned()
     }
 
-    /// The shortcut a press stands for.
+    /// The action a press stands for.
     pub fn pressed(keys: &GitKeys, key: &Key, modifiers: Modifiers) -> Option<Self> {
         keys.pressed(key, modifiers)
-    }
-
-    /// The first key as this platform spells it: `⇧⌘E` on a Mac,
-    /// `Ctrl+Shift+E` elsewhere; empty for an action without a key.
-    pub fn label(self, keys: &GitKeys) -> String {
-        keys.label(self)
-    }
-
-    /// The name in the command list; the menu key opens a menu and is no command.
-    pub fn command_label(self) -> Option<Msg> {
-        Some(match self {
-            Self::Fetch => Msg::GitViewToolbarFetch,
-            Self::Pull => Msg::GitViewToolbarPull,
-            Self::Push => Msg::GitViewToolbarPush,
-            Self::PullMenu => Msg::GitViewCommandPullMenu,
-            Self::PushMenu => Msg::GitViewCommandPushMenu,
-            Self::ForcePush => Msg::GitViewCommandForcePush,
-            Self::PullFastForward => Msg::GitViewCommandPullFastForward,
-            Self::PullMerge => Msg::GitViewCommandPullMerge,
-            Self::PullRebase => Msg::GitViewCommandPullRebase,
-            Self::Stash => Msg::GitViewCommandStash,
-            Self::Undo => Msg::GitViewCommandUndo,
-            Self::Commit => Msg::GitViewCommandCommit,
-            Self::CommitAndPush => Msg::GitViewCommandCommitPush,
-            Self::FocusCommitTitle => Msg::GitViewCommandFocusTitle,
-            Self::Ignore => Msg::GitViewCommandIgnore,
-            Self::ToggleStage | Self::PreviousFile | Self::NextFile => return None,
-            Self::StageAll => Msg::GitViewStageAll,
-            Self::UnstageAll => Msg::GitViewUnstageAll,
-            Self::DiscardAll => Msg::GitViewDiscardAll,
-            Self::NewBranch => Msg::GitViewMenuNewBranchFrom,
-            Self::Checkout => Msg::GitViewMenuCheckout,
-            Self::Rename => Msg::GitViewMenuRename,
-            Self::Delete => Msg::GitViewMenuDelete,
-            Self::Merge => Msg::GitViewCommandMerge,
-            Self::Rebase => Msg::GitViewCommandRebase,
-            Self::StashApply => Msg::GitViewCommandStashApply,
-            Self::StashPop => Msg::GitViewCommandStashPop,
-            Self::TakeMine => Msg::GitViewConflictTakeMine,
-            Self::TakeTheirs => Msg::GitViewConflictTakeTheirs,
-            Self::TakeBoth => Msg::GitViewConflictTakeBoth,
-            Self::OpenEditor => Msg::GitViewConflictOpenEditor,
-            Self::MarkResolved => Msg::GitViewConflictMarkResolved,
-            Self::ResetConflict => Msg::GitViewCommandConflictReset,
-            Self::RepoPicker => Msg::GitViewCommandRepoPicker,
-            Self::BranchPicker => Msg::GitViewCommandBranchPicker,
-            Self::JumpHead => Msg::GitViewCommandJumpHead,
-            Self::JumpWip => Msg::GitViewCommandJumpWip,
-            Self::CopySha => Msg::GitViewCommandCopySha,
-            Self::GoParent => Msg::GitViewCommandParent,
-            Self::ToggleTree => Msg::GitViewCommandToggleTree,
-            Self::CleanUp => Msg::GitViewCommandCleanup,
-            // The app lists the last two itself: they work over the panels too.
-            Self::CherryPick | Self::FileHistory | Self::Blame => return None,
-        })
-    }
-
-    pub fn message(self) -> Message {
-        match self {
-            Self::Fetch => Message::Fetch,
-            Self::Pull => Message::Pull,
-            Self::Push => Message::Push,
-            Self::PullMenu => Message::OpenSyncMenu(SyncKind::Pull),
-            Self::PushMenu => Message::OpenSyncMenu(SyncKind::Push),
-            Self::ForcePush => Message::ForcePush,
-            Self::PullFastForward => {
-                Message::SyncMenuPressed(SyncAction::Pull(PullStrategy::FastForwardOnly))
-            }
-            Self::PullMerge => Message::SyncMenuPressed(SyncAction::Pull(PullStrategy::Merge)),
-            Self::PullRebase => Message::SyncMenuPressed(SyncAction::Pull(PullStrategy::Rebase)),
-            Self::Stash => Message::Stash,
-            Self::Undo => Message::Undo,
-            Self::Commit => Message::Commit,
-            Self::CommitAndPush => Message::CommitAndPush,
-            Self::FocusCommitTitle => Message::FocusCommitTitle,
-            Self::Ignore => Message::IgnoreSelected,
-            Self::ToggleStage => Message::ToggleStageSelected,
-            Self::PreviousFile => Message::PreviousFile,
-            Self::NextFile => Message::NextFile,
-            Self::StageAll => Message::StageAll,
-            Self::UnstageAll => Message::UnstageAll,
-            Self::DiscardAll => Message::DiscardAll,
-            Self::NewBranch => Message::MenuPressed(MenuAction::NewBranchFrom),
-            Self::Checkout => Message::MenuPressed(MenuAction::Checkout),
-            Self::Rename => Message::MenuPressed(MenuAction::Rename),
-            Self::Delete => Message::MenuPressed(MenuAction::Delete),
-            Self::Merge => Message::MenuPressed(MenuAction::MergeInto),
-            Self::Rebase => Message::MenuPressed(MenuAction::RebaseOnto),
-            Self::StashApply => Message::MenuPressed(MenuAction::StashApply),
-            Self::StashPop => Message::MenuPressed(MenuAction::StashApplyAndDrop),
-            Self::TakeMine => Message::ConflictShortcut(ConflictAction::Take(Side::Mine)),
-            Self::TakeTheirs => Message::ConflictShortcut(ConflictAction::Take(Side::Theirs)),
-            Self::TakeBoth => Message::ConflictShortcut(ConflictAction::Take(Side::Both)),
-            Self::OpenEditor => Message::ConflictShortcut(ConflictAction::OpenEditor),
-            Self::MarkResolved => Message::ConflictShortcut(ConflictAction::MarkResolved),
-            Self::ResetConflict => Message::ConflictShortcut(ConflictAction::Reset),
-            Self::RepoPicker => Message::OpenPicker(PickerKind::Repository),
-            Self::BranchPicker => Message::OpenPicker(PickerKind::Branch),
-            Self::JumpHead => Message::JumpToHead,
-            Self::JumpWip => Message::JumpToWip,
-            Self::CopySha => Message::CopySha,
-            Self::GoParent => Message::GoToParent,
-            Self::ToggleTree => Message::ToggleTreeKey,
-            Self::CherryPick => Message::CommitAction(CommitAction::CherryPick),
-            Self::CleanUp => Message::Cleanup(crate::cleanup::CleanupMessage::Open),
-            Self::FileHistory => Message::HistoryKey,
-            Self::Blame => Message::BlameKey,
-        }
     }
 
     /// The shortcut a menu entry shows.
@@ -402,26 +121,4 @@ impl Shortcut {
             ConflictAction::Reset => Self::ResetConflict,
         }
     }
-}
-
-/// Every Git action the command list offers while a Git tab is shown, with
-/// its label and key. The place in the list is what the app sends back to
-/// [`message_of_command`].
-pub fn commands(lang: Language, keys: &GitKeys) -> Vec<(String, String)> {
-    Shortcut::ALL
-        .iter()
-        .filter_map(|shortcut| {
-            let label = lang.text(shortcut.command_label()?).to_owned();
-            Some((label, shortcut.label(keys)))
-        })
-        .collect()
-}
-
-/// The message of the command at `place` in [`commands`].
-pub fn message_of_command(place: usize) -> Option<Message> {
-    Shortcut::ALL
-        .iter()
-        .filter(|shortcut| shortcut.command_label().is_some())
-        .nth(place)
-        .map(|shortcut| shortcut.message())
 }

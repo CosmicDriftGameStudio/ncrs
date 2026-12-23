@@ -345,12 +345,12 @@ impl App {
                 self.git_settings = config.git;
                 self.start_appearance(config.appearance);
                 self.keymap = config.keymap;
-                self.apply_git_keys(&config.git_keys);
+                self.git_keys = self.apply_tab_keys(&config.git_keys);
                 self.repos_settings = config.repos;
-                self.apply_repos_keys(&config.repos_keys);
+                self.repos_keys = self.apply_tab_keys(&config.repos_keys);
                 self.space_settings = config.space;
-                self.apply_space_keys(&config.space_keys);
-                self.apply_mail_keys(&config.mail_keys);
+                self.space_keys = self.apply_tab_keys(&config.space_keys);
+                self.mail_keys = self.apply_tab_keys(&config.mail_keys);
                 self.mail_accounts = config.mail_accounts;
                 self.mail_images_always = config.mail_section.images_always;
                 self.filing_explanation_hidden = config.filing_explanation_hidden.unwrap_or(false);

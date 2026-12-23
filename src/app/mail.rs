@@ -952,22 +952,6 @@ impl App {
         )
     }
 
-    pub(in crate::app) fn apply_mail_keys(&mut self, overrides: &ncrs_config::keymap::TabKeys) {
-        match crate::mail_keys::resolve(overrides, &self.keymap, cfg!(target_os = "macos")) {
-            Ok(keys) => self.mail_keys = Arc::new(keys),
-            Err(problem) => {
-                self.mail_keys = Arc::default();
-                self.report(ConfigProblem::Invalid(
-                    ncrs_config::config::ConfigError::Invalid {
-                        path: self.config_path.clone().unwrap_or_default(),
-                        line: problem.line,
-                        reason: problem.reason,
-                    },
-                ));
-            }
-        }
-    }
-
     /// The Mail tab that waits for the index (Hermes makes it) is started again once it is there.
     pub(in crate::app) fn restart_mail_once_the_index_exists(&mut self) -> Task<Message> {
         let waiting = self.mail.as_ref().is_some_and(|state| state.no_index);

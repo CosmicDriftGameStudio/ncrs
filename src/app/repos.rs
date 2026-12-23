@@ -240,24 +240,6 @@ impl App {
         Task::none()
     }
 
-    /// Takes the keys of `[keys.repos]`. Keys that do not fit leave the
-    /// built-in ones and say why in the status line.
-    pub(in crate::app) fn apply_repos_keys(&mut self, overrides: &ncrs_config::keymap::TabKeys) {
-        match crate::repos_keys::resolve(overrides, &self.keymap, cfg!(target_os = "macos")) {
-            Ok(keys) => self.repos_keys = Arc::new(keys),
-            Err(problem) => {
-                self.repos_keys = Arc::default();
-                self.report(ConfigProblem::Invalid(
-                    ncrs_config::config::ConfigError::Invalid {
-                        path: self.config_path.clone().unwrap_or_default(),
-                        line: problem.line,
-                        reason: problem.reason,
-                    },
-                ));
-            }
-        }
-    }
-
     /// What the Settings → Git page says about the last search.
     pub(in crate::app) fn repos_scan_facts(&self) -> ncrs_settings::facts::ReposScanFacts {
         let latest = Store::known(self.repos.as_ref(), self.repos_file().as_deref())
