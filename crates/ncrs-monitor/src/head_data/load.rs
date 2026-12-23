@@ -202,7 +202,7 @@ mod tests {
                 busy.waiting.as_str(),
                 busy.queued.map(|(_, waiting)| waiting)
             ),
-            ("etwa 56 warten", Some(56.0))
+            ("etwa 56 Aufgaben warten", Some(56.0))
         );
         assert_eq!(
             (busy.short.as_str(), busy.times.as_deref()),
@@ -219,7 +219,10 @@ mod tests {
         );
         assert_eq!(calm.short, "Last 8,4");
         assert_eq!(calm.means, None);
-        assert_eq!(waiting_words(1.2, DE).as_deref(), Some("etwa 1 wartet"));
+        assert_eq!(
+            waiting_words(1.2, DE).as_deref(),
+            Some("etwa 1 Aufgabe wartet")
+        );
         assert_eq!(waiting_words(0.9, DE), None);
     }
 

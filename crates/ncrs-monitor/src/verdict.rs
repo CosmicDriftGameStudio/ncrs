@@ -26,6 +26,8 @@ pub struct Verdict {
     pub tone: VerdictTone,
     pub lead: String,
     pub parts: Vec<VerdictPart>,
+    /// The program the sentence names; the list opens on it.
+    pub program: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -97,6 +99,7 @@ pub fn verdict(input: &VerdictInput, sandboxed: bool, lang: Language) -> Verdict
             tone: VerdictTone::Resting,
             lead: lang.text(Msg::MonitorVerdictMeasuring).to_owned(),
             parts: Vec::new(),
+            program: None,
         },
         VerdictInput::Now(seen) => now_verdict(seen, sandboxed, lang),
         VerdictInput::Past {
@@ -140,11 +143,23 @@ fn transfer(used: &DriveUse, reads: Msg, writes: Msg, lang: Language) -> Verdict
     VerdictPart::Text(filled(msg, "{rate}", &rate, lang))
 }
 
+/// The App Store shows no programs: the button to what does, and why right behind it.
+fn push_activity_monitor(parts: &mut Vec<VerdictPart>, sandboxed: bool, lang: Language) {
+    parts.push(VerdictPart::OpenActivityMonitor);
+    if sandboxed {
+        parts.push(VerdictPart::Note(
+            lang.text(Msg::MonitorNoProgramsInStore).to_owned(),
+        ));
+    }
+}
+
 fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
     let mut parts = Vec::new();
+    let mut named = None;
     let lead = if let Some(largest) = &seen.memory_short {
         match largest {
             Some((name, size)) => {
+                named = Some(name.clone());
                 let held = wording::memory(*size, lang);
                 parts.push(VerdictPart::Strong(name.clone()));
                 parts.push(VerdictPart::Text(filled(
@@ -154,13 +169,14 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
                     lang,
                 )));
             }
-            None if sandboxed => parts.push(VerdictPart::OpenActivityMonitor),
+            None if sandboxed => push_activity_monitor(&mut parts, sandboxed, lang),
             None => {}
         }
         Some(lang.text(Msg::MonitorVerdictMemory).to_owned())
     } else if let Some(busy_for) = seen.busy_for {
         let program = seen.cpu_program.as_ref().filter(|_| !sandboxed);
         if let Some(busiest) = program {
+            named = Some(busiest.name.clone());
             parts.push(VerdictPart::Strong(busiest.name.clone()));
             parts.push(share(Msg::MonitorVerdictCpuBy, busiest.cpu, seen.cpu, lang));
         }
@@ -171,7 +187,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         };
         parts.push(VerdictPart::Text(lang.text(advice).to_owned()));
         if program.is_none() {
-            parts.push(VerdictPart::OpenActivityMonitor);
+            push_activity_monitor(&mut parts, sandboxed, lang);
         }
         let time = wording::duration(busy_for, lang);
         // The App Store sentence is longer by its button; the factor would push its end off the line.
@@ -184,6 +200,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         })
     } else if let Some(used) = &seen.drive_busy {
         if let Some(program) = &used.program {
+            named = Some(program.clone());
             parts.push(VerdictPart::Strong(program.clone()));
             parts.push(transfer(
                 used,
@@ -218,7 +235,12 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
             }
             (VerdictTone::Busy, said)
         }
-        (None, Some((name, text))) => (VerdictTone::Busy, format!("{name} {text}")),
+        (None, Some((name, text))) => {
+            parts.push(VerdictPart::Text(
+                lang.text(Msg::MonitorVerdictCalmElse).to_owned(),
+            ));
+            (VerdictTone::Busy, format!("{name} {text}"))
+        }
         (None, None) => {
             parts.push(VerdictPart::Text(
                 lang.text(Msg::MonitorVerdictCalmMore).to_owned(),
@@ -233,6 +255,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         tone,
         lead: first,
         parts,
+        program: named,
     }
 }
 
@@ -255,13 +278,16 @@ fn past_verdict(lead: String, seen: &PastSeen, sandboxed: bool, lang: Language) 
             tone: VerdictTone::Resting,
             lead,
             parts: vec![text(msg)],
+            program: None,
         };
     };
     let mut tone = VerdictTone::Busy;
     let mut parts = Vec::new();
+    let mut named = None;
     if *busy {
         match cpu_program.as_ref().filter(|_| !sandboxed) {
             Some(program) => {
+                named = Some(program.name.clone());
                 parts.push(text(Msg::MonitorVerdictPastCpu));
                 parts.push(VerdictPart::Strong(program.name.clone()));
                 parts.push(share(Msg::MonitorVerdictPastCpuBy, program.cpu, *cpu, lang));
@@ -273,6 +299,7 @@ fn past_verdict(lead: String, seen: &PastSeen, sandboxed: bool, lang: Language) 
             }
         }
     } else if let Some(used) = drive_busy {
+        named.clone_from(&used.program);
         let subject = used
             .program
             .clone()
@@ -295,7 +322,12 @@ fn past_verdict(lead: String, seen: &PastSeen, sandboxed: bool, lang: Language) 
             lang.text(Msg::MonitorVerdictPastNote).to_owned(),
         ));
     }
-    Verdict { tone, lead, parts }
+    Verdict {
+        tone,
+        lead,
+        parts,
+        program: named,
+    }
 }
 
 #[cfg(test)]

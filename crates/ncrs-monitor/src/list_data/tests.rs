@@ -128,6 +128,24 @@ fn user_program(name: &str) -> ProgramKey {
 }
 
 #[test]
+fn a_row_trail_ends_where_the_big_graphs_end_also_looking_back() {
+    let mut recording = recording(&[cargo()]);
+    recording.programs = Default::default();
+    for at in (NOW - 600..=NOW).step_by(2) {
+        push_round(&mut recording, at);
+    }
+    let back = Looking {
+        at: Some(NOW - 300),
+        ..looking(ListKind::Programs, SortKey::Cpu)
+    };
+    let mut list = ListData::collect(&recording, &back, "", NOW, Language::German);
+    list.fill_trails(&recording, &back, 0..1, 10, NOW);
+    let trail = &list.rows.first().unwrap().trail;
+    // Ending at the point looked at would leave the first columns without a measurement.
+    assert!(trail.iter().all(Option::is_some), "{trail:?}");
+}
+
+#[test]
 fn programs_sort_by_processor_and_processes_list_every_task() {
     let recording = recording(&[fake("mail", 1.0, 90 * MB), cargo()]);
     let programs = ListData::collect(

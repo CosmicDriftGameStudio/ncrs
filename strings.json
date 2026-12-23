@@ -22573,6 +22573,12 @@
       "de": "Nichts zu tun."
     },
     {
+      "key": "monitor.verdict_calm_else",
+      "context": "Last sentence at the top of the Monitor page when a full drive is the only thing wrong",
+      "en": "Everything else is calm.",
+      "de": "Sonst ist alles ruhig."
+    },
+    {
       "key": "monitor.verdict_cpu",
       "context": "First words at the top when the processor has been busy for {time}, e.g. \"6 min\"",
       "en": "CPU busy for {time}.",
@@ -22803,14 +22809,14 @@
     {
       "key": "monitor.load_waiting",
       "context": "How much of the load waits for a processor core, after the load and in the tooltip of the CPU graph",
-      "en": "about {n} waiting",
-      "de": "etwa {n} warten"
+      "en": "about {n} tasks waiting",
+      "de": "etwa {n} Aufgaben warten"
     },
     {
       "key": "monitor.load_waiting_one",
       "context": "Like monitor.load_waiting when the number is one",
-      "en": "about {n} waiting",
-      "de": "etwa {n} wartet"
+      "en": "about {n} task waiting",
+      "de": "etwa {n} Aufgabe wartet"
     },
     {
       "key": "monitor.load_none",
@@ -22832,9 +22838,9 @@
     },
     {
       "key": "monitor.verdict_cpu_overbooked",
-      "context": "First words at the top when the processor has been busy for {time} and the load is {n} times the number of cores",
-      "en": "CPU busy for {time}, {n}× overbooked.",
-      "de": "CPU seit {time} ausgelastet, {n}-fach überbucht."
+      "context": "First words at the top when the processor has been busy for {time} and {n} times as much work is queued as it can do",
+      "en": "CPU busy for {time}: {n} times more to do than it can handle.",
+      "de": "CPU seit {time} ausgelastet: {n}-mal so viel zu tun, wie sie schafft."
     },
     {
       "key": "monitor.zombies_left",
@@ -22850,9 +22856,15 @@
     },
     {
       "key": "monitor.zombies_restart",
-      "context": "Follows monitor.zombies_left below the list, as its own sentence: what helps",
-      "en": "Restarting the program clears them away.",
-      "de": "Ein Neustart des Programms räumt sie weg."
+      "context": "Follows monitor.zombies_left and a comma below the list: that it is usually harmless, and as its own sentence what helps",
+      "en": "mostly harmless. Restarting the program clears them away.",
+      "de": "meist harmlos. Ein Neustart des Programms räumt sie weg."
+    },
+    {
+      "key": "monitor.growth_since",
+      "context": "A line below the list, about one program: by how much its memory has grown ({growth}, with a sign) since a time ({time}) that is later than the start of the time shown",
+      "en": "Memory {growth} since {time}",
+      "de": "Arbeitsspeicher {growth} seit {time}"
     },
     {
       "key": "monitor.cores",
@@ -23420,7 +23432,7 @@
     },
     {
       "key": "monitor.no_programs_in_store",
-      "context": "Under the drives in the App Store version, where the list of programs is missing",
+      "context": "In the App Store version, where the list of programs is missing: under the drives, or at the top right after the button to Activity Monitor",
       "en": "App Store apps may not see other programs.",
       "de": "App-Store-Apps dürfen andere Programme nicht sehen."
     },

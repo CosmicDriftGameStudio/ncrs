@@ -128,6 +128,7 @@ pub struct State {
     pub selected: Option<RowKey>,
     /// The position of `selected`; a row that is gone leaves the cursor here.
     pub cursor_index: usize,
+    pub cursor_by: CursorBy,
     /// When a key last moved the cursor: a refresh waits for the keys to stop.
     pub last_navigation: Option<Instant>,
     pub window: ListWindow,
@@ -141,6 +142,20 @@ pub struct State {
     /// The handle that has the keys (reached with Tab).
     pub focus: TabStops<Area, Split>,
     pub split: SplitState<Split>,
+}
+
+/// Who put the cursor where it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CursorBy {
+    /// Not placed yet: the next list places it.
+    #[default]
+    Nobody,
+    /// On the first row; it stays on top.
+    Top,
+    /// On the program the sentence above names; it goes with that row.
+    Verdict,
+    /// Moved by hand; it goes with its row.
+    User,
 }
 
 impl Default for State {
@@ -168,6 +183,7 @@ impl Default for State {
             filter_focused: false,
             selected: None,
             cursor_index: 0,
+            cursor_by: CursorBy::default(),
             last_navigation: None,
             window: ListWindow::default(),
             detail_open: true,
@@ -300,6 +316,7 @@ impl State {
 
     /// A new filter, order or view is another list: back to the top.
     pub fn restart_list(&mut self) {
+        self.cursor_by = CursorBy::Nobody;
         self.cursor_index = 0;
         self.last_navigation = None;
         self.selected = None;

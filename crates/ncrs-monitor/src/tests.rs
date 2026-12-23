@@ -117,6 +117,21 @@ fn a_tick_waits_while_a_key_has_just_moved_the_cursor() {
     assert_eq!(state.seen_round, seen);
 }
 
+// The sandbox records no programs, so its sentence names none.
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn the_cursor_goes_to_the_program_the_sentence_names_unless_one_was_chosen() {
+    let mut state = page();
+    send(&mut state, MonitorMessage::SortBy(SortKey::Age));
+    assert!(state.cursor_index > 0, "not the first by age");
+    assert_eq!(selected_name(&state), Some("cargo build"));
+    send(&mut state, MonitorMessage::Move(-1));
+    let chosen = selected_name(&state).map(str::to_owned);
+    assert_ne!(chosen.as_deref(), Some("cargo build"));
+    send(&mut state, MonitorMessage::SetSpan(Span::Hour));
+    assert_eq!(selected_name(&state), chosen.as_deref());
+}
+
 #[test]
 fn another_order_view_or_filter_starts_at_the_top() {
     for message in [

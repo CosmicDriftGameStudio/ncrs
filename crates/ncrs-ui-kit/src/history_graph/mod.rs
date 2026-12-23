@@ -719,9 +719,13 @@ impl<M> OverlayProgram<'_, M> {
             .map_or(width, |tick| width - text_width(&tick.text, char_width));
         for tick in &self.ticks {
             let flush_right = tick.at >= 1.0;
+            // A tick at the very start is the start of the axis: it stands flush left.
+            let flush_left = tick.at <= 0.0;
             let x = x_of(tick.at.clamp(0.0, 1.0), width, self.gutter);
             let center = if flush_right {
                 width - text_width(&tick.text, char_width) / 2.0
+            } else if flush_left {
+                x + text_width(&tick.text, char_width) / 2.0
             } else {
                 x
             };
@@ -731,12 +735,14 @@ impl<M> OverlayProgram<'_, M> {
                 && x + text_width(&tick.text, char_width) / 2.0 + char_width > flush_from;
             if under_cursor
                 || touches_last
-                || (!flush_right && x <= self.gutter + FIRST_TICK_MARGIN)
+                || (!flush_right && !flush_left && x <= self.gutter + FIRST_TICK_MARGIN)
             {
                 continue;
             }
             let (position, align) = if flush_right {
                 (Point::new(width, y), Alignment::Right)
+            } else if flush_left {
+                (Point::new(x, y), Alignment::Left)
             } else {
                 (Point::new(x, y), Alignment::Center)
             };

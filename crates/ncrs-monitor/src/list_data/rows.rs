@@ -60,7 +60,14 @@ pub fn process_rows(
                             .service
                             .is_some_and(|s| contains(lang.text(s.text()), needle))
                 });
-            shown.then(|| process_row(index, task, program))
+            shown.then(|| {
+                let mut row = process_row(index, task, program);
+                // The leading process says in its note what it does.
+                if program.is_none_or(|found| found.facts.pid != task.pid) {
+                    row.name = process_label(task);
+                }
+                row
+            })
         })
         .collect()
 }

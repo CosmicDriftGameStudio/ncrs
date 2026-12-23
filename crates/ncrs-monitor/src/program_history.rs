@@ -14,6 +14,8 @@ const ROUND_SECONDS: u64 = 10;
 /// Three rounds apart, nothing was measured in between.
 const GAP_SECONDS: u64 = 3 * ROUND_SECONDS;
 const KEPT_PER_METRIC: usize = 10;
+/// What a program takes while it gets going is no growth.
+const WARM_UP_SECONDS: u64 = 600;
 /// Command lines can be megabytes long, and a day holds many of them.
 const KEPT_COMMAND_BYTES: usize = 4 * 1024;
 
@@ -54,6 +56,8 @@ pub struct Totals {
     /// `None`: the program has ended.
     pub memory: Option<u64>,
     pub growth: Growth,
+    /// The time of the reading the growth counts from, where that is later than the window.
+    pub growth_since: Option<u64>,
     /// Different start times within the window.
     pub runs: u32,
 }
@@ -62,8 +66,9 @@ pub struct Totals {
 pub enum Growth {
     #[default]
     Unchanged,
+    /// Too young to have grown.
     New,
-    /// Started in the window, but before there is a reading of it.
+    /// Seen starting, and not read after its warm-up.
     Unknown,
     By(i64),
 }
@@ -201,7 +206,10 @@ struct Sum<'a> {
     cpu_seconds: f64,
     read: u64,
     written: u64,
+    first_at: u64,
     first_memory: u64,
+    /// The first reading after the warm-up.
+    settled: Option<(u64, u64)>,
     last_memory: u64,
     last_round: u64,
     earliest_start: Option<u64>,
@@ -396,7 +404,9 @@ impl ProgramHistory {
                     cpu_seconds: 0.0,
                     read: 0,
                     written: 0,
+                    first_at: round.at,
                     first_memory: usage.memory,
+                    settled: None,
                     last_memory: usage.memory,
                     last_round: round.at,
                     earliest_start: None,
@@ -416,6 +426,13 @@ impl ProgramHistory {
                     .flatten()
                     .filter(|&start| start > 0)
                     .min();
+                if sum.settled.is_none()
+                    && sum
+                        .earliest_start
+                        .is_some_and(|start| round.at >= start.saturating_add(WARM_UP_SECONDS))
+                {
+                    sum.settled = Some((round.at, usage.memory));
+                }
                 sum.starts.insert(facts.start_time);
                 sum.still_runs |= self.running.contains(&(facts.pid, facts.start_time));
             }
@@ -425,18 +442,26 @@ impl ProgramHistory {
         });
         sums.into_values()
             .map(|sum| {
-                let started_within = sum.earliest_start.filter(|&start| start >= window.from);
-                let growth = if let Some(start) = started_within {
-                    // Before the recording began, nobody saw it at its start.
-                    if start >= recorded_from {
-                        Growth::New
-                    } else {
-                        Growth::Unknown
-                    }
+                let start = sum.earliest_start;
+                let young = start.is_some_and(|at| window.to.saturating_sub(at) < WARM_UP_SECONDS);
+                // Only a start somebody saw has a warm-up to leave out.
+                let seen_starting =
+                    start.is_some_and(|at| at >= window.from && at >= recorded_from);
+                let base = if seen_starting {
+                    sum.settled
                 } else {
-                    match sum.last_memory as i64 - sum.first_memory as i64 {
-                        0 => Growth::Unchanged,
-                        by => Growth::By(by),
+                    Some((sum.first_at, sum.first_memory))
+                };
+                let (growth, growth_since) = match base {
+                    _ if young => (Growth::New, None),
+                    None => (Growth::Unknown, None),
+                    Some((at, held)) => {
+                        let growth = match sum.last_memory as i64 - held as i64 {
+                            0 => Growth::Unchanged,
+                            by => Growth::By(by),
+                        };
+                        let later = at > window.from.saturating_add(GAP_SECONDS);
+                        (growth, later.then_some(at))
                     }
                 };
                 let totals = Totals {
@@ -446,6 +471,7 @@ impl ProgramHistory {
                     memory: (sum.last_round == last_round || sum.still_runs)
                         .then_some(sum.last_memory),
                     growth,
+                    growth_since,
                     runs: u32::try_from(sum.starts.len()).unwrap_or(u32::MAX),
                 };
                 (sum.facts, totals)
@@ -684,7 +710,7 @@ mod tests {
         assert_eq!(build.read, 2048 * 30);
         assert_eq!(build.written, 4096 * 30);
         assert_eq!(build.memory, None);
-        assert_eq!(build.growth, Growth::New);
+        assert_eq!(build.growth, Growth::Unknown);
         assert_eq!(build.runs, 1);
         assert_eq!(of(&totals, "editor").memory, Some(4096));
     }
@@ -696,6 +722,53 @@ mod tests {
         history.push(1_020, 10, vec![(facts("a", 1, 10), usage(1.0, 10_240, 0))]);
         let totals = history.totals(DAY);
         assert_eq!(of(&totals, "a").growth, Growth::By(6144));
+    }
+
+    /// One reading every ten minutes from 09:00 on, of a program started at `started`.
+    fn grown(started: u64, held: &[(u64, u64)]) -> Totals {
+        let mut history = ProgramHistory::default();
+        history.push(1_010, 10, vec![(facts("other", 9, 1), usage(1.0, 1, 0))]);
+        for &(at, memory) in held {
+            history.push(
+                at,
+                10,
+                vec![(facts("a", 1, started), usage(1.0, memory, 0))],
+            );
+        }
+        *of(&history.totals(DAY), "a")
+    }
+
+    #[test]
+    fn only_a_program_younger_than_ten_minutes_is_new() {
+        let started = DAY.to - 599;
+        let totals = grown(started, &[(DAY.to - 500, 4096), (DAY.to, 8192)]);
+        assert_eq!(totals.growth, Growth::New);
+    }
+
+    #[test]
+    fn a_program_started_this_morning_has_grown_from_after_its_warm_up() {
+        let readings = [(5_010, 1 << 20), (5_600, 4 << 20), (50_000, 6 << 20)];
+        let totals = grown(5_000, &readings);
+        assert_eq!(totals.growth, Growth::By(2 << 20));
+        assert_eq!(totals.growth_since, Some(5_600));
+    }
+
+    #[test]
+    fn what_a_program_takes_while_it_gets_going_is_no_growth() {
+        let totals = grown(
+            5_000,
+            &[(5_010, 1 << 20), (5_600, 4 << 20), (50_000, 4 << 20)],
+        );
+        assert_eq!(totals.growth, Growth::Unchanged);
+    }
+
+    #[test]
+    fn a_program_started_before_the_recording_grew_from_its_first_reading() {
+        let totals = grown(1_005, &[(5_000, 1 << 20), (50_000, 3 << 20)]);
+        assert_eq!(totals.growth, Growth::By(2 << 20));
+        assert_eq!(totals.growth_since, Some(5_000));
+        let from_the_start = grown(500, &[(1_020, 1 << 20), (50_000, 3 << 20)]);
+        assert_eq!(from_the_start.growth_since, None);
     }
 
     #[test]

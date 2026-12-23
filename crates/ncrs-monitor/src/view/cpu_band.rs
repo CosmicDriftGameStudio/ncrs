@@ -27,11 +27,19 @@ const WAITING_FROM: f32 = 210.0;
 const STRIP_HEIGHT: f32 = 40.0;
 
 /// One of the page's graphs; a click on it looks back to that moment.
+/// What a graph draws besides its values.
+#[derive(Debug, Clone, Copy)]
+pub struct Parts {
+    /// The strip under the plot.
+    pub below: bool,
+    pub axis: bool,
+}
+
 pub fn graph<'a>(
     data: &'a Graph,
     background: Color,
     sort: Option<SortKey>,
-    with_below: bool,
+    parts: Parts,
     palette: &Palette,
 ) -> Element<'a, MonitorMessage> {
     let window = data.window;
@@ -60,13 +68,17 @@ pub fn graph<'a>(
         HistoryGraph {
             up: data.up.clone(),
             down: data.down.clone(),
-            below: data.below.clone().filter(|_| with_below),
+            below: data.below.clone().filter(|_| parts.below),
             scale: data.scale.clone(),
             background,
             busy: data.busy.clone(),
             names: data.names.clone(),
             gaps: data.gaps.clone(),
-            ticks: data.ticks.clone(),
+            ticks: if parts.axis {
+                data.ticks.clone()
+            } else {
+                Vec::new()
+            },
             cursor: data.cursor.clone(),
             hidden: data.hidden.clone(),
             // Nobody walks while the page looks back.
@@ -139,7 +151,17 @@ fn strip<'a>(title: Msg, data: &'a (String, Graph), tip: &'a str, ctx: ViewCtx<'
     }
     column![
         label,
-        container(graph(plot, palette.status_bar, None, false, palette)).height(STRIP_HEIGHT),
+        container(graph(
+            plot,
+            palette.status_bar,
+            None,
+            Parts {
+                below: false,
+                axis: true
+            },
+            palette
+        ))
+        .height(STRIP_HEIGHT),
     ]
     .spacing(spacing::XS)
     .width(Length::FillPortion(1))
@@ -197,7 +219,10 @@ pub fn cpu_band<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> 
             &state.head.cpu,
             palette.status_bar,
             Some(SortKey::Cpu),
-            tall,
+            Parts {
+                below: tall,
+                axis: true
+            },
             palette
         ))
         .height(Length::Fill),

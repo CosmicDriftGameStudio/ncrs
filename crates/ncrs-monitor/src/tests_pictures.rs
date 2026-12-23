@@ -155,6 +155,8 @@ fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
             pid += 7;
             let grown = match name {
                 "node" => (1.0 - ago as f32 / 9_900.0).max(0.3),
+                "claude" => (1.0 - ago as f32 / 22_000.0).max(0.25),
+                "bun" => (1.0 - ago as f32 / 17_000.0).max(0.2),
                 _ => 1.0,
             };
             tasks.push(TaskRow {
@@ -178,18 +180,35 @@ fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
         )
     };
     tasks.push(own);
+    // What was started by hand: its command, its folder and the shell it came from.
+    let terminal = tasks.iter().find(|task| task.name == "Terminal");
+    let shell = TaskRow {
+        start_time: NOW - 93_000,
+        parent: terminal.map(|task| task.pid),
+        ..process(4_990, "zsh", "/bin", "anna")
+    };
+    for task in &mut tasks {
+        let (command, folder) = match task.name.as_str() {
+            "node" => (
+                "node /Users/anna/code/shop/node_modules/.bin/vite dev",
+                "code/shop",
+            ),
+            "claude" => ("claude --resume", "code/ncrs"),
+            "bun" => ("bun run test --watch", "code/shop"),
+            _ => continue,
+        };
+        command.clone_into(&mut task.command);
+        task.folder = Some(home().join(folder));
+        task.parent = Some(shell.pid);
+    }
+    let shell_pid = shell.pid;
+    tasks.push(shell);
     let build = BUILDS.iter().find(|&&(from, to)| ago <= from && ago >= to);
     if let Some(&(began, _)) = build.filter(|_| busy) {
         let project = home().join("code/ncrs");
-        let terminal = tasks.iter().find(|task| task.name == "Terminal");
-        let shell = TaskRow {
-            start_time: NOW - 93_000,
-            parent: terminal.map(|task| task.pid),
-            ..process(4_990, "zsh", "/bin", "anna")
-        };
         let cargo = TaskRow {
             start_time: NOW - began,
-            parent: Some(shell.pid),
+            parent: Some(shell_pid),
             cpu: Some(1.3 * CORES as f32),
             resident: (0.4 * GIB) as u64,
             read_per_second: Some(21 * MB),
@@ -198,12 +217,22 @@ fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
             folder: Some(project.clone()),
             ..process(5_000, "cargo", "/Users/anna/.cargo/bin", "anna")
         };
-        tasks.push(shell);
-        for child in 0..13 {
+        let crates = [
+            "ncrs_ui_kit",
+            "ncrs_monitor",
+            "ncrs_files",
+            "ncrs_index",
+            "iced_widget",
+            "ncrs_core",
+        ];
+        for (child, built) in (0..13).zip(crates.iter().cycle()) {
+            // The same share of the whole, spread unevenly.
+            let part = (19 - child) as f32 / 169.0;
             tasks.push(TaskRow {
                 start_time: NOW - began + 2,
-                cpu: Some(60.0 / 13.0 * CORES as f32),
-                resident: (5.9 / 13.0 * GIB) as u64,
+                cpu: Some(60.0 * part * CORES as f32),
+                resident: (5.9 * part * GIB) as u64,
+                command: format!("rustc --crate-name {built} --edition=2021"),
                 parent: Some(cargo.pid),
                 folder: Some(project.clone()),
                 ..process(5_010 + child, "rustc", "/Users/anna/.rustup/bin", "anna")
@@ -406,7 +435,7 @@ fn recorded_with(busy: impl Fn(u64) -> bool) -> Recording {
         recording.history.push(seen, &cores);
         // The programs only change when a build starts or ends, or node has grown.
         let (tasks, programs) = rounds
-            .entry((busy(ago), ago.min(9_900).checked_div(600)))
+            .entry((busy(ago), ago.min(22_200).checked_div(600)))
             .or_insert_with(|| {
                 let tasks = processes(ago, busy(ago));
                 let programs: Vec<_> = group_programs(&tasks, CORES)
@@ -540,6 +569,18 @@ fn looking_back_matches_its_picture() {
     matches_image(&state, DRAFT, "monitor-back");
 }
 
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn all_processes_match_their_picture() {
+    let mut state = opened(DRAFT);
+    send(&mut state, MonitorMessage::SetKind(ListKind::Processes));
+    // This app's row carries the number of the test run.
+    for row in state.list.rows.iter_mut().filter(|row| row.own) {
+        row.pid = 4_200;
+    }
+    matches_image(&state, DRAFT, "monitor-processes");
+}
+
 /// The one picture with somebody walking.
 #[cfg(not(feature = "sandbox"))]
 #[test]
@@ -582,7 +623,17 @@ fn a_small_window_matches_its_picture() {
 #[cfg(feature = "sandbox")]
 #[test]
 fn the_app_store_page_matches_its_picture() {
-    matches_image(&opened(DRAFT), DRAFT, "monitor-store");
+    // The sandbox lists no processes, so nothing was recorded about programs.
+    let mut recording = recorded();
+    recording.programs = ProgramHistory::default();
+    recording.trails = Default::default();
+    recording.grouped = Vec::new();
+    if let Some(latest) = &mut recording.latest {
+        latest.tasks = Vec::new();
+    }
+    let state = opened_on(recording, DRAFT);
+    assert!(state.head.cpu.names.is_empty());
+    matches_image(&state, DRAFT, "monitor-store");
 }
 
 /// The size of the window the columns once cut their words in.

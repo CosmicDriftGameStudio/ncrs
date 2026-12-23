@@ -40,11 +40,14 @@ fn a_scale_ends_at_the_next_round_number() {
     assert_eq!(nice_ceiling(1_100_000_000.0, DISK_FLOOR), 2_000_000_000);
     assert_eq!(nice_ceiling(20_000_000.0, DISK_FLOOR), 20_000_000);
     let scale = rate_scale(50_000_000, 'B', DE);
-    assert_eq!((scale.top.as_str(), scale.middle.as_str()), ("50 MB", "25"));
+    assert_eq!(
+        (scale.top.as_str(), scale.middle.as_str()),
+        ("50 MB/s", "25")
+    );
     let unit_scale = rate_scale(1_000_000_000, 'B', DE);
     assert_eq!(
         (unit_scale.top.as_str(), unit_scale.middle.as_str()),
-        ("1 GB", "0,5")
+        ("1 GB/s", "0,5")
     );
 }
 
@@ -209,7 +212,7 @@ fn what_waits_for_a_core_hangs_under_the_cpu_graph() {
         .cpu
         .hover
         .last()
-        .is_some_and(|tip| tip.ends_with(", etwa 56 warten")));
+        .is_some_and(|tip| tip.ends_with(", etwa 56 Aufgaben warten")));
     assert!(busy.load.is_some_and(|load| load.queued.is_some()));
     let calm = loaded(Some([12.0, 12.0, 12.0]));
     assert!(calm.cpu.below.is_none());

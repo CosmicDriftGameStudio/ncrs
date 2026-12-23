@@ -12,13 +12,14 @@ use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_text::{bold_line, fitting_line, page_heading, page_line};
 use ncrs_ui_kit::theme::{self, font_size, git, size, spacing};
 
-use super::cpu_band::graph;
+use super::cpu_band::{graph, Parts};
 use super::Page;
 use crate::ctx::ViewCtx;
 use crate::head_data::{DriveLine, Graph};
 use crate::message::MonitorMessage;
 use crate::page::SortKey;
 use crate::state::State;
+use crate::verdict::VerdictPart;
 
 /// Narrower than this, the extra figures go and drives name one direction.
 const NARROW_BELOW: f32 = 480.0;
@@ -36,16 +37,25 @@ struct Side<'a> {
     ctx: ViewCtx<'a>,
     narrow: bool,
     short: bool,
+    /// The graphs are low: only the last one carries the time axis.
+    one_axis: bool,
     drive_bar: DriveBar,
 }
 
 impl<'a> Side<'a> {
     fn plot(&self, data: &'a Graph, sort: Option<SortKey>) -> Page<'a> {
+        self.drawn(data, sort, !self.one_axis)
+    }
+
+    fn drawn(&self, data: &'a Graph, sort: Option<SortKey>, with_axis: bool) -> Page<'a> {
         graph(
             data,
             self.ctx.palette.background,
             sort,
-            false,
+            Parts {
+                below: false,
+                axis: with_axis,
+            },
             self.ctx.palette,
         )
     }
@@ -192,7 +202,7 @@ impl<'a> Side<'a> {
         graphs.push((self.network_head(), self.plot(&head.network, None), 3));
         graphs.push((
             self.disk_head(),
-            self.plot(&head.disk, Some(SortKey::Read)),
+            self.drawn(&head.disk, Some(SortKey::Read), true),
             4,
         ));
         graphs
@@ -264,6 +274,7 @@ fn side<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Side<'a> {
         ctx,
         narrow: room.width < NARROW_BELOW,
         short: room.height < SHORT_BELOW,
+        one_axis: room.height < SHORT_BELOW,
         drive_bar: match room.width {
             width if width < NO_DRIVE_BAR_BELOW => DriveBar::Hidden,
             width if width < SHORT_DRIVE_BAR_BELOW => DriveBar::Short,
@@ -321,7 +332,9 @@ pub fn side_band<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a>
 /// App Store: no programs, so the graphs take the whole page in two halves.
 pub fn store_body<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> {
     let half = Size::new(room.width / 2.0, room.height);
-    let left = side(state, ctx, half);
+    let mut left = side(state, ctx, half);
+    // Two columns, so the last graph is not under both.
+    left.one_axis = false;
     let mut memory_and_network = column![].spacing(spacing::M);
     let mut graphs = left.graphs();
     let disk = graphs.pop();
@@ -339,11 +352,19 @@ pub fn store_body<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     if let Some(drives) = left.drives() {
         disk_and_drives = disk_and_drives.push(drives);
     }
-    disk_and_drives = disk_and_drives.push(page_line(
-        ctx.lang.text(Msg::MonitorNoProgramsInStore),
-        font_size::BODY,
-        ctx.palette.dim_text,
-    ));
+    // With the button at the top, the reason stands right behind it.
+    if !state
+        .head
+        .verdict
+        .parts
+        .contains(&VerdictPart::OpenActivityMonitor)
+    {
+        disk_and_drives = disk_and_drives.push(page_line(
+            ctx.lang.text(Msg::MonitorNoProgramsInStore),
+            font_size::BODY,
+            ctx.palette.dim_text,
+        ));
+    }
     row![
         surface(memory_and_network.into(), half, ctx),
         surface(disk_and_drives.into(), half, ctx),

@@ -18,7 +18,9 @@ use crate::page::{ListKind, RowKey, SortKey};
 use crate::panes::{tab_stops, takes_the_keys_back, Area, Layout};
 use crate::recorder::Recorder;
 use crate::refresh::{refresh, Why};
-use crate::state::{folder_to_go_to, looking_for, Failure, Menu, MenuEntry, Notice, State};
+use crate::state::{
+    folder_to_go_to, looking_for, CursorBy, Failure, Menu, MenuEntry, Notice, State,
+};
 use crate::view::FILTER_ID;
 
 /// How often the page asks while it waits for the first measurement.
@@ -46,6 +48,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
     let visible = areas.visible_rows();
     if matches!(message, M::Move(_) | M::PageMove(_) | M::First | M::Last) {
         state.last_navigation = Some(ctx.now);
+        state.cursor_by = CursorBy::User;
     }
     match message {
         M::Toggle if state.open => close(state),
@@ -71,6 +74,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
                 .window
                 .scroll(delta, state.list.rows.len(), visible, &mut cursor);
             state.select_row(cursor);
+            state.cursor_by = CursorBy::User;
             refresh(state, ctx, Why::Rows);
             none()
         }
@@ -299,6 +303,12 @@ fn none() -> Outcome {
 /// Another time, span, view or order: everything is read again.
 fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
     state.menu = None;
+    // Another time shown names another program; a row chosen by hand stays chosen.
+    if state.cursor_by != CursorBy::User {
+        state.cursor_by = CursorBy::Nobody;
+        state.cursor_index = 0;
+        state.last_navigation = None;
+    }
     refresh(state, ctx, Why::Looked);
     (check_filter_focus(), None)
 }
@@ -339,6 +349,7 @@ fn select(state: &mut State, key: &RowKey) -> bool {
     let row = state.list.rows.iter().position(|row| row.key == *key);
     if let Some(position) = row {
         state.select_row(position);
+        state.cursor_by = CursorBy::User;
         state.notice = None;
     }
     row.is_some()

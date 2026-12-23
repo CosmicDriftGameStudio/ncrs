@@ -33,8 +33,11 @@ const HEAD_HEIGHT: f32 = 28.0;
 /// Below this the names get less room and the head drops its hint.
 const NARROW: f32 = 700.0;
 const NAME_WIDTH: f32 = 190.0;
-const NARROW_NAME_WIDTH: f32 = 124.0;
+/// Wide enough for "Brave Browser" and its number of processes.
+const NARROW_NAME_WIDTH: f32 = 156.0;
 const FILL_LEAST: f32 = 90.0;
+/// Below this the second column shows only cut words.
+const NOTE_LEAST: f32 = 126.0;
 const TRAIL_WIDTH: f32 = 150.0;
 const NARROW_TRAIL_WIDTH: f32 = 66.0;
 const TRAIL_BESIDE_GROWTH: f32 = 116.0;
@@ -172,6 +175,10 @@ fn plan(width: f32, looking: &Looking) -> Vec<(Field, f32)> {
             *taken = (*taken - short).max(taken.min(NARROW_TRAIL_WIDTH));
         }
     }
+    // The rows of the tree differ by the number that stands in it.
+    if looking.kind != ListKind::Tree && note_width(width, &columns) < NOTE_LEAST {
+        columns.retain(|(kept, _)| *kept != Field::Note);
+    }
     columns
 }
 
@@ -202,11 +209,12 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     let looking = &state.looking;
     let list = &state.list;
     let shown = plan(room.width, looking);
+    let name_fills = !shown.iter().any(|(field, _)| field.fills());
     let columns: Vec<TableColumn<MonitorMessage>> = shown
         .iter()
         .map(|&(field, width)| TableColumn {
             title: title(field, looking, width, lang),
-            width: if field.fills() {
+            width: if field.fills() || (name_fills && field == Field::Name) {
                 Length::Fill
             } else {
                 Length::Fixed(width)
@@ -562,7 +570,19 @@ fn cell(
         Field::Note if item.depth == Depth::Program => {
             faint(note(item, Some(note_room), lang), palette)
         }
-        Field::Note => TableCell::plain(String::new()),
+        // The row that sums the rest is no process and has no number.
+        Field::Note if matches!(item.key, RowKey::More(_)) => TableCell::plain(String::new()),
+        // Processes of one program differ by their number first.
+        Field::Note => {
+            let pid = format!("{} {}", lang.text(Msg::MonitorColPid), item.pid);
+            let said = note(item, None, lang);
+            let text = if said.is_empty() {
+                pid
+            } else {
+                format!("{pid} \u{b7} {said}")
+            };
+            faint(text, palette)
+        }
         Field::Trail => TableCell::trail(item.trail.clone(), item.trail_max),
         Field::Growth => match item.growth {
             _ if item.depth != Depth::Program => TableCell::plain(String::new()),
@@ -593,7 +613,7 @@ fn cell(
 
 #[cfg(test)]
 mod tests {
-    use super::{plan, Field};
+    use super::{note_width, plan, Field, NOTE_LEAST};
     use crate::page::{Looking, SortKey};
 
     fn fields(width: f32, sort: SortKey) -> Vec<Field> {
@@ -616,5 +636,17 @@ mod tests {
         }
         assert!(!narrow.contains(&Field::Since));
         assert!(!narrow.contains(&Field::Read));
+    }
+
+    #[test]
+    fn the_second_column_goes_where_it_would_show_only_cut_words() {
+        for width in (300..1700).step_by(10) {
+            let looking = Looking::default();
+            let shown = plan(width as f32, &looking);
+            if shown.iter().any(|(field, _)| *field == Field::Note) {
+                assert!(note_width(width as f32, &shown) >= NOTE_LEAST, "{width}");
+            }
+        }
+        assert!(fields(1700.0, SortKey::Cpu).contains(&Field::Note));
     }
 }

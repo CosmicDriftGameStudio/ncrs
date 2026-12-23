@@ -212,7 +212,8 @@ fn fitting<'a, M: 'a>(
 }
 
 /// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: `lead`
-/// goes first, then the parts. A part marked `true` stands out in orange; `tip` explains the parts.
+/// goes first, then the parts. A part with a color
+/// is drawn in it, the others are dim; `tip` explains the parts.
 pub fn figure_line<'a, M: 'a>(
     lead: Option<String>,
     parts: Vec<(String, Option<Color>)>,
@@ -247,7 +248,7 @@ pub fn figure_line<'a, M: 'a>(
         if !said.is_empty() && fits(&said) {
             let figures = row(parts
                 .iter()
-                .map(|(part, warns)| dim(part.clone(), warns.unwrap_or(colors.dim_text)).into()));
+                .map(|(part, color)| dim(part.clone(), color.unwrap_or(colors.dim_text)).into()));
             shown = match &tip {
                 Some(explained) => shown.push(crate::kit::tooltip(
                     figures,

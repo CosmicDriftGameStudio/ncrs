@@ -9,7 +9,7 @@ use ncrs_ui_kit::format::estimated_width;
 use ncrs_ui_kit::format::shown_name;
 use ncrs_ui_kit::format::with_decimal_mark;
 use ncrs_ui_kit::history_graph::{
-    columns_in, Below, Cursor, GapLabel, PeakName, Scale, Series, Tick, SCALE_GUTTER,
+    columns_in, fits_gutter, Below, Cursor, GapLabel, PeakName, Scale, Series, Tick, SCALE_GUTTER,
 };
 use ncrs_ui_kit::meter::{meter_level_from, MeterLevel};
 use ncrs_ui_kit::pixel_words::{HiddenWord, Walk};
@@ -239,7 +239,16 @@ fn rate_scale(top: u64, unit: char, lang: Language) -> Scale {
     };
     let shown = top as f64 / divisor;
     Scale {
-        top: format!("{} {prefix}{unit}", trimmed(shown, lang)),
+        top: {
+            let number = trimmed(shown, lang);
+            let spaced = format!("{number} {prefix}{unit}/s");
+            // Three digits leave no room for the space.
+            if fits_gutter(&spaced) {
+                spaced
+            } else {
+                format!("{number}{prefix}{unit}/s")
+            }
+        },
         middle: trimmed(shown / 2.0, lang),
         zero: "0".to_owned(),
     }
@@ -352,7 +361,8 @@ impl Sheet<'_> {
         let mut labelled: Vec<Tick> = ticks
             .into_iter()
             .step_by(every)
-            .filter(|&(share, _)| (1.0 - share) * width >= TICK_ROOM)
+            // At the very edge the label would leave the plot; the kit sets such a tick flush.
+            .filter(|&(share, _)| share > 0.0 && (1.0 - share) * width >= TICK_ROOM)
             .map(|(share, time)| Tick {
                 at: share,
                 text: wording::clock(time, false),

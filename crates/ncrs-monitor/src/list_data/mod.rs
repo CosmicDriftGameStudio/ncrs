@@ -135,6 +135,8 @@ pub struct Detail {
     pub cpu_now: f32,
     pub memory_now: Option<u64>,
     pub growth: Growth,
+    /// Set where the growth counts from later than the time shown begins.
+    pub growth_since: Option<u64>,
     pub cpu_mean: f32,
     pub read: u64,
     pub written: u64,
@@ -222,7 +224,7 @@ impl ListData {
         if columns == 0 || (looking.kind == ListKind::Processes && looking.at.is_none()) {
             return;
         }
-        let window = looking.use_window(now);
+        let window = looking.window(now);
         let metric = trail_metric(looking.sort);
         let keys: Vec<&ProgramKey> = rows
             .iter()
@@ -280,12 +282,14 @@ fn detail(
     let since = row.since.unwrap_or_default();
     let mut runs = 1;
     let mut growth = Growth::Unchanged;
+    let mut growth_since = None;
     let (cpu_now, memory_now, cpu_mean, read, written, cpu, memory) = match &row.key {
         RowKey::Program(key) => {
             let totals = recording.programs.totals_of(key, window);
             if let Some(sums) = &totals {
                 runs = sums.runs;
                 growth = sums.growth;
+                growth_since = sums.growth_since;
             }
             let live = index
                 .by_key
@@ -359,6 +363,7 @@ fn detail(
         cpu_now,
         memory_now,
         growth,
+        growth_since,
         cpu_mean,
         read,
         written,

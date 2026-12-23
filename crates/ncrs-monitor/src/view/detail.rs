@@ -7,7 +7,7 @@ use iced::{alignment, Length, Size};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::history_graph::{
-    self, history_graph, Column, Cursor, HistoryGraph, Scale, Series,
+    self, history_graph, Column, Cursor, HistoryGraph, Scale, Series, Tick,
 };
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::{
@@ -19,6 +19,7 @@ use ncrs_ui_kit::theme::{font_size, size, spacing};
 use super::list::zombies_text;
 use super::Page;
 use crate::ctx::ViewCtx;
+use crate::history::Window;
 use crate::keys::COPY_KEY;
 use crate::list_data::{Detail, Endable, Life};
 use crate::message::MonitorMessage;
@@ -35,6 +36,8 @@ const ACTIONS_WIDTH: f32 = 170.0;
 /// Share of the width the text gets against the two curves.
 const TEXT_PORTION: u16 = 3;
 const CURVE_PORTION: u16 = 2;
+/// A curve of this many columns has room for a third time on its axis.
+const MIDDLE_TICK_FROM: usize = 40;
 
 const END_KEY: &str = "K";
 const FOLDER_KEY: &str = "O";
@@ -274,6 +277,17 @@ fn facts<'a>(
     if let Some(left) = zombies(detail, lang) {
         lines = lines.push(page_wrapped(left, font_size::BODY, palette.text));
     }
+    // The head of the memory curve has no room for a time.
+    if let (Growth::By(by), Some(at)) = (detail.growth, detail.growth_since) {
+        let grown = fill_template(
+            lang.text(Msg::MonitorGrowthSince),
+            &[
+                ("{growth}", &wording::growth(by, lang)),
+                ("{time}", &wording::moment(at, now, false, lang)),
+            ],
+        );
+        lines = lines.push(page_wrapped(grown, font_size::BODY, palette.text));
+    }
     lines
         .push(page_wrapped(
             sums(detail, looking, lang),
@@ -289,8 +303,20 @@ fn zombies(detail: &Detail, lang: Language) -> Option<String> {
     Some(if detail.life == Life::System {
         format!("{left}.")
     } else {
-        format!("{left}. {}", lang.text(Msg::MonitorZombiesRestart))
+        format!("{left}, {}", lang.text(Msg::MonitorZombiesRestart))
     })
+}
+
+/// From when the curve runs to now, with the middle where there is room for it.
+fn time_axis(window: Window, columns: usize, lang: Language) -> Vec<Tick> {
+    let tick = |at: f32, text: String| Tick { at, text };
+    let mut ticks = vec![tick(0.0, wording::clock(window.from, false))];
+    if columns >= MIDDLE_TICK_FROM {
+        let middle = window.from.midpoint(window.to);
+        ticks.push(tick(0.5, wording::clock(middle, false)));
+    }
+    ticks.push(tick(1.0, lang.text(Msg::MonitorNow).to_owned()));
+    ticks
 }
 
 fn curve<'a>(
@@ -299,6 +325,7 @@ fn curve<'a>(
     max: f32,
     top: String,
     state: &State,
+    lang: Language,
     palette: &Palette,
 ) -> Page<'a> {
     let looking = &state.looking;
@@ -325,7 +352,7 @@ fn curve<'a>(
             busy: Vec::new(),
             names: Vec::new(),
             gaps: Vec::new(),
-            ticks: Vec::new(),
+            ticks: time_axis(window, columns.len(), lang),
             cursor,
             hidden: None,
             walk: None,
@@ -360,6 +387,7 @@ fn cpu_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Palet
         100.0,
         "100 %".to_owned(),
         state,
+        lang,
         palette,
     )
 }
@@ -390,6 +418,7 @@ fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Pa
         detail.memory_max,
         wording::memory(detail.memory_max as u64, lang),
         state,
+        lang,
         palette,
     )
 }

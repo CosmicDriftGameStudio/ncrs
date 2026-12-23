@@ -12,11 +12,12 @@ use crate::ctx::Ctx;
 use crate::head_data::{HeadData, HeadFacts};
 use crate::history::{Metric, Window, KEPT_SECONDS};
 use crate::layout::{Areas, SANDBOXED};
-use crate::list_data::ListData;
+use crate::list_data::{Depth, ListData};
 use crate::page::Span;
 use crate::recorder::{Recorder, Recording};
-use crate::state::{Failure, State};
+use crate::state::{CursorBy, Failure, State};
 use crate::status::{BADGE_SECONDS, BADGE_TRAIL_WIDTH};
+use crate::verdict::VerdictTone;
 use crate::view::{detail, list};
 
 /// Over an hour or a day the sums and curves hardly move and cost the most.
@@ -217,10 +218,38 @@ impl State {
         );
     }
 
-    /// The cursor goes with its row when the order changes. A cursor nobody
-    /// moved stays on top; a row that is gone leaves it where it was.
+    /// A cursor nobody placed goes to the program the sentence above names.
+    fn place_cursor(&mut self, visible: usize) -> bool {
+        let verdict = &self.head.verdict;
+        if self.cursor_by != CursorBy::Nobody
+            || self.list.rows.is_empty()
+            || verdict.tone == VerdictTone::Resting
+        {
+            return false;
+        }
+        let named = self.list.rows.iter().position(|row| {
+            row.depth == Depth::Program && verdict.program.as_ref() == Some(&row.name)
+        });
+        let Some(row) = named else {
+            self.cursor_by = CursorBy::Top;
+            return false;
+        };
+        self.cursor_by = CursorBy::Verdict;
+        self.select_row(row);
+        self.window
+            .ensure_visible(self.cursor_index, self.list.rows.len(), visible);
+        true
+    }
+
+    /// The cursor goes with its row when the order changes. A cursor on top
+    /// stays there; a row that is gone leaves it where it was.
     fn follow_selection(&mut self, visible: usize) {
-        let moved = self.last_navigation.is_some() || self.cursor_index != 0;
+        if self.place_cursor(visible) {
+            return;
+        }
+        let moved = matches!(self.cursor_by, CursorBy::Verdict | CursorBy::User)
+            || self.last_navigation.is_some()
+            || self.cursor_index != 0;
         let index = if moved {
             self.selected
                 .as_ref()
