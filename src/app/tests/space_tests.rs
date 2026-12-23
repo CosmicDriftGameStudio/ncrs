@@ -1,7 +1,9 @@
 //! The Platz tab: opened by its key, the commands of the other tabs that open it,
 //! and the keys that must not be taken for a tap of Option.
 
+use crate::app::space::undo_trash_runs;
 use crate::app::*;
+use crate::messages::{SpaceTrashRun, SpaceUndo};
 use iced::keyboard::key::Named;
 use iced::{event, keyboard, Event};
 
@@ -204,16 +206,29 @@ async fn own_files_go_to_the_trash_and_come_back_without_hermes() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
     drop(app.space_trashed(app.last_own_delete, run.gone, None, None, None, false));
-    assert_eq!(app.last_own_trash, paths);
+    assert_eq!(open_paths(&app), paths);
 
     assert_eq!(
-        ncrs_filing::execute::restore_own_items(&trash, &app.last_own_trash),
-        Ok(2)
+        ncrs_filing::execute::restore_own_items(&trash, &open_paths(&app)),
+        Ok(Vec::new())
     );
     assert!(paths.iter().all(|path| path.exists()));
 }
 
 /// Trashes one file in each of two folders, as the two trash runs of one delete do.
+fn open_paths(app: &App) -> Vec<PathBuf> {
+    let runs = app.last_own_runs.iter();
+    runs.flat_map(|run| run.paths.clone()).collect()
+}
+
+fn came_back(undone: usize, left: usize) -> SpaceUndo {
+    SpaceUndo {
+        undone,
+        left,
+        ..SpaceUndo::default()
+    }
+}
+
 fn two_trash_runs(work: &Path, trash: &FolderTrash) -> [Vec<PathBuf>; 2] {
     ["Downloads/a.txt", "code/b.txt"].map(|name| {
         let path = work.join(name);
@@ -321,7 +336,7 @@ async fn the_undo_command_takes_back_the_space_tabs_run_with_and_without_a_decid
         false,
     ));
     drop(app.run_command(KeyAction::RestoreLastDeletion));
-    assert!(app.last_own_trash.is_empty(), "undone from the list");
+    assert!(app.last_own_runs.is_empty(), "undone from the list");
     drop(app.space_trashed(
         app.last_own_delete,
         vec![PathBuf::from("/tmp/a.txt")],
@@ -370,21 +385,21 @@ async fn the_undo_command_takes_back_the_space_tabs_run_with_and_without_a_decid
     );
     assert!(app.space_decide_open());
     drop(app.run_command(KeyAction::RestoreLastDeletion));
-    assert!(app.last_own_trash.is_empty(), "the pane's run was undone");
+    assert!(app.last_own_runs.is_empty(), "the pane's run was undone");
 }
 
 #[tokio::test]
 async fn files_that_did_not_come_back_show_in_the_status_bar() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
-    drop(app.space_undone(app.last_own_delete, 2, 0, None));
+    drop(app.space_undone(app.last_own_delete, came_back(2, 0)));
     assert_eq!(app.job_error, None);
-    drop(app.space_undone(app.last_own_delete, 1, 3, None));
+    drop(app.space_undone(app.last_own_delete, came_back(1, 3)));
     assert!(app
         .job_error
         .as_deref()
         .is_some_and(|shown| shown.starts_with("3 files")));
-    drop(app.space_undone(app.last_own_delete, 1, 1, None));
+    drop(app.space_undone(app.last_own_delete, came_back(1, 1)));
     assert!(app
         .job_error
         .as_deref()
@@ -532,11 +547,11 @@ async fn the_undo_waits_for_every_folder_of_a_delete() {
     assert!(!app.space_ctx().can_undo_trash, "a folder is still out");
     assert!(app.space_decide_open(), "the command stays the tab's");
     drop(app.undo_own_trash());
-    assert_eq!(app.last_own_trash, first, "nothing was taken back yet");
+    assert_eq!(open_paths(&app), first, "nothing was taken back yet");
 
     drop(app.space_trashed(delete, second.clone(), None, None, None, false));
     assert!(app.space_ctx().can_undo_trash);
-    assert_eq!(app.last_own_trash, [first, second].concat());
+    assert_eq!(open_paths(&app), [first, second].concat());
 }
 
 #[tokio::test]
@@ -557,7 +572,7 @@ async fn a_late_answer_of_an_earlier_delete_stays_out_of_the_next_undo() {
         false,
     ));
 
-    assert_eq!(app.last_own_trash, later);
+    assert_eq!(open_paths(&app), later);
 }
 
 async fn undo_and_answer(app: &mut App) {
@@ -599,20 +614,120 @@ async fn a_partly_failed_undo_says_what_is_back_and_measures_again() {
     drop(app.update(Message::OpenSpace));
     let before = app.space.as_ref().unwrap().scan_run();
     let stayed = PathBuf::from("/tmp/stayed.txt");
-    let failure = crate::messages::SpaceUndoFailure {
-        reason: "the drive is gone".to_owned(),
-        paths: vec![stayed.clone()],
-        batches: Vec::new(),
+    let outcome = SpaceUndo {
+        open: vec![SpaceTrashRun {
+            paths: vec![stayed.clone()],
+            batch: None,
+        }],
+        failure: Some("the drive is gone".to_owned()),
+        ..came_back(2, 0)
     };
 
-    drop(app.space_undone(app.last_own_delete, 2, 0, Some(failure)));
+    drop(app.space_undone(app.last_own_delete, outcome));
 
     assert_eq!(
         app.job_error.as_deref(),
         Some("2 files put back. the drive is gone")
     );
     assert!(app.space.as_ref().unwrap().scan_run() > before);
-    assert_eq!(app.last_own_trash, [stayed]);
+    assert_eq!(open_paths(&app), [stayed]);
+}
+
+/// A ready index over `trash`, and one run of a file below `work` in its history.
+fn journaled_run(
+    work: &Path,
+    trash: &Arc<BusyTrash>,
+) -> (ncrs_filing::sorting::SortingAccess, SpaceTrashRun) {
+    let index = ncrs_index::Index::create_plain(&work.join("index.db")).unwrap();
+    let access = ncrs_filing::sorting::SortingAccess::for_tests(
+        index,
+        Vec::new(),
+        Vec::new(),
+        Arc::<BusyTrash>::clone(trash),
+    );
+    let path = work.join("history.txt");
+    std::fs::write(&path, "x").unwrap();
+    let run = access.trash_own("Cleared", work, &[own_item(&path)], false);
+    assert_eq!(run.gone, [path]);
+    assert!(run.batch.is_some());
+    let undoable = SpaceTrashRun {
+        paths: run.gone,
+        batch: run.batch,
+    };
+    (access, undoable)
+}
+
+/// Locked while `busy` is set.
+struct BusyTrash {
+    files: FolderTrash,
+    busy: std::sync::atomic::AtomicBool,
+}
+
+impl fs::Trash for BusyTrash {
+    fn trash(&self, path: &Path) -> Result<(), String> {
+        self.files.trash(path)
+    }
+
+    fn reach(&self) -> fs::TrashReach {
+        self.files.reach()
+    }
+
+    fn list(&self) -> Result<Vec<fs::TrashedItem>, String> {
+        if self.busy.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("the trash is busy".to_owned());
+        }
+        self.files.list()
+    }
+
+    fn restore(&self, item: &fs::TrashedItem) -> Result<(), fs::RestoreError> {
+        self.files.restore(item)
+    }
+}
+
+fn busy_trash(bin: &Path) -> Arc<BusyTrash> {
+    Arc::new(BusyTrash {
+        files: FolderTrash {
+            folder: bin.to_path_buf(),
+            entries: std::sync::Mutex::default(),
+        },
+        busy: std::sync::atomic::AtomicBool::new(false),
+    })
+}
+
+#[test]
+fn an_undo_through_the_history_can_be_tried_again_while_the_trash_is_busy() {
+    let work = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let trash = busy_trash(bin.path());
+    let (access, run) = journaled_run(work.path(), &trash);
+
+    trash.busy.store(true, std::sync::atomic::Ordering::SeqCst);
+    let first = undo_trash_runs(vec![run.clone()], Some(&access), trash.as_ref());
+    assert_eq!((first.undone, first.left), (0, 1));
+    assert_eq!(first.open, std::slice::from_ref(&run));
+
+    trash.busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    let second = undo_trash_runs(first.open, Some(&access), trash.as_ref());
+    assert_eq!(second, came_back(1, 0));
+    assert!(run.paths.iter().all(|path| path.exists()));
+}
+
+#[test]
+fn a_run_without_a_history_comes_back_beside_one_that_has_it() {
+    let work = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let trash = busy_trash(bin.path());
+    let (access, with_history) = journaled_run(work.path(), &trash);
+    let [first, second] = two_trash_runs(work.path(), &trash.files);
+    let without = [first, second].map(|paths| SpaceTrashRun { paths, batch: None });
+    let runs: Vec<_> = [with_history].into_iter().chain(without).collect();
+    let paths: Vec<_> = runs.iter().flat_map(|run| run.paths.clone()).collect();
+
+    assert_eq!(
+        undo_trash_runs(runs, Some(&access), trash.as_ref()),
+        came_back(3, 0)
+    );
+    assert!(paths.iter().all(|path| path.exists()));
 }
 
 struct UnlistableTrash;
