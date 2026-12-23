@@ -69,6 +69,7 @@ fn formats_sizes() {
 fn shown_names_make_direction_and_control_characters_visible() {
     assert_eq!(shown_name("plain.pdf"), "plain.pdf");
     assert_eq!(shown_name("a\u{202E}fdp.exe"), "a<U+202E>fdp.exe");
+    assert_eq!(shown_name("Finder\u{2060}"), "Finder<U+2060>");
     assert_eq!(shown_name("a\nb"), "a\u{240A}b");
 }
 

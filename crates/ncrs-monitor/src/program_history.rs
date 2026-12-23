@@ -139,6 +139,9 @@ impl FactsTable {
     fn hold(&mut self, mut facts: ProgramFacts) -> u32 {
         let kept = kept_part(&facts.command);
         facts.folders.truncate(KEPT_FOLDERS);
+        if let Some(detail) = &mut facts.detail {
+            detail.truncate(kept_part(detail).len());
+        }
         facts.command = match self.commands.get_key_value(kept) {
             Some((stored, _)) => Arc::clone(stored),
             None => kept.into(),
@@ -930,6 +933,7 @@ mod tests {
         let mut history = ProgramHistory::default();
         let mut long = facts("a", 1, 1);
         long.command = "\u{e4}".repeat(3 * KEPT_COMMAND_BYTES).into();
+        long.detail = Some("\u{e4}".repeat(3 * KEPT_COMMAND_BYTES));
         let mut moved = long.clone();
         moved.folders = vec!["/work".into()];
         history.push(10, 10, vec![(long, usage(1.0, 1, 0))]);
@@ -937,6 +941,8 @@ mod tests {
         let first = Arc::clone(&history.at(10)[0].0.command);
         assert!(Arc::ptr_eq(&first, &history.at(20)[0].0.command));
         assert_eq!(first.len(), KEPT_COMMAND_BYTES);
+        let detail = history.at(10)[0].0.detail.as_ref().map(String::len);
+        assert_eq!(detail, Some(KEPT_COMMAND_BYTES));
         history.push(20 + KEPT_SECONDS, 10, Vec::new());
         assert!(history.facts.commands.is_empty());
     }

@@ -13,7 +13,9 @@ use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 mod pictures;
 
 use crate::history::Sample;
-use crate::state::{Failure, MenuEntry};
+#[cfg(not(feature = "sandbox"))]
+use crate::state::Failure;
+use crate::state::MenuEntry;
 use crate::*;
 use pictures::{drive, opened, recorded, NOW};
 

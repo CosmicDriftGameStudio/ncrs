@@ -440,6 +440,8 @@ fn only_macos_keeps_the_helper_folders_to_itself() {
         assert!(is_macos_system_path(Path::new(path), true), "{path}");
         assert!(!is_macos_system_path(Path::new(path), false), "{path}");
     }
+    let led_out = "/usr/libexec/../../Users/anna/tool";
+    assert!(!is_macos_system_path(Path::new(led_out), true));
 }
 
 #[test]

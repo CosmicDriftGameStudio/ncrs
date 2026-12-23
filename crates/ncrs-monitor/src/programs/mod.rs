@@ -368,6 +368,10 @@ fn is_run_by_the_system(task: &TaskRow) -> bool {
 }
 
 fn is_macos_system_path(path: &Path, macos: bool) -> bool {
+    // The path is the one the program was started by, and it can lead back out of a folder.
+    if path.components().any(|part| part == Component::ParentDir) {
+        return false;
+    }
     // Only macOS keeps these to itself: elsewhere they hold the helpers that a
     // user's own programs start.
     if macos

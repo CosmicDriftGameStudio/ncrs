@@ -710,7 +710,7 @@ fn cell(
                 .map_or_else(String::new, |since| wording::since(since, now, lang)),
         ),
         Field::Pid => TableCell::plain(item.pid.to_string()),
-        Field::User => TableCell::cut(item.user.clone()),
+        Field::User => TableCell::cut(shown_name(&item.user)),
         Field::CpuTime => TableCell::plain(wording::duration(item.cpu_seconds)),
     }
 }
