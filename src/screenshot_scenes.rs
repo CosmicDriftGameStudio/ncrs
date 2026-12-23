@@ -506,6 +506,7 @@ fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb
         read_per_second: Some(3 << 20),
         written_per_second: Some(1 << 20),
         is_system_volume: false,
+        removable: false,
         read_only: false,
         device: name.to_owned(),
         busy: None,

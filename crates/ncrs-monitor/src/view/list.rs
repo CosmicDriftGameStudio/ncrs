@@ -438,43 +438,45 @@ fn unlisted(
     width: f32,
     lang: Language,
 ) -> (String, Option<String>) {
-    let note = |share: &str| {
-        let msg = if cfg!(target_os = "macos") {
-            Msg::MonitorUnlistedCpu
-        } else {
-            Msg::MonitorUnlistedCpuElsewhere
-        };
-        fill_template(lang.text(msg), &[("{percent}", share)])
+    let (reason, why) = if cfg!(target_os = "macos") {
+        (Msg::MonitorUnlistedCpu, Msg::MonitorUnlistedWhy)
+    } else {
+        (
+            Msg::MonitorUnlistedCpuElsewhere,
+            Msg::MonitorUnlistedWhyElsewhere,
+        )
     };
+    let note = |share: &str| fill_template(lang.text(reason), &[("{percent}", share)]);
     let cpu = list.unlisted.map(|percent| format!("{percent} %"));
     let Some(missing) = list.unlisted_written else {
         return (counts, cpu.map(|alone| note(&alone)));
     };
     let rate = wording::rate(missing, false, lang);
     let template = |msg, value: &str| fill_template(lang.text(msg), &[("{rate}", value)]);
-    let written = if list.unlisted_is_copy {
-        template(Msg::MonitorUnlistedCopy, &rate)
-    } else {
-        note(&template(Msg::MonitorUnlistedWritten, &rate))
+    let processor_share = cpu.map(|processor| {
+        fill_template(
+            lang.text(Msg::MonitorUnlistedShare),
+            &[("{percent}", &processor)],
+        )
+    });
+    if list.unlisted_is_copy {
+        let copied = template(Msg::MonitorUnlistedCopy, &rate);
+        return match processor_share {
+            None => (counts, Some(copied)),
+            Some(share) if width < COPY_BESIDE_COUNTS_FROM => (note(&share), Some(copied)),
+            Some(share) => (counts, Some(format!("{} \u{b7} {copied}", note(&share)))),
+        };
+    }
+    let written = template(Msg::MonitorUnlistedWritten, &rate);
+    let both = match processor_share {
+        Some(share) => format!("{share}, {written}"),
+        None => written,
     };
-    let Some(processor) = cpu else {
-        return (counts, Some(written));
-    };
-    let share = fill_template(
-        lang.text(Msg::MonitorUnlistedShare),
-        &[("{percent}", &processor)],
-    );
-    let beside_counts_from = if list.unlisted_is_copy {
-        COPY_BESIDE_COUNTS_FROM
+    // Narrow, what is missing and why it has no name take a line each.
+    if width < RESTS_BESIDE_COUNTS_FROM {
+        let missed = fill_template(lang.text(Msg::MonitorUnlistedToo), &[("{what}", &both)]);
+        (missed, Some(lang.text(why).to_owned()))
     } else {
-        RESTS_BESIDE_COUNTS_FROM
-    };
-    if width < beside_counts_from {
-        (note(&share), Some(written))
-    } else if list.unlisted_is_copy {
-        (counts, Some(format!("{} \u{b7} {written}", note(&share))))
-    } else {
-        let both = format!("{share}, {}", template(Msg::MonitorUnlistedWritten, &rate));
         (counts, Some(note(&both)))
     }
 }

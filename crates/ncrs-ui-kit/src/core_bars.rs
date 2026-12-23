@@ -1,4 +1,5 @@
-//! One column of boxes per processor core, in the grid, colors and scale of the history graphs.
+//! The processor cores side by side as one area of boxes, in the grid, colors and scale of the
+//! history graphs.
 //! Many cores break into rows.
 
 use std::cell::RefCell;
@@ -15,11 +16,9 @@ use crate::palette::Palette;
 use crate::theme::graph::{self, fill_ramp};
 use crate::theme::{font_size, size, spacing};
 
-/// With fewer boxes per core than this, one empty between two, they break into one more row.
+/// With fewer boxes per core than this they break into one more row.
 const NARROWEST_PITCH: f32 = 2.0;
 const MOST_ROWS: usize = 4;
-/// Columns of boxes a core leaves free of its share of the width.
-const FREE_PER_CORE: f32 = 3.0;
 const BOX: f32 = LEVEL_STEP - 1.0;
 const FULL: f32 = 100.0;
 
@@ -28,9 +27,6 @@ const FULL: f32 = 100.0;
 struct Layout {
     /// The column of each core.
     columns: Vec<Rectangle>,
-    /// The width one core has for itself, the hover reaches over all of it.
-    pitch: f32,
-    per_row: usize,
     numbered: bool,
 }
 
@@ -47,7 +43,6 @@ impl Layout {
         let per_row = count.div_ceil(rows);
         let row_count = count.div_ceil(per_row);
         let pitch = pitch_of(rows);
-        let wide = (pitch.floor() - FREE_PER_CORE).max(1.0);
         let digits = count.to_string().len() as f32;
         let number_width = digits * font_size::SMALL * 0.6 + spacing::XS;
         let numbered = row_count == 1 && pitch * COLUMN_STEP >= number_width;
@@ -57,47 +52,27 @@ impl Layout {
             .floor()
             .max(0.0)
             * LEVEL_STEP;
-        // On whole pixels, not on the grid of the boxes: rounded to cells the gaps would jump.
-        let step = pitch * COLUMN_STEP;
-        let width = wide * COLUMN_STEP - 1.0;
-        let inset = ((step - width) / 2.0).max(0.0);
+        // On the grid of the boxes, so that no seam shows between two cores.
+        let edge = |place: usize| (place as f32 * pitch).round() * COLUMN_STEP;
         let columns = (0..count)
             .map(|core| {
-                let place = (core % per_row) as f32;
-                let x = (place * step + inset)
-                    .round()
-                    .min(cells * COLUMN_STEP - width);
+                let place = core % per_row;
+                let left = edge(place);
                 let row = core.div_euclid(per_row) as f32;
                 Rectangle::new(
-                    Point::new(SCALE_GUTTER + x, row * (height + size::CORE_ROW_GAP)),
-                    Size::new(width, height),
+                    Point::new(SCALE_GUTTER + left, row * (height + size::CORE_ROW_GAP)),
+                    Size::new(edge(place + 1) - left - 1.0, height),
                 )
             })
             .collect();
-        Self {
-            columns,
-            pitch: step,
-            per_row,
-            numbered,
-        }
+        Self { columns, numbered }
     }
 
-    /// The core whose share of the width lies under `at`.
     fn core_at(&self, at: Point) -> Option<usize> {
-        if at.x < SCALE_GUTTER || self.pitch <= 0.0 {
-            return None;
-        }
-        let place = ((at.x - SCALE_GUTTER) / self.pitch) as usize;
-        if place >= self.per_row {
-            return None;
-        }
-        self.columns
-            .iter()
-            .enumerate()
-            .skip(place)
-            .step_by(self.per_row)
-            .find(|(_, column)| at.y >= column.y && at.y < column.y + column.height)
-            .map(|(core, _)| core)
+        self.columns.iter().position(|column| {
+            let to_the_next = Size::new(column.width + 1.0, column.height);
+            Rectangle::new(column.position(), to_the_next).contains(at)
+        })
     }
 }
 
@@ -262,7 +237,7 @@ impl<M> canvas::Program<M> for HoverProgram {
     }
 }
 
-/// The columns of `values` (0 to 100 per core), filling the room they get; `texts` words each
+/// The area of `values` (0 to 100 per core), filling the room they get; `texts` words each
 /// core for the pointer.
 pub fn core_bars<'a, M: 'a>(
     values: &[f32],
@@ -300,20 +275,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn twelve_cores_stand_three_boxes_wide_and_evenly_apart() {
+    fn twelve_cores_are_one_area_without_a_seam() {
         let layout = Layout::new(12, Size::new(370.0, 160.0));
         assert!(layout.numbered);
-        assert!(layout.columns.iter().all(|column| column.width == 11.0));
-        let steps: Vec<f32> = layout
-            .columns
-            .windows(2)
-            .filter_map(|pair| Some(pair.last()?.x - pair.first()?.x))
-            .collect();
-        let narrowest = steps.iter().copied().fold(f32::INFINITY, f32::min);
-        assert!(
-            steps.iter().all(|step| step - narrowest <= 1.0),
-            "{steps:?}"
-        );
+        assert!(layout.columns.windows(2).all(|pair| match pair {
+            [left, right] => left.x + left.width + 1.0 == right.x,
+            _ => false,
+        }));
+        let widths = layout.columns.iter().map(|column| column.width);
+        let widest = widths.clone().fold(0.0, f32::max);
+        let narrowest = widths.fold(f32::INFINITY, f32::min);
+        assert!(widest - narrowest <= COLUMN_STEP, "{narrowest} to {widest}");
     }
 
     #[test]

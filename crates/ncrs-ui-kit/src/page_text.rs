@@ -212,12 +212,22 @@ fn fitting<'a, M: 'a>(
         .into()
 }
 
-/// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: `lead`
-/// goes first, then the parts from the end. A part with a color
-/// is drawn in it, the others are dim; `tip` explains the parts.
+/// One part of a [`figure_line`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct FigurePart {
+    pub text: String,
+    /// Said instead where the whole line has no room.
+    pub brief: Option<String>,
+    /// Dim without one.
+    pub color: Option<Color>,
+}
+
+/// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: the
+/// parts turn brief, then they go from the end; `lead` stands only where there is room besides
+/// them. `tip` explains the parts.
 pub fn figure_line<'a, M: 'a>(
     lead: Option<String>,
-    parts: Vec<(String, Option<Color>)>,
+    parts: Vec<FigurePart>,
     tip: Option<String>,
     size: f32,
     palette: &Palette,
@@ -225,16 +235,22 @@ pub fn figure_line<'a, M: 'a>(
     let colors = *palette;
     let line = iced::widget::responsive(move |bounds| {
         let fits = |content: &str| crate::format::estimated_width(content, size) <= bounds.width;
-        let mut kept = parts.len();
-        let mut said: String = parts.iter().map(|(part, _)| part.as_str()).collect();
-        while kept > 0 && !fits(&said) {
-            kept -= 1;
-            said = parts
+        let whole: Vec<&str> = parts.iter().map(|part| part.text.as_str()).collect();
+        let brief = || {
+            let short = parts
                 .iter()
-                .take(kept)
-                .map(|(part, _)| part.as_str())
-                .collect();
+                .map(|part| part.brief.as_deref().unwrap_or(&part.text));
+            short.collect()
+        };
+        let mut words: Vec<&str> = if fits(&whole.concat()) {
+            whole
+        } else {
+            brief()
+        };
+        while !words.is_empty() && !fits(&words.concat()) {
+            words.pop();
         }
+        let said = words.concat();
         let opening = lead
             .as_ref()
             .map(|first| {
@@ -244,7 +260,7 @@ pub fn figure_line<'a, M: 'a>(
                     format!("{first} \u{b7} ")
                 }
             })
-            .filter(|whole| fits(&format!("{whole}{said}")));
+            .filter(|opened| fits(&format!("{opened}{said}")));
         let dim = |content: String, color: Color| {
             text(content)
                 .size(size)
@@ -256,10 +272,9 @@ pub fn figure_line<'a, M: 'a>(
             shown = shown.push(dim(opened, colors.dim_text));
         }
         if !said.is_empty() {
-            let figures = row(parts
-                .iter()
-                .take(kept)
-                .map(|(part, color)| dim(part.clone(), color.unwrap_or(colors.dim_text)).into()));
+            let figures = row(words.iter().zip(&parts).map(|(word, part)| {
+                dim((*word).to_owned(), part.color.unwrap_or(colors.dim_text)).into()
+            }));
             shown = match &tip {
                 Some(explained) => shown.push(crate::kit::tooltip(
                     figures,

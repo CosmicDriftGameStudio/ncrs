@@ -22646,21 +22646,33 @@
     },
     {
       "key": "monitor.verdict_copy",
-      "context": "First words at the top while files are copied from one drive to another; {from} and {to} are drive names, {rate} is the speed, e.g. \"90 MB/s\"",
+      "context": "First words at the top while files are copied from one drive to another and no program can be named; {from} and {to} are drive names, {rate} is the speed, e.g. \"90 MB/s\"",
       "en": "Copy from {from} to {to}: {rate}.",
       "de": "Kopie von {from} auf {to}: {rate}."
     },
     {
+      "key": "monitor.verdict_copy_by",
+      "context": "Like monitor.verdict_copy when the program that copies is known; {program} is its name, e.g. \"Finder\"",
+      "en": "{program} is copying from {from} to {to}: {rate}.",
+      "de": "{program} kopiert von {from} auf {to}: {rate}."
+    },
+    {
       "key": "monitor.verdict_copy_to_brakes",
-      "context": "Follows monitor.verdict_copy when the drive written to is what limits the speed; {to} is its name",
-      "en": "{to} is the brake: the drive takes the data no faster.",
-      "de": "{to} bremst: Schneller nimmt das Laufwerk die Daten nicht an."
+      "context": "Follows monitor.verdict_copy when the drive written to is what limits the speed; {to} is its name, {from} the drive read from",
+      "en": "{to} is the brake: it is fully busy, {from} has room to spare.",
+      "de": "{to} bremst: voll ausgelastet, {from} hat noch Luft."
     },
     {
       "key": "monitor.verdict_copy_from_brakes",
-      "context": "Follows monitor.verdict_copy when the drive read from is what limits the speed; {from} is its name",
-      "en": "{from} is the brake: the drive gives the data no faster.",
-      "de": "{from} bremst: Schneller gibt das Laufwerk die Daten nicht her."
+      "context": "Follows monitor.verdict_copy when the drive read from is what limits the speed; {from} is its name, {to} the drive written to",
+      "en": "{from} is the brake: it is fully busy, {to} has room to spare.",
+      "de": "{from} bremst: voll ausgelastet, {to} hat noch Luft."
+    },
+    {
+      "key": "monitor.verdict_copy_cable",
+      "context": "Advice after monitor.verdict_copy_to_brakes or _from_brakes when the drive that limits the speed is external",
+      "en": "Another cable or port may help.",
+      "de": "Anderes Kabel oder anderer Anschluss kann helfen."
     },
     {
       "key": "monitor.verdict_copying",
@@ -22802,19 +22814,31 @@
     },
     {
       "key": "monitor.load",
-      "context": "Right of the head of the CPU graph, dim, behind the text about waiting: the 1 minute load of the system, that is how many tasks run or wait in all, and the number of processor cores",
-      "en": "{one} in all for {cores} cores (load)",
-      "de": "insgesamt {one} für {cores} Kerne (Last)"
+      "context": "Right of the head of the CPU graph, dim, behind the text about waiting: the 1 minute load of the system, that is how many tasks run or wait in all",
+      "en": "load {one}",
+      "de": "Last {one}"
     },
     {
       "key": "monitor.load_waiting",
-      "context": "How much of the load waits for a processor core, after the load and in the tooltip of the CPU graph",
-      "en": "about {n} tasks waiting",
-      "de": "etwa {n} Aufgaben warten"
+      "context": "How much of the load waits for a processor core: in the head of the CPU graph and, where it fits, in the tooltip of the graph",
+      "en": "about {n} tasks waiting for a free core",
+      "de": "etwa {n} Aufgaben warten auf einen freien Kern"
     },
     {
       "key": "monitor.load_waiting_one",
       "context": "Like monitor.load_waiting when the number is one",
+      "en": "about {n} task waiting for a free core",
+      "de": "etwa {n} Aufgabe wartet auf einen freien Kern"
+    },
+    {
+      "key": "monitor.load_waiting_short",
+      "context": "Short form of monitor.load_waiting for a narrow tooltip of the CPU graph",
+      "en": "about {n} tasks waiting",
+      "de": "etwa {n} Aufgaben warten"
+    },
+    {
+      "key": "monitor.load_waiting_short_one",
+      "context": "Like monitor.load_waiting_short when the number is one",
       "en": "about {n} task waiting",
       "de": "etwa {n} Aufgabe wartet"
     },
@@ -23001,14 +23025,32 @@
     {
       "key": "monitor.unlisted_cpu",
       "context": "Beside the number of processes, macOS only: share of the processor used by system processes the system gives no details of. Placeholder is like 21 %.",
-      "en": "{percent} without a name: system or ended",
-      "de": "{percent} ohne Namen: System oder beendet"
+      "en": "plus {percent}: system and programs that have ended",
+      "de": "dazu {percent}: System und schon beendete Programme"
     },
     {
       "key": "monitor.unlisted_cpu_elsewhere",
       "context": "Beside the number of processes on Linux and Windows: share of the processor no listed process accounts for. Placeholder is like 21 %.",
-      "en": "{percent} without a name: not part of any listed process",
-      "de": "{percent} ohne Namen: gehört zu keinem Prozess der Liste"
+      "en": "plus {percent} not part of any listed process",
+      "de": "dazu {percent}, die zu keinem Prozess der Liste gehören"
+    },
+    {
+      "key": "monitor.unlisted_too",
+      "context": "First of two lines beside the number of processes in a narrow window; monitor.unlisted_why follows below. {what} is like 8 % CPU, 90 MB/s writing.",
+      "en": "plus {what}:",
+      "de": "dazu {what}:"
+    },
+    {
+      "key": "monitor.unlisted_why",
+      "context": "Second line under monitor.unlisted_too, macOS only: why it belongs to no program of the list",
+      "en": "system and programs that have ended",
+      "de": "System und schon beendete Programme"
+    },
+    {
+      "key": "monitor.unlisted_why_elsewhere",
+      "context": "Like monitor.unlisted_why on Linux and Windows",
+      "en": "not part of any listed process",
+      "de": "die zu keinem Prozess der Liste gehören"
     },
     {
       "key": "monitor.unlisted_share",

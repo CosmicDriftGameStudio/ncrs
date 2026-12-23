@@ -70,6 +70,8 @@ impl Sheet<'_> {
                 CopySeen {
                     from: shown_name(&seen.from),
                     to: shown_name(&seen.to),
+                    program: copier(&programs, seen.per_second)
+                        .map(|copying| shown_name(&copying.name)),
                     ..seen
                 }
             });

@@ -216,7 +216,7 @@ fn what_waits_for_a_core_hangs_under_the_cpu_graph() {
         .cpu
         .hover
         .last()
-        .is_some_and(|tip| tip.ends_with(", etwa 56 Aufgaben warten")));
+        .is_some_and(|tip| tip.ends_with(", etwa 56 Aufgaben warten auf einen freien Kern")));
     assert!(busy.load.is_some_and(|load| load.queued.is_some()));
     let calm = loaded(Some([12.0, 12.0, 12.0]));
     assert!(calm.cpu.below.is_none());
@@ -366,4 +366,23 @@ fn a_narrow_axis_keeps_its_times_while_they_move() {
         before.iter().skip(1).all(|time| after.contains(time)),
         "{before:?} {after:?}"
     );
+}
+
+#[test]
+fn a_program_that_reads_far_more_than_the_copy_is_not_the_one_copying() {
+    let (copying, greedy, idle) = (program("Finder"), program("ccusage"), program("Mail"));
+    let moving = |read, written| ProgramUse {
+        read,
+        written,
+        ..ProgramUse::default()
+    };
+    let named = |programs: &[(&ProgramFacts, ProgramUse)]| {
+        copier(programs, 90_000_000).map(|facts| facts.name.clone())
+    };
+    let busy = (&greedy, moving(2_800_000_000, 0));
+    let still = (&idle, moving(0, 600_000));
+    // What the copy writes can show up later.
+    let copy = (&copying, moving(90_000_000, 0));
+    assert_eq!(named(&[busy, copy, still]).as_deref(), Some("Finder"));
+    assert_eq!(named(&[busy, still]), None);
 }

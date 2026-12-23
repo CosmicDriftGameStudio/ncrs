@@ -212,6 +212,23 @@ fn busiest<'a>(
         .copied()
 }
 
+/// The program behind a copy. What is written can show up seconds late, so what
+/// is read has to fit the speed of the copy; far more is somebody else's reading.
+fn copier<'a>(
+    programs: &[(&'a ProgramFacts, ProgramUse)],
+    per_second: u64,
+) -> Option<&'a ProgramFacts> {
+    let fitting = per_second.div_euclid(2)..=per_second.saturating_mul(2);
+    busiest(programs, |usage| {
+        if fitting.contains(&usage.read) {
+            usage.read.saturating_add(usage.written)
+        } else {
+            0
+        }
+    })
+    .map(|(facts, _)| facts)
+}
+
 /// Hundredths, so that small shares still differ.
 fn cpu_of(usage: &ProgramUse) -> u64 {
     (usage.cpu * 100.0) as u64

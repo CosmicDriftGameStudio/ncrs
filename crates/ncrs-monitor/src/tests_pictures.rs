@@ -266,6 +266,7 @@ pub fn drive(name: &str, mount: &str, total: u64, free: u64) -> DriveRow {
         written_per_second: Some(0),
         is_system_volume: false,
         read_only: false,
+        removable: false,
         device: name.to_owned(),
         busy: None,
     }
@@ -564,9 +565,8 @@ fn a_time_without_a_queue_matches_its_picture() {
 }
 
 /// A calm computer on which pictures go to a slow external drive for a minute.
-#[cfg(not(feature = "sandbox"))]
-#[test]
-fn a_copy_matches_its_picture() {
+/// `finder` while the program that copies says itself what it moves.
+fn copying_to_a_slow_drive(finder: bool) -> Recording {
     const RATE: u64 = 90 * MB;
     let mut recording = recorded_as(
         |_| false,
@@ -576,6 +576,29 @@ fn a_copy_matches_its_picture() {
             }
         },
     );
+    const FINDER: &str = "/System/Library/CoreServices/Finder.app/Contents/MacOS";
+    let mut tasks = processes(0, false);
+    if finder {
+        tasks.push(TaskRow {
+            cpu: Some(4.0),
+            resident: 0x0800_0000,
+            read_per_second: Some(RATE),
+            written_per_second: Some(RATE),
+            ..process(5_900, "Finder", FINDER, "anna")
+        });
+    }
+    recording.grouped = group_programs(&tasks, CORES);
+    let programs: Vec<_> = group_programs(&tasks, CORES)
+        .into_iter()
+        .map(|program| (program.facts, program.usage))
+        .collect();
+    for ago in (0..=60).rev().step_by(10) {
+        recording.programs.push(NOW - ago, 10, programs.clone());
+        recording.trails.push(NOW - ago, &tasks, CORES);
+    }
+    if let Some(latest) = &mut recording.latest {
+        latest.tasks = tasks;
+    }
     let mut rows = drives(false);
     for row in &mut rows {
         let (read, written, reading, writing) = match row.name.as_str() {
@@ -586,6 +609,7 @@ fn a_copy_matches_its_picture() {
         row.read_per_second = Some(read);
         row.written_per_second = Some(written);
         row.busy = Some(DriveBusy { reading, writing });
+        row.removable = row.name == "T7 Fotos";
     }
     recording.drive_rounds = std::iter::repeat_n(rows.clone(), crate::copying::ROUNDS).collect();
     recording.drives = rows;
@@ -595,7 +619,25 @@ fn a_copy_matches_its_picture() {
             written: RATE,
         });
     }
+    recording
+}
+
+/// A calm computer on which pictures go to a slow external drive for a minute.
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn a_copy_matches_its_picture() {
+    let recording = copying_to_a_slow_drive(true);
     matches_image(&opened_on(recording, DRAFT), DRAFT, "monitor-copy");
+}
+
+#[test]
+fn a_copy_nobody_can_be_named_for_is_still_told() {
+    let unnamed = opened_on(copying_to_a_slow_drive(false), DRAFT);
+    assert!(unnamed.head.verdict.lead.starts_with("Kopie von "));
+    assert!(unnamed.list.unlisted_is_copy);
+    let named = opened_on(copying_to_a_slow_drive(true), DRAFT);
+    assert!(named.head.verdict.lead.starts_with("Finder kopiert von "));
+    assert!(!named.list.unlisted_is_copy);
 }
 
 #[cfg(not(feature = "sandbox"))]

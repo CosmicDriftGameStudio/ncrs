@@ -30,6 +30,10 @@ pub struct CopySeen {
     pub to: String,
     pub per_second: u64,
     pub brake: Option<Brake>,
+    /// The drive that brakes sits on a cable.
+    pub brake_is_external: bool,
+    /// The program that does the copying, where one can be named.
+    pub program: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +51,7 @@ struct Disk {
     written: u64,
     reading: Option<f32>,
     writing: Option<f32>,
+    removable: bool,
 }
 
 fn disks(rows: &[DriveRow]) -> BTreeMap<String, Disk> {
@@ -60,6 +65,7 @@ fn disks(rows: &[DriveRow]) -> BTreeMap<String, Disk> {
         }
         disk.read = disk.read.max(row.read_per_second.unwrap_or_default());
         disk.written = disk.written.max(row.written_per_second.unwrap_or_default());
+        disk.removable |= row.removable;
         if let Some(busy) = row.busy {
             disk.reading = Some(busy.reading);
             disk.writing = Some(busy.writing);
@@ -123,7 +129,16 @@ pub fn copy_seen(rounds: &VecDeque<Vec<DriveRow>>, own_copy: bool) -> Option<Cop
         .and_then(|(writing, reading)| brake_of(&reading, &writing))
         // Others who read keep the source as busy as a slow one would be.
         .filter(|brake| *brake == Brake::To || read_usual <= READ_ALONE_TO * written_usual);
+    let brake_is_external = brake.is_some_and(|side| {
+        let key = match side {
+            Brake::From => from,
+            Brake::To => to,
+        };
+        latest.get(key).is_some_and(|disk| disk.removable)
+    });
     Some(CopySeen {
+        brake_is_external,
+        program: None,
         from: from_name.to_owned(),
         to: to_name.to_owned(),
         per_second: written_usual as u64,
@@ -170,6 +185,7 @@ mod tests {
             written_per_second: Some(0),
             is_system_volume: mount.starts_with("/System"),
             read_only: false,
+            removable: false,
             device: device.to_owned(),
             busy: Some(DriveBusy::default()),
         }
@@ -213,8 +229,25 @@ mod tests {
                 to: "T7 Fotos".to_owned(),
                 per_second: 90 * MB,
                 brake: Some(Brake::To),
+                brake_is_external: false,
+                program: None,
             })
         );
+    }
+
+    #[test]
+    fn a_brake_is_external_when_a_volume_of_its_disk_is_removable() {
+        let external = |mut rows: Vec<DriveRow>, position: usize| {
+            if let Some(row) = rows.get_mut(position) {
+                row.removable = true;
+            }
+            copy_seen(&five(rows), false).is_some_and(|copy| copy.brake_is_external)
+        };
+        let to_brakes = round(95 * MB, 90 * MB, 0.1, 0.9);
+        assert!(external(to_brakes.clone(), 1));
+        assert!(!external(to_brakes, 0));
+        assert!(external(round(90 * MB, 90 * MB, 0.9, 0.1), 0));
+        assert!(!external(round(90 * MB, 90 * MB, 0.3, 0.3), 1));
     }
 
     #[test]

@@ -9,7 +9,9 @@ use ncrs_i18n::Msg;
 use ncrs_ui_kit::core_bars::core_bars;
 use ncrs_ui_kit::history_graph::{history_graph, HistoryGraph, Scale};
 use ncrs_ui_kit::kit;
-use ncrs_ui_kit::page_text::{bold_line, figure_line, page_band, page_heading, page_line};
+use ncrs_ui_kit::page_text::{
+    bold_line, figure_line, page_band, page_heading, page_line, FigurePart,
+};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, spacing};
 
@@ -116,8 +118,16 @@ fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
                 .queued
                 .map(|(heat, waiting)| heat.color(waiting, palette));
             vec![
-                (load.waiting.clone(), heat),
-                (format!(" \u{b7} {}", load.full), None),
+                FigurePart {
+                    text: load.waiting.clone(),
+                    brief: load.waiting_brief.clone(),
+                    color: heat,
+                },
+                FigurePart {
+                    text: format!(" \u{b7} {}", load.full),
+                    brief: None,
+                    color: None,
+                },
             ]
         }
         None => Vec::new(),

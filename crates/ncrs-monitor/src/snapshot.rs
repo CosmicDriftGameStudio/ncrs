@@ -92,6 +92,7 @@ pub struct DriveRow {
     pub is_system_volume: bool,
     /// A disk image or a locked volume: it is as full as it was made.
     pub read_only: bool,
+    pub removable: bool,
     pub device: String,
     /// `None` until measured twice, and where the system does not tell.
     pub busy: Option<DriveBusy>,

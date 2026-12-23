@@ -154,23 +154,27 @@ fn transfer(used: &DriveUse, reads: Msg, writes: Msg, lang: Language) -> Verdict
 
 /// Which side holds a copy up is only added where it is clear.
 fn copying(copy: &CopySeen, parts: &mut Vec<VerdictPart>, lang: Language) -> String {
-    let brake = copy.brake.map(|brake| match brake {
-        Brake::From => filled(
-            Msg::MonitorVerdictCopyFromBrakes,
-            "{from}",
-            &copy.from,
-            lang,
-        ),
-        Brake::To => filled(Msg::MonitorVerdictCopyToBrakes, "{to}", &copy.to, lang),
-    });
-    parts.extend(brake.map(VerdictPart::Text));
+    let named = [("{from}", copy.from.as_str()), ("{to}", copy.to.as_str())];
+    if let Some(brake) = copy.brake {
+        let msg = match brake {
+            Brake::From => Msg::MonitorVerdictCopyFromBrakes,
+            Brake::To => Msg::MonitorVerdictCopyToBrakes,
+        };
+        parts.push(VerdictPart::Text(fill_template(lang.text(msg), &named)));
+        if copy.brake_is_external {
+            let advice = lang.text(Msg::MonitorVerdictCopyCable).to_owned();
+            parts.push(VerdictPart::Text(advice));
+        }
+    }
+    let rate = wording::rate(copy.per_second, false, lang);
+    let (msg, program) = match &copy.program {
+        Some(program) => (Msg::MonitorVerdictCopyBy, program.as_str()),
+        None => (Msg::MonitorVerdictCopy, ""),
+    };
+    let [from, to] = named;
     fill_template(
-        lang.text(Msg::MonitorVerdictCopy),
-        &[
-            ("{from}", &copy.from),
-            ("{to}", &copy.to),
-            ("{rate}", &wording::rate(copy.per_second, false, lang)),
-        ],
+        lang.text(msg),
+        &[("{program}", program), from, to, ("{rate}", &rate)],
     )
 }
 
@@ -503,6 +507,8 @@ mod tests {
                 to: "T7 Fotos".to_owned(),
                 per_second: 90_000_000,
                 brake: Some(Brake::To),
+                brake_is_external: false,
+                program: None,
             }),
             ..everything()
         };
@@ -510,13 +516,24 @@ mod tests {
         assert!(!sentence(&cpu_first).contains("T7 Fotos"));
         seen.busy_for = None;
         seen.full_drive = None;
-        let copy = verdict(&VerdictInput::Now(seen), false, lang);
+        let copy = verdict(&VerdictInput::Now(seen.clone()), false, lang);
         assert_eq!(
             sentence(&copy),
             "Kopie von Macintosh HD auf T7 Fotos: 90 MB/s. \
-             T7 Fotos bremst: Schneller nimmt das Laufwerk die Daten nicht an."
+             T7 Fotos bremst: voll ausgelastet, Macintosh HD hat noch Luft."
         );
         assert_eq!(copy.tone, VerdictTone::Busy);
+        if let Some(seen_copy) = &mut seen.copy {
+            seen_copy.program = Some("Finder".to_owned());
+            seen_copy.brake = Some(Brake::From);
+            seen_copy.brake_is_external = true;
+        }
+        assert_eq!(
+            sentence(&verdict(&VerdictInput::Now(seen), false, lang)),
+            "Finder kopiert von Macintosh HD auf T7 Fotos: 90 MB/s. \
+             Macintosh HD bremst: voll ausgelastet, T7 Fotos hat noch Luft. \
+             Anderes Kabel oder anderer Anschluss kann helfen."
+        );
     }
 
     #[test]

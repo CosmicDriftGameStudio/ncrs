@@ -1,8 +1,9 @@
 //! The load of the system held against the number of cores: what waits for one.
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::format::shown_name;
+use ncrs_ui_kit::format::{estimated_width, shown_name};
 use ncrs_ui_kit::history_graph::{Below, Heat, PeakName};
+use ncrs_ui_kit::theme::font_size;
 
 use super::{busiest, cpu_of, percent_scale, share_of, trimmed, Graph, Sheet};
 use crate::history::Metric;
@@ -31,6 +32,8 @@ fn heat_of(cores: u16) -> Heat {
 pub struct LoadText {
     /// What leads: how many wait, or that nobody does.
     pub waiting: String,
+    /// The same in fewer words.
+    pub waiting_brief: Option<String>,
     /// The load and the cores it is held against, dim behind `waiting`.
     pub full: String,
     /// How many wait and the colors they are read on; none while nobody does.
@@ -51,13 +54,28 @@ pub fn waits(one: f32, cores: u16) -> bool {
 
 /// "about 56 waiting", once at least one waits.
 pub fn waiting_words(waiting: f32, lang: Language) -> Option<String> {
+    counted_waiting(
+        waiting,
+        Msg::MonitorLoadWaitingOne,
+        Msg::MonitorLoadWaiting,
+        lang,
+    )
+}
+
+/// The same for a place too narrow to say what is waited for.
+fn waiting_briefly(waiting: f32, lang: Language) -> Option<String> {
+    counted_waiting(
+        waiting,
+        Msg::MonitorLoadWaitingShortOne,
+        Msg::MonitorLoadWaitingShort,
+        lang,
+    )
+}
+
+fn counted_waiting(waiting: f32, single: Msg, many: Msg, lang: Language) -> Option<String> {
     (waiting >= WAITING_FROM).then(|| {
         let count = waiting.round() as u32;
-        let msg = if count == 1 {
-            Msg::MonitorLoadWaitingOne
-        } else {
-            Msg::MonitorLoadWaiting
-        };
+        let msg = if count == 1 { single } else { many };
         fill_template(lang.text(msg), &[("{n}", &count.to_string())])
     })
 }
@@ -92,10 +110,8 @@ pub fn load_text(load: [f32; 3], cores: u16, past: bool, lang: Language) -> Load
     let shown = load_value(one, lang);
     let waiting = waiting_words(one - f32::from(cores), lang);
     LoadText {
-        full: fill_template(
-            lang.text(Msg::MonitorLoad),
-            &[("{one}", &shown), ("{cores}", &cores.to_string())],
-        ),
+        waiting_brief: waiting_briefly(one - f32::from(cores), lang),
+        full: fill_template(lang.text(Msg::MonitorLoad), &[("{one}", &shown)]),
         queued: waiting
             .is_some()
             .then(|| (heat_of(cores), one - f32::from(cores))),
@@ -126,11 +142,16 @@ impl Sheet<'_> {
                 Some((facts, _)) => format!("CPU {value}, {}", shown_name(&facts.name)),
                 None => format!("CPU {value}"),
             };
-            let queued = waiting.as_ref().and_then(|(_, series)| {
-                waiting_words(Self::column_peak(series, column), self.lang)
-            });
-            if let Some(words) = queued {
-                text = format!("{text}, {words}");
+            if let Some((_, series)) = &waiting {
+                let most = Self::column_peak(series, column);
+                if let Some(words) = waiting_words(most, self.lang) {
+                    let whole = format!("{text}, {words}");
+                    if estimated_width(&whole, font_size::SMALL) <= width {
+                        text = whole;
+                    } else if let Some(brief) = waiting_briefly(most, self.lang) {
+                        text = format!("{text}, {brief}");
+                    }
+                }
             }
             text
         });
@@ -183,13 +204,13 @@ mod tests {
     #[test]
     fn the_load_is_worded_against_the_cores() {
         let busy = load_text([68.0, 59.0, 29.0], 12, false, DE);
-        assert_eq!(busy.full, "insgesamt 68 für 12 Kerne (Last)");
+        assert_eq!(busy.full, "Last 68");
         assert_eq!(
             (
                 busy.waiting.as_str(),
                 busy.queued.map(|(_, waiting)| waiting)
             ),
-            ("etwa 56 Aufgaben warten", Some(56.0))
+            ("etwa 56 Aufgaben warten auf einen freien Kern", Some(56.0))
         );
         assert_eq!(
             busy.means.as_deref(),
@@ -203,7 +224,7 @@ mod tests {
         assert_eq!(calm.means, None);
         assert_eq!(
             waiting_words(1.2, DE).as_deref(),
-            Some("etwa 1 Aufgabe wartet")
+            Some("etwa 1 Aufgabe wartet auf einen freien Kern")
         );
         assert_eq!(waiting_words(0.9, DE), None);
     }

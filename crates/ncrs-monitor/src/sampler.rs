@@ -509,6 +509,7 @@ impl DriveProbe for SystemDrives {
                 busy,
                 name: volume_name(disk),
                 read_only: disk.is_read_only(),
+                removable: disk.is_removable(),
                 mount: disk.mount_point().to_path_buf(),
                 is_system_volume: is_system_volume(disk.mount_point(), &file_system),
                 file_system,
