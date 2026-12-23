@@ -6,8 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Monitor (`F12`): the page is new. It shows processor, memory, network, drives,
+  graphics and temperature as graphs over the last 10 minutes, hour or day, also for
+  the time before you opened it. The record is kept in memory and never written to
+  the drive; a switch in the settings turns it off.
+- Monitor: click a graph or press `←` and `→` to go back in time. Every value and the
+  list then show that moment. `P` jumps to the peak before.
+- Monitor: one sentence at the top says what slows the computer down, since when, and
+  which program it is; while you copy, it says which drive holds the copy up.
+- Monitor: the list sums up the processes of a program. `G` switches to a tree and to
+  all processes. It sorts by what a program uses, by the memory it gained and by what
+  it reads and writes, and each row carries its own small graph.
+- Monitor: what waits for a processor core hangs under the graph of the processor, so a
+  high load beside a moderate processor use explains itself.
+- Monitor: ended processes that nobody collected are counted at the program that left
+  them behind.
+- Monitor: now and then a word or a small figure shows in the graphs. A switch in the
+  settings turns that off.
+
 ### Changed
 
+- Monitor: ending a program names everything that ends with it and starts on "Cancel".
 - Repos tab: the status bar names the keys that work right now, marked
   repositories are purple as in the file panes, and an empty list says why it is
   empty. `Esc` closes the tab, `Tab` reaches every area, `←` and `→` fold a

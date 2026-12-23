@@ -13,7 +13,8 @@ pub use ncrs_index_types::{amount_digits, amount_text, MINOR_UNITS_PER_UNIT};
 
 mod short;
 pub use short::{
-    size_compact, size_compact_gb, stamp_dated_of, stamp_inline_of, stamp_short, stamp_short_of,
+    size_compact, size_compact_binary, size_compact_gb, stamp_dated_of, stamp_inline_of,
+    stamp_short, stamp_short_of,
 };
 mod weekday;
 pub use weekday::{day_with_weekday, stamp_with_weekday, weekday_day_short_in};
@@ -284,10 +285,23 @@ pub fn shown_name(name: &str) -> String {
     shown
 }
 
-fn is_hidden_format_glyph(glyph: char) -> bool {
+/// Characters that change the direction of a text or do not show.
+pub fn is_hidden_format_glyph(glyph: char) -> bool {
     matches!(
         glyph as u32,
-        0x061C | 0x200B..=0x200F | 0x202A..=0x202E | 0x2066..=0x2069 | 0xFEFF
+        0x00AD
+            | 0x034F
+            | 0x061C
+            | 0x115F..=0x1160
+            | 0x180E
+            | 0x200B..=0x200F
+            | 0x2028..=0x202E
+            | 0x2060..=0x2064
+            | 0x2066..=0x206F
+            | 0x3164
+            | 0xFEFF
+            | 0xFFF9..=0xFFFB
+            | 0xE0000..=0xE007F
     )
 }
 

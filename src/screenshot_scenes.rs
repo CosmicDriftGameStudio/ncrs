@@ -26,8 +26,8 @@ use ncrs_index::{
 };
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget};
 use ncrs_monitor::{
-    CpuInfo, Depth, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
-    TaskCounts, TaskRow, TaskStatus, Usage,
+    CpuInfo, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
+    TaskRow, Usage,
 };
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
@@ -386,24 +386,23 @@ fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskR
     let pid = 100 + 37 * index as u32;
     TaskRow {
         pid,
-        start_time: 1_000 + u64::from(pid),
+        start_time: MONITOR_NOW - 3_600 - u64::from(pid),
         name: name.to_owned(),
         user: user.to_owned(),
         cpu: Some(cpu),
         resident: megabytes << 20,
         cpu_seconds: 61 * u64::from(pid),
-        status: Some(if index < 3 {
-            TaskStatus::Running
-        } else {
-            TaskStatus::Sleeping
-        }),
         command: format!("/Applications/{name}.app/Contents/MacOS/{name}"),
         program: Some(PathBuf::from(format!("/Applications/{name}.app/Contents/MacOS")).join(name)),
+        ..TaskRow::default()
     }
 }
 
+/// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
+const MONITOR_NOW: u64 = 1_798_032_260;
+
 /// The system page of a Mac with 24 programs, drives and sensors.
-pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
+pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
     let mut tasks: Vec<TaskRow> = PROCESSES
         .iter()
         .enumerate()
@@ -418,7 +417,6 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
             20 + 9 * index as u64,
         ));
     }
-    let total = tasks.len();
     let snapshot = Snapshot {
         host: Some(HostInfo {
             name: "studio".to_owned(),
@@ -431,6 +429,8 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
             brand: "Apple M3 Pro".to_owned(),
             cores: 12,
             percent: Some(41.0),
+            per_core: Vec::new(),
+            kinds: None,
         }),
         memory: Some(Usage {
             total: 36 << 30,
@@ -468,30 +468,31 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
             },
         ],
         tasks,
-        counts: Some(TaskCounts {
-            total,
-            running: 3,
-            sleeping: total - 3,
-            other: 0,
-        }),
+        ..Snapshot::default()
     };
     let ctx = ncrs_monitor::Ctx {
         window_size: window,
         pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
         panes: ncrs_monitor::SavedPanes::default(),
+        unix_now: MONITOR_NOW,
+        lang: language,
+        own_copy_rate: None,
     };
     let mut state = ncrs_monitor::State::default();
-    for message in [
+    drop(ncrs_monitor::update(
+        &mut state,
         MonitorMessage::Toggle,
-        MonitorMessage::Measured(Depth::Full, Box::new(snapshot)),
-        MonitorMessage::DrivesMeasured(vec![
-            drive("Macintosh HD", "/", "apfs", 994, 412),
-            drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
-        ]),
-    ] {
-        drop(ncrs_monitor::update(&mut state, message, &ctx));
-    }
+        &ctx,
+    ));
+    let drives = vec![
+        drive("Macintosh HD", "/", "apfs", 994, 412),
+        drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
+    ];
+    state.show_recording(
+        ncrs_monitor::Recording::of(snapshot, drives, MONITOR_NOW),
+        &ctx,
+    );
     state
 }
 
@@ -505,6 +506,10 @@ fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb
         read_per_second: Some(3 << 20),
         written_per_second: Some(1 << 20),
         is_system_volume: false,
+        removable: false,
+        read_only: false,
+        device: name.to_owned(),
+        busy: None,
     }
 }
 

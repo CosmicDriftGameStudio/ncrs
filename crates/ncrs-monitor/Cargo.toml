@@ -13,7 +13,7 @@ publish = false
 iced = { version = "0.14", default-features = false, features = ["tokio", "advanced"] }
 tokio = { version = "1", features = ["rt-multi-thread", "sync", "time"] }
 # Only the parts the page shows. `user` names the owner of a task.
-sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "component", "user"] }
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "component", "user", "gpu"] }
 ncrs-config = { path = "../ncrs-config", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }
 # One statvfs of the home folder for the disk hint.
@@ -23,7 +23,7 @@ ncrs-ui-kit = { path = "../ncrs-ui-kit", version = "0.0.0" }
 [features]
 # The App Sandbox build: sysinfo then keeps to what the App Store allows, and
 # the page offers no way to kill a task.
-sandbox = ["sysinfo/apple-app-store"]
+sandbox = ["sysinfo/apple-app-store", "ncrs-os-probe/sandbox"]
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

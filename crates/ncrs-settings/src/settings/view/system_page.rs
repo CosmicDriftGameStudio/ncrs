@@ -1,7 +1,7 @@
 use super::*;
 use ncrs_config::system_monitor::{
-    DriveColumn, NetworkUnit, RefreshEvery, StatusStyle, StatusValue, SystemSettings, TaskSort,
-    Visibility,
+    NetworkUnit, Playful, RecordHistory, RefreshEvery, StatusStyle, StatusValue, SystemSettings,
+    TaskSort, Visibility,
 };
 
 pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
@@ -11,7 +11,27 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         edit(&mut next);
         change(SettingChange::System(next))
     };
+    let records = current.record_history == RecordHistory::On;
+    let plays = current.playful == Playful::On;
     let mut rows = vec![
+        listed(view.switch_row(
+            Msg::MonitorRecordHistory,
+            Some(Msg::MonitorRecordHistoryNote),
+            records,
+            with(&|next| {
+                next.record_history = if records {
+                    RecordHistory::Off
+                } else {
+                    RecordHistory::On
+                };
+            }),
+        )),
+        listed(view.switch_row(
+            Msg::MonitorPlayful,
+            Some(Msg::MonitorPlayfulNote),
+            plays,
+            with(&|next| next.playful = if plays { Playful::Off } else { Playful::On }),
+        )),
         listed(view.choice_row(
             Msg::SettingsRowSystemRefresh,
             None,
@@ -36,14 +56,6 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             |choice| view.own(unit_label(choice)),
             |choice| with(&|next| next.network_unit = choice),
         )),
-        listed(view.choice_row(
-            Msg::SettingsRowSystemDriveColumn,
-            None,
-            DriveColumn::ALL,
-            current.drive_column,
-            |choice| view.own(drive_label(choice)),
-            |choice| with(&|next| next.drive_column = choice),
-        )),
     ];
     rows.extend(
         StatusValue::ALL
@@ -66,14 +78,6 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         current.status_style,
         |choice| view.own(style_label(choice)),
         |choice| with(&|next| next.status_style = choice),
-    )));
-    rows.push(listed(view.choice_row(
-        Msg::SettingsRowSystemIdleInterfaces,
-        None,
-        Visibility::ALL,
-        current.idle_interfaces,
-        |choice| view.own(visibility_label(choice)),
-        |choice| with(&|next| next.idle_interfaces = choice),
     )));
     rows.push(listed(view.choice_row(
         Msg::SettingsRowSystemSystemVolumes,
@@ -106,13 +110,6 @@ fn unit_label(unit: NetworkUnit) -> Msg {
     match unit {
         NetworkUnit::Bytes => Msg::SettingsSystemUnitBytes,
         NetworkUnit::Bits => Msg::SettingsSystemUnitBits,
-    }
-}
-
-fn drive_label(column: DriveColumn) -> Msg {
-    match column {
-        DriveColumn::Used => Msg::SettingsSystemDriveUsed,
-        DriveColumn::Free => Msg::SettingsSystemDriveFree,
     }
 }
 

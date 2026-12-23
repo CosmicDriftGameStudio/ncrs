@@ -13,10 +13,20 @@ const WHOLE_FROM: f64 = 10.0;
 /// The one size text of the app: bytes whole, then one decimal below 10 of a
 /// unit and whole from 10 (`1,2 MB`, `4,5 GB`, `134 GB`, `300 MB`).
 pub fn size_compact(bytes: u64, lang: Language) -> String {
-    if bytes < BYTES_PER_KILOBYTE {
+    compact(bytes, BYTES_PER_KILOBYTE, lang)
+}
+
+/// [`size_compact`] in steps of 1024, the way systems count memory: a Mac with
+/// 48 GB has 48 GB. Disks are counted in steps of 1000.
+pub fn size_compact_binary(bytes: u64, lang: Language) -> String {
+    compact(bytes, 1024, lang)
+}
+
+fn compact(bytes: u64, per_step: u64, lang: Language) -> String {
+    if bytes < per_step {
         return format!("{bytes} B");
     }
-    let step = BYTES_PER_KILOBYTE as f64;
+    let step = per_step as f64;
     let mut value = bytes as f64 / step;
     let mut unit = 1;
     loop {

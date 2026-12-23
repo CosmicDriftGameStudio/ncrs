@@ -1,13 +1,13 @@
 use std::path::PathBuf;
 
 use iced::mouse::ScrollDelta;
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::splitter::SplitMessage;
 
-use crate::kill::KillFailure;
+use crate::ending::{EndFailure, EndForce, Ended};
+use crate::page::{ListKind, RowKey, SortKey, Span};
 use crate::panes::Split;
-use crate::sampler::Depth;
-use crate::snapshot::{DriveRow, Snapshot};
-use crate::tasks::TaskColumn;
+use crate::programs::ProgramKey;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MonitorMessage {
@@ -15,20 +15,39 @@ pub enum MonitorMessage {
     Toggle,
     Close,
     Tick,
-    /// The second measurement after opening, which gives CPU use a reading.
-    MeasureAgain,
-    Measured(Depth, Box<Snapshot>),
-    DrivesMeasured(Vec<DriveRow>),
-    MeasureFailed(String),
 
     Move(isize),
     PageMove(isize),
     First,
     Last,
-    ShiftCommands(isize),
     Scroll(ScrollDelta),
-    SelectRow(u32),
-    SortBy(TaskColumn),
+
+    /// Steps back in time; positive steps go towards now.
+    LookBack(isize),
+    /// A click into a graph.
+    LookAt {
+        at: u64,
+        sort: Option<SortKey>,
+    },
+    LookNow,
+    PreviousPeak,
+    SetSpan(Span),
+    CloserSpan,
+    WiderSpan,
+    SetKind(ListKind),
+    NextKind,
+    SortBy(SortKey),
+    /// Memory, then growth.
+    NextMemorySort,
+    /// Read, then written.
+    NextDiskSort,
+    ToggleDetail,
+    /// Opens or closes a group of the tree; `None` for the one the cursor is in.
+    ToggleGroup(Option<ProgramKey>),
+    /// Shows or folds the processes of a group beyond the first ones.
+    ToggleRest(ProgramKey),
+    SelectRow(RowKey),
+
     FilterChanged(String),
     FocusFilter,
     /// A click landed somewhere: the filter field may have lost the focus.
@@ -40,20 +59,27 @@ pub enum MonitorMessage {
     FilterDone,
     Escape,
 
-    AskKill,
-    ConfirmKill,
+    AskEnd,
+    ConfirmEnd(EndForce),
+    CancelEnd,
     /// Enter in the dialog: presses the button that has the focus.
     DialogEnter,
-    CancelKill,
-    KillFocus,
-    Killed {
+    /// Tab or an arrow in the dialog; `true` goes forwards.
+    DialogFocus(bool),
+    Ended {
         name: String,
-        result: Result<(), KillFailure>,
+        /// See `Notice::Ended`.
+        part: Option<usize>,
+        result: Result<Ended, EndFailure>,
     },
 
-    OpenMenu(u32),
+    GoToSelectedFolder,
+    CopySelectedCommand,
+    /// App Store: the system's own monitor shows the programs.
+    OpenActivityMonitor,
+
+    OpenMenu(RowKey),
     OpenMenuAtCursor,
-    ToggleGroups,
     /// An Option tap: closes the menu when it is open, else opens it on the cursor row.
     MenuKey,
     MenuHover(usize),
@@ -63,16 +89,14 @@ pub enum MonitorMessage {
     MenuClose,
 
     OpenDrive(PathBuf),
-    /// Tab: the keys go on to the drive list, the two handles and back to the tasks.
-    NextStop,
-    /// Shift+Tab: the same way back.
-    PreviousStop,
+    /// A key that means the same on every page: what it does depends on what has the keys.
+    Page(PageKey),
     /// A handle was pressed, dragged, double clicked or moved with a key.
     Split(SplitMessage<Split>),
     DriveMove(isize),
     /// Enter on the drive under the cursor.
     DriveOpen,
-    /// "Free up space…" on the drive of the home folder: Hermes answers why the drive is full.
+    /// "Free up space…" on the drive of the home folder.
     OpenSpace,
     /// The disk warning in the status bar was pressed.
     AskWhyDiskFull,

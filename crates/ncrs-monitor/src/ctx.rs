@@ -16,6 +16,11 @@ pub struct Ctx {
     /// The moment this message is handled; the page holds its refresh while the
     /// user is moving the cursor.
     pub now: Instant,
+    /// The same moment in seconds since 1970, the clock of the recording.
+    pub unix_now: u64,
+    pub lang: Language,
+    /// Bytes per second ncrs itself is copying right now.
+    pub own_copy_rate: Option<u64>,
     /// The sizes the user dragged the handles to.
     pub panes: SavedPanes,
 }

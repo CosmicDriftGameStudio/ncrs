@@ -1,6 +1,6 @@
 //! Questions to the operating system that the "Platz schaffen" checks need:
 //! which processes run, whether one holds a folder open, and how much space a
-//! volume has. Unknown answers stay unknown; the caller decides what they mean.
+//! volume has, and how long a drive has been at work. Unknown answers stay unknown; the caller decides what they mean.
 
 #[cfg(any(target_os = "linux", windows))]
 use std::io;
@@ -27,15 +27,71 @@ mod platform;
 #[path = "other.rs"]
 mod platform;
 
+mod drive_time;
+mod machine;
 mod processes;
 mod usage;
 mod volume;
 
+pub use drive_time::{drive_time, DriveTime};
+pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
 #[cfg(windows)]
 pub use platform::volume_serial_of;
+#[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+pub use platform::{parent_pid, process_figures, program_path, unreaped};
 pub use processes::running_processes;
 pub use usage::{file_usage, FileUsage};
 pub use volume::{largest_file, volume_space};
+
+/// Only macOS keeps the parent of another account's process from the list of
+/// processes, and the App Store build may not ask.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn parent_pid(_pid: u32) -> Option<u32> {
+    None
+}
+
+/// Only on macOS can the path sysinfo tells be rewritten by the process, and
+/// the App Store build lists no processes.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn program_path(_pid: u32) -> Option<std::path::PathBuf> {
+    None
+}
+
+/// Only macOS leaves ended processes out of the list it can be asked for, and
+/// the App Store build may not ask.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn unreaped(_known: &std::collections::HashSet<u32>) -> Vec<Unreaped> {
+    Vec::new()
+}
+
+/// Only on macOS does sysinfo read every command line again at each look, which
+/// costs more than all the rest together. Elsewhere it is asked for everything.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn process_figures() -> Option<std::collections::HashMap<u32, ProcessFigures>> {
+    None
+}
+
+/// What a process has used since it started. All zero where the system does not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ProcessFigures {
+    /// In seconds since 1970; with the id it tells a process from a later one.
+    pub start_time: u64,
+    /// The start of the program's file name; changes when the process turns into another one.
+    pub short_name: [u8; 16],
+    pub parent: Option<u32>,
+    pub cpu_millis: u64,
+    pub resident: u64,
+    pub read: u64,
+    pub written: u64,
+}
+
+/// An ended process its parent has not collected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unreaped {
+    pub pid: u32,
+    pub parent: u32,
+    pub name: String,
+}
 
 /// A process, by id and executable name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,6 +212,47 @@ mod tests {
             std::thread::sleep(Duration::from_millis(5));
         }
         FolderUse::Free
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn the_own_parent_is_the_one_the_standard_library_tells() {
+        assert_eq!(
+            parent_pid(std::process::id()),
+            Some(std::os::unix::process::parent_id())
+        );
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn the_own_program_is_the_one_the_standard_library_tells() {
+        let own = std::env::current_exe().unwrap().canonicalize().unwrap();
+        assert_eq!(program_path(std::process::id()), Some(own));
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn an_ended_child_is_listed_until_it_is_collected() {
+        let mut child = std::process::Command::new("/usr/bin/true").spawn().unwrap();
+        let listed = || {
+            unreaped(&std::collections::HashSet::new())
+                .into_iter()
+                .find(|left| left.pid == child.id())
+        };
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let left = loop {
+            if let Some(left) = listed() {
+                break left;
+            }
+            assert!(Instant::now() < deadline, "the ended child never showed up");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(left.parent, std::process::id());
+        assert_eq!(left.name, "true");
+        child.wait().unwrap();
+        assert!(unreaped(&std::collections::HashSet::new())
+            .iter()
+            .all(|other| other.pid != child.id()));
     }
 
     #[test]

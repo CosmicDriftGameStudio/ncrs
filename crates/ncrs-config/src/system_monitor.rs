@@ -52,11 +52,6 @@ named_choice!(NetworkUnit {
     Bits => "bits",
 });
 
-named_choice!(DriveColumn {
-    Used => "used",
-    Free => "free",
-});
-
 named_choice!(
     /// What the status bar badge can show.
     StatusValue {
@@ -78,6 +73,22 @@ named_choice!(Visibility {
     Show => "show",
 });
 
+named_choice!(
+    /// Whether the history is recorded while the page is closed.
+    RecordHistory {
+        On => "on",
+        Off => "off",
+    }
+);
+
+named_choice!(
+    /// Whether the graphs hide words and faces and let somebody walk across now and then.
+    Playful {
+        On => "on",
+        Off => "off",
+    }
+);
+
 impl StatusValue {
     /// The load average does not exist on Windows.
     pub const fn available(self) -> bool {
@@ -91,11 +102,17 @@ pub struct SystemSettings {
     pub refresh: RefreshEvery,
     pub sort: TaskSort,
     pub network_unit: NetworkUnit,
-    pub drive_column: DriveColumn,
     pub status_values: Vec<StatusValue>,
     pub status_style: StatusStyle,
-    pub idle_interfaces: Visibility,
+    /// No longer a setting. A file that still has the line must load, and unknown keys are refused.
+    #[serde(rename = "idle_interfaces")]
+    pub retired_idle_interfaces: Option<String>,
+    /// No longer a setting, as above: the page shows the used and the free space.
+    #[serde(rename = "drive_column")]
+    pub retired_drive_column: Option<String>,
     pub system_volumes: Visibility,
+    pub record_history: RecordHistory,
+    pub playful: Playful,
 }
 
 impl Default for SystemSettings {
@@ -104,11 +121,13 @@ impl Default for SystemSettings {
             refresh: RefreshEvery::TwoSeconds,
             sort: TaskSort::Cpu,
             network_unit: NetworkUnit::Bytes,
-            drive_column: DriveColumn::Used,
             status_values: Vec::new(),
             status_style: StatusStyle::Number,
-            idle_interfaces: Visibility::Hide,
+            retired_idle_interfaces: None,
+            retired_drive_column: None,
             system_volumes: Visibility::Hide,
+            record_history: RecordHistory::On,
+            playful: Playful::On,
         }
     }
 }
@@ -151,12 +170,16 @@ mod tests {
     #[test]
     fn partial_section_keeps_the_other_defaults() {
         let settings = toml_edit::de::from_str::<SystemSettings>(
-            "refresh = \"5s\"\nstatus_values = [\"swap\", \"cpu\"]",
+            "refresh = \"5s\"\nstatus_values = [\"swap\", \"cpu\"]\nrecord_history = \"off\"",
         )
         .ok();
         assert_eq!(
             settings.as_ref().map(|chosen| chosen.refresh),
             Some(RefreshEvery::FiveSeconds)
+        );
+        assert_eq!(
+            settings.as_ref().map(|chosen| chosen.record_history),
+            Some(RecordHistory::Off)
         );
         assert_eq!(
             settings.as_ref().map(|chosen| chosen.sort),
@@ -176,5 +199,15 @@ mod tests {
             .toggled(StatusValue::Memory, false)
             .status_values
             .is_empty());
+    }
+
+    #[test]
+    fn a_line_of_a_retired_setting_does_not_stop_the_section_from_loading() {
+        let settings: SystemSettings = toml_edit::de::from_str(
+            "idle_interfaces = \"show\"\ndrive_column = \"free\"\nplayful = \"off\"",
+        )
+        .expect("loads");
+        assert_eq!(settings.playful, Playful::Off);
+        assert_eq!(SystemSettings::default().playful, Playful::On);
     }
 }

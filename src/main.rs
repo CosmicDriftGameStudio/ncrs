@@ -415,7 +415,8 @@ fn main() -> iced::Result {
     }
     // `instance` holds the lock until the process ends.
     program(window_size, move || {
-        let (app, started) = App::new(environment.clone(), saved.clone());
+        let (mut app, started) = App::new(environment.clone(), saved.clone());
+        app.start_monitor_recorder();
         // Paths from the command line wait in the inbox, and on macOS the
         // system may have opened files already.
         let handed_over = app.poll_handoffs();

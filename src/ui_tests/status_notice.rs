@@ -20,6 +20,47 @@ fn the_notice_is_drawn_in_the_status_bar() {
     );
 }
 
+/// CPU rising until now, memory busy in the past and calm again.
+#[test]
+fn the_badge_draws_the_last_minutes_of_cpu_and_memory() {
+    let app = App::with_fixed_panels();
+    let trail = |percent: fn(u16) -> f32| {
+        let columns = (0..16).map(|index: u16| {
+            let peak = percent(index);
+            Some(ncrs_ui_kit::history_graph::Column { mean: peak, peak })
+        });
+        Some(columns.collect())
+    };
+    let badge = crate::ui::statusbar::MonitorBadge {
+        parts: vec![
+            ncrs_monitor::StatusPart {
+                text: "CPU".into(),
+                trail: trail(|index| f32::from(index) * 6.0),
+            },
+            ncrs_monitor::StatusPart {
+                text: "MEM".into(),
+                trail: trail(|index| if index < 8 { 90.0 } else { 20.0 }),
+            },
+            ncrs_monitor::StatusPart {
+                text: "SWAP 12%".into(),
+                trail: None,
+            },
+        ],
+        on_press: Message::Monitor(ncrs_monitor::MonitorMessage::Toggle),
+    };
+    let palette = crate::palette::Palette::default();
+    let matches = Simulator::with_size(
+        iced::Settings::default(),
+        iced::Size::new(1200.0, 40.0),
+        bar_with_badge(&app, None, None, Some(badge), &palette),
+    )
+    .snapshot(&iced::Theme::Dark)
+    .unwrap()
+    .matches_reference_image("tests/snapshots/status_monitor_trail.png")
+    .expect("snapshot comparison");
+    assert!(matches, "the badge does not match status_monitor_trail.png");
+}
+
 const NOTICE_TEXT: &str = "\u{2713} Path copied";
 
 fn status_bar<'a>(app: &'a App, failure: Option<&'a str>) -> iced::Element<'a, Message> {
@@ -30,6 +71,16 @@ pub(in crate::ui_tests) fn status_bar_with<'a>(
     app: &'a App,
     failure: Option<&'a str>,
     hermes_line: Option<crate::ui::statusbar::HermesStatusLine<Message>>,
+    palette: &crate::palette::Palette,
+) -> iced::Element<'a, Message> {
+    bar_with_badge(app, failure, hermes_line, None, palette)
+}
+
+fn bar_with_badge<'a>(
+    app: &'a App,
+    failure: Option<&'a str>,
+    hermes_line: Option<crate::ui::statusbar::HermesStatusLine<Message>>,
+    monitor: Option<crate::ui::statusbar::MonitorBadge<Message>>,
     palette: &crate::palette::Palette,
 ) -> iced::Element<'a, Message> {
     crate::ui::statusbar::view(
@@ -50,7 +101,7 @@ pub(in crate::ui_tests) fn status_bar_with<'a>(
             git: None,
             note_line: None,
             version: None,
-            monitor: None,
+            monitor,
             store: None,
             space_hint: None,
             space_free: None,

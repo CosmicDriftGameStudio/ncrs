@@ -703,6 +703,18 @@ impl App {
             .map(|pending| pending.kind)
     }
 
+    /// Shows `tasks` as if they had just been measured.
+    #[cfg(not(feature = "sandbox"))]
+    pub fn show_tasks_for_test(&mut self, tasks: Vec<ncrs_monitor::TaskRow>) {
+        let ctx = self.monitor_ctx();
+        let snapshot = ncrs_monitor::Snapshot {
+            tasks,
+            ..ncrs_monitor::Snapshot::default()
+        };
+        let recording = ncrs_monitor::Recording::of(snapshot, Vec::new(), ctx.unix_now);
+        self.monitor.show_recording(recording, &ctx);
+    }
+
     pub fn monitor_for_test(&self) -> &ncrs_monitor::State {
         &self.monitor
     }

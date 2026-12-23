@@ -5127,6 +5127,8 @@ name = "ncrs-os-probe"
 version = "0.0.0"
 dependencies = [
  "libc",
+ "objc2-core-foundation",
+ "objc2-io-kit",
  "sysinfo",
  "tempfile",
  "windows-sys 0.61.2",

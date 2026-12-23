@@ -432,8 +432,6 @@ pub(in crate::app) fn monitor_page_key(
         filter_focused: page.filter,
         dialog_open: page.dialog,
         menu_open: page.menu,
-        drive_focused: page.drives,
-        bar_focused: page.bar,
         context_menu_pressed: bound == Some(KeyAction::ContextMenu.message()),
         bound_untyped: bound.as_ref().is_some_and(is_page_spanning)
             && is_not_typed_by_text_field(key, key_modifiers),

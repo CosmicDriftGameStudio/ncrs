@@ -2,12 +2,15 @@
 //! System page lists its tasks in. The caller builds only the rows in view.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, row, text, Row};
+use iced::widget::{column, container, mouse_area, responsive, row, text, Row};
 use iced::{alignment, Color, Element, Length};
 
+use crate::format::{estimated_width, fit_end};
+use crate::history_graph::Column as HistoryColumn;
 use crate::layout::ROW_HEIGHT;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
+use crate::tree_list;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortMark {
@@ -50,6 +53,43 @@ pub struct TableCell {
     pub meter: Option<(u64, u64, usize)>,
     /// A dim text after the text.
     pub note: Option<String>,
+    /// A small history over the whole width of the column instead of a text,
+    /// and the value its full height stands for.
+    pub trail: Option<(Vec<Option<HistoryColumn>>, f32)>,
+}
+
+/// The line height of a text, as a multiple of its size.
+const NOTE_LINE: f32 = 1.3;
+
+fn fit_noted(name: &str, note: &str, width: f32) -> (String, String) {
+    let size = font_size::ROW;
+    let note_width = estimated_width(note, size);
+    if note_width <= width / 2.0 {
+        let room = width - note_width - spacing::XS;
+        (fit_end(name, room, size), note.to_owned())
+    } else {
+        let room = width - estimated_width(name, size) - spacing::XS;
+        (fit_end(name, width, size), fit_end(note, room, size))
+    }
+}
+
+/// A text and its dim note. A short note such as a count stays whole and the text gives way;
+/// a long one gives way to the text.
+fn noted_text<'a, M: 'a>(name: String, note: String, ink: Color, dim: Color) -> Element<'a, M> {
+    let line = responsive(move |bounds| {
+        let size = font_size::ROW;
+        let (shown, noted) = fit_noted(&name, &note, bounds.width);
+        row![
+            text(shown).size(size).color(ink).wrapping(Wrapping::None),
+            text(noted).size(size).color(dim).wrapping(Wrapping::None)
+        ]
+        .spacing(spacing::XS)
+        .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(font_size::ROW * NOTE_LINE)
+        .into()
 }
 
 impl TableCell {
@@ -61,6 +101,15 @@ impl TableCell {
             swatch: None,
             meter: None,
             note: None,
+            trail: None,
+        }
+    }
+
+    /// A cell that holds only a small history.
+    pub fn trail(columns: Vec<Option<HistoryColumn>>, max: f32) -> Self {
+        Self {
+            trail: Some((columns, max)),
+            ..Self::plain(String::new())
         }
     }
 
@@ -164,11 +213,75 @@ pub fn data_table<'a, M: Clone + 'a>(
     )
 }
 
+/// The sign in front of a row that opens and closes its group.
+#[derive(Debug, Clone)]
+pub struct Fold<M> {
+    pub open: bool,
+    /// What a click on the sign sends; `None` while the group cannot be closed.
+    pub on_press: Option<M>,
+}
+
+type BodyRow<'a, M> = (TableRow<M>, Option<Element<'a, M>>, Sign<M>);
+
+/// What stands in front of the first cell of a row.
+enum Sign<M> {
+    Absent,
+    /// The room of a sign, so that the names stand in one line.
+    Blank,
+    Fold(Fold<M>),
+}
+
+/// [`data_table`] whose rows may open and close a group.
+pub fn data_table_folding<'a, M: Clone + 'a>(
+    columns: &[TableColumn<M>],
+    rows: Vec<(TableRow<M>, Option<Fold<M>>)>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let signed = rows
+        .into_iter()
+        .map(|(row_of, fold)| (row_of, None, fold.map_or(Sign::Blank, Sign::Fold)))
+        .collect();
+    table(columns, signed, palette)
+}
+
 /// Like [`data_table`], with a line of its own under any row (a bar and its
 /// figures); it stands inside the row's cursor and click area.
 pub fn data_table_with_lines<'a, M: Clone + 'a>(
     columns: &[TableColumn<M>],
     rows: Vec<(TableRow<M>, Option<Element<'a, M>>)>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let plain = rows
+        .into_iter()
+        .map(|(row_of, below)| (row_of, below, Sign::Absent))
+        .collect();
+    table(columns, plain, palette)
+}
+
+fn sign_slot<'a, M: Clone + 'a>(sign: Sign<M>, ink: Color) -> Option<Element<'a, M>> {
+    let slot = |mark: &'static str| {
+        container(text(mark).size(font_size::ROW).color(ink)).width(tree_list::LABEL_LEAD)
+    };
+    match sign {
+        Sign::Absent => None,
+        Sign::Blank => Some(slot("").into()),
+        Sign::Fold(fold) => {
+            let mark = slot(if fold.open {
+                tree_list::MARK_OPEN
+            } else {
+                tree_list::MARK_CLOSED
+            });
+            Some(match fold.on_press {
+                Some(press) => mouse_area(mark).on_press(press).into(),
+                None => mark.into(),
+            })
+        }
+    }
+}
+
+fn table<'a, M: Clone + 'a>(
+    columns: &[TableColumn<M>],
+    rows: Vec<BodyRow<'a, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let header_cells = columns.iter().fold(row![], |cells, column| {
@@ -196,17 +309,23 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
         .padding([0.0, spacing::L])
         .align_y(alignment::Vertical::Center);
 
-    let body = rows.into_iter().map(|(table_row, below)| {
+    let body = rows.into_iter().map(|(table_row, below, sign)| {
         let text_color = if table_row.is_cursor {
             palette.cursor_text
         } else {
             palette.text
         };
+        let mut slot = sign_slot(sign, text_color);
         let cells: Row<'a, M> = columns
             .iter()
             .zip(table_row.cells)
             .map(|(column, cell)| {
                 let ink = cell.color.unwrap_or(text_color);
+                let name = cell
+                    .note
+                    .as_ref()
+                    .map(|_| cell.text.clone())
+                    .unwrap_or_default();
                 let plain: Element<'a, M> = if cell.cut {
                     crate::page_text::ellipsis_line(
                         cell.text,
@@ -223,15 +342,7 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
                         .into()
                 };
                 let noted: Element<'a, M> = match cell.note {
-                    Some(note) => row![
-                        plain,
-                        text(note)
-                            .size(font_size::ROW)
-                            .color(palette.dim_text)
-                            .wrapping(Wrapping::None)
-                    ]
-                    .spacing(spacing::XS)
-                    .into(),
+                    Some(note) => noted_text(name, note, ink, palette.dim_text),
                     None => plain,
                 };
                 let label = if let Some(series) = cell.swatch {
@@ -244,10 +355,16 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
                     .into()
                 } else if let Some((part, whole, series)) = cell.meter {
                     share_bar(part, whole, series, palette)
+                } else if let Some((trail, max)) = cell.trail {
+                    crate::mini_history::mini_history(&trail, max, table_row.is_cursor, palette)
                 } else {
                     noted
                 };
-                aligned(label, column.width, column.align_right)
+                let signed = match slot.take() {
+                    Some(mark) => row![mark, label].into(),
+                    None => label,
+                };
+                aligned(signed, column.width, column.align_right)
             })
             .fold(row![], Row::push);
         let plain_line = container(cells.spacing(spacing::M).height(ROW_HEIGHT))
@@ -286,4 +403,14 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
         Element::from(area)
     });
     column![header, column(body)].into()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_name_wider_than_the_cell_ends_in_an_ellipsis_beside_a_long_note() {
+        let (name, note) = super::fit_noted(&"n".repeat(40), &"x".repeat(40), 100.0);
+        assert!(name.ends_with('\u{2026}'), "{name}");
+        assert_eq!(note, "");
+    }
 }

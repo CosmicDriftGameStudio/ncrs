@@ -3,12 +3,20 @@ use ncrs_config::panes::PaneKey;
 use ncrs_monitor::Action as Ask;
 
 impl App {
-    fn monitor_ctx(&self) -> ncrs_monitor::Ctx {
+    pub(in crate::app) fn monitor_ctx(&self) -> ncrs_monitor::Ctx {
         ncrs_monitor::Ctx {
             window_size: self.window_size,
             pointer: self.input.lock().pointer,
             now: std::time::Instant::now(),
             panes: self.monitor_panes(),
+            unix_now: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs()),
+            lang: self.lang,
+            own_copy_rate: self
+                .ops
+                .running_progress()
+                .and_then(|running| running.meter.pace.bytes_per_second()),
         }
     }
 
@@ -16,6 +24,7 @@ impl App {
         ncrs_monitor::SavedPanes {
             side: self.saved_pane_size(PaneKey::MonitorSide),
             top: self.saved_pane_size(PaneKey::MonitorTop),
+            detail: self.saved_pane_size(PaneKey::MonitorDetail),
         }
     }
 
@@ -31,8 +40,8 @@ impl App {
     }
 
     pub(in crate::app) fn monitor_badge(&self) -> Option<statusbar::MonitorBadge<Message>> {
-        ncrs_monitor::status_text(&self.monitor).map(|text| statusbar::MonitorBadge {
-            text,
+        ncrs_monitor::status_parts(&self.monitor).map(|parts| statusbar::MonitorBadge {
+            parts,
             on_press: Message::Monitor(MonitorMessage::Toggle),
         })
     }
@@ -86,8 +95,13 @@ impl App {
                 let key = match resized.id {
                     ncrs_monitor::Split::Side => PaneKey::MonitorSide,
                     ncrs_monitor::Split::Top => PaneKey::MonitorTop,
+                    ncrs_monitor::Split::Detail => PaneKey::MonitorDetail,
                 };
                 self.save_pane_size(key, resized.size)
+            }
+            Ask::OpenActivityMonitor => {
+                self.open_link("/System/Applications/Utilities/Activity Monitor.app");
+                Task::none()
             }
             Ask::CopyToClipboard(text) => {
                 let notice = self.lang.text(Msg::MonitorNoticeCopied).to_owned();

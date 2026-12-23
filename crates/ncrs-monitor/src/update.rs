@@ -1,133 +1,162 @@
-use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
 use iced::widget::operation;
-use iced::Task;
+use iced::{Point, Task};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
+use ncrs_ui_kit::list_window::ListWindow;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::tab_stops::BarKey;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::kill::{KillFailure, KillTarget};
-use crate::layout::{rows_top, visible_rows};
+use crate::ending::{self, EndDialog, EndFailure, EndFocus, EndForce, ASK_OFFERED};
+use crate::head_data::HeadData;
+use crate::layout::{Areas, SANDBOXED};
+use crate::list_data::{Depth, Endable, ListData};
 use crate::message::MonitorMessage;
-use crate::panes::{move_focus, takes_the_keys_back, Layout};
-use crate::sampler::{Depth, Sampler};
-use crate::snapshot::{Snapshot, TaskRow};
-use crate::state::{program_folder, Failure, KillDialog, Menu, MenuEntry, SharedSampler, State};
-use crate::tasks::{clamp_command_offset, shifted_command_offset};
+use crate::page::{ListKind, RowKey, SortKey};
+use crate::panes::{tab_stops, takes_the_keys_back, Area, Layout};
+use crate::programs::ProgramKey;
+use crate::recorder::Recorder;
+use crate::refresh::{refresh, Why};
+use crate::state::{
+    folder_to_go_to, looking_for, CursorBy, Failure, Menu, MenuEntry, Notice, State,
+};
 use crate::view::FILTER_ID;
 
-/// CPU use needs two readings, at least 200 ms apart.
-const SECOND_MEASUREMENT_AFTER: Duration = Duration::from_millis(250);
+/// How often the page asks while it waits for the first measurement.
+const FIRST_MEASUREMENT_POLL: Duration = Duration::from_millis(150);
+/// Steps of the arrow keys across the time shown.
+const STEPS_PER_SPAN: u64 = 60;
 
 type Outcome = (Task<MonitorMessage>, Option<Action>);
 
 /// How long between two ticks, or `None` for no tick at all.
 pub fn tick_every(state: &State) -> Option<Duration> {
-    state.depth().map(|_| state.refresh_every())
+    if state.open && state.awaiting_since.is_some() {
+        Some(FIRST_MEASUREMENT_POLL)
+    } else {
+        state.shows_values().then(|| state.refresh_every())
+    }
 }
 
 pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
     use MonitorMessage as M;
     if takes_the_keys_back(&message) {
-        state.bar_focus = None;
+        state.focus.leave_bar();
     }
-    let layout = Layout::new(ctx.window_size, ctx.panes);
-    let top_band = layout.top_height(state);
-    let visible = visible_rows(ctx.window_size.height, top_band);
+    let areas = Areas::of(state, ctx.window_size, ctx.panes);
+    let visible = areas.visible_rows();
     if matches!(message, M::Move(_) | M::PageMove(_) | M::First | M::Last) {
         state.last_navigation = Some(ctx.now);
+        state.cursor_by = CursorBy::User;
     }
     match message {
         M::Toggle if state.open => close(state),
-        M::Toggle => open(state),
+        M::Toggle => open(state, ctx),
         M::Close => close(state),
         M::Tick if state.is_navigating(ctx.now) => none(),
-        M::Tick | M::MeasureAgain => (measure(state), None),
-        M::Measured(depth, snapshot) => {
-            let wants_second_reading = lacks_cpu_reading(state, depth, &snapshot);
-            take_snapshot(state, depth, *snapshot, visible);
-            if wants_second_reading {
-                (second_measurement_later(), None)
-            } else {
-                none()
-            }
-        }
-        M::DrivesMeasured(rows) => {
-            if state.open {
-                state.drive_rows = Some(rows);
+        M::Tick => {
+            if state.shows_values() {
+                refresh(state, ctx, Why::Measured);
             }
             none()
         }
-        M::MeasureFailed(reason) => {
-            state.failure = Some(Failure::Measure(reason));
-            none()
-        }
-        M::Move(by) => {
-            move_cursor(state, by, visible);
-            none()
-        }
+        M::Move(by) => move_to(state, state.cursor_index.saturating_add_signed(by), ctx),
         M::PageMove(pages) => {
-            move_cursor(state, pages.saturating_mul(visible as isize), visible);
-            none()
+            let by = pages.saturating_mul(visible as isize);
+            move_to(state, state.cursor_index.saturating_add_signed(by), ctx)
         }
-        M::First => {
-            state.put_cursor_on_row(0);
-            state.window.ensure_visible(0, state.order.len(), visible);
-            none()
-        }
-        M::Last => {
-            let last = state.order.len().saturating_sub(1);
-            state.put_cursor_on_row(last);
-            state
-                .window
-                .ensure_visible(last, state.order.len(), visible);
-            none()
-        }
-        M::ShiftCommands(direction) => {
-            let first = state.window.offset(state.order.len(), visible);
-            let longest = state.longest_command(first, first + visible);
-            state.command_offset = shifted_command_offset(state.command_offset, direction, longest);
-            none()
-        }
+        M::First => move_to(state, 0, ctx),
+        M::Last => move_to(state, state.list.rows.len(), ctx),
         M::Scroll(delta) => {
             let mut cursor = state.cursor_index;
             state
                 .window
-                .scroll(delta, state.order.len(), visible, &mut cursor);
-            state.put_cursor_on_row(cursor);
+                .scroll(delta, state.list.rows.len(), visible, &mut cursor);
+            state.select_row(cursor);
+            state.cursor_by = CursorBy::User;
+            refresh(state, ctx, Why::Rows);
             none()
         }
-        M::SelectRow(pid) => {
+        M::SelectRow(key) => {
             state.menu = None;
-            state.drive_focus = None;
-            if let Some(row) = row_of(state, pid) {
-                state.put_cursor_on_row(row);
-            }
+            state.focus.go_to(Area::List);
+            select(state, &key);
+            refresh(state, ctx, Why::Rows);
             (check_filter_focus(), None)
         }
-        M::ToggleGroups => {
-            state.toggle_grouping();
-            keep_command_offset_in_range(state, visible);
-            none()
+        M::LookBack(steps) => {
+            look_back(state, steps, ctx.unix_now);
+            looked(state, ctx)
         }
+        M::LookAt { at, sort } => {
+            state.looking.at = (at < ctx.unix_now).then_some(at);
+            if let Some(key) = sort.filter(|key| *key != state.looking.sort) {
+                state.looking.sort = key;
+                state.restart_list();
+            }
+            looked(state, ctx)
+        }
+        M::LookNow => {
+            state.looking.at = None;
+            looked(state, ctx)
+        }
+        M::PreviousPeak => {
+            state.seeks_peak = true;
+            looked(state, ctx)
+        }
+        M::SetSpan(span) => {
+            state.looking.span = span;
+            looked(state, ctx)
+        }
+        M::CloserSpan => {
+            state.looking.span = state.looking.span.closer();
+            looked(state, ctx)
+        }
+        M::WiderSpan => {
+            state.looking.span = state.looking.span.wider();
+            looked(state, ctx)
+        }
+        M::SetKind(kind) => show_kind(state, kind, ctx),
+        M::NextKind => show_kind(state, state.looking.kind.next(), ctx),
+        M::SortBy(sort) => sort_by(state, sort, ctx),
+        M::NextMemorySort => {
+            let sort = match state.looking.sort {
+                SortKey::Memory => SortKey::Growth,
+                _ => SortKey::Memory,
+            };
+            sort_by(state, sort, ctx)
+        }
+        M::NextDiskSort => {
+            let sort = match state.looking.sort {
+                SortKey::Read => SortKey::Written,
+                _ => SortKey::Read,
+            };
+            sort_by(state, sort, ctx)
+        }
+        M::ToggleDetail => match &state.selected {
+            Some(RowKey::More(program)) => toggle_rest(state, program.clone(), ctx),
+            _ => {
+                state.detail_open = !state.detail_open;
+                keep_cursor_in_view(state, ctx);
+                refresh(state, ctx, Why::Resized);
+                none()
+            }
+        },
+        M::ToggleGroup(key) => toggle_group(state, key, ctx),
+        M::ToggleRest(program) => toggle_rest(state, program, ctx),
         M::ClickedAway => (check_filter_focus(), None),
         M::FilterFocusChecked(focused) => {
             state.filter_focused = focused;
             none()
         }
-        M::SortBy(column) => {
-            state.column = column;
-            state.restart_list();
-            (check_filter_focus(), None)
-        }
         M::FilterChanged(filter) => {
             state.filter = filter;
             state.filter_focused = true;
             state.restart_list();
-            keep_command_offset_in_range(state, visible);
-            none()
+            looked(state, ctx)
         }
         M::FocusFilter => {
             state.filter_focused = true;
@@ -137,60 +166,64 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             state.filter_focused = false;
             (release_focus(), None)
         }
-        M::Escape => escape(state),
-        M::AskKill => {
-            if let Some(task) = state.task_under_cursor().cloned() {
-                ask_kill(state, &task);
-            }
+        M::Escape => escape(state, ctx),
+        M::AskEnd => {
+            ask_end(state, ctx.unix_now);
             none()
         }
-        M::KillFocus => {
-            if let Some(dialog) = state.kill_dialog.as_mut() {
-                dialog.focus = 1 - dialog.focus;
-            }
+        M::ConfirmEnd(force) => confirm_end(state, force),
+        M::CancelEnd => {
+            state.end_dialog = None;
             none()
         }
-        M::DialogEnter => match state.kill_dialog.as_ref().map(|dialog| dialog.focus) {
-            Some(1) => confirm_kill(state),
-            _ => {
-                state.kill_dialog = None;
+        M::DialogEnter => match state.end_dialog.as_ref().map(|dialog| dialog.focus) {
+            Some(EndFocus::Force) => confirm_end(state, EndForce::Force),
+            Some(EndFocus::Ask) => confirm_end(state, EndForce::Ask),
+            Some(EndFocus::Cancel) | None => {
+                state.end_dialog = None;
                 none()
             }
         },
-        M::ConfirmKill => confirm_kill(state),
-        M::CancelKill => {
-            state.kill_dialog = None;
+        M::DialogFocus(forwards) => {
+            if let Some(dialog) = state.end_dialog.as_mut() {
+                dialog.next(forwards);
+            }
             none()
         }
-        M::Killed { name, result } => {
-            report_kill(state, &name, result);
-            (measure(state), None)
-        }
-        M::OpenMenu(pid) => {
-            if let Some(row) = row_of(state, pid) {
-                state.put_cursor_on_row(row);
+        M::Ended { name, part, result } => {
+            report_end(state, name, part, result);
+            if let Some(recorder) = &state.recorder {
+                recorder.measure_now();
             }
-            if let Some(task) = state.task_by_pid(pid).cloned() {
-                open_menu(state, task, ctx.pointer, ctx);
+            none()
+        }
+        M::GoToSelectedFolder => go_to_folder(state),
+        M::CopySelectedCommand => copy_command(state),
+        M::OpenActivityMonitor => (Task::none(), Some(Action::OpenActivityMonitor)),
+        M::OpenMenu(key) => {
+            if select(state, &key) {
+                refresh(state, ctx, Why::Rows);
+                open_menu(state, key, ctx.pointer, ctx);
             }
             (check_filter_focus(), None)
         }
         M::OpenMenuAtCursor => {
-            if let Some(task) = state.task_under_cursor().cloned() {
+            if let Some(key) = state.selected.clone() {
                 let row = state
                     .cursor_index
-                    .saturating_sub(state.window.offset(state.order.len(), visible));
-                let at = iced::Point::new(
-                    ctx.window_size.width / 3.0,
-                    (rows_top(top_band) + ROW_HEIGHT * (row as f32 + 1.0))
+                    .saturating_sub(state.window.offset(state.list.rows.len(), visible));
+                let width = areas.list().width;
+                let at = Point::new(
+                    ctx.window_size.width - width + width / 4.0,
+                    (areas.rows_top() + ROW_HEIGHT * (row as f32 + 1.0))
                         .min(ctx.window_size.height),
                 );
-                open_menu(state, task, at, ctx);
+                open_menu(state, key, at, ctx);
             }
             none()
         }
         M::MenuKey => {
-            if state.kill_dialog.is_some() || state.filter_focused {
+            if state.end_dialog.is_some() || state.filter_focused {
                 none()
             } else if state.menu.is_some() {
                 update(state, M::MenuClose, ctx)
@@ -211,9 +244,9 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             }
             none()
         }
-        M::MenuChoose(entry) => choose_entry(state, entry),
+        M::MenuChoose(entry) => choose_entry(state, entry, ctx),
         M::MenuActivate => match state.menu.as_ref().map(|menu| menu.selected) {
-            Some(selected) => choose_entry(state, selected),
+            Some(selected) => choose_entry(state, selected, ctx),
             None => none(),
         },
         M::MenuClose => {
@@ -221,39 +254,27 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             (check_filter_focus(), None)
         }
         M::OpenDrive(folder) => open_drive(state, folder),
-        M::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::NextStop => {
-            move_focus(state, true);
-            none()
-        }
-        M::PreviousStop => {
-            move_focus(state, false);
-            none()
-        }
+        M::AskWhyDiskFull | M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
+        M::Page(key) => page_key_pressed(state, key, ctx),
         M::Split(moved) => {
+            let layout = Layout::new(ctx.window_size, ctx.panes);
             let resized = state.split.update(moved, |split| layout.pane(split));
-            let rows = visible_rows(ctx.window_size.height, layout.top_height(state));
-            state
-                .window
-                .ensure_visible(state.cursor_index, state.order.len(), rows);
-            keep_command_offset_in_range(state, rows);
+            keep_cursor_in_view(state, ctx);
+            refresh(state, ctx, Why::Resized);
             (Task::none(), resized.map(Action::PaneResized))
         }
         M::DriveMove(by) => {
-            let last = state.drives_to_show().len().saturating_sub(1);
-            if let Some(at) = state.drive_focus.as_mut() {
-                *at = at.saturating_add_signed(by).min(last);
+            let last = state.head.drives.len().saturating_sub(1);
+            if state.drive_list_has_focus() {
+                state.drive_at = state.drive_at.saturating_add_signed(by).min(last);
             }
             none()
         }
         M::DriveOpen => {
-            let folder = state.drive_focus.and_then(|at| {
-                state
-                    .drives_to_show()
-                    .get(at)
-                    .map(|drive| drive.mount.clone())
-            });
+            let folder = state
+                .drive_focus()
+                .and_then(|at| state.head.drives.get(at))
+                .map(|drive| drive.mount.clone());
             match folder {
                 Some(mount) => open_drive(state, mount),
                 None => none(),
@@ -277,48 +298,153 @@ fn none() -> Outcome {
     (Task::none(), None)
 }
 
-fn row_of(state: &State, pid: u32) -> Option<usize> {
-    state
-        .order
-        .iter()
-        .position(|&at| state.tasks().get(at).is_some_and(|task| task.pid == pid))
+/// Another time, span, view or order: everything is read again.
+fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
+    state.menu = None;
+    // Another time shown names another program; a row chosen by hand stays chosen.
+    if state.cursor_by != CursorBy::User {
+        state.cursor_by = CursorBy::Nobody;
+        state.cursor_index = 0;
+        state.last_navigation = None;
+        state.window = ListWindow::default();
+    }
+    refresh(state, ctx, Why::Looked);
+    (check_filter_focus(), None)
 }
 
-fn open(state: &mut State) -> Outcome {
+fn show_kind(state: &mut State, kind: ListKind, ctx: &Ctx) -> Outcome {
+    state.looking.kind = kind;
+    // Only the list of processes has a column for the CPU time.
+    if kind != ListKind::Processes && state.looking.sort == SortKey::CpuTime {
+        state.looking.sort = SortKey::Cpu;
+    }
+    state.looking.opened.clear();
+    state.looking.unfolded = None;
+    state.restart_list();
+    looked(state, ctx)
+}
+
+/// The cursor stays on the row that stands for the rest of a group.
+fn toggle_rest(state: &mut State, program: ProgramKey, ctx: &Ctx) -> Outcome {
+    select(state, &RowKey::More(program.clone()));
+    if !state.looking.opened.remove(&program) {
+        state.looking.opened.insert(program);
+    }
+    looked(state, ctx)
+}
+
+/// The cursor goes to the group that was opened or closed. A filter keeps all of them open.
+fn toggle_group(state: &mut State, key: Option<ProgramKey>, ctx: &Ctx) -> Outcome {
+    if !state.looking.is_tree() || !state.filter.trim().is_empty() {
+        return none();
+    }
+    if let (None, Some(RowKey::More(program))) = (&key, &state.selected) {
+        return toggle_rest(state, program.clone(), ctx);
+    }
+    let leading = key.or_else(|| {
+        state
+            .list
+            .rows
+            .iter()
+            .take(state.cursor_index.saturating_add(1))
+            .rev()
+            .find_map(|row| match (&row.key, row.depth) {
+                (RowKey::Program(found), Depth::Program) => Some(found.clone()),
+                _ => None,
+            })
+    });
+    let Some(group) = leading else {
+        return none();
+    };
+    let row = RowKey::Program(group.clone());
+    let folds = state
+        .list
+        .rows
+        .iter()
+        .any(|listed| listed.key == row && listed.open.is_some());
+    if !folds {
+        return none();
+    }
+    select(state, &row);
+    let open = state.looking.unfolded.get_or_insert_default();
+    if !open.remove(&group) {
+        open.insert(group);
+    }
+    looked(state, ctx)
+}
+
+fn sort_by(state: &mut State, sort: SortKey, ctx: &Ctx) -> Outcome {
+    state.looking.sort = sort;
+    if sort == SortKey::CpuTime {
+        state.looking.kind = ListKind::Processes;
+    }
+    state.restart_list();
+    looked(state, ctx)
+}
+
+fn look_back(state: &mut State, steps: isize, now: u64) {
+    let step = state
+        .looking
+        .span
+        .seconds()
+        .checked_div(STEPS_PER_SPAN)
+        .unwrap_or(0)
+        .max(state.refresh_every().as_secs());
+    let at = state
+        .looking
+        .at
+        .unwrap_or(now)
+        .saturating_add_signed((steps as i64).saturating_mul(step as i64));
+    state.looking.at = (at < now).then_some(at);
+}
+
+fn select(state: &mut State, key: &RowKey) -> bool {
+    let row = state.list.rows.iter().position(|row| row.key == *key);
+    if let Some(position) = row {
+        state.select_row(position);
+        state.cursor_by = CursorBy::User;
+        forget_answer(state);
+    }
+    row.is_some()
+}
+
+fn move_to(state: &mut State, row: usize, ctx: &Ctx) -> Outcome {
+    state.select_row(row);
+    forget_answer(state);
+    keep_cursor_in_view(state, ctx);
+    refresh(state, ctx, Why::Rows);
+    none()
+}
+
+fn keep_cursor_in_view(state: &mut State, ctx: &Ctx) {
+    let visible = Areas::of(state, ctx.window_size, ctx.panes).visible_rows();
+    state
+        .window
+        .ensure_visible(state.cursor_index, state.list.rows.len(), visible);
+}
+
+fn open(state: &mut State, ctx: &Ctx) -> Outcome {
     state.open = true;
-    state.column = crate::tasks::TaskColumn::from_setting(state.settings.sort);
+    state.looking = looking_for(state.settings.sort);
     state.filter.clear();
     state.filter_focused = false;
-    state.cursor_index = 0;
-    state.grouped = false;
-    state.groups.clear();
-    state.window = ncrs_ui_kit::list_window::ListWindow::default();
-    state.command_offset = 0;
+    state.restart_list();
+    state.head = HeadData::default();
+    state.list = ListData::default();
     state.menu = None;
-    state.kill_dialog = None;
+    state.end_dialog = None;
     state.failure = None;
     state.notice = None;
-    state.reorder();
-    (measure(state), Some(Action::Opened))
-}
-
-/// The first full reading has no CPU percentage; the page asks for the next
-/// one only once the first has arrived, because a measurement still running
-/// would swallow an earlier request.
-pub fn lacks_cpu_reading(state: &State, depth: Depth, snapshot: &Snapshot) -> bool {
-    state.open
-        && depth == Depth::Full
-        && snapshot
-            .cpu
-            .as_ref()
-            .is_some_and(|cpu| cpu.percent.is_none())
-}
-
-fn second_measurement_later() -> Task<MonitorMessage> {
-    Task::perform(
-        async { tokio::time::sleep(SECOND_MEASUREMENT_AFTER).await },
-        |()| MonitorMessage::MeasureAgain,
-    )
+    state.seeks_peak = false;
+    state.full_at = None;
+    state.opened_at = Some(ctx.now);
+    state.detail_open = Areas::of(state, ctx.window_size, ctx.panes).opens_with_detail();
+    state.pace_recorder();
+    // What the background measured shows at once.
+    state.seen_round = 0;
+    state.awaiting_since = state.recorder.as_ref().map(Recorder::round);
+    refresh(state, ctx, Why::Looked);
+    (Task::none(), Some(Action::Opened))
 }
 
 fn close(state: &mut State) -> Outcome {
@@ -327,218 +453,267 @@ fn close(state: &mut State) -> Outcome {
     }
     state.open = false;
     state.menu = None;
-    state.kill_dialog = None;
+    state.end_dialog = None;
     state.filter_focused = false;
-    state.drive_rows = None;
-    state.drive_focus = None;
-    state.bar_focus = None;
-    state.release_if_idle();
+    state.head = HeadData::default();
+    state.list = ListData::default();
+    state.focus.go_to(Area::List);
+    state.awaiting_since = None;
+    state.pace_recorder();
+    state.forget_if_idle();
     (release_focus(), Some(Action::Closed))
 }
 
-/// Esc closes one layer: the dialog, the menu, the filter field, the page.
-fn escape(state: &mut State) -> Outcome {
-    if state.kill_dialog.take().is_some()
-        || state.menu.take().is_some()
-        || state.drive_focus.take().is_some()
-        || state.bar_focus.take().is_some()
-    {
+/// Esc closes one layer: the dialog, the menu, the drive list or handle, the
+/// filter, the look back, the page.
+fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
+    if state.end_dialog.take().is_some() || state.menu.take().is_some() {
         none()
-    } else if state.filter_focused {
+    } else if state.bar_has_focus() {
+        state.focus.leave_bar();
+        none()
+    } else if state.drive_list_has_focus() {
+        state.focus.go_to(Area::List);
+        none()
+    } else if state.filter_focused || !state.filter.is_empty() {
         state.filter_focused = false;
         state.filter.clear();
         state.restart_list();
+        refresh(state, ctx, Why::Looked);
         (release_focus(), None)
+    } else if state.looking.at.take().is_some() {
+        looked(state, ctx)
     } else {
         close(state)
     }
 }
 
-fn measure(state: &mut State) -> Task<MonitorMessage> {
-    let Some(depth) = state.depth() else {
-        return Task::none();
+/// How far Shift+arrow goes back, in single steps.
+const LONG_STEP: isize = 10;
+
+/// Tab moves the keys on; the filter field has to let go of them too.
+fn page_key_pressed(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    let leaves_filter =
+        state.key_mode() == KeyMode::Field && matches!(key, PageKey::NextStop { .. });
+    let (task, action) = match page_message(state, key, ctx) {
+        Some(meant) => update(state, meant, ctx),
+        None => none(),
     };
-    let mut tasks = Vec::new();
-    if let Some(guard) = state.measuring.enter() {
-        let slot: SharedSampler = Arc::clone(state.sampler.get_or_insert_with(Default::default));
-        tasks.push(Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    let _running = guard;
-                    measure_with(&slot, depth)
-                })
-                .await
-            },
-            move |joined| match joined {
-                Ok(Ok(snapshot)) => MonitorMessage::Measured(depth, Box::new(snapshot)),
-                Ok(Err(reason)) => MonitorMessage::MeasureFailed(reason),
-                Err(err) => MonitorMessage::MeasureFailed(err.to_string()),
-            },
-        ));
+    let released = if leaves_filter {
+        release_focus()
+    } else {
+        Task::none()
+    };
+    (Task::batch([task, released]), action)
+}
+
+/// What a key of the shared pages means here: a dialog and the menu first, then the handles,
+/// then the drive list, else the list of programs.
+fn page_message(state: &mut State, key: PageKey, ctx: &Ctx) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    match state.key_mode() {
+        KeyMode::Question => return dialog_message(key),
+        KeyMode::Menu => return menu_message(state, key),
+        KeyMode::Field if matches!(key, PageKey::NextStop { .. }) => {
+            state.filter_focused = false;
+        }
+        KeyMode::List | KeyMode::Field | KeyMode::Text => {}
     }
-    if depth == Depth::Full {
-        if let Some(run) = state.drives.start() {
-            tasks.push(Task::perform(
-                async move { tokio::task::spawn_blocking(move || run.run()).await },
-                |joined| match joined {
-                    Ok(rows) => MonitorMessage::DrivesMeasured(rows),
-                    Err(err) => MonitorMessage::MeasureFailed(err.to_string()),
-                },
-            ));
+    let has_detail = Areas::of(state, ctx.window_size, ctx.panes)
+        .detail_pane()
+        .is_some();
+    let had_drives = state.drive_list_has_focus();
+    let taken = state
+        .focus
+        .key(key, &tab_stops(state, has_detail, SANDBOXED));
+    if !had_drives && state.drive_list_has_focus() {
+        state.drive_at = 0;
+    }
+    match taken {
+        BarKey::Split(moved) => return Some(M::Split(moved)),
+        BarKey::Done => {
+            return matches!(key, PageKey::NextStop { .. }).then_some(M::FilterFocusChecked(false))
+        }
+        BarKey::NotMine => {}
+    }
+    if state.drive_list_has_focus() {
+        match key {
+            PageKey::Move(Step::Up) => return Some(M::DriveMove(-1)),
+            PageKey::Move(Step::Down) => return Some(M::DriveMove(1)),
+            PageKey::Enter => return Some(M::DriveOpen),
+            _ => {}
         }
     }
-    Task::batch(tasks)
-}
-
-fn measure_with(slot: &SharedSampler, depth: Depth) -> Result<Snapshot, String> {
-    let mut sampler = slot.lock().unwrap_or_else(PoisonError::into_inner);
-    if sampler.is_none() {
-        *sampler = Some(Sampler::open()?);
-    }
-    sampler
-        .as_mut()
-        .map(|open| open.measure(depth))
-        .ok_or_else(|| String::from("no sampler"))
-}
-
-fn take_snapshot(state: &mut State, depth: Depth, snapshot: Snapshot, visible: usize) {
-    if state.depth() != Some(depth) {
-        return;
-    }
-    // A cursor nobody moved stays on the top row, whatever task a refresh puts there.
-    let cursor_was_moved = state.last_navigation.is_some() || state.cursor_index != 0;
-    let followed = state.pid_under_cursor().filter(|_| cursor_was_moved);
-    state.snapshot = Some(snapshot);
-    state.failure = None;
-    if state.open {
-        state.reorder();
-        let before = state.cursor_index;
-        state.follow_pid(followed);
-        if state.cursor_index != before {
-            state
-                .window
-                .ensure_visible(state.cursor_index, state.order.len(), visible);
+    match key {
+        PageKey::Move(step) | PageKey::Extend(step) => Some(match step {
+            Step::Up => M::Move(-1),
+            Step::Down => M::Move(1),
+            Step::PageUp => M::PageMove(-1),
+            Step::PageDown => M::PageMove(1),
+            Step::First => M::First,
+            Step::Last => M::Last,
+        }),
+        PageKey::Side { right, coarse } => {
+            let steps = if coarse { LONG_STEP } else { 1 };
+            Some(M::LookBack(if right { steps } else { -steps }))
         }
-        keep_command_offset_in_range(state, visible);
+        PageKey::Enter if state.filter_focused => Some(M::FilterDone),
+        PageKey::Enter => Some(M::ToggleDetail),
+        PageKey::Escape => Some(M::Escape),
+        // The App Store build has no list and so no filter field to focus.
+        PageKey::Find if !SANDBOXED => Some(M::FocusFilter),
+        PageKey::Menu => Some(M::OpenMenuAtCursor),
+        PageKey::Space if state.looking.is_tree() => Some(M::ToggleGroup(None)),
+        PageKey::Find | PageKey::Space | PageKey::MarkAll | PageKey::NextStop { .. } => None,
     }
 }
 
-fn keep_command_offset_in_range(state: &mut State, visible: usize) {
-    let first = state.window.offset(state.order.len(), visible);
-    let longest = state.longest_command(first, first + visible);
-    state.command_offset = clamp_command_offset(state.command_offset, longest);
+fn dialog_message(key: PageKey) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    match key {
+        PageKey::Side { right, .. } => Some(M::DialogFocus(right)),
+        PageKey::NextStop { back } => Some(M::DialogFocus(!back)),
+        PageKey::Enter => Some(M::DialogEnter),
+        PageKey::Escape => Some(M::Escape),
+        _ => None,
+    }
 }
 
-fn move_cursor(state: &mut State, by: isize, visible: usize) {
-    let target = state.cursor_index.saturating_add_signed(by);
-    state.put_cursor_on_row(target);
-    state
-        .window
-        .ensure_visible(state.cursor_index, state.order.len(), visible);
+fn menu_message(state: &State, key: PageKey) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    let at = state.menu.as_ref().map_or(0, |menu| menu.selected) as isize;
+    let end = state.menu_entries().len().saturating_sub(1) as isize;
+    match key {
+        PageKey::Move(Step::Up) => Some(M::MenuMove(-1)),
+        PageKey::Move(Step::Down) => Some(M::MenuMove(1)),
+        PageKey::Move(Step::First) => Some(M::MenuMove(-at)),
+        PageKey::Move(Step::Last) => Some(M::MenuMove(end - at)),
+        PageKey::Enter => Some(M::MenuActivate),
+        PageKey::Escape => Some(M::Escape),
+        PageKey::Menu => Some(M::MenuClose),
+        _ => None,
+    }
 }
 
-fn ask_kill(state: &mut State, task: &TaskRow) {
-    if !crate::state::KILL_OFFERED || !state.entry_is_enabled(MenuEntry::Kill, task) {
+/// Opens the question, or says why this row cannot be ended.
+fn ask_end(state: &mut State, now: u64) {
+    if SANDBOXED {
         return;
     }
-    state.kill_dialog = Some(KillDialog {
-        target: KillTarget {
-            pid: task.pid,
-            start_time: task.start_time,
-            name: task.name.clone(),
-        },
-        focus: 0,
-    });
+    let Some(row) = state.selected_row() else {
+        return;
+    };
+    if matches!(row.key, RowKey::More(_)) {
+        return;
+    }
+    let (name, end) = (row.name.clone(), row.end.clone());
+    forget_answer(state);
+    match end {
+        Endable::Yes(request) => state.end_dialog = Some(EndDialog::new(request, now)),
+        why => state.notice = Some(Notice::Refused { name, why }),
+    }
 }
 
-fn confirm_kill(state: &mut State) -> Outcome {
-    let Some(dialog) = state.kill_dialog.take() else {
+/// Takes back what the last ending came to.
+fn forget_answer(state: &mut State) {
+    state.notice = None;
+    if matches!(state.failure, Some(Failure::End { .. })) {
+        state.failure = None;
+    }
+}
+
+fn confirm_end(state: &mut State, force: EndForce) -> Outcome {
+    if force == EndForce::Ask && !ASK_OFFERED {
+        return none();
+    }
+    let Some(dialog) = state.end_dialog.take() else {
         return none();
     };
-    let Some(slot) = state.sampler.as_ref().map(Arc::clone) else {
-        return none();
-    };
-    let name = dialog.target.name.clone();
+    let name = dialog.request.name.clone();
+    let part = (dialog.request.left_running > 0).then_some(dialog.request.targets.len());
     let task = Task::perform(
-        async move {
-            tokio::task::spawn_blocking(move || {
-                let mut sampler = slot.lock().unwrap_or_else(PoisonError::into_inner);
-                sampler
-                    .as_mut()
-                    .map_or(Err(KillFailure::NotKilled), |open| {
-                        open.kill(&dialog.target)
-                    })
-            })
-            .await
-        },
-        move |joined| MonitorMessage::Killed {
+        async move { tokio::task::spawn_blocking(move || ending::end(&dialog.request, force)).await },
+        move |joined| MonitorMessage::Ended {
             name: name.clone(),
-            result: joined.unwrap_or(Err(KillFailure::NotKilled)),
+            part,
+            result: joined.unwrap_or(Err(EndFailure::Changed)),
         },
     );
     (task, None)
 }
 
-fn report_kill(state: &mut State, name: &str, result: Result<(), KillFailure>) {
+fn report_end(
+    state: &mut State,
+    name: String,
+    part: Option<usize>,
+    result: Result<ending::Ended, EndFailure>,
+) {
     state.failure = None;
     state.notice = None;
     match result {
-        Ok(()) => state.notice = Some(name.to_owned()),
-        Err(failure) => {
-            state.failure = Some(Failure::Kill {
-                name: name.to_owned(),
-                failure,
-            });
-        }
+        Ok(how) => state.notice = Some(Notice::Ended { name, how, part }),
+        Err(failure) => state.failure = Some(Failure::End { name, failure }),
     }
 }
 
-fn open_menu(state: &mut State, task: TaskRow, at: iced::Point, ctx: &Ctx) {
+fn go_to_folder(state: &mut State) -> Outcome {
+    let Some(folder) = state.selected_row().and_then(folder_to_go_to) else {
+        return none();
+    };
+    open_drive(state, folder)
+}
+
+fn copy_command(state: &State) -> Outcome {
+    let command = state
+        .selected_row()
+        .map(|row| one_line(&row.command))
+        .filter(|command| !command.is_empty());
+    (Task::none(), command.map(Action::CopyToClipboard))
+}
+
+/// A pasted command line must not run by itself, and must not steer the terminal.
+pub fn one_line(command: &str) -> String {
+    command.replace(
+        |glyph: char| {
+            glyph.is_control()
+                || matches!(glyph, '\u{2028}' | '\u{2029}')
+                || ncrs_ui_kit::format::is_hidden_format_glyph(glyph)
+        },
+        " ",
+    )
+}
+
+fn open_menu(state: &mut State, key: RowKey, at: Point, ctx: &Ctx) {
     let entries = state.menu_entries().len();
     let height = ncrs_ui_kit::popup_menu::popup_menu_height(entries);
-    let origin = iced::Point::new(
+    let origin = Point::new(
         at.x.min(ctx.window_size.width - ncrs_ui_kit::popup_menu::POPUP_MENU_WIDTH)
             .max(0.0),
         at.y.min(ctx.window_size.height - height).max(0.0),
     );
     state.menu = Some(Menu {
-        task,
+        key,
         origin,
         selected: 0,
     });
 }
 
-fn choose_entry(state: &mut State, selected: usize) -> Outcome {
+fn choose_entry(state: &mut State, selected: usize, ctx: &Ctx) -> Outcome {
     let Some(menu) = state.menu.take() else {
         return none();
     };
     let Some(&entry) = state.menu_entries().get(selected) else {
         return none();
     };
-    if !state.entry_is_enabled(entry, &menu.task) {
+    if !state.entry_is_enabled(entry, &menu.key) || !select(state, &menu.key) {
         return none();
     }
     match entry {
         MenuEntry::Kill => {
-            ask_kill(state, &menu.task);
+            ask_end(state, ctx.unix_now);
             none()
         }
-        MenuEntry::CopyCommandLine => (
-            Task::none(),
-            Some(Action::CopyToClipboard(menu.task.command)),
-        ),
-        MenuEntry::GoToFolder => {
-            let Some((folder, file)) = program_folder(&menu.task) else {
-                return none();
-            };
-            let (close_task, _) = close(state);
-            (
-                close_task,
-                Some(Action::GoToFolder {
-                    folder,
-                    file: Some(file),
-                }),
-            )
-        }
+        MenuEntry::CopyCommandLine => copy_command(state),
+        MenuEntry::GoToFolder => go_to_folder(state),
     }
 }

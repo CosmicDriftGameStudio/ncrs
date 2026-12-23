@@ -16,6 +16,7 @@ pub enum PaneKey {
     ReposLog,
     MonitorSide,
     MonitorTop,
+    MonitorDetail,
     SpaceSide,
     SpaceDetail,
     SpaceLog,
@@ -25,7 +26,7 @@ pub enum PaneKey {
 }
 
 impl PaneKey {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 17] = [
         Self::GitSidebar,
         Self::GitDetail,
         Self::NotesSidebar,
@@ -36,6 +37,7 @@ impl PaneKey {
         Self::ReposLog,
         Self::MonitorSide,
         Self::MonitorTop,
+        Self::MonitorDetail,
         Self::SpaceSide,
         Self::SpaceDetail,
         Self::SpaceLog,
@@ -56,6 +58,7 @@ impl PaneKey {
             Self::ReposLog => "repos_log",
             Self::MonitorSide => "monitor_side",
             Self::MonitorTop => "monitor_top",
+            Self::MonitorDetail => "monitor_detail",
             Self::SpaceSide => "space_side",
             Self::SpaceDetail => "space_detail",
             Self::SpaceLog => "space_log",

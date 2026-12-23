@@ -69,7 +69,15 @@ fn formats_sizes() {
 fn shown_names_make_direction_and_control_characters_visible() {
     assert_eq!(shown_name("plain.pdf"), "plain.pdf");
     assert_eq!(shown_name("a\u{202E}fdp.exe"), "a<U+202E>fdp.exe");
+    assert_eq!(shown_name("Finder\u{2060}"), "Finder<U+2060>");
     assert_eq!(shown_name("a\nb"), "a\u{240A}b");
+    for glyph in [
+        '\u{034F}', '\u{115F}', '\u{1160}', '\u{2028}', '\u{2029}', '\u{206A}', '\u{206F}',
+        '\u{3164}', '\u{FFF9}', '\u{FFFB}',
+    ] {
+        let code = u32::from(glyph);
+        assert_eq!(shown_name(&glyph.to_string()), format!("<U+{code:04X}>"));
+    }
 }
 
 #[test]

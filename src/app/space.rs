@@ -412,6 +412,7 @@ impl App {
             .unwrap_or_default();
         self.monitor.set_space_facts(ncrs_monitor::SpaceFacts {
             warn_from_percent: self.space_settings.warn_from_percent,
+            warn_drives: self.space_settings.warn_drives.clone(),
             home: Some(self.home.clone()),
             key,
         });

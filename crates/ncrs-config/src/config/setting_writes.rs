@@ -190,7 +190,6 @@ pub fn system_settings(settings: &SystemSettings) -> [Setting; 8] {
         setting("refresh", settings.refresh.name().into()),
         setting("sort", settings.sort.name().into()),
         setting("network_unit", settings.network_unit.name().into()),
-        setting("drive_column", settings.drive_column.name().into()),
         setting(
             "status_values",
             list(
@@ -202,8 +201,9 @@ pub fn system_settings(settings: &SystemSettings) -> [Setting; 8] {
             ),
         ),
         setting("status_style", settings.status_style.name().into()),
-        setting("idle_interfaces", settings.idle_interfaces.name().into()),
         setting("system_volumes", settings.system_volumes.name().into()),
+        setting("record_history", settings.record_history.name().into()),
+        setting("playful", settings.playful.name().into()),
     ]
 }
 

@@ -454,135 +454,114 @@ fn drive(
         read_per_second: Some(read),
         written_per_second: Some(written),
         is_system_volume: false,
+        removable: false,
+        read_only: false,
+        device: name.to_owned(),
+        busy: None,
     }
 }
 
-fn drives_measured(app: &mut App, rows: Vec<ncrs_monitor::DriveRow>) {
-    drop(app.update(Message::Monitor(
-        ncrs_monitor::MonitorMessage::DrivesMeasured(rows),
-    )));
-}
+/// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
+const BOARD_NOW: u64 = 1_798_032_260;
 
 /// One process of the board's list: cpu, resident MB, pid, user, seconds of cpu time, status, command.
-type Process = (f32, u64, u32, &'static str, u64, char, &'static str);
+type Process = (f32, u64, u32, &'static str, u64, &'static str);
 
 const PROCESSES: [Process; 34] = [
     (
         48.2,
         1_300,
         81244,
-        "marc",
+        "anna",
         761,
-        'R',
-        "/Users/marc/.cargo-target/ncrs/debug/ncrs",
+        "/Users/anna/.cargo-target/ncrs/debug/ncrs",
     ),
-    (31.7, 590, 80412, "marc", 182, 'R', "rust-analyzer"),
+    (31.7, 590, 80412, "anna", 182, "rust-analyzer"),
     (
         22.4,
         3_100,
         1422,
-        "marc",
+        "anna",
         7_833,
-        'S',
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     ),
     (
         14.0,
         780,
         1519,
-        "marc",
+        "anna",
         2_900,
-        'S',
         "Google Chrome Helper (Renderer)",
     ),
-    (9.8, 410, 77310, "marc", 1_267, 'S', "claude"),
-    (
-        7.5,
-        190,
-        420,
-        "root",
-        4_360,
-        'S',
-        "/usr/libexec/WindowServer",
-    ),
+    (9.8, 410, 77310, "anna", 1_267, "claude"),
+    (7.5, 190, 420, "root", 4_360, "/usr/libexec/WindowServer"),
     (
         5.1,
         260,
         77311,
-        "marc",
+        "anna",
         594,
-        'S',
-        "node /Users/marc/.bun/bin/lean-ctx",
+        "node /Users/anna/.bun/bin/lean-ctx",
     ),
-    (4.2, 120, 612, "_spotlight", 1_811, 'S', "mds_stores"),
-    (3.6, 64, 71, "root", 1_082, 'S', "kernel_task"),
+    (4.2, 120, 612, "_spotlight", 1_811, "mds_stores"),
+    (3.6, 64, 71, "root", 1_082, "kernel_task"),
     (
         2.9,
         1_100,
         2210,
-        "marc",
+        "anna",
         3_731,
-        'S',
         "/Applications/Mail.app/Contents/MacOS/Mail",
     ),
-    (2.4, 140, 80530, "marc", 44, 'S', "sccache"),
-    (1.8, 450, 1890, "marc", 862, 'S', "Terminal"),
-    (1.5, 58, 533, "root", 451, 'S', "/usr/libexec/logd"),
-    (1.2, 210, 1601, "marc", 669, 'S', "Finder"),
-    (1.0, 110, 1688, "marc", 340, 'S', "Dock"),
-    (0.9, 42, 455, "root", 258, 'S', "/usr/sbin/bluetoothd"),
-    (0.8, 280, 2304, "marc", 235, 'S', "Notes"),
-    (0.7, 36, 340, "root", 361, 'S', "/usr/libexec/coreduetd"),
-    (0.6, 98, 1720, "marc", 167, 'S', "ControlCenter"),
-    (0.5, 30, 388, "root", 192, 'S', "/usr/sbin/cfprefsd"),
-    (0.4, 18, 80611, "marc", 2, 'S', "zsh"),
-    (0.4, 390, 1980, "marc", 513, 'S', "Slack"),
+    (2.4, 140, 80530, "anna", 44, "sccache"),
+    (1.8, 450, 1890, "anna", 862, "Terminal"),
+    (1.5, 58, 533, "root", 451, "/usr/libexec/logd"),
+    (1.2, 210, 1601, "anna", 669, "Finder"),
+    (1.0, 110, 1688, "anna", 340, "Dock"),
+    (0.9, 42, 455, "root", 258, "/usr/sbin/bluetoothd"),
+    (0.8, 280, 2304, "anna", 235, "Notes"),
+    (0.7, 36, 340, "root", 361, "/usr/libexec/coreduetd"),
+    (0.6, 98, 1720, "anna", 167, "ControlCenter"),
+    (0.5, 30, 388, "root", 192, "/usr/sbin/cfprefsd"),
+    (0.4, 18, 80611, "anna", 2, "zsh"),
+    (0.4, 390, 1980, "anna", 513, "Slack"),
     (
         0.3,
         44,
         612,
         "root",
         129,
-        'S',
         "/System/Library/CoreServices/backupd",
     ),
-    (0.3, 22, 701, "root", 100, 'S', "/usr/libexec/trustd"),
-    (0.2, 14, 80612, "marc", 1, 'S', "git fsmonitor--daemon"),
-    (0.2, 40, 1544, "marc", 82, 'S', "Spotlight"),
-    (0.1, 12, 366, "root", 58, 'S', "/usr/sbin/distnoted"),
-    (0.1, 26, 1655, "marc", 49, 'S', "SystemUIServer"),
-    (0.1, 9, 412, "root", 31, 'S', "/usr/libexec/securityd"),
-    (0.0, 8, 1, "root", 200, 'S', "/sbin/launchd"),
-    (0.0, 34, 1702, "marc", 20, 'S', "TextInputMenuAgent"),
-    (0.0, 6, 399, "root", 12, 'S', "/usr/sbin/syslogd"),
-    (0.0, 5, 80700, "marc", 0, 'S', "ssh-agent"),
-    (0.0, 7, 421, "root", 9, 'S', "/usr/libexec/diskarbitrationd"),
+    (0.3, 22, 701, "root", 100, "/usr/libexec/trustd"),
+    (0.2, 14, 80612, "anna", 1, "git fsmonitor--daemon"),
+    (0.2, 40, 1544, "anna", 82, "Spotlight"),
+    (0.1, 12, 366, "root", 58, "/usr/sbin/distnoted"),
+    (0.1, 26, 1655, "anna", 49, "SystemUIServer"),
+    (0.1, 9, 412, "root", 31, "/usr/libexec/securityd"),
+    (0.0, 8, 1, "root", 200, "/sbin/launchd"),
+    (0.0, 34, 1702, "anna", 20, "TextInputMenuAgent"),
+    (0.0, 6, 399, "root", 12, "/usr/sbin/syslogd"),
+    (0.0, 5, 80700, "anna", 0, "ssh-agent"),
+    (0.0, 7, 421, "root", 9, "/usr/libexec/diskarbitrationd"),
 ];
 
 fn board_snapshot() -> ncrs_monitor::Snapshot {
-    use ncrs_monitor::{
-        CpuInfo, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskCounts, TaskRow, TaskStatus, Usage,
-    };
+    use ncrs_monitor::{CpuInfo, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, Usage};
     let tasks = PROCESSES
         .iter()
-        .map(
-            |&(cpu, megabytes, pid, user, seconds, status, command)| TaskRow {
-                pid,
-                start_time: 1_000 + u64::from(pid),
-                name: command.rsplit('/').next().unwrap_or(command).to_owned(),
-                user: user.to_owned(),
-                cpu: Some(cpu),
-                resident: megabytes * MB,
-                cpu_seconds: seconds,
-                status: Some(if status == 'R' {
-                    TaskStatus::Running
-                } else {
-                    TaskStatus::Sleeping
-                }),
-                command: command.to_owned(),
-                program: None,
-            },
-        )
+        .map(|&(cpu, megabytes, pid, user, seconds, command)| TaskRow {
+            pid,
+            start_time: BOARD_NOW - 3_600 - u64::from(pid % 1_000),
+            name: command.rsplit('/').next().unwrap_or(command).to_owned(),
+            user: user.to_owned(),
+            cpu: Some(cpu),
+            resident: megabytes * MB,
+            cpu_seconds: seconds,
+            command: command.to_owned(),
+            program: None,
+            ..TaskRow::default()
+        })
         .collect();
     let network = |name: &str, received: u64, sent: u64| NetworkRow {
         name: name.to_owned(),
@@ -592,7 +571,7 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
     };
     ncrs_monitor::Snapshot {
         host: Some(HostInfo {
-            name: "MacBook-Pro-von-Marc".to_owned(),
+            name: "MacBook-Pro-von-Anna".to_owned(),
             os: "macOS 27.2".to_owned(),
             kernel: "Darwin 27.2.0".to_owned(),
             arch: "arm64".to_owned(),
@@ -602,6 +581,8 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
             brand: "Apple M3 Max".to_owned(),
             cores: 16,
             percent: Some(34.0),
+            per_core: Vec::new(),
+            kinds: None,
         }),
         memory: Some(Usage {
             total: 64 * GB,
@@ -633,12 +614,7 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
             },
         ],
         tasks,
-        counts: Some(TaskCounts {
-            total: 612,
-            running: 4,
-            sleeping: 598,
-            other: 10,
-        }),
+        ..ncrs_monitor::Snapshot::default()
     }
 }
 
@@ -646,27 +622,28 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
 pub(in crate::app) fn monitor_app() -> App {
     let mut app = platz_app();
     drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Toggle)));
-    drop(
-        app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Measured(
-            ncrs_monitor::Depth::Full,
-            Box::new(board_snapshot()),
-        ))),
-    );
-    drives_measured(
-        &mut app,
-        vec![
-            drive("Macintosh HD", "/", 926, 78, (22 * MB, 41 * MB)),
-            drive("Archiv", "/Volumes/Archiv", 2_000, 1_180, (0, 0)),
-            drive("UzeN1wWoFdWU", "/Volumes/UzeN1wWoFdWU", 512, 420, (0, 0)),
-        ],
-    );
+    let drives = vec![
+        drive("Macintosh HD", "/", 926, 78, (22 * MB, 41 * MB)),
+        drive("Archiv", "/Volumes/Archiv", 2_000, 1_180, (0, 0)),
+        drive("UzeN1wWoFdWU", "/Volumes/UzeN1wWoFdWU", 512, 420, (0, 0)),
+    ];
+    let ctx = ncrs_monitor::Ctx {
+        unix_now: BOARD_NOW,
+        ..app.monitor_ctx()
+    };
+    let recording = ncrs_monitor::Recording::of(board_snapshot(), drives, ctx.unix_now);
+    app.monitor.show_recording(recording, &ctx);
     app.space_hint = Some(ncrs_monitor::DiskHint {
         used_percent: 92,
         available: 78 * GB,
     });
     app.home = PathBuf::from("/Users/marc");
     app.refresh_space_facts();
-    drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::NextStop)));
+    drop(
+        app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Page(
+            ncrs_ui_kit::page::keys::PageKey::NextStop { back: false },
+        ))),
+    );
     app.shown_tab = ShownTab::Monitor;
     app
 }

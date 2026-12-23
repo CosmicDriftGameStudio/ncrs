@@ -2,7 +2,7 @@
 //! size and color, and the heading of a block.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{container, text, Container};
+use iced::widget::{container, row, text, Container, Space};
 use iced::{Color, Element, Length};
 
 use crate::palette::Palette;
@@ -46,6 +46,7 @@ pub fn bold_line<'a, M: 'a>(content: impl Into<String>, size: f32, color: Color)
         .size(size)
         .font(crate::APP_FONT_BOLD)
         .color(color)
+        .wrapping(Wrapping::None)
         .into()
 }
 
@@ -144,6 +145,143 @@ pub fn ellipsis_line<'a, M: 'a>(
             .color(color)
             .wrapping(Wrapping::None)
             .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(size * LINE_HEIGHT_FACTOR)
+        .into()
+}
+
+/// As many of the leading `parts` as fit whole, at the right of the width left over: half a
+/// figure would read as another number.
+pub fn fitting_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    fitting(parts, size, color, iced::alignment::Horizontal::Right)
+}
+
+/// The first of `wordings` that fits, at the right; the longest comes first.
+pub fn first_fitting<'a, M: 'a>(wordings: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    first_fitting_at(wordings, size, color, iced::alignment::Horizontal::Right)
+}
+
+fn first_fitting_at<'a, M: 'a>(
+    wordings: Vec<String>,
+    size: f32,
+    color: Color,
+    side: iced::alignment::Horizontal,
+) -> Element<'a, M> {
+    let line = iced::widget::responsive(move |bounds| {
+        let shown = wordings
+            .iter()
+            .find(|wording| crate::format::estimated_width(wording, size) <= bounds.width)
+            .cloned()
+            .unwrap_or_default();
+        text(shown)
+            .size(size)
+            .color(color)
+            .wrapping(Wrapping::None)
+            .width(Length::Fill)
+            .align_x(side)
+            .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(size * LINE_HEIGHT_FACTOR)
+        .into()
+}
+
+/// As [`fitting_line`], read from the left: a part that does not fit goes as a whole.
+pub fn parts_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    fitting(parts, size, color, iced::alignment::Horizontal::Left)
+}
+
+fn fitting<'a, M: 'a>(
+    parts: Vec<String>,
+    size: f32,
+    color: Color,
+    side: iced::alignment::Horizontal,
+) -> Element<'a, M> {
+    let wordings = (1..=parts.len())
+        .rev()
+        .filter_map(|count| parts.get(..count))
+        .map(|kept| kept.join(" \u{b7} "))
+        .collect();
+    first_fitting_at(wordings, size, color, side)
+}
+
+/// One part of a [`figure_line`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct FigurePart {
+    pub text: String,
+    /// Said instead where the whole line has no room.
+    pub brief: Option<String>,
+    /// Dim without one.
+    pub color: Option<Color>,
+}
+
+/// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: the
+/// parts turn brief, then they go from the end; `lead` stands only where there is room besides
+/// them. `tip` explains the parts.
+pub fn figure_line<'a, M: 'a>(
+    lead: Option<String>,
+    parts: Vec<FigurePart>,
+    tip: Option<String>,
+    size: f32,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = *palette;
+    let line = iced::widget::responsive(move |bounds| {
+        let fits = |content: &str| crate::format::estimated_width(content, size) <= bounds.width;
+        let whole: Vec<&str> = parts.iter().map(|part| part.text.as_str()).collect();
+        let brief = || {
+            let short = parts
+                .iter()
+                .map(|part| part.brief.as_deref().unwrap_or(&part.text));
+            short.collect()
+        };
+        let mut words: Vec<&str> = if fits(&whole.concat()) {
+            whole
+        } else {
+            brief()
+        };
+        while !words.is_empty() && !fits(&words.concat()) {
+            words.pop();
+        }
+        let said = words.concat();
+        let opening = lead
+            .as_ref()
+            .map(|first| {
+                if said.is_empty() {
+                    first.clone()
+                } else {
+                    format!("{first} \u{b7} ")
+                }
+            })
+            .filter(|opened| fits(&format!("{opened}{said}")));
+        let dim = |content: String, color: Color| {
+            text(content)
+                .size(size)
+                .color(color)
+                .wrapping(Wrapping::None)
+        };
+        let mut shown = row![Space::new().width(Length::Fill)];
+        if let Some(opened) = opening {
+            shown = shown.push(dim(opened, colors.dim_text));
+        }
+        if !said.is_empty() {
+            let figures = row(words.iter().zip(&parts).map(|(word, part)| {
+                dim((*word).to_owned(), part.color.unwrap_or(colors.dim_text)).into()
+            }));
+            shown = match &tip {
+                Some(explained) => shown.push(crate::kit::tooltip(
+                    figures,
+                    explained.clone(),
+                    iced::widget::tooltip::Position::Bottom,
+                    &colors,
+                )),
+                None => shown.push(figures),
+            };
+        }
+        shown.into()
     });
     container(line)
         .width(Length::Fill)

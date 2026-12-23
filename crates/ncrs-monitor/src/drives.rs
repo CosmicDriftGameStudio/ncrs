@@ -4,17 +4,27 @@
 //! does not fill up with threads stuck in it, and the rest of the page keeps
 //! running.
 
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::path::Path;
 use std::sync::Arc;
 
 use crate::gate::{Gate, GateGuard};
-use crate::snapshot::DriveRow;
+use crate::snapshot::{DiskRate, DriveRow};
+
+/// What a drive measurement reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveDepth {
+    /// Only what was read and written.
+    Io,
+    /// The sizes too.
+    Full,
+}
 
 /// What measures the drives; the real one asks the system, tests bring their
 /// own.
 pub trait DriveProbe: Send + Sync + Debug {
-    fn measure(&self) -> Vec<DriveRow>;
+    fn measure(&self, depth: DriveDepth) -> Vec<DriveRow>;
 }
 
 #[derive(Debug)]
@@ -55,8 +65,8 @@ pub struct DriveRun {
 impl DriveRun {
     /// Blocks for as long as the system takes. The gate opens when this
     /// returns, or when the run is dropped without having been run.
-    pub fn run(self) -> Vec<DriveRow> {
-        let rows = self.probe.measure();
+    pub fn run(self, depth: DriveDepth) -> Vec<DriveRow> {
+        let rows = self.probe.measure(depth);
         drop(self.guard);
         rows
     }
@@ -108,6 +118,38 @@ pub fn is_system_volume(mount: &Path, file_system: &str) -> bool {
         || (mount.starts_with("/run") && !mount.starts_with("/run/media"))
 }
 
+/// Volumes that report the same counters count once, by the largest reading.
+pub fn disk_rate(rows: &[DriveRow]) -> Option<DiskRate> {
+    let mut disks: BTreeMap<String, DiskRate> = BTreeMap::new();
+    for row in rows {
+        let (Some(read), Some(written)) = (row.read_per_second, row.written_per_second) else {
+            continue;
+        };
+        let disk = disk_of(&row.device).map_or_else(|| row.mount.display().to_string(), Into::into);
+        let rate = disks.entry(disk).or_default();
+        rate.read = rate.read.max(read);
+        rate.written = rate.written.max(written);
+    }
+    disks.into_values().reduce(|sum, one| DiskRate {
+        read: sum.read.saturating_add(one.read),
+        written: sum.written.saturating_add(one.written),
+    })
+}
+
+/// What has counters of its own: on macOS every volume reports those of its whole disk
+/// (`disk3s1s1` is on `disk3`), elsewhere each partition has its own. `None` for what is
+/// no device node.
+pub fn disk_of(device: &str) -> Option<&str> {
+    let node = device.strip_prefix("/dev/")?;
+    let Some(volume) = node.strip_prefix("disk") else {
+        return Some(node);
+    };
+    let digits = volume
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(volume.len());
+    node.get(.."disk".len() + digits)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -122,7 +164,7 @@ mod tests {
     }
 
     impl DriveProbe for BlockingProbe {
-        fn measure(&self) -> Vec<DriveRow> {
+        fn measure(&self, _: DriveDepth) -> Vec<DriveRow> {
             self.started.fetch_add(1, Ordering::SeqCst);
             let _ = self.release.lock().unwrap().recv();
             Vec::new()
@@ -139,7 +181,7 @@ mod tests {
         let measurer = DriveMeasurer::new(Arc::<BlockingProbe>::clone(&probe));
 
         let run = measurer.start().expect("the first one starts");
-        let blocked = std::thread::spawn(move || run.run());
+        let blocked = std::thread::spawn(move || run.run(DriveDepth::Io));
         for _ in 0..5 {
             assert!(measurer.start().is_none(), "no second one while it hangs");
         }
@@ -163,6 +205,58 @@ mod tests {
         }));
         drop(measurer.start());
         assert!(measurer.start().is_some());
+    }
+
+    fn row(device: &str, mount: &str, read: u64) -> DriveRow {
+        DriveRow {
+            name: mount.to_owned(),
+            mount: mount.into(),
+            file_system: "apfs".to_owned(),
+            total: 1,
+            available: 1,
+            read_per_second: Some(read),
+            written_per_second: Some(2 * read),
+            is_system_volume: false,
+            removable: false,
+            read_only: false,
+            device: device.to_owned(),
+            busy: None,
+        }
+    }
+
+    #[test]
+    fn volumes_with_the_same_counters_are_counted_once() {
+        for (device, disk) in [
+            ("/dev/disk3s1s1", "disk3"),
+            ("/dev/disk3s5", "disk3"),
+            ("/dev/disk12", "disk12"),
+            ("/dev/sda1", "sda1"),
+            ("/dev/nvme0n1p2", "nvme0n1p2"),
+            ("/dev/mapper/root", "mapper/root"),
+        ] {
+            assert_eq!(disk_of(device), Some(disk), "{device}");
+        }
+        assert_eq!(disk_of("Data"), None);
+        let rows = [
+            row("/dev/disk3s1s1", "/", 100),
+            row("/dev/disk3s5", "/System/Volumes/Data", 100),
+            row("/dev/disk5s1", "/Volumes/stick", 7),
+            row("Windows", "C:", 1),
+        ];
+        assert_eq!(
+            disk_rate(&rows),
+            Some(DiskRate {
+                read: 108,
+                written: 216
+            })
+        );
+        assert_eq!(disk_rate(&[]), None);
+        let partitions = [
+            row("/dev/nvme0n1p2", "/", 300),
+            row("/dev/nvme0n1p2", "/var/lib/data", 300),
+            row("/dev/nvme0n1p3", "/home", 300),
+        ];
+        assert_eq!(disk_rate(&partitions).map(|rate| rate.read), Some(600));
     }
 
     #[test]

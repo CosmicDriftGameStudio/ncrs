@@ -358,24 +358,36 @@ HermesPage(SavedQueries) <- Cmd+Shift+a
 HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
+Monitor(CopySelectedCommand) <- Cmd+c
 Monitor(Escape) <- Escape, Shift+Escape
-Monitor(First) <- Home, Shift+Home
-Monitor(FocusFilter) <- Cmd+f
-Monitor(Last) <- End, Shift+End
 Monitor(MenuKey) <- Option tap
-Monitor(Move(-1)) <- Up, Shift+Up
-Monitor(Move(1)) <- Down, Shift+Down
-Monitor(NextStop) <- Tab
-Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
-Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
-Monitor(PageMove(1)) <- PageDown, Shift+PageDown
-Monitor(PreviousStop) <- Shift+Tab
-Monitor(ShiftCommands(-1)) <- Left, Shift+Left
-Monitor(ShiftCommands(1)) <- Right, Shift+Right
+Monitor(Page(Enter)) <- Enter
+Monitor(Page(Extend(Down))) <- Shift+Down
+Monitor(Page(Extend(First))) <- Shift+Home
+Monitor(Page(Extend(Last))) <- Shift+End
+Monitor(Page(Extend(PageDown))) <- Shift+PageDown
+Monitor(Page(Extend(PageUp))) <- Shift+PageUp
+Monitor(Page(Extend(Up))) <- Shift+Up
+Monitor(Page(Find)) <- /, Cmd+f
+Monitor(Page(MarkAll)) <- Cmd+a
+Monitor(Page(Menu)) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(Page(Move(Down))) <- Down
+Monitor(Page(Move(First))) <- Home
+Monitor(Page(Move(Last))) <- End
+Monitor(Page(Move(PageDown))) <- PageDown
+Monitor(Page(Move(PageUp))) <- PageUp
+Monitor(Page(Move(Up))) <- Up
+Monitor(Page(NextStop { back: false })) <- Tab
+Monitor(Page(NextStop { back: true })) <- Shift+Tab
+Monitor(Page(Side { right: false, coarse: false })) <- Left
+Monitor(Page(Side { right: false, coarse: true })) <- Shift+Left
+Monitor(Page(Side { right: true, coarse: false })) <- Right
+Monitor(Page(Side { right: true, coarse: true })) <- Shift+Right
+Monitor(Page(Space)) <- Space
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+b, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == monitor, filter
@@ -386,20 +398,18 @@ HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
 Monitor(Escape) <- Escape, Shift+Escape
-Monitor(FilterDone) <- Enter, Shift+Enter
-Monitor(First) <- Home, Shift+Home
-Monitor(FocusFilter) <- Cmd+f
-Monitor(Last) <- End, Shift+End
-Monitor(Move(-1)) <- Up, Shift+Up
-Monitor(Move(1)) <- Down, Shift+Down
-Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
-Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
-Monitor(PageMove(1)) <- PageDown, Shift+PageDown
+Monitor(Page(Enter)) <- Enter
+Monitor(Page(Move(Down))) <- Down
+Monitor(Page(Move(PageDown))) <- PageDown
+Monitor(Page(Move(PageUp))) <- PageUp
+Monitor(Page(Move(Up))) <- Up
+Monitor(Page(NextStop { back: false })) <- Tab
+Monitor(Page(NextStop { back: true })) <- Shift+Tab
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
 captured: Monitor(Escape) <- Escape, Shift+Escape
-nothing <- Option tap, Left, Shift+Left, Right, Shift+Right, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- true
 
 == monitor, row menu
@@ -410,15 +420,26 @@ HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
 Monitor(Escape) <- Escape, Shift+Escape
-Monitor(MenuActivate) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
-Monitor(MenuClose) <- ContextMenu, Shift+ContextMenu, Shift+F10
 Monitor(MenuKey) <- Option tap
-Monitor(MenuMove(-1)) <- Up, Shift+Up, Cmd+Up, Alt+Up
-Monitor(MenuMove(1)) <- Down, Shift+Down, Cmd+Down, Alt+Down
+Monitor(Page(Enter)) <- Enter
+Monitor(Page(Menu)) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(Page(Move(Down))) <- Down
+Monitor(Page(Move(First))) <- Home
+Monitor(Page(Move(Last))) <- End
+Monitor(Page(Move(PageDown))) <- PageDown
+Monitor(Page(Move(PageUp))) <- PageUp
+Monitor(Page(Move(Up))) <- Up
+Monitor(Page(NextStop { back: false })) <- Tab
+Monitor(Page(NextStop { back: true })) <- Shift+Tab
+Monitor(Page(Side { right: false, coarse: false })) <- Left
+Monitor(Page(Side { right: false, coarse: true })) <- Shift+Left
+Monitor(Page(Side { right: true, coarse: false })) <- Right
+Monitor(Page(Side { right: true, coarse: true })) <- Shift+Right
+Monitor(Page(Space)) <- Space
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Shift+Up, Shift+Down, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == monitor, end-task question
@@ -428,13 +449,20 @@ HermesPage(SavedQueries) <- Cmd+Shift+a
 HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
-Monitor(DialogEnter) <- Enter, Shift+Enter, Cmd+Enter, Alt+Enter
+Monitor(ConfirmEnd(Ask)) <- Cmd+Enter
 Monitor(Escape) <- Escape, Shift+Escape
-Monitor(KillFocus) <- Left, Shift+Left, Right, Shift+Right, Tab, Shift+Tab, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Tab, Alt+Tab
+Monitor(Page(Enter)) <- Enter
+Monitor(Page(NextStop { back: false })) <- Tab
+Monitor(Page(NextStop { back: true })) <- Shift+Tab
+Monitor(Page(Side { right: false, coarse: false })) <- Left
+Monitor(Page(Side { right: false, coarse: true })) <- Shift+Left
+Monitor(Page(Side { right: true, coarse: false })) <- Right
+Monitor(Page(Side { right: true, coarse: true })) <- Shift+Right
+Monitor(Page(Space)) <- Space
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == monitor, drives
@@ -444,25 +472,36 @@ HermesPage(SavedQueries) <- Cmd+Shift+a
 HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
-Monitor(DriveMove(-1)) <- Up, Shift+Up
-Monitor(DriveMove(1)) <- Down, Shift+Down
-Monitor(DriveOpen) <- Enter, Shift+Enter
+Monitor(CopySelectedCommand) <- Cmd+c
 Monitor(Escape) <- Escape, Shift+Escape
-Monitor(First) <- Home, Shift+Home
-Monitor(FocusFilter) <- Cmd+f
-Monitor(Last) <- End, Shift+End
 Monitor(MenuKey) <- Option tap
-Monitor(NextStop) <- Tab
-Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
-Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
-Monitor(PageMove(1)) <- PageDown, Shift+PageDown
-Monitor(PreviousStop) <- Shift+Tab
-Monitor(ShiftCommands(-1)) <- Left, Shift+Left
-Monitor(ShiftCommands(1)) <- Right, Shift+Right
+Monitor(Page(Enter)) <- Enter
+Monitor(Page(Extend(Down))) <- Shift+Down
+Monitor(Page(Extend(First))) <- Shift+Home
+Monitor(Page(Extend(Last))) <- Shift+End
+Monitor(Page(Extend(PageDown))) <- Shift+PageDown
+Monitor(Page(Extend(PageUp))) <- Shift+PageUp
+Monitor(Page(Extend(Up))) <- Shift+Up
+Monitor(Page(Find)) <- /, Cmd+f
+Monitor(Page(MarkAll)) <- Cmd+a
+Monitor(Page(Menu)) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(Page(Move(Down))) <- Down
+Monitor(Page(Move(First))) <- Home
+Monitor(Page(Move(Last))) <- End
+Monitor(Page(Move(PageDown))) <- PageDown
+Monitor(Page(Move(PageUp))) <- PageUp
+Monitor(Page(Move(Up))) <- Up
+Monitor(Page(NextStop { back: false })) <- Tab
+Monitor(Page(NextStop { back: true })) <- Shift+Tab
+Monitor(Page(Side { right: false, coarse: false })) <- Left
+Monitor(Page(Side { right: false, coarse: true })) <- Shift+Left
+Monitor(Page(Side { right: true, coarse: false })) <- Right
+Monitor(Page(Side { right: true, coarse: true })) <- Shift+Right
+Monitor(Page(Space)) <- Space
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+b, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == monitor, bar
@@ -472,27 +511,36 @@ HermesPage(SavedQueries) <- Cmd+Shift+a
 HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
+Monitor(CopySelectedCommand) <- Cmd+c
 Monitor(Escape) <- Escape, Shift+Escape
-Monitor(First) <- Shift+Home
-Monitor(FocusFilter) <- Cmd+f
-Monitor(Last) <- End, Shift+End
 Monitor(MenuKey) <- Option tap
-Monitor(Move(-1)) <- Up, Shift+Up
-Monitor(Move(1)) <- Down, Shift+Down
-Monitor(NextStop) <- Tab
-Monitor(OpenMenuAtCursor) <- ContextMenu, Shift+ContextMenu, Shift+F10
-Monitor(PageMove(-1)) <- PageUp, Shift+PageUp
-Monitor(PageMove(1)) <- PageDown, Shift+PageDown
-Monitor(PreviousStop) <- Shift+Tab
-Monitor(Split(Nudge(Side, Coarse, Narrower))) <- Shift+Left
-Monitor(Split(Nudge(Side, Coarse, Wider))) <- Shift+Right
-Monitor(Split(Nudge(Side, Fine, Narrower))) <- Left
-Monitor(Split(Nudge(Side, Fine, Wider))) <- Right
-Monitor(Split(Reset(Side))) <- Home
+Monitor(Page(Enter)) <- Enter
+Monitor(Page(Extend(Down))) <- Shift+Down
+Monitor(Page(Extend(First))) <- Shift+Home
+Monitor(Page(Extend(Last))) <- Shift+End
+Monitor(Page(Extend(PageDown))) <- Shift+PageDown
+Monitor(Page(Extend(PageUp))) <- Shift+PageUp
+Monitor(Page(Extend(Up))) <- Shift+Up
+Monitor(Page(Find)) <- /, Cmd+f
+Monitor(Page(MarkAll)) <- Cmd+a
+Monitor(Page(Menu)) <- ContextMenu, Shift+ContextMenu, Shift+F10
+Monitor(Page(Move(Down))) <- Down
+Monitor(Page(Move(First))) <- Home
+Monitor(Page(Move(Last))) <- End
+Monitor(Page(Move(PageDown))) <- PageDown
+Monitor(Page(Move(PageUp))) <- PageUp
+Monitor(Page(Move(Up))) <- Up
+Monitor(Page(NextStop { back: false })) <- Tab
+Monitor(Page(NextStop { back: true })) <- Shift+Tab
+Monitor(Page(Side { right: false, coarse: false })) <- Left
+Monitor(Page(Side { right: false, coarse: true })) <- Shift+Left
+Monitor(Page(Side { right: true, coarse: false })) <- Right
+Monitor(Page(Side { right: true, coarse: true })) <- Shift+Right
+Monitor(Page(Space)) <- Space
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Enter, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+b, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == viewer, plain

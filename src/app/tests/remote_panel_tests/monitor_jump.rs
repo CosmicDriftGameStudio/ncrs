@@ -4,6 +4,8 @@
 use super::common::*;
 use super::*;
 use ncrs_monitor::MonitorMessage;
+#[cfg(not(feature = "sandbox"))]
+use ncrs_monitor::{ListKind, Recording, RowKey, Snapshot, TaskRow};
 
 /// A panel on the server and the System page open with a measurement on it.
 async fn page_over_a_server_panel(fixture: &Fixture) -> App {
@@ -15,32 +17,45 @@ async fn page_over_a_server_panel(fixture: &Fixture) -> App {
     app
 }
 
-/// Puts the cursor on this test's own process and says where its program is.
+/// Puts the cursor on this test's own process and says which folder it works in.
 /// The App Store build measures no tasks.
 #[cfg(not(feature = "sandbox"))]
-async fn cursor_on_own_process(app: &mut App) -> std::path::PathBuf {
+async fn cursor_on_own_process(app: &mut App) -> (RowKey, std::path::PathBuf) {
     let own = std::process::id();
-    settle(app, Message::Monitor(MonitorMessage::SelectRow(own))).await;
-    app.monitor_for_test()
-        .snapshot()
-        .and_then(|snapshot| snapshot.tasks.iter().find(|task| task.pid == own))
-        .and_then(|task| task.program.clone())
-        .expect("the measurement knows this process and where its program is")
+    let folder = std::env::temp_dir();
+    let snapshot = Snapshot {
+        tasks: vec![TaskRow {
+            pid: own,
+            name: "ncrs-tests".to_owned(),
+            folder: Some(folder.clone()),
+            ..TaskRow::default()
+        }],
+        ..Snapshot::default()
+    };
+    let ctx = app.monitor_ctx();
+    app.monitor
+        .show_recording(Recording::of(snapshot, Vec::new(), ctx.unix_now), &ctx);
+    settle(
+        app,
+        Message::Monitor(MonitorMessage::SetKind(ListKind::Processes)),
+    )
+    .await;
+    let key = RowKey::Process {
+        pid: own,
+        start_time: 0,
+    };
+    settle(
+        app,
+        Message::Monitor(MonitorMessage::SelectRow(key.clone())),
+    )
+    .await;
+    (key, folder)
 }
 
 #[cfg(not(feature = "sandbox"))]
-fn assert_landed_locally(app: &App, program: &std::path::Path) {
-    let folder = program.parent().expect("the folder of the program");
-    let file = program.file_name().expect("the program's file name");
+fn assert_landed_locally(app: &App, folder: &std::path::Path) {
     assert!(!app.monitor_for_test().is_open(), "the page stayed open");
     assert_eq!(app.panel(PanelSide::Left).path, folder);
-    assert_eq!(
-        app.panel(PanelSide::Left)
-            .selected_entry()
-            .map(|entry| entry.name.clone()),
-        Some(file.to_owned()),
-        "the cursor is not on the program"
-    );
 }
 
 #[cfg(not(feature = "sandbox"))]
@@ -55,15 +70,14 @@ async fn press(app: &mut App, key: Named, modifiers: Modifiers) {
 async fn go_to_folder_by_mouse_leaves_the_server() {
     let fixture = Fixture::connected().await;
     let mut app = page_over_a_server_panel(&fixture).await;
-    let program = cursor_on_own_process(&mut app).await;
-    let own = std::process::id();
+    let (own, folder) = cursor_on_own_process(&mut app).await;
 
     settle(&mut app, Message::Monitor(MonitorMessage::OpenMenu(own))).await;
     assert!(app.monitor_for_test().menu_is_open());
     // Kill, Copy command line, Go to folder.
     settle(&mut app, Message::Monitor(MonitorMessage::MenuChoose(2))).await;
 
-    assert_landed_locally(&app, &program);
+    assert_landed_locally(&app, &folder);
 }
 
 #[cfg(not(feature = "sandbox"))]
@@ -71,7 +85,7 @@ async fn go_to_folder_by_mouse_leaves_the_server() {
 async fn go_to_folder_by_key_leaves_the_server() {
     let fixture = Fixture::connected().await;
     let mut app = page_over_a_server_panel(&fixture).await;
-    let program = cursor_on_own_process(&mut app).await;
+    let (_, folder) = cursor_on_own_process(&mut app).await;
 
     press(&mut app, Named::F10, Modifiers::SHIFT).await;
     assert!(app.monitor_for_test().menu_is_open());
@@ -79,7 +93,7 @@ async fn go_to_folder_by_key_leaves_the_server() {
     press(&mut app, Named::ArrowDown, Modifiers::empty()).await;
     press(&mut app, Named::Enter, Modifiers::empty()).await;
 
-    assert_landed_locally(&app, &program);
+    assert_landed_locally(&app, &folder);
 }
 
 #[tokio::test(flavor = "multi_thread")]
