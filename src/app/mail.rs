@@ -181,11 +181,7 @@ impl App {
         ctx.now = self.wall_clock.now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
         ctx.plan_sources = self.mail_plan_sources();
-        ctx.filing_access = self
-            .hermes
-            .filing
-            .as_ref()
-            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        ctx.filing_access = self.hermes.sorting_access(&self.trash);
         ctx.filing_targets =
             super::mail_filing::filing_targets_of(&self.hermes.filing_config.targets);
         ctx.save_folder = self.mail_save_folder();

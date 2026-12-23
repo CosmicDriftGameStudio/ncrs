@@ -228,7 +228,7 @@ fn a_missing_target_stops_the_whole_source_and_is_never_made() {
     let refused = run(&setup.access, &request_of(&source, &plan), &mut Counting);
     assert_eq!(
         refused,
-        Err(RunError::Waiting(vec![(id("t2"), WaitReason::Missing)]))
+        Err(SortError::Waiting(vec![(id("t2"), WaitReason::Missing)]))
     );
     assert!(path.exists() && !setup.path("T2").exists());
     assert_eq!(setup.runs(), 0);

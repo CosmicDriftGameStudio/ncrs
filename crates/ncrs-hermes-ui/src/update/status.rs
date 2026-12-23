@@ -1,6 +1,5 @@
 //! The reads that feed the status page and the title and status bar.
 
-use std::sync::Arc;
 use std::time::SystemTime;
 
 use iced::Task;
@@ -28,10 +27,7 @@ pub fn request_hermes_counts(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message
     else {
         return Task::none();
     };
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let sources = hermes.filing_config.sources.clone();
     let failed: Vec<_> = hermes
         .filing_status
@@ -390,6 +386,8 @@ mod tests {
     use ncrs_config::config::Filing;
     use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
     use ncrs_pipeline::{Settings, SystemClock};
+
+    use std::sync::Arc;
 
     use super::*;
 

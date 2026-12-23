@@ -11,8 +11,7 @@ use ncrs_config::config::{Filing, MailSourceSetting, SourceSetting, TargetSettin
 use ncrs_filing::rules_work::{ListedRule, RulesLoad};
 use ncrs_filing::sorting::test_support::{id, Setup};
 use ncrs_filing::sorting::{
-    adopt_mail_suggestions, dismiss_mail_suggestions, suggest_mail_rules, MailSuggestion,
-    MailSuggestions,
+    adopt_mail_suggestions, suggest_mail_rules, MailSuggestion, MailSuggestions,
 };
 use ncrs_hermes_ui::rules_page::RulesPage;
 use ncrs_hermes_ui::sorting_page::{SortingPage, SourceState};
@@ -572,7 +571,10 @@ fn build() -> Learned {
         .map(|one| find(&all.fresh, one.name))
         .collect();
     let made = adopt_mail_suggestions(&setup.access, &taken).unwrap();
-    dismiss_mail_suggestions(&setup.access, &dismissed).unwrap();
+    for MailSuggestion { key, name, .. } in &dismissed {
+        let state = ncrs_index::MailSuggestionState::Dismissed;
+        ncrs_filing::sorting::decide_mail_suggestion(&setup.access, key, name, state).unwrap();
+    }
     // The stages are the ones the Aktivität board shows for the same rules.
     setup.index_mut(|index| {
         for (rule, (_, stage)) in made.iter().zip(TAKEN_STAGES) {
@@ -669,18 +671,15 @@ pub(in crate::app) fn mail_tried(
     let ncrs_hermes_ui::rule_form::FormTry { target, rule } =
         form.try_request(generation).expect("a valid form to try");
     let proposal = form.mail_proposal.clone().expect("a mail proposal");
-    let candidate = ncrs_filing::sorting::MailCandidate {
-        target,
-        replaces: rule.replaces,
-        spec: rule.spec,
-    };
     let result = ncrs_filing::sorting::try_mail_rule(
         &learned.access,
         &mail_sources(),
         &proposal.account,
-        &candidate,
+        &target,
+        &rule,
         &proposal.before,
-    );
+    )
+    .map_err(String::from);
     (generation, result)
 }
 

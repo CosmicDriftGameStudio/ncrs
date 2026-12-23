@@ -2,7 +2,7 @@
 //! accounts the filing tab must wait for.
 
 use crate::app::*;
-use ncrs_filing::sorting::{file_mail_once, FileOnceError};
+use ncrs_filing::sorting::{file_mail_once, SortError};
 use ncrs_index::TargetId;
 use ncrs_mail_view::{AccountState, FilingTarget, MailRef, SourceError};
 
@@ -22,10 +22,10 @@ pub(in crate::app) fn filing_targets_of(
         .collect()
 }
 
-fn source_error(error: FileOnceError) -> SourceError {
+fn source_error(error: SortError) -> SourceError {
     match error {
-        FileOnceError::NotFound => SourceError::NotFound,
-        FileOnceError::Failed(reason) => SourceError::Failed(reason),
+        SortError::NotKnown => SourceError::NotFound,
+        other => SourceError::Failed(other.to_string()),
     }
 }
 
@@ -37,11 +37,7 @@ impl App {
         (target, subfolder): (TargetId, std::path::PathBuf),
         move_after: Option<String>,
     ) -> Task<Message> {
-        let found_access = self
-            .hermes
-            .filing
-            .as_ref()
-            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        let found_access = self.hermes.sorting_access(&self.trash);
         let (Some(access), Some(server)) = (found_access, self.mail_server()) else {
             let result = Err(SourceError::Failed(
                 self.lang.text(Msg::FilingViewMailNoServer).to_owned(),

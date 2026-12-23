@@ -7,7 +7,7 @@ use ncrs_index::{
 };
 
 use super::*;
-use crate::sorting::{LocationTransfer, OnNoText, OnSeveralTargets};
+use crate::sorting::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
 
 const PATTERN: &str = "{year}/{sender}/{date}_{number}";
 
@@ -93,7 +93,7 @@ fn letter() -> DocumentFields {
 const TEXT: &str = "Acme Ltd, invoice 4711";
 
 struct Case {
-    text: TextState<'static>,
+    text: Option<&'static str>,
     fields: DocumentFields,
     origins: FieldOrigins,
     known_at: Vec<PathBuf>,
@@ -103,7 +103,7 @@ struct Case {
 
 fn case() -> Case {
     Case {
-        text: TextState::Text(TEXT),
+        text: Some(TEXT),
         fields: letter(),
         origins: FieldOrigins::default(),
         known_at: Vec::new(),
@@ -113,44 +113,37 @@ fn case() -> Case {
 }
 
 /// `per_target`: the target id and the specs of its rules, in order.
-fn decide_case(case: &Case, source: &SortSource, per_target: &[(&str, Vec<RuleSpec>)]) -> Decision {
-    let targets: Vec<SortTarget> = per_target.iter().map(|(name, _)| target(name)).collect();
-    let rules: Vec<Vec<Rule>> = per_target
+fn decide_case(case: &Case, source: &SortSource, per_target: &[(&str, Vec<RuleSpec>)]) -> RowState {
+    let targets: Vec<(SortTarget, Vec<Rule>)> = per_target
         .iter()
-        .map(|(_, specs)| rules_from(specs))
+        .map(|(name, specs)| (target(name), rules_from(specs)))
         .collect();
-    let entries: Vec<TargetRules<'_>> = targets
-        .iter()
-        .zip(&rules)
-        .map(|(target, target_rules)| TargetRules {
-            target,
-            rules: target_rules,
-        })
-        .collect();
-    let kinds = Kinds::built_in(KindLanguage::English);
     let words = Words {
-        kinds: &kinds,
-        sender_aliases: &SenderAliases::default(),
+        kinds: Kinds::built_in(KindLanguage::English),
+        sender_aliases: SenderAliases::default(),
     };
+    let relative = Path::new(case.relative).with_extension(case.extension);
     let subject = Subject {
-        relative: Path::new(case.relative),
-        extension: Some(case.extension),
+        relative: &relative,
         text: case.text,
         fields: &case.fields,
         origins: &case.origins,
-        manual: &[],
         known_at: &case.known_at,
+        mail: None,
     };
-    decide(&subject, source, &entries, &words)
+    let rules = targets
+        .iter()
+        .map(|(target, rules)| (target, rules.as_slice()));
+    decide(&subject, &source.path, &source.targets, rules, &words)
 }
 
 fn fits(pattern: &str) -> Vec<(&'static str, Vec<RuleSpec>)> {
     vec![("t1", vec![mentions("acme", pattern)])]
 }
 
-fn placed(decision: Decision) -> Place {
+fn placed(decision: RowState) -> Place {
     match decision {
-        Decision::File(place) => place,
+        RowState::Place(place) => place,
         other => panic!("expected a file, got {other:?}"),
     }
 }
@@ -169,7 +162,7 @@ fn decide_gives_every_decision() {
         ("t2", vec![mentions("invoice", "{kind}/{year}")]),
     ];
     match decide_case(&case(), &two, &both) {
-        Decision::Several(places) => {
+        RowState::Several(places) => {
             let targets: Vec<_> = places.iter().map(|place| place.target.clone()).collect();
             assert_eq!(targets, [id("t1"), id("t2")]);
         }
@@ -178,22 +171,22 @@ fn decide_gives_every_decision() {
 
     assert_eq!(
         decide_case(&case(), &one, &[("t1", vec![mentions("zzz", PATTERN)])]),
-        Decision::NoRule
+        RowState::NoRule
     );
 
     let empty = Case {
-        text: TextState::Empty,
+        text: Some(""),
         ..case()
     };
-    assert_eq!(decide_case(&empty, &one, &fits(PATTERN)), Decision::NoText);
+    assert_eq!(decide_case(&empty, &one, &fits(PATTERN)), RowState::NoText);
 
     let unread = Case {
-        text: TextState::NotRead,
+        text: None,
         ..case()
     };
     assert_eq!(
         decide_case(&unread, &one, &fits(PATTERN)),
-        Decision::NotRead
+        RowState::NotRead(ReadProblem::Unknown)
     );
 
     let numberless = Case {
@@ -205,12 +198,12 @@ fn decide_gives_every_decision() {
     };
     assert!(matches!(
         decide_case(&numberless, &one, &fits(PATTERN)),
-        Decision::MissingValue { target, field: Field::Number, .. } if target == id("t1")
+        RowState::MissingValue { target, field: Field::Number, .. } if target == id("t1")
     ));
 
     assert!(matches!(
         decide_case(&case(), &one, &fits("CON.{year}")),
-        Decision::BadName { target, .. } if target == id("t1")
+        RowState::BadName { target, .. } if target == id("t1")
     ));
 
     let there = Case {
@@ -219,7 +212,7 @@ fn decide_gives_every_decision() {
     };
     assert_eq!(
         decide_case(&there, &one, &fits(PATTERN)),
-        Decision::AlreadyThere {
+        RowState::AlreadyThere {
             target: id("t1"),
             path: PathBuf::from("/archive/t1/2026/old.pdf")
         }
@@ -233,7 +226,7 @@ fn a_negated_condition_on_a_file_without_text_is_no_text_not_a_match() {
         ..Condition::new(ConditionKind::Substring, "paid")
     };
     let empty = Case {
-        text: TextState::Empty,
+        text: Some(""),
         ..case()
     };
     assert_eq!(
@@ -242,7 +235,7 @@ fn a_negated_condition_on_a_file_without_text_is_no_text_not_a_match() {
             &source(&["t1"]),
             &[("t1", vec![spec(not_paid, PATTERN)])]
         ),
-        Decision::NoText
+        RowState::NoText
     );
 }
 
@@ -261,7 +254,7 @@ fn a_missing_value_for_one_target_is_not_hidden_by_the_other_target() {
     ];
     assert!(matches!(
         decide_case(&numberless, &source(&["t1", "t2"]), &both),
-        Decision::MissingValue { target, field: Field::Number, .. } if target == id("t1")
+        RowState::MissingValue { target, field: Field::Number, .. } if target == id("t1")
     ));
 }
 
@@ -273,7 +266,7 @@ fn a_value_a_model_read_triggers_no_condition() {
     )];
     let one = source(&["t1"]);
     let by_model = Case {
-        text: TextState::Text("a letter without the name"),
+        text: Some("a letter without the name"),
         origins: FieldOrigins::default().with(
             Field::Sender,
             FieldOrigin::Ai {
@@ -282,7 +275,7 @@ fn a_value_a_model_read_triggers_no_condition() {
         ),
         ..case()
     };
-    assert_eq!(decide_case(&by_model, &one, &by_sender), Decision::NoRule);
+    assert_eq!(decide_case(&by_model, &one, &by_sender), RowState::NoRule);
 
     let detected = Case {
         origins: FieldOrigins::default().with(Field::Sender, FieldOrigin::Detected),
@@ -305,7 +298,7 @@ fn a_model_value_fills_the_file_name_but_never_a_folder() {
     let one = source(&["t1"]);
     assert!(matches!(
         decide_case(&by_model, &one, &fits("{sender}/{date}")),
-        Decision::MissingValue {
+        RowState::MissingValue {
             field: Field::Sender,
             ..
         }
@@ -328,7 +321,7 @@ fn a_model_value_fills_the_file_name_but_never_a_folder() {
     };
     assert!(matches!(
         decide_case(&unsure, &one, &fits("{year}/{date}_{sender}")),
-        Decision::MissingValue {
+        RowState::MissingValue {
             field: Field::Sender,
             ..
         }
@@ -347,7 +340,7 @@ fn already_there_counts_per_target() {
     ];
     assert!(matches!(
         decide_case(&there, &source(&["t1", "t2"]), &only_first),
-        Decision::AlreadyThere { target, .. } if target == id("t1")
+        RowState::AlreadyThere { target, .. } if target == id("t1")
     ));
 
     let both = vec![
@@ -368,7 +361,7 @@ fn only_the_targets_of_the_source_count_and_no_target_means_paused() {
         placed(decide_case(&case(), &source(&["t2"]), &both)).target,
         id("t2")
     );
-    assert_eq!(decide_case(&case(), &source(&[]), &both), Decision::NoRule);
+    assert_eq!(decide_case(&case(), &source(&[]), &both), RowState::NoRule);
 }
 
 #[test]
@@ -399,7 +392,7 @@ fn an_unconfirmed_or_switched_off_rule_decides_nothing() {
     for rule in [unconfirmed, off] {
         assert_eq!(
             decide_case(&case(), &one, &[("t1", vec![rule])]),
-            Decision::NoRule
+            RowState::NoRule
         );
     }
 }
@@ -446,7 +439,7 @@ fn a_pattern_is_filled_as_typed_and_never_leaves_a_piece_out() {
     };
     assert!(matches!(
         decide_case(&numberless, &one, &fits(long)),
-        Decision::MissingValue {
+        RowState::MissingValue {
             field: Field::Number,
             ..
         }
@@ -460,7 +453,7 @@ fn a_pattern_is_filled_as_typed_and_never_leaves_a_piece_out() {
     };
     assert!(matches!(
         decide_case(&dateless, &one, &fits("{sender}/")),
-        Decision::MissingValue {
+        RowState::MissingValue {
             field: Field::Date,
             ..
         }
@@ -484,7 +477,7 @@ fn the_original_name_stays_in_the_file_name_and_never_in_a_folder() {
     );
     assert!(matches!(
         decide_case(&scan, &one, &fits("{original}/{date}")),
-        Decision::BadName { .. }
+        RowState::BadName { .. }
     ));
 }
 
@@ -522,14 +515,14 @@ fn a_day_in_iso_form_in_the_file_name_is_the_date_even_in_a_folder() {
     };
     assert!(matches!(
         decide_case(&without_iso, &one, &fits("Bank/dkb/{year}/{original}")),
-        Decision::MissingValue {
+        RowState::MissingValue {
             field: Field::Date,
             ..
         }
     ));
 
     let dated_in_text = Case {
-        text: TextState::Text("Acme Ltd\nRechnungsdatum: 05.04.2025\n"),
+        text: Some("Acme Ltd\nRechnungsdatum: 05.04.2025\n"),
         ..without_iso
     };
     assert_eq!(
@@ -588,7 +581,7 @@ fn the_day_in_the_file_name_is_stored_as_the_date_and_beats_the_text() {
     let one = source(&["t1"]);
     let model_date = Case {
         relative: "2024-04-06_Kontoauszug.pdf",
-        text: TextState::Text("Acme Ltd\nRechnungsdatum: 05.04.2025\n"),
+        text: Some("Acme Ltd\nRechnungsdatum: 05.04.2025\n"),
         fields: DocumentFields {
             date: NaiveDate::from_ymd_opt(2024, 9, 30),
             ..letter()

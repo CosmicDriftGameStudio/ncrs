@@ -22,7 +22,7 @@ mod watching;
 
 impl Setup {
     /// Everything the plan has a place for.
-    fn run(&self, source: &SortSource) -> Result<SortReport, RunError> {
+    fn run(&self, source: &SortSource) -> Result<SortReport, SortError> {
         let plan = self.plan(source);
         run(&self.access, &request_of(source, &plan), &mut Counting)
     }

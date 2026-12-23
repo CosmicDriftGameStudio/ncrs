@@ -3,7 +3,8 @@
 use ncrs_index::RuleId;
 
 use super::MailPlanRow;
-use crate::sorting::plan_run::RowState;
+use crate::sorting::decider::places_of;
+use crate::sorting::RowState;
 
 /// Every pair `(rule, other)` of rules that two targets of one attachment came from, both ways round,
 /// without repeats; a rule is paired with the rules its attachments clash with.
@@ -29,12 +30,11 @@ pub fn rules_on_the_same_mail(rows: &[MailPlanRow]) -> Vec<(RuleId, RuleId)> {
 pub fn attachments_per_rule(rows: &[MailPlanRow]) -> Vec<(RuleId, usize)> {
     let mut counts: Vec<(RuleId, usize)> = Vec::new();
     for attachment in rows.iter().flat_map(|row| &row.attachments) {
-        let rules: Vec<RuleId> = match &attachment.state {
-            RowState::Place(place) | RowState::NameTaken { place, .. } => vec![place.rule],
-            RowState::Several(places) => places.iter().map(|place| place.rule).collect(),
-            _ => continue,
+        let places = match &attachment.state {
+            RowState::NameTaken { place, .. } => std::slice::from_ref(place),
+            state => places_of(state),
         };
-        for rule in rules {
+        for rule in places.iter().map(|place| place.rule) {
             match counts.iter_mut().find(|(listed, _)| *listed == rule) {
                 Some((_, count)) => *count += 1,
                 None => counts.push((rule, 1)),

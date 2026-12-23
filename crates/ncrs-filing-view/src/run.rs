@@ -7,8 +7,8 @@ use std::sync::Arc;
 
 use ncrs_filing::execute::{SkipReason, TrashItem};
 use ncrs_filing::sorting::{
-    answer, leave, run, EntryReport, PlaceOutcome, RunError, RunRequest, SortReport, SortingAccess,
-    WaitReason,
+    answer, leave, run, EntryReport, PlaceOutcome, RunRequest, SortError, SortReport,
+    SortingAccess, WaitReason,
 };
 use ncrs_fs::transfer::{Counting, Progress};
 use ncrs_i18n::{Language, Msg};
@@ -92,7 +92,7 @@ pub fn carry_out(
     lang: Language,
 ) -> Result<Carried, String> {
     let report = run(access, request, &mut Shared(Arc::clone(&progress)))
-        .map_err(|err| run_error_text(lang, access, &err))?;
+        .map_err(|err| error_text(lang, access, &err))?;
     let mut carried = Carried {
         transfer: request.transfer,
         report,
@@ -123,7 +123,7 @@ pub fn carry_answer(
             SortReport::default()
         }
         Change::Places(places) => answer(access, source, document, places, name, &mut Counting)
-            .map_err(|err| run_error_text(lang, access, &err))?,
+            .map_err(|err| error_text(lang, access, &err))?,
     };
     Ok(Carried {
         transfer: source.transfer,
@@ -132,11 +132,11 @@ pub fn carry_answer(
     })
 }
 
-pub fn run_error_text(lang: Language, access: &SortingAccess, err: &RunError) -> String {
+pub fn error_text(lang: Language, access: &SortingAccess, err: &SortError) -> String {
     match err {
-        RunError::Source(_) => lang.text(Msg::FilingViewErrorSource).to_owned(),
-        RunError::Index(reason) => reason.clone(),
-        RunError::Waiting(waiting) => {
+        SortError::Source(_) => lang.text(Msg::FilingViewErrorSource).to_owned(),
+        SortError::Stopped => String::new(),
+        SortError::Waiting(waiting) => {
             let targets = access.configured_targets();
             let lines: Vec<String> = waiting
                 .iter()
@@ -150,6 +150,7 @@ pub fn run_error_text(lang: Language, access: &SortingAccess, err: &RunError) ->
                 .collect();
             lines.join(" ")
         }
+        other => other.to_string(),
     }
 }
 

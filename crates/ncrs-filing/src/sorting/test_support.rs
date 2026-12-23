@@ -153,7 +153,7 @@ impl Setup {
     }
 
     pub fn index_mut<T>(&self, work: impl FnOnce(&mut Index) -> T) -> T {
-        self.access.with_index_mut(|index| Ok(work(index))).unwrap()
+        self.access.with_index(|index| Ok(work(index))).unwrap()
     }
 
     pub fn document(&self, path: &Path) -> Document {
@@ -188,7 +188,11 @@ impl Setup {
             files: PlanFiles::All,
             read: ReadUnknown::Yes,
         };
-        plan_at(&self.access, &request, now).unwrap()
+        let how = PlanHow {
+            now: Some(now),
+            ..PlanHow::default()
+        };
+        plan_as(&self.access, &request, how).unwrap().0
     }
 
     pub fn watch(&self, source: &SortSource) -> WatchedReport {

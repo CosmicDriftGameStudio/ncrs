@@ -14,10 +14,9 @@ use ncrs_intake::MailSortSource;
 
 use super::message::{Decided, MailMessage};
 use super::state::MailSession;
-use crate::decide::plan_error_text;
 use crate::folders::{list_folders, names_in};
 use crate::message::Message;
-use crate::run::{run_error_text, RunProgress, Shared};
+use crate::run::{error_text, RunProgress, Shared};
 use crate::texts::say;
 
 /// The server the filing asks; the app plugs the live connection in.
@@ -113,7 +112,7 @@ pub fn decide_mail(
     source: &MailSortSource,
     lang: Language,
 ) -> Result<Decided, String> {
-    let plan = plan_mail(access, source).map_err(|err| plan_error_text(lang, &err))?;
+    let plan = plan_mail(access, source).map_err(|err| error_text(lang, access, &err))?;
     let moves = rule_moves(access, &plan.rows, lang)?;
     let targets = access.configured_targets();
     let (existing, target_folders) = read_targets(&plan.rows, &targets, source);
@@ -181,7 +180,7 @@ pub fn run_task(
         async move {
             tokio::task::spawn_blocking(move || {
                 run_mail(&access, &*server.0, &request, &mut Shared(progress))
-                    .map_err(|err| run_error_text(lang, &access, &err))
+                    .map_err(|err| error_text(lang, &access, &err))
             })
             .await
             .unwrap_or_else(|err| Err(err.to_string()))
@@ -202,7 +201,7 @@ pub fn reread_task(
     let id = session.id;
     Task::perform(
         async move {
-            tokio::task::spawn_blocking(move || reread_mail(&access, &*server.0, &place, mail))
+            tokio::task::spawn_blocking(move || Ok(reread_mail(&access, &*server.0, &place, mail)?))
                 .await
                 .unwrap_or_else(|err| Err(err.to_string()))
         },

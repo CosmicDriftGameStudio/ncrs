@@ -19,15 +19,15 @@ mod ui_tests {
     use iced_test::Simulator;
     use ncrs_config::palette::Palette;
     use ncrs_filing::sorting::{
-        MailDecided, MailExample, MailMisfit, MailSuggestion, MailSuggestions, MisfitReason,
-        ModelNote,
+        MailExample, MailMisfit, MailSuggestion, MailSuggestions, MisfitReason, ModelNote,
     };
     use ncrs_hermes_ui::suggest::{Found, MailTab, Suggest, SuggestFor};
     use ncrs_hermes_ui::ui::mail_suggest::dialog;
     use ncrs_hermes_ui::Message;
     use ncrs_i18n::Language;
     use ncrs_index::{
-        Condition, ConditionKind, MailSuggestionKey, RuleConditions, RuleSpec, TargetId,
+        Condition, ConditionKind, MailSuggestionKey, MailSuggestionRecord, MailSuggestionState,
+        RuleConditions, RuleSpec, TargetId,
     };
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
@@ -189,8 +189,9 @@ mod ui_tests {
         }
     }
 
-    fn decided(at: usize, day: u32) -> MailDecided {
-        MailDecided {
+    fn decided(at: usize, day: u32) -> MailSuggestionRecord {
+        MailSuggestionRecord {
+            state: MailSuggestionState::Taken,
             key: key(at),
             name: SENDERS[at].0.to_owned(),
             rule: None,

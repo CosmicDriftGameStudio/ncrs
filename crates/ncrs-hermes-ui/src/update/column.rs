@@ -15,6 +15,7 @@ use crate::hermes_column::{ColumnRequest, ColumnStage, HermesFileState};
 use crate::message::{HermesColumnMessage, Message};
 use crate::reading_again::{self, Ending};
 use crate::state::Hermes;
+use crate::update::blocking;
 
 const SPINNER_STEP: f32 = FRAC_PI_2;
 
@@ -105,14 +106,14 @@ fn request_panel_column(hermes: &mut Hermes, panel: &PanelFacts<'_>) -> Option<T
         subfolders,
         stage,
     };
-    Some(Task::perform(
-        tokio::task::spawn_blocking(move || reader.read(&request)),
-        move |joined| {
+    Some(blocking(
+        move || reader.read(&request),
+        move |result| {
             Message::HermesColumn(HermesColumnMessage::Read {
                 side,
                 directory: directory.clone(),
                 stage,
-                result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                result,
             })
         },
     ))
@@ -214,14 +215,12 @@ pub fn settle_reading_again(
             match reader {
                 Some(column_reader) => {
                     let asked = path.clone();
-                    Task::perform(
-                        tokio::task::spawn_blocking(move || {
-                            waits_for_the_user(column_reader, &asked)
-                        }),
-                        move |joined| {
+                    blocking(
+                        move || waits_for_the_user(column_reader, &asked),
+                        move |result| {
                             Message::HermesColumn(HermesColumnMessage::ReadAgainEnded {
                                 path: path.clone(),
-                                result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                                result,
                             })
                         },
                     )

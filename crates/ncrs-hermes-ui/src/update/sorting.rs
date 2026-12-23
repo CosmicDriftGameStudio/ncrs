@@ -1,7 +1,6 @@
 //! The page Einsortieren: the sources, their dialog and the history.
 
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use iced::widget::operation;
 use iced::Task;
@@ -31,6 +30,7 @@ use crate::target_dialog::{SourceRemoval, TargetDialog, TargetQuestion, TargetsM
 use crate::ui::source_dialog::{
     EXCLUDE_FIELD_ID, FOLDER_FIELD_ID, INCLUDE_FIELD_ID, MAIL_FOLDER_FIELD_ID,
 };
+use crate::update::blocking;
 
 /// Runs the history can list.
 const RUNS_LISTED_AT_MOST: usize = 50;
@@ -47,10 +47,7 @@ pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, _actions: &mut Vec<Action>) -> T
 /// Reads the state of the sources and the history in the background.
 pub fn load(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     let settings = hermes.filing_config.sources.clone();
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let now = ctx.now;
     let read = move || {
         let states = settings
@@ -708,24 +705,16 @@ fn plan_of_saved(dialog: &SourceDialog, filing: &Filing) -> Option<Action> {
 }
 
 fn undo(hermes: &Hermes, batch: i64, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
+    blocking(
+        move || {
             access
                 .undo(BatchId::from_number(batch))
                 .map(|report| report.left)
-        }),
-        |joined| {
-            sorting(SortingMessage::Undone(
-                joined.unwrap_or_else(|err| Err(err.to_string())),
-            ))
         },
+        |joined| sorting(SortingMessage::Undone(joined)),
     )
 }
 
