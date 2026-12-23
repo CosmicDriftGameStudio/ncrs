@@ -178,12 +178,8 @@ async fn quitting_reaches_past_the_dialog_of_a_report() {
 async fn the_question_before_a_report_is_deleted_takes_only_escape() {
     let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
     drop(app.update(Message::SavedQueries(SavedQueriesMessage::AskDelete(0))));
-    assert!(app
-        .hermes
-        .saved_queries
-        .as_ref()
-        .unwrap()
-        .is_confirming_delete());
+    let report_dialog = app.hermes.saved_queries.as_ref().unwrap().dialog();
+    assert_eq!(report_dialog, Some(&crate::saved_queries::Dialog::Delete));
     let press = |key, modifiers| {
         crate::app::keys::route_key(&app.prompt_key_state(), Key::Named(key), modifiers)
     };

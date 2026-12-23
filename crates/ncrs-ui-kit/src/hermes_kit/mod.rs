@@ -85,7 +85,6 @@ mod chat;
 mod chips;
 mod forms;
 mod lists;
-mod page;
 mod probe_table;
 
 pub use buttons::*;
@@ -93,5 +92,4 @@ pub use chat::*;
 pub use chips::*;
 pub use forms::*;
 pub use lists::*;
-use page::*;
 pub use probe_table::*;

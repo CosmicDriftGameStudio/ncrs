@@ -2,11 +2,12 @@ use super::*;
 use crate::keymap::KeyAction;
 use crate::keymap::KeyActionMessage as _;
 use crate::messages::{QuickOpenMessage, SavedQueriesMessage, SearchMessage};
-use crate::query_work::QueryHit;
+use crate::query_work::{ExportSummary, QueryHit};
+use crate::saved_queries::{Answer, Problem};
 use ncrs_index::{Amount, Currency};
 use ncrs_search::filters::{Facet, FacetValue, SearchFilters};
 use ncrs_search::test_support::found_hit;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const MONTHS: [u32; 4] = [1, 2, 3, 4];
 
@@ -173,16 +174,46 @@ fn save_as_report_opens_the_reports_page_with_a_new_report_of_the_search() {
 
     assert!(!app.search_is_open_for_test());
     let generation = app.saved_queries_generation_for_test();
-    drop(
-        app.update(Message::SavedQueries(SavedQueriesMessage::Loaded {
-            generation,
-            result: Ok(Vec::new()),
-        })),
+    drop(app.update(Message::SavedQueries(SavedQueriesMessage::Done {
+        generation,
+        answer: Ok(Answer::Loaded(Vec::new())),
+    })));
+    let page = app.saved_queries_for_test().unwrap();
+    assert!(page.edit_is_open());
+    let spec = page.unsaved.as_ref().unwrap();
+    assert_eq!(spec.full_text.as_deref(), Some("telekom"));
+    assert_eq!(spec.year, Some(2026));
+    assert_eq!(page.name, "");
+}
+
+#[test]
+fn an_export_is_told_on_the_page_that_was_opened_again_meanwhile() {
+    let mut at_work = crate::saved_queries::fixtures::loaded_list();
+    at_work.busy = true;
+    let mut app = App::with_saved_queries(at_work);
+    let earlier = app.saved_queries_generation_for_test().wrapping_sub(1);
+    let mut answer = |answer| {
+        drop(app.update(Message::SavedQueries(SavedQueriesMessage::Done {
+            generation: earlier,
+            answer: Ok(answer),
+        })));
+        app.saved_queries_for_test().unwrap().clone()
+    };
+
+    assert!(!answer(Answer::Loaded(Vec::new())).rows.is_empty());
+    let full = answer(Answer::Exported(Err("the drive is full".to_owned())));
+    assert_eq!(
+        full.shown.problem,
+        Some(Problem::Failed("the drive is full".to_owned()))
     );
-    let draft = app.saved_queries_for_test().unwrap().unsaved().unwrap();
-    assert_eq!(draft.spec.full_text.as_deref(), Some("telekom"));
-    assert_eq!(draft.spec.year, Some(2026));
-    assert_eq!(draft.name, "");
+    let done = answer(Answer::Exported(Ok(ExportSummary {
+        copied: 2,
+        skipped_existing: 0,
+        skipped_missing: 1,
+        csv_path: PathBuf::from("out/x.csv"),
+    })));
+    assert!(done.shown.exported.is_some());
+    assert!(full.busy && done.busy, "the page is still at its own work");
 }
 
 #[test]

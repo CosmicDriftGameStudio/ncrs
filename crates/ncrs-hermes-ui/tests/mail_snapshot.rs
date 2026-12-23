@@ -392,7 +392,7 @@ mod ui_tests {
     fn the_confirm_dialog_of_a_proposed_mail_rule_with_its_dry_run_picture() {
         use chrono::NaiveDate;
         use ncrs_filing::sorting::{MailTry, PlannedFile, TriedMail};
-        use ncrs_hermes_ui::condition_editor::{ConditionEditor, NEW_CONDITION_KINDS};
+        use ncrs_hermes_ui::condition_editor::ConditionEditor;
         use ncrs_hermes_ui::rule_form::MailProposal;
         use ncrs_index::{Condition, ConditionKind, RuleConditions};
 
@@ -417,7 +417,7 @@ mod ui_tests {
                 "Praxis Dr. Albers Termine".to_owned(),
             ));
             form.update(RuleFormMessage::MailMoveTo("Arzt".to_owned()));
-            form.conditions = ConditionEditor::new(conditions.clone(), &NEW_CONDITION_KINDS, true);
+            form.conditions = ConditionEditor::new(conditions.clone());
             form.mail_proposal = Some(MailProposal {
                 account: "privat".to_owned(),
                 account_label: "Privat".to_owned(),

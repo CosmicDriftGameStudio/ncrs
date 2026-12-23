@@ -25,6 +25,7 @@ use crate::rule_form::RuleSave;
 use crate::rules_page::RulesPage;
 use crate::rules_work::RulesLoad;
 use crate::saved_queries::fixtures::THIS_YEAR;
+use crate::saved_queries::Dialog;
 
 const MIN_VALUE_WIDTH: f32 = 240.0;
 const WINDOW: iced::Size = iced::Size::new(1200.0, 760.0);
@@ -162,19 +163,19 @@ fn a_new_report_starts_from_a_template_or_from_nothing() {
     drop(app.update(Message::SavedQueries(SavedQueriesMessage::New)));
 
     let state = app.saved_queries_for_test().unwrap();
-    assert!(state.unsaved().is_some());
-    assert_eq!(state.template_choice(), 0);
-    assert_eq!(state.name(), "");
+    assert!(state.unsaved.is_some());
+    assert_eq!(state.template_choice, 0);
+    assert_eq!(state.name, "");
     assert!(shows(&app, "New report"));
     assert!(shows(&app, "Template"));
 
     drop(app.update(Message::SavedQueries(SavedQueriesMessage::Template(1))));
     let chosen = app.saved_queries_for_test().unwrap();
-    assert_eq!(chosen.template_choice(), 1);
-    assert_ne!(chosen.name(), "", "the template names the report");
+    assert_eq!(chosen.template_choice, 1);
+    assert_ne!(chosen.name, "", "the template names the report");
 
     drop(app.update(Message::SavedQueries(SavedQueriesMessage::Template(0))));
-    assert_eq!(app.saved_queries_for_test().unwrap().name(), "");
+    assert_eq!(app.saved_queries_for_test().unwrap().name, "");
 }
 
 #[test]
@@ -310,7 +311,7 @@ fn without_hits(app: &mut App) {
 async fn changing_a_report_that_has_no_hits_yet_runs_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_with_reports_and_index(&dir);
-    assert!(app.saved_queries_for_test().unwrap().results().is_none());
+    assert!(app.saved_queries_for_test().unwrap().shown.hits.is_none());
 
     settle(
         &mut app,
@@ -320,7 +321,7 @@ async fn changing_a_report_that_has_no_hits_yet_runs_it() {
 
     let view = app.saved_queries_for_test().unwrap();
     assert!(view.edit_is_open());
-    assert!(view.results().is_some(), "{:?}", view.problem());
+    assert!(view.shown.hits.is_some(), "{:?}", view.shown.problem);
 }
 
 #[tokio::test]
@@ -334,7 +335,7 @@ async fn the_export_opens_after_a_cancelled_delete_question_or_change_dialog() {
         drop(app.update(saved_queries_message(first)));
         without_hits(&mut app);
         drop(app.update(saved_queries_message(SavedQueriesMessage::CancelStep)));
-        assert!(app.saved_queries_for_test().unwrap().results().is_none());
+        assert!(app.saved_queries_for_test().unwrap().shown.hits.is_none());
 
         settle(
             &mut app,
@@ -345,8 +346,8 @@ async fn the_export_opens_after_a_cancelled_delete_question_or_change_dialog() {
         assert!(
             app.saved_queries_for_test()
                 .unwrap()
-                .export_step()
-                .is_some(),
+                .dialog()
+                .is_some_and(|dialog| matches!(dialog, Dialog::Export(_))),
             "the export dialog is open"
         );
     }
@@ -361,8 +362,8 @@ async fn an_export_asked_for_does_not_open_after_another_report_is_started() {
     settle(&mut app, saved_queries_message(SavedQueriesMessage::New)).await;
 
     let view = app.saved_queries_for_test().unwrap();
-    assert!(view.results().is_some(), "the new report has run");
-    assert!(view.export_step().is_none());
+    assert!(view.shown.hits.is_some(), "the new report has run");
+    assert!(view.edit_is_open());
 }
 
 #[tokio::test]
@@ -377,8 +378,8 @@ async fn the_export_without_a_file_to_copy_opens_with_the_button_off() {
     .await;
 
     let view = app.saved_queries_for_test().unwrap();
-    assert!(view.export_step().is_some());
-    assert_eq!(view.copies(), 0);
+    assert!(matches!(view.dialog(), Some(Dialog::Export(_))));
+    assert_eq!(view.shown.hits.as_deref(), Some(&[][..]));
     let mut simulator = simulator_of(&app, WINDOW);
     simulator.click("Export").expect("the confirm button");
     assert!(!simulator

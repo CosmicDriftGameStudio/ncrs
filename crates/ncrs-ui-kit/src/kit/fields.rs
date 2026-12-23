@@ -191,6 +191,16 @@ pub enum Check {
     Mixed,
 }
 
+impl From<bool> for Check {
+    fn from(is_on: bool) -> Self {
+        if is_on {
+            Self::On
+        } else {
+            Self::Off
+        }
+    }
+}
+
 /// The empty box of something that cannot be chosen, drawn dim.
 pub fn checkbox_unavailable<'a, M: Clone + 'a>(palette: &Palette) -> Element<'a, M> {
     widget_checkbox(false)

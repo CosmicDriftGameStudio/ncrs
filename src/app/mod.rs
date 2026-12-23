@@ -65,7 +65,6 @@ use crate::ocr_models::{download_models, DownloadError};
 use crate::open_vsx::{self, ExtensionId, FetchError, FetchedExtension};
 use crate::palette::{Palette, ThemePreset};
 use crate::quick_open::{self, QuickOpen, QuickOpenAction, QuickOpenCtx};
-use crate::saved_queries::Draft;
 #[cfg(test)]
 use crate::saved_queries::SavedQueries;
 #[cfg(test)]

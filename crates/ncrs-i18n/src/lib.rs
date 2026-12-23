@@ -109,6 +109,25 @@ impl Language {
         }
     }
 
+    /// The one of two texts that fits a number.
+    pub fn one_or(self, count: usize, one: Msg, other: Msg) -> Msg {
+        if count == 1 {
+            one
+        } else {
+            other
+        }
+    }
+
+    /// [`Self::text`] with its placeholders filled, each named as it stands there: `{count}`.
+    pub fn fill(self, msg: Msg, values: &[(&str, &dyn fmt::Display)]) -> String {
+        let values = values.iter();
+        let words: Vec<_> = values
+            .map(|(name, value)| (*name, value.to_string()))
+            .collect();
+        let pairs = words.iter().map(|(name, word)| (*name, word.as_str()));
+        fill_template(self.text(msg), &pairs.collect::<Vec<_>>())
+    }
+
     pub fn shows_futurama_names(self) -> bool {
         matches!(self, Language::EnglishFuturama | Language::GermanFuturama)
     }

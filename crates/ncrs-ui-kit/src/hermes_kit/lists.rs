@@ -14,8 +14,7 @@ use super::*;
 // Lists and content
 // ---------------------------------------------------------------------
 
-/// What a row of two lines shows: the name, a dimmed second line, a figure at
-/// the right and, where the row can be checked, the box before it.
+/// What a row of two lines shows: the name, a dimmed second line and a figure at the right.
 #[derive(Debug)]
 pub struct RowTwo<M> {
     pub primary: String,
@@ -25,9 +24,6 @@ pub struct RowTwo<M> {
     pub right_second: Option<String>,
     /// Two dimmed lines in a column of their own between the name and the figure.
     pub middle: Option<(String, String)>,
-    pub lead: Option<(Check, M)>,
-    /// The row is switched off: its name is dimmed too.
-    pub muted: bool,
     /// A button in a column of its own at the right end of the row; on the cursor row it
     /// carries the Enter key.
     pub action: Option<RowAction<M>>,
@@ -54,15 +50,9 @@ const ACTION_COLUMN_WIDTH: f32 = 136.0;
 pub fn list_row_two<'a, M: Clone + 'a>(
     row_content: RowTwo<M>,
     selected: bool,
-    on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let colors = crate::setting_rows::ink(palette, selected);
-    let name_color = if row_content.muted {
-        colors.dim_text
-    } else {
-        colors.text
-    };
     let wrapped = |content: String, color: Color| -> Element<'a, M> {
         text(content)
             .size(TEXT_SMALL)
@@ -72,7 +62,7 @@ pub fn list_row_two<'a, M: Clone + 'a>(
             .into()
     };
     let lines = Column::new()
-        .push(body(row_content.primary, name_color))
+        .push(body(row_content.primary, colors.text))
         .push(wrapped(row_content.secondary, colors.dim_text));
     let in_columns = row_content.middle.is_some();
     let mut line = Row::new()
@@ -128,46 +118,22 @@ pub fn list_row_two<'a, M: Clone + 'a>(
     } else if row_content.action_room {
         line = line.push(Space::new().width(ACTION_COLUMN_WIDTH));
     }
-    let text_cell = button(
-        container(line)
-            .padding(Padding {
-                left: if row_content.lead.is_some() {
-                    0.0
-                } else {
-                    GAP_M - SELECTION_BAR
-                },
-                right: GAP_M,
-                ..Padding::ZERO
-            })
-            .width(Length::Fill),
-    )
-    .on_press_maybe(on_press)
-    .width(Length::Fill)
-    .padding(0.0)
-    .style(row_button(palette, false));
-    let mut cells = Row::new()
+    let cells = Row::new()
         .push(Space::new().height(ROW_TWO_LINE - SEPARATOR_HEIGHT))
         .push(Space::new().width(SELECTION_BAR))
+        .push(container(line).width(Length::Fill).padding(Padding {
+            left: GAP_M - SELECTION_BAR,
+            right: GAP_M,
+            ..Padding::ZERO
+        }))
         .align_y(alignment::Vertical::Center);
-    if let Some((state, toggle)) = row_content.lead {
-        cells = cells.push(
-            mouse_area(
-                container(kit::checkbox(state, None, palette)).padding(Padding {
-                    left: GAP_M - SELECTION_BAR,
-                    right: GAP_S,
-                    ..Padding::ZERO
-                }),
-            )
-            .on_press(toggle),
-        );
-    }
     let fill = if selected {
         palette.cursor
     } else {
         Color::TRANSPARENT
     };
     column![
-        container(cells.push(text_cell)).style(fill_style(fill)),
+        container(cells).style(fill_style(fill)),
         theme::horizontal_rule(palette.border_inactive),
     ]
     .into()
