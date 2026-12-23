@@ -89,6 +89,10 @@ impl Run {
         self.running == 0 && self.queue.is_empty()
     }
 
+    pub fn has_problems(&self) -> bool {
+        self.results.values().any(Outcome::is_problem)
+    }
+
     pub const fn only_problems(&self) -> bool {
         self.only_problems
     }

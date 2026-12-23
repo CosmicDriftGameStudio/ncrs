@@ -1064,7 +1064,7 @@ GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
 GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
 GitView(GitTabId(0), NextArea) <- Tab
 GitView(GitTabId(0), NextFile) <- Cmd+Down
-GitView(GitTabId(0), OpenMenuKey) <- Option tap, ContextMenu, Shift+ContextMenu, Shift+F10
+GitView(GitTabId(0), OpenMenuKey) <- ContextMenu, Shift+ContextMenu, Shift+F10
 GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
 GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
 GitView(GitTabId(0), PreviousArea) <- Shift+Tab
@@ -1086,7 +1086,7 @@ Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
 captured: GitView(GitTabId(0), Escape) <- Escape, Shift+Escape
-nothing <- Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+nothing <- Option tap, Shift+Up, Shift+Down, Shift+Left, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+a, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
 text field has the keys <- true
 
 == Git, diff

@@ -6,7 +6,7 @@ use iced::{Element, Point};
 use ncrs_git::PullStrategy;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{banner, BannerTone};
-use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::kit::{
     button, dim, enter_button, error_line, labelled_checkbox, paragraph, radio_choice, scrim,
@@ -35,6 +35,7 @@ use crate::update::menu_target_of;
 
 pub const MENU_WIDTH: f32 = 300.0;
 const ESCAPE_KEY: &str = "Esc";
+const ENTER_KEY: &str = "\u{21b5}";
 pub const NAME_ID: &str = "git-new-branch-name";
 pub const RENAME_ID: &str = "git-rename-branch-name";
 
@@ -384,8 +385,6 @@ fn new_branch_dialog<'a>(draft: &'a NewBranch, ctx: ViewCtx<'a>) -> Element<'a, 
 pub(in crate::view) struct Asked<'a> {
     pub title: String,
     pub body: String,
-    /// What does not come back, in bold.
-    pub note: Option<String>,
     /// The rows to choose from, where the question has them.
     pub list: Option<Element<'a, Message>>,
     pub confirm: &'a str,
@@ -398,16 +397,20 @@ pub(in crate::view) fn asking<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let lang = ctx.lang;
+    let focus = buttons.focus();
     confirm_dialog(
         Confirm {
             title: asked.title,
             body: asked.body,
-            note: asked.note,
+            note: None,
             list: asked.list,
             cancel: ConfirmButton::new(lang.text(Msg::GitViewDialogCancel), Some(ESCAPE_KEY)),
-            confirm: ConfirmButton::new(asked.confirm, None),
+            confirm: ConfirmButton::new(
+                asked.confirm,
+                (focus == ConfirmFocus::Confirm).then_some(ENTER_KEY),
+            ),
             tone: asked.tone,
-            focus: buttons.focus(),
+            focus,
             on_cancel: Message::CloseDialog,
             on_confirm: Message::ConfirmDialog,
             window: ctx.window,
@@ -462,7 +465,6 @@ fn ignore_dialog<'a>(
             body: String::new(),
             list: Some(rows.into()),
             confirm: lang.text(Msg::GitViewIgnoreConfirm),
-            note: None,
             tone: Tone::Primary,
         },
         buttons,
@@ -591,7 +593,6 @@ fn question_dialog<'a>(
             body: text,
             list: None,
             confirm: lang.text(button_label),
-            note: None,
             tone: Tone::Danger,
         },
         buttons,

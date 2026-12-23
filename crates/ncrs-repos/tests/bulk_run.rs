@@ -159,6 +159,7 @@ fn only_problems_keeps_the_repos_that_went_wrong() {
     let mut fixture = behind_fixture(3);
     fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
     finish(&mut fixture, "alpha", Outcome::Updated { behind: 2 });
+    assert!(!fixture.state.run().unwrap().has_problems());
     finish(
         &mut fixture,
         "bravo",
@@ -167,6 +168,7 @@ fn only_problems_keeps_the_repos_that_went_wrong() {
         },
     );
     finish(&mut fixture, "charlie", Outcome::AlreadyCurrent);
+    assert!(fixture.state.run().unwrap().has_problems());
     fixture.send(ui(Ui::OnlyProblemsToggled));
     let shown: Vec<_> = shown(&fixture.state);
     assert_eq!(shown, [repo("bravo")]);

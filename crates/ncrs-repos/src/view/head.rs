@@ -233,11 +233,12 @@ pub fn banner<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mess
     } else {
         Msg::ReposOnlyProblems
     };
+    let can_switch = run.only_problems() || run.has_problems();
     let failed = !run.failed().is_empty() && ctx.actions_available;
     let buttons = row![
         kit::button(
             ctx.lang.text(problems),
-            Some(Message::Ui(Ui::OnlyProblemsToggled)),
+            can_switch.then_some(Message::Ui(Ui::OnlyProblemsToggled)),
             Tone::Secondary,
             palette,
         ),

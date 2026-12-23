@@ -17,24 +17,26 @@ pub fn keys_over_the_list(
 ) -> Option<Vec<KeyHint>> {
     let choose = ("\u{2191}\u{2193}", Msg::SpaceKeyChoose);
     let home = lang.text(Msg::PageKeyNameHome);
+    let escape = lang.text(Msg::SpaceKeyNameEscape);
+    let tab = lang.text(Msg::SpaceKeyNameTab);
     let hints = match (mode, bar) {
         (KeyMode::Field, _) => vec![
             choose,
             ("\u{21b5}", Msg::SettingsKeyHandleBack),
-            ("Esc", Msg::SpaceKeyBack),
+            (escape, Msg::SpaceKeyBack),
         ],
-        (KeyMode::Text, _) => vec![("Esc", Msg::SpaceKeyCancel)],
+        (KeyMode::Text, _) => vec![(escape, Msg::SpaceKeyCancel)],
         (KeyMode::Menu, _) => vec![
             choose,
             (home, Msg::PageKeyFirst),
             (lang.text(Msg::PageKeyNameEnd), Msg::PageKeyLast),
             ("\u{21b5}", Msg::PageKeyRun),
-            ("Esc", Msg::SplitterEscapeCloses),
+            (escape, Msg::SplitterEscapeCloses),
         ],
         (KeyMode::Question, _) => vec![
-            ("Tab", Msg::SpaceKeyNextButton),
+            (tab, Msg::SpaceKeyNextButton),
             ("\u{21b5}", Msg::SpaceKeyFocusedButton),
-            ("Esc", Msg::SpaceKeyCancel),
+            (escape, Msg::SpaceKeyCancel),
         ],
         (KeyMode::List, Some(axis)) => {
             let (arrows, coarse, moves, resets) = match axis {
@@ -55,8 +57,8 @@ pub fn keys_over_the_list(
                 (arrows, moves),
                 (coarse, Msg::SettingsKeyHandleCoarse),
                 (home, resets),
-                ("Tab", Msg::SpaceKeyNextArea),
-                ("Esc", Msg::SettingsKeyHandleBack),
+                (tab, Msg::SpaceKeyNextArea),
+                (escape, Msg::SettingsKeyHandleBack),
             ]
         }
         (KeyMode::List, None) => return None,

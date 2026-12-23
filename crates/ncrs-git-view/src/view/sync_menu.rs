@@ -98,7 +98,6 @@ pub fn force_push_dialog<'a>(
             body: text,
             list: None,
             confirm: lang.text(Msg::GitViewAskForcePushConfirm),
-            note: None,
             tone: Tone::Danger,
         },
         buttons,

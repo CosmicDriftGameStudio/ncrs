@@ -40,7 +40,8 @@ impl KeyContext {
             || self.dialog_open
             || self.picker_open
             || self.sync_menu_open
-            || self.filter_focused)
+            || self.filter_focused
+            || self.commit_field)
     }
 
     /// Whether a text field may have the keyboard. A question and the
