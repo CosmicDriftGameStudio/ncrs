@@ -46,6 +46,8 @@ All notable changes to this project are documented here. The format follows
   the place of a folder, and "Undo" brings both back.
 - Git tab: "Discard all" leaves changes inside a submodule alone.
 - Git tab: undoing the deletion of a branch brings back its upstream too.
+- Reports: handing a search over to a reports page that was already open showed
+  nothing, so Save or Export could hit the report chosen before.
 - `/` and `*` work on keyboards that type them with Shift, such as the German
   one.
 - macOS: `F3`, `F5`, `⌘V` and other keys of the menu bar no longer act on the file

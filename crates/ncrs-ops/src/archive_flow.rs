@@ -182,7 +182,12 @@ pub fn copy_into_archive(
         JobKind::Copy,
         archive.clone(),
         write,
-        move |progress| fs::archive::add(&archive, &inner, &job.sources, job.on_conflict, progress),
+        move |progress| {
+            // The whole job, not only the fields read: its `staging` folder
+            // holds the sources and has to live until they are written.
+            let job = job;
+            fs::archive::add(&archive, &inner, &job.sources, job.on_conflict, progress)
+        },
         ctx,
     )
 }
@@ -517,6 +522,51 @@ mod tests {
         ops.meter.note(&tick, std::time::Instant::now());
 
         assert_eq!(ops.running_progress().unwrap().bytes_total, Some(5000));
+    }
+
+    #[tokio::test]
+    async fn a_pasted_entry_reaches_the_archive_before_its_temp_folder_goes() {
+        use iced_test::futures::futures::StreamExt as _;
+
+        let root = tempfile::tempdir().unwrap();
+        let archive = root.path().join("a.zip");
+        write_archive(&archive, &[Item::File("old.txt", b"1")]);
+        let staging = tempfile::tempdir().unwrap();
+        let staged = staging.path().to_owned();
+        let source = staged.join("pasted.txt");
+        std::fs::write(&source, "text").unwrap();
+        let location = fs::archive::ArchiveLocation {
+            archive,
+            inner: Vec::new(),
+            format: fs::archive::ArchiveFormat::Zip,
+        };
+        let copy = Transfer {
+            staging: Some(std::sync::Arc::new(staging)),
+            ..Transfer::new(Default::default(), vec![source], PathBuf::new())
+        };
+        let mut ops = crate::state::Ops::default();
+        let (_, actions) = crate::test_support::with_ctx(false, |ctx| {
+            copy_into_archive(&mut ops, location.clone(), copy, ctx)
+        });
+        let started = actions
+            .into_iter()
+            .find_map(|action| match action {
+                Action::StartJobWithProgress(started) => Some(started),
+                _ => None,
+            })
+            .unwrap();
+        let (sender, _receiver) = tokio::sync::mpsc::unbounded_channel();
+
+        let work = (started.build)(sender);
+        let done = iced_runtime::task::into_stream(work).unwrap().next().await;
+
+        assert!(done.is_some());
+        let listing = fs::archive::list(&location).unwrap();
+        assert!(listing
+            .entries
+            .iter()
+            .any(|entry| entry.name.to_str() == Some("pasted.txt")));
+        assert!(!staged.exists());
     }
 
     #[test]
