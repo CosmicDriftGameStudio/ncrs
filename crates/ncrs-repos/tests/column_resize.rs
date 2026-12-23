@@ -11,10 +11,11 @@
 mod common;
 
 use common::fixture;
-use iced::{Point, Size};
+use iced::Point;
 use ncrs_config::repos::{ReposColumnWidths, ReposSettings};
 use ncrs_i18n::Language;
 use ncrs_repos::{update, view, Action, Ctx, Message, ReposKeys, State, ViewCtx};
+use ncrs_ui_kit::page::test_support::WINDOW;
 use ncrs_ui_kit::palette::ThemePreset;
 use ncrs_ui_kit::repo_row::RepoColumn;
 use ncrs_ui_kit::splitter::SplitMessage;
@@ -101,7 +102,6 @@ fn a_double_click_forgets_the_remembered_width_of_that_column_only() {
 mod running {
     use super::*;
 
-    const WINDOW: Size = Size::new(1740.0, 1130.0);
     type Running = ncrs_ui_kit::running_view::RunningView<
         State,
         Message,

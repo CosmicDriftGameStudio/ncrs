@@ -186,10 +186,10 @@ impl Outcome {
     pub fn kind(&self) -> RunOutcome {
         match self {
             Self::Running => RunOutcome::Running,
-            Self::Updated { .. }
-            | Self::Behind { .. }
-            | Self::Switched { .. }
-            | Self::Pushed { .. } => RunOutcome::Updated,
+            Self::Updated { .. } | Self::Switched { .. } | Self::Pushed { .. } => {
+                RunOutcome::Updated
+            }
+            Self::Behind { .. } => RunOutcome::Behind,
             Self::AlreadyCurrent => RunOutcome::AlreadyCurrent,
             Self::Skipped(_) => RunOutcome::Skipped,
             Self::NoAccess { .. } | Self::Failed { .. } => RunOutcome::Failed,

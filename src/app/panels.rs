@@ -78,9 +78,7 @@ impl App {
         match message {
             Message::ClickedOutside => {
                 self.close_context_menu();
-                self.panels.set_path_field(None);
-                self.panels.end_rename();
-                self.command_line.leave();
+                self.leave_bar_fields();
                 self.monitor_clicked_away()
             }
             _ => Task::none(),
@@ -118,17 +116,13 @@ impl App {
 
     /// The rows of the active panel the F5/F6/F8 rule acts on; none while the trash hides them.
     pub(in crate::app) fn action_rows(&self) -> Vec<&fs::FileEntry> {
-        if self.trash_has_keys() {
-            return Vec::new();
-        }
         self.active_panel().action_entries()
     }
 
     /// Puts the path or name of the target on the clipboard and says so in the
-    /// status bar. Nothing happens under an overlay, while the trash hides the panel or
-    /// with nothing to copy.
+    /// status bar. Nothing happens under an overlay or with nothing to copy.
     pub(in crate::app) fn copy_to_clipboard(&mut self, kind: ClipboardKind) -> Task<Message> {
-        if self.overlay_is_open() || self.trash_has_keys() {
+        if self.overlay_is_open() {
             return Task::none();
         }
         let from_results = self

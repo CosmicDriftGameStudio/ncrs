@@ -17737,6 +17737,12 @@
       "de": "aktualisiert"
     },
     {
+      "key": "git_outcome.behind",
+      "context": "Repository list: result word after a count in the summary of a fetch, for example \"3 behind\": the branches have newer commits on the server, nothing was pulled. Lower case, short.",
+      "en": "behind",
+      "de": "im Rückstand"
+    },
+    {
       "key": "git_outcome.already_current",
       "context": "Repository list: result word for a repository whose fetch or pull found nothing new. Lower case.",
       "en": "already up to date",

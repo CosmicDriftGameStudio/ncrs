@@ -105,12 +105,17 @@ fn the_banner_counts_what_came_of_each_repo() {
             last_line: "fatal".to_owned(),
         },
     );
-    finish(&mut fixture, "delta", Outcome::Updated { behind: 1 });
+    finish(&mut fixture, "delta", Outcome::Behind { behind: 1 });
     let run = fixture.state.run().unwrap();
     assert!(run.is_finished());
     let summary = run.summary();
     assert_eq!(summary.total(), 4);
-    assert_eq!(summary.count(RunOutcome::Updated), 2);
+    assert_eq!(summary.count(RunOutcome::Updated), 1);
+    assert_eq!(
+        summary.count(RunOutcome::Behind),
+        1,
+        "nothing was taken over"
+    );
     assert_eq!(summary.count(RunOutcome::Failed), 1);
 }
 
