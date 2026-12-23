@@ -1,0 +1,819 @@
+//! The history of one value over time: dense columns colored by height, the mean solid and the
+//! way up to the peak faint, with names over the spikes, times below and a cursor. A second series
+//! hangs mirrored under a shared zero line.
+//!
+//! Two canvases lie on each other: the lower one holds everything that only changes with the data
+//! and is cached, the upper one the times, the cursor and the tooltip.
+
+use std::cell::RefCell;
+use std::fmt;
+
+use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path};
+use iced::widget::{stack, text::Alignment};
+use iced::{alignment, mouse, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
+
+use crate::graph_names::{place_names, text_width};
+use crate::palette::Palette;
+use crate::theme::graph::{self, fill_ramp, path_of};
+use crate::theme::{font_size, git, size, spacing};
+
+/// One column and the gap after it.
+pub const COLUMN_STEP: f32 = 4.0;
+const COLUMN_WIDTH: f32 = 3.0;
+/// The room of the scale texts left of the columns.
+pub const SCALE_GUTTER: f32 = 40.0;
+
+/// The height of one step of a column; its last pixel is the gap to the next one.
+pub const LEVEL_STEP: f32 = 4.0;
+/// A value above this share of the maximum shows at least one step.
+const VISIBLE_SHARE: f32 = 0.002;
+
+/// The width of a character of the monospace app font per point of font size.
+const CHAR_SHARE: f32 = 0.6;
+/// A time closer than this to the time of the cursor is left out.
+const CURSOR_CLEARANCE: f32 = 60.0;
+const CURSOR_TEXT_MARGIN: f32 = 24.0;
+/// A time closer than this to the scale is left out.
+const FIRST_TICK_MARGIN: f32 = 14.0;
+/// From this height on a gap says what it is.
+const GAP_LABEL_HEIGHT: f32 = 60.0;
+const GAP_LABEL_DROP: f32 = 10.0;
+const SCALE_TEXT_GAP: f32 = 7.0;
+const AXIS_TEXT_TOP: f32 = 3.0;
+const TOOLTIP_OFFSET: f32 = 10.0;
+
+/// One column of a graph: what was measured in its stretch of time.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Column {
+    pub mean: f32,
+    pub peak: f32,
+}
+
+/// The columns of one value, oldest first; `None` is a time in which nothing was measured.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Series {
+    pub columns: Vec<Option<Column>>,
+    pub max: f32,
+}
+
+/// The texts at the top, the middle and the zero line.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Scale {
+    pub top: String,
+    pub middle: String,
+    pub zero: String,
+}
+
+/// The name over a spike; `from` and `to` are shares of the plot width.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PeakName {
+    pub from: f32,
+    pub to: f32,
+    pub text: String,
+}
+
+/// The words in the middle of a time without measurements.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GapLabel {
+    pub from: f32,
+    pub to: f32,
+    pub text: String,
+}
+
+/// A time on the axis; `at` is a share of the plot width, 1 is set flush right.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tick {
+    pub at: f32,
+    pub text: String,
+}
+
+/// The chosen time.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Cursor {
+    pub at: f32,
+    pub text: String,
+}
+
+/// Everything a graph shows. All texts arrive finished.
+pub struct HistoryGraph<'a, M> {
+    pub up: Series,
+    /// Hangs under the zero line in pink while `up` turns cyan.
+    pub down: Option<Series>,
+    /// `None` draws a bare strip: no scale, no lines, the columns from the left edge.
+    pub scale: Option<Scale>,
+    /// What the graph lies on; it also cuts the columns into steps.
+    pub background: Color,
+    /// Per column of `up`: drawn in the busy ramp. A graph with `busy` or `names` keeps the strip
+    /// for names free, so it does not jump when a name appears.
+    pub busy: Vec<bool>,
+    pub names: Vec<PeakName>,
+    pub gaps: Vec<GapLabel>,
+    /// Empty leaves out the axis and its height.
+    pub ticks: Vec<Tick>,
+    pub cursor: Option<Cursor>,
+    /// A click or drag, as the share of the plot width.
+    pub on_pick: Option<Box<dyn Fn(f32) -> M + 'a>>,
+    /// The tooltip for the share of the plot width under the pointer.
+    pub on_hover: Option<Box<dyn Fn(f32) -> String + 'a>>,
+}
+
+impl<M> fmt::Debug for HistoryGraph<'_, M> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HistoryGraph")
+            .field("columns", &self.up.columns.len())
+            .field("mirrored", &self.down.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+/// How many columns fit right of the scale of a graph this wide.
+pub fn columns_in(width: f32) -> usize {
+    ((width - SCALE_GUTTER).max(0.0) / COLUMN_STEP).floor() as usize
+}
+
+/// The height of a column in whole steps.
+pub fn level(value: f32, max: f32, height: f32) -> f32 {
+    if max.is_nan() || max <= 0.0 {
+        return 0.0;
+    }
+    let mut steps = ((value / max).clamp(0.0, 1.0) * height / LEVEL_STEP).round();
+    if value > max * VISIBLE_SHARE {
+        steps = steps.max(1.0);
+    }
+    (steps * LEVEL_STEP).min(height)
+}
+
+/// The share of the plot width at `x`; left of the plot is 0, right of it 1.
+fn fraction_at(x: f32, width: f32, gutter: f32) -> f32 {
+    if width <= gutter {
+        return 0.0;
+    }
+    ((x - gutter) / (width - gutter)).clamp(0.0, 1.0)
+}
+
+fn x_of(fraction: f32, width: f32, gutter: f32) -> f32 {
+    gutter + (width - gutter).max(0.0) * fraction
+}
+
+/// The heights of the upper and the lower plot of two mirrored series, one pixel of zero line
+/// between them, in the ratio of their maxima and each at least one step.
+fn split_mirrored(height: f32, up_max: f32, down_max: f32) -> (f32, f32) {
+    let sum = up_max + down_max;
+    let share = if sum > 0.0 { up_max / sum } else { 0.5 };
+    let exact = ((height - 1.0) * share / LEVEL_STEP).round() * LEVEL_STEP;
+    let highest = ((height - 1.0 - LEVEL_STEP) / LEVEL_STEP).floor() * LEVEL_STEP;
+    let up = exact.min(highest).max(LEVEL_STEP);
+    (up, (height - up - 1.0).max(0.0))
+}
+
+/// The first row below the top of an upper plot that the step gaps are cut into.
+fn first_stripe(height: f32) -> f32 {
+    (height - 1.0).rem_euclid(LEVEL_STEP)
+}
+
+/// `y` moved off a step gap, which would erase a grid line lying in it.
+fn clear_of_stripes(y: f32, top: f32, height: f32) -> f32 {
+    let rounded = y.round();
+    if (rounded - top - first_stripe(height)).rem_euclid(LEVEL_STEP) < 0.5 {
+        rounded + 1.0
+    } else {
+        rounded
+    }
+}
+
+/// Where the columns of one series are drawn.
+#[derive(Debug, Clone, Copy)]
+struct Plot {
+    left: f32,
+    right: f32,
+    top: f32,
+    height: f32,
+    /// Growing up from the bottom, otherwise down from the top.
+    upward: bool,
+}
+
+/// The rectangles of one series, gathered by paint so each paint is filled once.
+#[derive(Debug, Default)]
+struct Batches {
+    calm: Vec<Rectangle>,
+    calm_faint: Vec<Rectangle>,
+    busy: Vec<Rectangle>,
+    busy_faint: Vec<Rectangle>,
+}
+
+fn column_rects(columns: &[Option<Column>], busy: &[bool], max: f32, plot: Plot) -> Batches {
+    let mut batches = Batches::default();
+    let count = columns.len();
+    for (index, column) in columns.iter().enumerate() {
+        let x = plot.right - (count - index) as f32 * COLUMN_STEP;
+        let Some(measured) = column else { continue };
+        if x < plot.left {
+            continue;
+        }
+        let mean = level(measured.mean, max, plot.height);
+        let peak = level(measured.peak, max, plot.height);
+        let rect = |from: f32, to: f32| {
+            let y = if plot.upward {
+                plot.top + plot.height - to
+            } else {
+                plot.top + from
+            };
+            Rectangle::new(Point::new(x, y), Size::new(COLUMN_WIDTH, to - from))
+        };
+        let is_busy = busy.get(index).copied().unwrap_or(false);
+        let (solid, faint) = if is_busy {
+            (&mut batches.busy, &mut batches.busy_faint)
+        } else {
+            (&mut batches.calm, &mut batches.calm_faint)
+        };
+        if mean > 0.0 {
+            solid.push(rect(0.0, mean));
+        }
+        if peak > mean {
+            faint.push(rect(mean, peak));
+        }
+    }
+    batches
+}
+
+/// The vertical parts of a graph: names, plot, times.
+#[derive(Debug, Clone, Copy)]
+struct Rows {
+    plot_top: f32,
+    plot_height: f32,
+}
+
+impl Rows {
+    fn new(height: f32, has_names: bool, has_axis: bool) -> Self {
+        let names = if has_names { size::GRAPH_NAMES } else { 0.0 };
+        let axis = if has_axis { size::GRAPH_AXIS } else { 0.0 };
+        Self {
+            plot_top: names,
+            plot_height: (height - names - axis).max(0.0).floor(),
+        }
+    }
+
+    fn bottom(self) -> f32 {
+        self.plot_top + self.plot_height
+    }
+}
+
+fn label(content: String, position: Point, color: Color, align_x: Alignment) -> canvas::Text {
+    canvas::Text {
+        content,
+        position,
+        color,
+        size: font_size::SMALL.into(),
+        font: crate::APP_FONT,
+        align_x,
+        align_y: alignment::Vertical::Center,
+        ..canvas::Text::default()
+    }
+}
+
+/// What the lower canvas draws; it is redrawn only when this changes.
+#[derive(Debug, Clone, PartialEq)]
+struct BaseData {
+    up: Series,
+    down: Option<Series>,
+    scale: Option<Scale>,
+    background: Color,
+    busy: Vec<bool>,
+    names: Vec<PeakName>,
+    gaps: Vec<GapLabel>,
+    has_axis: bool,
+    palette: Palette,
+}
+
+impl BaseData {
+    fn gutter(&self) -> f32 {
+        if self.scale.is_some() {
+            SCALE_GUTTER
+        } else {
+            0.0
+        }
+    }
+
+    fn has_names(&self) -> bool {
+        !self.names.is_empty() || !self.busy.is_empty()
+    }
+
+    fn draw(&self, frame: &mut Frame) {
+        let width = frame.width().floor();
+        let rows = Rows::new(frame.height(), self.has_names(), self.has_axis);
+        match &self.down {
+            Some(down) => self.draw_mirrored(frame, down, width, rows),
+            None => self.draw_single(frame, width, rows),
+        }
+        self.draw_gap_labels(frame, width, rows);
+        self.draw_names(frame, width);
+    }
+
+    fn draw_single(&self, frame: &mut Frame, width: f32, rows: Rows) {
+        let top = rows.plot_top;
+        let height = rows.plot_height;
+        let grid = graph::grid_line(&self.palette, self.background);
+        let middle = top + height / 2.0;
+        if let Some(scale) = &self.scale {
+            self.line(frame, width, clear_of_stripes(top, top, height), grid);
+            self.line(frame, width, clear_of_stripes(middle, top, height), grid);
+            self.scale_text(frame, &scale.top, top, rows);
+            self.scale_text(frame, &scale.middle, middle, rows);
+            self.scale_text(frame, &scale.zero, rows.bottom(), rows);
+        }
+        let plot = Plot {
+            left: self.gutter(),
+            right: width,
+            top,
+            height,
+            upward: true,
+        };
+        let batches = column_rects(&self.up.columns, &self.busy, self.up.max, plot);
+        let span = (rows.bottom(), top);
+        let calm = graph::ramp(&self.palette, false);
+        let busy = graph::ramp(&self.palette, true);
+        fill_ramp(frame, &batches.calm_faint, &calm, span, graph::PEAK_ALPHA);
+        fill_ramp(frame, &batches.busy_faint, &busy, span, graph::PEAK_ALPHA);
+        fill_ramp(frame, &batches.calm, &calm, span, 1.0);
+        fill_ramp(frame, &batches.busy, &busy, span, 1.0);
+        self.stripes(frame, width, top, height, first_stripe(height));
+        if self.scale.is_some() {
+            self.line(frame, width, rows.bottom() - 1.0, grid);
+        }
+    }
+
+    fn draw_mirrored(&self, frame: &mut Frame, down: &Series, width: f32, rows: Rows) {
+        let top = rows.plot_top;
+        let (up_height, down_height) = split_mirrored(rows.plot_height, self.up.max, down.max);
+        // One pixel stands for the same amount above and below, and neither side is clipped.
+        let per_pixel = (self.up.max / up_height).max(if down_height > 0.0 {
+            down.max / down_height
+        } else {
+            0.0
+        });
+        let zero = top + up_height;
+        let middle = top + up_height / 2.0;
+        if let Some(scale) = &self.scale {
+            let grid = graph::grid_line(&self.palette, self.background);
+            self.line(frame, width, clear_of_stripes(top, top, up_height), grid);
+            self.line(frame, width, clear_of_stripes(middle, top, up_height), grid);
+            self.scale_text(frame, &scale.top, top, rows);
+            self.scale_text(frame, &scale.middle, middle, rows);
+            self.scale_text(frame, &scale.zero, zero, rows);
+        }
+        let sides = [
+            (&self.up, git::cyan(), top, up_height, true),
+            (down, self.palette.tagged, zero + 1.0, down_height, false),
+        ];
+        for (series, color, side_top, height, upward) in sides {
+            let plot = Plot {
+                left: self.gutter(),
+                right: width,
+                top: side_top,
+                height,
+                upward,
+            };
+            let batches = column_rects(&series.columns, &[], per_pixel * height, plot);
+            frame.fill(
+                &path_of(&batches.calm_faint),
+                color.scale_alpha(graph::PEAK_ALPHA),
+            );
+            frame.fill(&path_of(&batches.calm), color);
+            let first = if upward {
+                first_stripe(height)
+            } else {
+                LEVEL_STEP - 1.0
+            };
+            self.stripes(frame, width, side_top, height, first);
+        }
+        self.line(
+            frame,
+            width,
+            zero,
+            graph::zero_line(&self.palette, self.background),
+        );
+    }
+
+    fn line(&self, frame: &mut Frame, width: f32, y: f32, color: Color) {
+        let left = self.gutter();
+        frame.fill_rectangle(
+            Point::new(left, y.round()),
+            Size::new((width - left).max(0.0), spacing::BORDER_WIDTH),
+            color,
+        );
+    }
+
+    fn stripes(&self, frame: &mut Frame, width: f32, top: f32, height: f32, first: f32) {
+        let left = self.gutter();
+        let mut rects = Vec::new();
+        let mut y = first;
+        while y < height {
+            rects.push(Rectangle::new(
+                Point::new(left, top + y),
+                Size::new((width - left).max(0.0), 1.0),
+            ));
+            y += LEVEL_STEP;
+        }
+        frame.fill(&path_of(&rects), self.background);
+    }
+
+    fn scale_text(&self, frame: &mut Frame, content: &str, y: f32, rows: Rows) {
+        let half = font_size::SMALL / 2.0 + 1.0;
+        let inside = y.min(rows.bottom() - half).max(half);
+        frame.fill_text(label(
+            content.to_owned(),
+            Point::new(SCALE_GUTTER - SCALE_TEXT_GAP, inside),
+            graph::label_ink(&self.palette, self.background),
+            Alignment::Right,
+        ));
+    }
+
+    fn draw_gap_labels(&self, frame: &mut Frame, width: f32, rows: Rows) {
+        if rows.bottom() < GAP_LABEL_HEIGHT {
+            return;
+        }
+        for gap in &self.gaps {
+            let middle =
+                ((gap.from.clamp(0.0, 1.0) + gap.to.clamp(0.0, 1.0)) / 2.0).clamp(0.0, 1.0);
+            frame.fill_text(label(
+                gap.text.clone(),
+                Point::new(
+                    x_of(middle, width, self.gutter()),
+                    rows.bottom() / 2.0 + GAP_LABEL_DROP,
+                ),
+                graph::label_ink(&self.palette, self.background),
+                Alignment::Center,
+            ));
+        }
+    }
+
+    fn draw_names(&self, frame: &mut Frame, width: f32) {
+        let gutter = self.gutter();
+        let spikes: Vec<(f32, &str)> = self
+            .names
+            .iter()
+            .filter(|name| name.to >= 0.0 && name.from <= 1.0)
+            .map(|name| {
+                let middle = (name.from.clamp(0.0, 1.0) + name.to.clamp(0.0, 1.0)) / 2.0;
+                (x_of(middle, width, gutter), name.text.as_str())
+            })
+            .collect();
+        for name in place_names(&spikes, gutter, width, font_size::BODY * CHAR_SHARE) {
+            frame.fill_text(canvas::Text {
+                size: font_size::BODY.into(),
+                ..label(
+                    name.text,
+                    Point::new(name.center, size::GRAPH_NAMES / 2.0 - 1.0),
+                    git::orange(),
+                    Alignment::Center,
+                )
+            });
+        }
+    }
+}
+
+#[derive(Default)]
+struct BaseState {
+    cache: canvas::Cache,
+    drawn: RefCell<Option<BaseData>>,
+}
+
+#[derive(Debug)]
+struct BaseProgram {
+    data: BaseData,
+}
+
+impl<M> canvas::Program<M> for BaseProgram {
+    type State = BaseState;
+
+    fn draw(
+        &self,
+        state: &BaseState,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        _cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        if state.drawn.borrow().as_ref() != Some(&self.data) {
+            state.cache.clear();
+            *state.drawn.borrow_mut() = Some(self.data.clone());
+        }
+        vec![state
+            .cache
+            .draw(renderer, bounds.size(), |frame| self.data.draw(frame))]
+    }
+}
+
+struct OverlayProgram<'a, M> {
+    gutter: f32,
+    has_names: bool,
+    background: Color,
+    ticks: Vec<Tick>,
+    cursor: Option<Cursor>,
+    on_pick: Option<Box<dyn Fn(f32) -> M + 'a>>,
+    on_hover: Option<Box<dyn Fn(f32) -> String + 'a>>,
+    palette: Palette,
+}
+
+#[derive(Debug, Default)]
+struct OverlayState {
+    dragging: bool,
+    hovered: bool,
+}
+
+impl<M> OverlayProgram<'_, M> {
+    fn draw_axis(&self, frame: &mut Frame, width: f32, rows: Rows) {
+        if self.ticks.is_empty() {
+            return;
+        }
+        let y = rows.bottom() + AXIS_TEXT_TOP + font_size::SMALL / 2.0;
+        let char_width = font_size::SMALL * CHAR_SHARE;
+        let cursor_x = self.cursor.as_ref().map(|cursor| {
+            x_of(cursor.at.clamp(0.0, 1.0), width, self.gutter)
+                .min(width - CURSOR_TEXT_MARGIN)
+                .max(self.gutter + CURSOR_TEXT_MARGIN)
+        });
+        let ink = graph::label_ink(&self.palette, self.background);
+        for tick in &self.ticks {
+            let flush_right = tick.at >= 1.0;
+            let x = x_of(tick.at.clamp(0.0, 1.0), width, self.gutter);
+            let center = if flush_right {
+                width - text_width(&tick.text, char_width) / 2.0
+            } else {
+                x
+            };
+            let under_cursor =
+                cursor_x.is_some_and(|cursor| (center - cursor).abs() < CURSOR_CLEARANCE);
+            if under_cursor || (!flush_right && x <= self.gutter + FIRST_TICK_MARGIN) {
+                continue;
+            }
+            let (position, align) = if flush_right {
+                (Point::new(width, y), Alignment::Right)
+            } else {
+                (Point::new(x, y), Alignment::Center)
+            };
+            frame.fill_text(label(tick.text.clone(), position, ink, align));
+        }
+        if let (Some(cursor), Some(x)) = (&self.cursor, cursor_x) {
+            frame.fill_text(canvas::Text {
+                font: crate::APP_FONT_BOLD,
+                ..label(
+                    cursor.text.clone(),
+                    Point::new(x, y),
+                    self.palette.text,
+                    Alignment::Center,
+                )
+            });
+        }
+    }
+
+    fn draw_tooltip(&self, frame: &mut Frame, width: f32, pointer: Point) {
+        let Some(on_hover) = &self.on_hover else {
+            return;
+        };
+        if pointer.x < self.gutter {
+            return;
+        }
+        let content = on_hover(fraction_at(pointer.x, width, self.gutter));
+        if content.is_empty() {
+            return;
+        }
+        let box_size = Size::new(
+            text_width(&content, font_size::SMALL * CHAR_SHARE) + 2.0 * spacing::M,
+            font_size::SMALL + 2.0 * spacing::XS,
+        );
+        let x = (pointer.x + TOOLTIP_OFFSET)
+            .min(width - box_size.width)
+            .max(0.0);
+        let y = (pointer.y - box_size.height - spacing::XS)
+            .min(frame.height() - box_size.height)
+            .max(0.0);
+        let area = Path::rectangle(Point::new(x, y), box_size);
+        frame.fill(&area, self.palette.menu);
+        frame.stroke(
+            &area,
+            canvas::Stroke::default()
+                .with_color(graph::zero_line(&self.palette, self.background))
+                .with_width(spacing::BORDER_WIDTH),
+        );
+        frame.fill_text(label(
+            content,
+            Point::new(x + spacing::M, y + box_size.height / 2.0),
+            self.palette.text,
+            Alignment::Left,
+        ));
+    }
+}
+
+impl<M> canvas::Program<M> for OverlayProgram<'_, M> {
+    type State = OverlayState;
+
+    fn update(
+        &self,
+        state: &mut OverlayState,
+        event: &canvas::Event,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Option<canvas::Action<M>> {
+        let canvas::Event::Mouse(mouse_event) = event else {
+            return None;
+        };
+        let pick = |x: f32| {
+            self.on_pick
+                .as_ref()
+                .map(|on_pick| on_pick(fraction_at(x, bounds.width.floor(), self.gutter)))
+        };
+        match mouse_event {
+            mouse::Event::ButtonPressed(mouse::Button::Left) => {
+                let position = cursor.position_in(bounds)?;
+                let message = pick(position.x)?;
+                state.dragging = true;
+                Some(canvas::Action::publish(message).and_capture())
+            }
+            mouse::Event::ButtonReleased(mouse::Button::Left) => {
+                state.dragging = false;
+                None
+            }
+            mouse::Event::CursorMoved { .. } if state.dragging => {
+                let position = cursor.position_from(bounds.position())?;
+                pick(position.x).map(|message| canvas::Action::publish(message).and_capture())
+            }
+            mouse::Event::CursorMoved { .. } | mouse::Event::CursorLeft => {
+                let over = cursor.is_over(bounds);
+                let redraw = self.on_hover.is_some() && (over || state.hovered);
+                state.hovered = over;
+                redraw.then(canvas::Action::request_redraw)
+            }
+            _ => None,
+        }
+    }
+
+    fn draw(
+        &self,
+        _state: &OverlayState,
+        renderer: &Renderer,
+        _theme: &Theme,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> Vec<Geometry> {
+        let mut frame = Frame::new(renderer, bounds.size());
+        let width = bounds.width.floor();
+        let rows = Rows::new(bounds.height, self.has_names, !self.ticks.is_empty());
+        if let Some(chosen) = &self.cursor {
+            let at = x_of(chosen.at.clamp(0.0, 1.0), width, self.gutter).round();
+            let x = (at - 1.0).max(self.gutter);
+            frame.fill_rectangle(
+                Point::new(x, 0.0),
+                Size::new(spacing::BORDER_WIDTH, rows.bottom()),
+                self.palette.text,
+            );
+        }
+        self.draw_axis(&mut frame, width, rows);
+        if let Some(pointer) = cursor.position_in(bounds) {
+            self.draw_tooltip(&mut frame, width, pointer);
+        }
+        vec![frame.into_geometry()]
+    }
+
+    fn mouse_interaction(
+        &self,
+        state: &OverlayState,
+        bounds: Rectangle,
+        cursor: mouse::Cursor,
+    ) -> mouse::Interaction {
+        let over_plot = cursor
+            .position_in(bounds)
+            .is_some_and(|position| position.x >= self.gutter);
+        if self.on_pick.is_some() && (over_plot || state.dragging) {
+            mouse::Interaction::Pointer
+        } else {
+            mouse::Interaction::default()
+        }
+    }
+}
+
+/// The graph, filling the room it gets.
+pub fn history_graph<'a, M: 'a>(graph: HistoryGraph<'a, M>, palette: &Palette) -> Element<'a, M> {
+    let data = BaseData {
+        up: graph.up,
+        down: graph.down,
+        scale: graph.scale,
+        background: graph.background,
+        busy: graph.busy,
+        names: graph.names,
+        gaps: graph.gaps,
+        has_axis: !graph.ticks.is_empty(),
+        palette: *palette,
+    };
+    let overlay = OverlayProgram {
+        gutter: data.gutter(),
+        has_names: data.has_names(),
+        background: data.background,
+        ticks: graph.ticks,
+        cursor: graph.cursor,
+        on_pick: graph.on_pick,
+        on_hover: graph.on_hover,
+        palette: *palette,
+    };
+    // Two layers: texts of one canvas are drawn above all of its shapes, so a tooltip in the
+    // same canvas would not cover the names under it.
+    stack![
+        Canvas::new(BaseProgram { data })
+            .width(Length::Fill)
+            .height(Length::Fill),
+        Canvas::new(overlay)
+            .width(Length::Fill)
+            .height(Length::Fill),
+    ]
+    .width(Length::Fill)
+    .height(Length::Fill)
+    .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn column(mean: f32, peak: f32) -> Option<Column> {
+        Some(Column { mean, peak })
+    }
+
+    fn plot() -> Plot {
+        Plot {
+            left: SCALE_GUTTER,
+            right: 80.0,
+            top: 0.0,
+            height: 40.0,
+            upward: true,
+        }
+    }
+
+    #[test]
+    fn a_height_comes_in_whole_steps() {
+        assert_eq!(level(50.0, 100.0, 40.0), 20.0);
+        assert_eq!(level(56.0, 100.0, 40.0), 24.0);
+        assert_eq!(level(200.0, 100.0, 40.0), 40.0);
+    }
+
+    #[test]
+    fn a_tiny_value_shows_one_step_and_nothing_shows_none() {
+        assert_eq!(level(0.3, 100.0, 40.0), 4.0);
+        assert_eq!(level(0.1, 100.0, 40.0), 0.0);
+        assert_eq!(level(0.0, 100.0, 40.0), 0.0);
+        assert_eq!(level(5.0, 0.0, 40.0), 0.0);
+    }
+
+    #[test]
+    fn a_click_is_a_share_of_the_plot_right_of_the_scale() {
+        assert_eq!(fraction_at(10.0, 240.0, SCALE_GUTTER), 0.0);
+        assert_eq!(fraction_at(140.0, 240.0, SCALE_GUTTER), 0.5);
+        assert_eq!(fraction_at(900.0, 240.0, SCALE_GUTTER), 1.0);
+        assert_eq!(fraction_at(10.0, 30.0, SCALE_GUTTER), 0.0);
+    }
+
+    #[test]
+    fn the_columns_of_a_width_leave_the_scale_free() {
+        assert_eq!(columns_in(SCALE_GUTTER + 42.0), 10);
+        assert_eq!(columns_in(SCALE_GUTTER), 0);
+        assert_eq!(columns_in(0.0), 0);
+    }
+
+    #[test]
+    fn columns_stand_flush_right_and_those_left_of_the_scale_are_dropped() {
+        let columns = vec![column(100.0, 100.0); 12];
+        let batches = column_rects(&columns, &[], 100.0, plot());
+        assert_eq!(batches.calm.len(), 10);
+        assert_eq!(batches.calm.last().map(|rect| rect.x), Some(76.0));
+    }
+
+    #[test]
+    fn mean_is_solid_the_way_to_the_peak_is_faint_and_busy_is_apart() {
+        let columns = [column(50.0, 100.0), column(50.0, 50.0)];
+        let batches = column_rects(&columns, &[true, false], 100.0, plot());
+        assert_eq!((batches.busy.len(), batches.busy_faint.len()), (1, 1));
+        assert_eq!((batches.calm.len(), batches.calm_faint.len()), (1, 0));
+    }
+
+    #[test]
+    fn no_input_and_only_gaps_draw_no_column() {
+        for columns in [Vec::new(), vec![None; 5]] {
+            let batches = column_rects(&columns, &[], 100.0, plot());
+            assert!(batches.calm.is_empty() && batches.calm_faint.is_empty());
+        }
+    }
+
+    #[test]
+    fn mirrored_plots_share_the_height_by_their_maxima() {
+        assert_eq!(split_mirrored(101.0, 75.0, 25.0), (76.0, 24.0));
+        assert_eq!(split_mirrored(101.0, 100.0, 0.0), (96.0, 4.0));
+        assert_eq!(split_mirrored(101.0, 0.0, 100.0), (4.0, 96.0));
+    }
+
+    #[test]
+    fn a_grid_line_never_lies_in_a_step_gap() {
+        for height in [40.0, 41.0, 42.0, 43.0] {
+            let y = clear_of_stripes(height / 2.0, 0.0, height);
+            assert!((y - first_stripe(height)).rem_euclid(LEVEL_STEP) >= 0.5);
+        }
+    }
+}

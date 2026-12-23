@@ -5,6 +5,7 @@
 mod activity;
 mod decide;
 mod filing_plan;
+mod history;
 mod hits;
 mod lists;
 mod mail;

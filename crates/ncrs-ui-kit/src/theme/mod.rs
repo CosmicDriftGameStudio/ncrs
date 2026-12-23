@@ -10,6 +10,7 @@ use crate::palette::{contrast_ratio, Palette};
 mod controls;
 mod field_box;
 pub mod git;
+pub mod graph;
 mod links;
 mod settings;
 pub mod space;
