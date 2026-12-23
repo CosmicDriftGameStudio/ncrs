@@ -497,7 +497,10 @@ fn a_group_with_processes_of_the_own_user_ends_those_alone_whoever_is_oldest() {
 
 #[test]
 fn a_child_under_a_mean_shows_no_value_of_the_moment() {
-    let recording = recording(&[cargo()]);
+    let mut recording = recording(&[cargo()]);
+    for task in &mut recording.latest.as_mut().unwrap().tasks {
+        task.cpu = Some(90.0);
+    }
     let day = Looking {
         span: Span::Day,
         ..looking(ListKind::Programs, SortKey::Cpu)
