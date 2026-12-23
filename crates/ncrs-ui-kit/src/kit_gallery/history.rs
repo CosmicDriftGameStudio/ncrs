@@ -243,10 +243,16 @@ fn twelve_and_sixty_four_cores_look_the_same() {
             .map(|core| floor + (100.0 - floor) * wave(core))
             .collect()
     };
-    let bars = |count, floor, split, busy| {
+    let bars = |count, floor, busy| {
+        let scale = Scale {
+            top: "100 %".to_owned(),
+            middle: String::new(),
+            zero: "0".to_owned(),
+        };
         container(core_bars(
             &values(count, floor),
-            Some(split),
+            &[],
+            scale,
             busy,
             p.panel,
             &p,
@@ -254,7 +260,7 @@ fn twelve_and_sixty_four_cores_look_the_same() {
         .width(400.0)
         .height(180.0)
     };
-    let content = row![bars(12, 0.0, 4, false), bars(64, 60.0, 16, true)].spacing(spacing::XXL);
+    let content = row![bars(12, 0.0, false), bars(64, 60.0, true)].spacing(spacing::XXL);
     page("history-cores", 210.0, content.into());
 }
 

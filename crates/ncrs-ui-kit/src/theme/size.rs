@@ -135,6 +135,4 @@ pub const GRAPH_BELOW: f32 = 44.0;
 /// The history of one program in a table row.
 pub const MINI_HISTORY: f32 = 18.0;
 /// The room between two core bars, between the two kinds of cores and between two rows of bars.
-pub const CORE_GAP: f32 = 5.0;
-pub const CORE_KIND_GAP: f32 = 18.0;
 pub const CORE_ROW_GAP: f32 = 4.0;

@@ -1,6 +1,7 @@
 //! The program list: heading, switch and filter over a table whose columns
 //! follow the width.
 
+use ncrs_ui_kit::format::estimated_width;
 use std::path::Path;
 
 use iced::widget::{column, container, mouse_area, row, Space};
@@ -39,6 +40,12 @@ const NARROW_TRAIL_WIDTH: f32 = 66.0;
 const TRAIL_BESIDE_GROWTH: f32 = 116.0;
 const NARROW_TRAIL_BESIDE_GROWTH: f32 = 50.0;
 const GROWTH_WIDTH: f32 = 74.0;
+/// The note keeps this much before the history column gets to be wider than its least.
+const NOTE_WANTED: f32 = 180.0;
+/// A narrower history column has no room to say what it shows, only since when.
+const TRAIL_TITLED_FROM: f32 = 100.0;
+/// Below this width the filter field leaves the room to what the list leaves out.
+const WIDE_FILTER_BESIDE_UNLISTED_FROM: f32 = 1000.0;
 const CPU_WIDTH: f32 = 60.0;
 const MEMORY_WIDTH: f32 = 80.0;
 const READ_WIDTH: f32 = 76.0;
@@ -159,7 +166,17 @@ fn plan(width: f32, looking: &Looking) -> Vec<(Field, f32)> {
             columns.retain(|(kept, _)| *kept != field);
         }
     }
+    let short = (NOTE_WANTED - note_width(width, &columns)).max(0.0);
+    for (field, taken) in &mut columns {
+        if *field == Field::Trail {
+            *taken = (*taken - short).max(taken.min(NARROW_TRAIL_WIDTH));
+        }
+    }
     columns
+}
+
+fn note_width(width: f32, columns: &[(Field, f32)]) -> f32 {
+    FILL_LEAST + (width - needed_width(columns)).max(0.0)
 }
 
 fn needed_width(columns: &[(Field, f32)]) -> f32 {
@@ -188,7 +205,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     let columns: Vec<TableColumn<MonitorMessage>> = shown
         .iter()
         .map(|&(field, width)| TableColumn {
-            title: title(field, looking, room.width, lang),
+            title: title(field, looking, width, lang),
             width: if field.fills() {
                 Length::Fill
             } else {
@@ -213,6 +230,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
             on_press: field.sorts_by().map(MonitorMessage::SortBy),
         })
         .collect();
+    let note_room = note_width(room.width, &shown);
     let visible = visible_rows(room.height);
     let first = state.window.offset(list.rows.len(), visible);
     let rows = list
@@ -223,7 +241,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
         .map(|item| TableRow {
             cells: shown
                 .iter()
-                .map(|&(field, _)| cell(item, field, looking, list.now, lang, palette))
+                .map(|&(field, _)| cell(item, field, looking, note_room, list.now, lang, palette))
                 .collect(),
             is_cursor: !state.drive_list_has_focus() && state.selected.as_ref() == Some(&item.key),
             on_press: Some(MonitorMessage::SelectRow(item.key.clone())),
@@ -275,11 +293,13 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
         MonitorMessage::FilterDone,
         palette,
     ))
-    .width(if narrow {
-        size::FIELD_SHORT
-    } else {
-        size::FIELD_WIDE
-    });
+    .width(
+        if narrow || list.unlisted.is_some() && width < WIDE_FILTER_BESIDE_UNLISTED_FROM {
+            size::FIELD_SHORT
+        } else {
+            size::FIELD_WIDE
+        },
+    );
     let hint: Page<'a> = if narrow {
         Space::new().width(Length::Fill).into()
     } else {
@@ -359,7 +379,7 @@ fn title(field: Field, looking: &Looking, width: f32, lang: Language) -> String 
         Field::Note => return String::new(),
         Field::Trail => {
             let span = lang.text(looking.span.title());
-            if width < NARROW {
+            if width < TRAIL_TITLED_FROM {
                 return span.to_owned();
             }
             let value = lang.text(match looking.sort {
@@ -396,8 +416,20 @@ pub fn zombies_text(left: u32, lang: Language) -> String {
     )
 }
 
+/// What the program left behind, short where the sentence does not fit `room`.
+fn zombies_note(left: u32, room: Option<f32>, lang: Language) -> String {
+    let whole = zombies_text(left, lang);
+    match room {
+        Some(free) if estimated_width(&whole, font_size::ROW) > free => fill_template(
+            lang.text(Msg::MonitorZombiesLeftShort),
+            &[("{count}", &left.to_string())],
+        ),
+        _ => whole,
+    }
+}
+
 /// The faint text beside a name.
-fn note(item: &ListRow, lang: Language) -> String {
+fn note(item: &ListRow, room: Option<f32>, lang: Language) -> String {
     let about = &item.about;
     let mut parts: Vec<String> = Vec::new();
     if item.zombie {
@@ -419,7 +451,11 @@ fn note(item: &ListRow, lang: Language) -> String {
             parts.extend(about.detail.clone());
         }
     }
-    parts.extend(about.zombies_left.map(|left| zombies_text(left, lang)));
+    parts.extend(
+        about
+            .zombies_left
+            .map(|left| zombies_note(left, room, lang)),
+    );
     let home = std::env::home_dir().unwrap_or_default();
     let mut telling = about
         .folders
@@ -502,6 +538,7 @@ fn cell(
     item: &ListRow,
     field: Field,
     looking: &Looking,
+    note_room: f32,
     now: u64,
     lang: Language,
     palette: &Palette,
@@ -515,14 +552,16 @@ fn cell(
     match field {
         Field::Name => name_cell(item, lang),
         Field::Process => {
-            let note = note(item, lang);
+            let note = note(item, None, lang);
             if note.is_empty() {
                 TableCell::cut(shown_name(&item.name))
             } else {
                 TableCell::plain(shown_name(&item.name)).with_note(note)
             }
         }
-        Field::Note if item.depth == Depth::Program => faint(note(item, lang), palette),
+        Field::Note if item.depth == Depth::Program => {
+            faint(note(item, Some(note_room), lang), palette)
+        }
         Field::Note => TableCell::plain(String::new()),
         Field::Trail => TableCell::trail(item.trail.clone(), item.trail_max),
         Field::Growth => match item.growth {

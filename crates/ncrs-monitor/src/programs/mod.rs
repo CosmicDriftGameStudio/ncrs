@@ -60,7 +60,8 @@ pub struct ProgramFacts {
     /// Of the leading process, as is `start_time`.
     pub pid: u32,
     pub start_time: u64,
-    /// The oldest start time any member tells; 0 where none does.
+    /// The oldest start time any member tells, of the own user's members where
+    /// there are some; 0 where none does.
     pub known_since: u64,
 }
 
@@ -779,6 +780,10 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
         process.service = None;
     }
     let stand_in = stand_ins(&processes, &by_pid);
+    let own_user = by_pid
+        .get(&std::process::id())
+        .and_then(|&own| tasks.get(own))
+        .map(|task| task.user.as_str());
 
     let mut index_of_key: HashMap<ProgramKey, usize> = HashMap::new();
     let mut groups: Vec<(ProgramKey, Vec<usize>)> = Vec::new();
@@ -851,11 +856,17 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
                 .copied()
                 .filter(|&one| is_leading(one))
                 .collect();
-            let first = leading
+            // A process of the own user speaks for the program before anybody
+            // else's: it is what can be ended.
+            let is_own = |one: usize| {
+                processes
+                    .get(one)
+                    .is_some_and(|process| own_user == Some(process.task.user.as_str()))
+            };
+            let first = members
                 .iter()
                 .copied()
-                .min_by_key(|&one| age(one))
-                .or_else(|| members.iter().copied().min_by_key(|&one| age(one)))?;
+                .min_by_key(|&one| (!is_own(one), !is_leading(one), is_wrapper(one), age(one)))?;
             members.sort_by_key(|&one| (one != first, age(one).map(|(_, pid)| pid)));
 
             let leader = processes.get(first)?;
@@ -895,6 +906,7 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
                 start_time: leader.task.start_time,
                 known_since: members
                     .iter()
+                    .filter(|&&one| is_own(one) || !is_own(first))
                     .filter_map(|&one| processes.get(one))
                     .map(|process| process.task.start_time)
                     .filter(|&start| start > 0)

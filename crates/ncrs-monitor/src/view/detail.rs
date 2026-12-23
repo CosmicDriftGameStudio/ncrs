@@ -380,7 +380,8 @@ fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Pa
             palette.dim_text
         ),
         bold_line(value, font_size::BODY, palette.text),
-        page_line(growth, font_size::BODY, palette.dim_text),
+        // Gives way where the button column leaves no room for it.
+        parts_line(vec![growth], font_size::BODY, palette.dim_text),
     ]
     .spacing(spacing::M);
     curve(

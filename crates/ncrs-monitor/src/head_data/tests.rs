@@ -130,17 +130,34 @@ fn a_name_stands_over_the_load_it_caused() {
 }
 
 #[test]
-fn a_hole_is_sleep_and_the_time_before_was_not_recorded() {
+fn a_hole_is_sleep_and_the_time_before_the_recording_stays_empty() {
     let times = (NOW - 400..=NOW - 300).chain(NOW - 100..=NOW).step_by(2);
     let recording = recorded(times, |_| 1.0);
-    let gaps = collected(&recording, Span::TenMinutes, NOW).cpu.gaps;
-    let texts: Vec<&str> = gaps.iter().map(|gap| gap.text.as_str()).collect();
+    let cpu = collected(&recording, Span::TenMinutes, NOW).cpu;
+    let texts: Vec<&str> = cpu.gaps.iter().map(|gap| gap.text.as_str()).collect();
+    assert_eq!(texts, [DE.text(Msg::MonitorAsleep)]);
+    let first = cpu.hover.first().map_or("", String::as_str);
+    assert!(first.ends_with(DE.text(Msg::MonitorNotRecorded)), "{first}");
+}
+
+#[test]
+fn the_temperature_says_under_the_pointer_what_it_is() {
+    let mut recording = Recording::default();
+    let sample = Sample {
+        at: NOW,
+        hottest: Some(76.0),
+        ..Sample::default()
+    };
+    recording.history.push(sample, &[]);
+    let data = collected(&recording, Span::TenMinutes, NOW);
+    // Without graphics, the temperature fills the width of both strips.
+    assert!(data.graphics.is_none());
+    let hover = data
+        .hottest
+        .and_then(|(_, graph)| graph.hover.last().cloned());
     assert_eq!(
-        texts,
-        [
-            DE.text(Msg::MonitorNotRecorded),
-            DE.text(Msg::MonitorAsleep)
-        ]
+        hover.as_deref(),
+        Some("heißester Messfühler:\n14:24  76 \u{b0}C")
     );
 }
 

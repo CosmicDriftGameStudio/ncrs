@@ -47,9 +47,11 @@ const FIRST_TICK_MARGIN: f32 = 14.0;
 /// From this height on a gap says what it is.
 const GAP_LABEL_HEIGHT: f32 = 60.0;
 const GAP_LABEL_DROP: f32 = 10.0;
-const SCALE_TEXT_GAP: f32 = 7.0;
+pub const SCALE_TEXT_GAP: f32 = 7.0;
 const AXIS_TEXT_TOP: f32 = 3.0;
 const TOOLTIP_OFFSET: f32 = 10.0;
+/// The height of a line of text per point of font size.
+const LINE_SHARE: f32 = 1.3;
 
 /// Whether a text of the scale fits left of the columns. A longer one loses its
 /// first letters in the window, which the renderer of the picture tests does
@@ -305,7 +307,14 @@ fn hidden_rects(
     graph_height: f32,
 ) -> Vec<Rectangle> {
     let (cells, filled) = filled_boxes(columns, max, plot);
-    word.boxes(cells, steps_in(plot.height), steps_in(graph_height), filled)
+    let measured = |cell: usize| {
+        (cell + columns.len())
+            .checked_sub(cells)
+            .and_then(|index| columns.get(index))
+            .is_some_and(Option::is_some)
+    };
+    let rows = steps_in(plot.height);
+    word.boxes(cells, rows, steps_in(graph_height), measured, filled)
         .into_iter()
         .map(|position| box_rect(cells, plot, position))
         .collect()
@@ -348,7 +357,8 @@ fn inside_rows(y: f32, rows: Rows) -> f32 {
     y.min(rows.bottom() - half).max(half)
 }
 
-fn label(content: String, position: Point, color: Color, align_x: Alignment) -> canvas::Text {
+/// A small text of a graph, `position` in its middle height.
+pub fn label(content: String, position: Point, color: Color, align_x: Alignment) -> canvas::Text {
     canvas::Text {
         content,
         position,
@@ -413,7 +423,9 @@ impl BaseData {
         let middle = top + height / 2.0;
         if let Some(scale) = &self.scale {
             self.line(frame, width, clear_of_stripes(top, top, height), grid);
-            self.line(frame, width, clear_of_stripes(middle, top, height), grid);
+            if !scale.middle.is_empty() {
+                self.line(frame, width, clear_of_stripes(middle, top, height), grid);
+            }
             self.scale_texts(frame, scale, (top, middle, rows.bottom()), rows);
         }
         let plot = Plot {
@@ -754,31 +766,47 @@ impl<M> OverlayProgram<'_, M> {
         if content.is_empty() {
             return;
         }
-        let box_size = Size::new(
-            text_width(&content, font_size::SMALL * CHAR_SHARE) + 2.0 * spacing::M,
-            font_size::SMALL + 2.0 * spacing::XS,
-        );
-        let x = (pointer.x + TOOLTIP_OFFSET)
-            .min(width - box_size.width)
-            .max(0.0);
-        let y = (pointer.y - box_size.height - spacing::XS)
-            .min(frame.height() - box_size.height)
-            .max(0.0);
-        let area = Path::rectangle(Point::new(x, y), box_size);
-        frame.fill(&area, self.palette.menu);
-        frame.stroke(
-            &area,
-            canvas::Stroke::default()
-                .with_color(graph::zero_line(&self.palette, self.background))
-                .with_width(spacing::BORDER_WIDTH),
-        );
-        frame.fill_text(label(
-            content,
-            Point::new(x + spacing::M, y + box_size.height / 2.0),
-            self.palette.text,
-            Alignment::Left,
-        ));
+        draw_hover(frame, content, pointer, self.background, &self.palette);
     }
+}
+
+/// The box of text beside the pointer, kept inside the canvas; lines break at `\n`.
+pub fn draw_hover(
+    frame: &mut Frame,
+    content: String,
+    pointer: Point,
+    background: Color,
+    palette: &Palette,
+) {
+    let widest = content
+        .lines()
+        .map(|line| text_width(line, font_size::SMALL * CHAR_SHARE))
+        .fold(f32::default(), f32::max);
+    let lines = content.lines().count().max(1) as f32;
+    let box_size = Size::new(
+        widest + 2.0 * spacing::M,
+        lines * font_size::SMALL * LINE_SHARE + 2.0 * spacing::XS,
+    );
+    let x = (pointer.x + TOOLTIP_OFFSET)
+        .min(frame.width() - box_size.width)
+        .max(0.0);
+    let y = (pointer.y - box_size.height - spacing::XS)
+        .min(frame.height() - box_size.height)
+        .max(0.0);
+    let area = Path::rectangle(Point::new(x, y), box_size);
+    frame.fill(&area, palette.menu);
+    frame.stroke(
+        &area,
+        canvas::Stroke::default()
+            .with_color(graph::zero_line(palette, background))
+            .with_width(spacing::BORDER_WIDTH),
+    );
+    frame.fill_text(label(
+        content,
+        Point::new(x + spacing::M, y + box_size.height / 2.0),
+        palette.text,
+        Alignment::Left,
+    ));
 }
 
 impl<M> canvas::Program<M> for OverlayProgram<'_, M> {

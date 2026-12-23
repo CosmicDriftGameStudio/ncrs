@@ -425,3 +425,48 @@ fn the_chain_goes_on_past_a_login_whose_parent_the_list_does_not_tell() {
     let chain = ancestors(13, listed, |pid| (pid == 11).then_some(10));
     assert_eq!(chain, [12, 11, 10, 1].into_iter().collect());
 }
+
+#[test]
+fn a_group_with_processes_of_the_own_user_ends_those_alone_whoever_is_oldest() {
+    let task = |pid: u32, app: &str, user: &str| TaskRow {
+        pid,
+        start_time: u64::from(pid % 1_000),
+        name: format!("{app}{pid}"),
+        user: user.to_owned(),
+        command: format!("{user}-{pid}"),
+        program: Some(PathBuf::from(format!("/Applications/{app}.app/x{pid}"))),
+        ..TaskRow::default()
+    };
+    let own = std::process::id();
+    let mut recording = recording(&[]);
+    let tasks = vec![
+        task(10, "Sim", "root"),
+        task(30, "Sim", "anna"),
+        task(20, "Sim", "anna"),
+        task(40, "Daemon", "root"),
+        TaskRow {
+            user: "anna".to_owned(),
+            ..task(own, "ncrs", "anna")
+        },
+    ];
+    recording.grouped = crate::programs::group_programs(&tasks, 12);
+    recording.latest.as_mut().unwrap().tasks = tasks;
+    let list = ListData::collect(&recording, &Looking::default(), "", NOW, Language::German);
+    let Endable::Yes(request) = &row(&list, "Sim").end else {
+        panic!("{:?}", row(&list, "Sim").end);
+    };
+    let targets: Vec<u32> = request.targets.iter().map(|target| target.pid).collect();
+    assert_eq!(
+        targets,
+        [20, 30],
+        "the leading one first, root's left alone"
+    );
+    assert_eq!(request.since, 20);
+    let sim = recording
+        .grouped
+        .iter()
+        .find(|program| program.facts.name == "Sim")
+        .unwrap();
+    assert_eq!((sim.facts.pid, &*sim.facts.command), (20, "anna-20"));
+    assert_eq!(row(&list, "Daemon").end, Endable::OtherUser);
+}

@@ -75,12 +75,14 @@ pub struct HiddenWord {
 impl HiddenWord {
     /// The boxes of the word that are filled, as (column from the left, step from the foot).
     /// `cells` and `rows` are the size of the plot the word stands in, `graph_rows` the height of
-    /// the whole graph, and `filled` says how many steps of a column the load fills.
+    /// the whole graph, `measured` whether a column has a value at all and `filled` how many
+    /// steps of it the load fills. Without a value under every column of the word it stays away.
     pub fn boxes(
         &self,
         cells: usize,
         rows: usize,
         graph_rows: usize,
+        measured: impl Fn(usize) -> bool,
         filled: impl Fn(usize) -> usize,
     ) -> Vec<(usize, usize)> {
         let mut boxes = Vec::new();
@@ -106,6 +108,9 @@ impl HiddenWord {
         };
         let middle = cells as f32 * self.at - wide(scale) as f32 / 2.0;
         let mut left = (middle.round().max(0.0) as usize).min(cells - wide(scale));
+        if !(left..left + wide(scale)).all(measured) {
+            return boxes;
+        }
         for glyph in glyphs {
             for (line, pattern) in glyph.pattern().split(' ').enumerate() {
                 let base = foot + (glyph.height() - 1 - line) * scale;
@@ -159,7 +164,7 @@ pub struct Walk {
 }
 
 /// The filled boxes of a figure `elapsed` after it set out, as (column from the left, step from
-/// the foot). It walks on the zero line, in at the left edge; `None` once it has left at the right.
+/// the foot). It walks on the zero line, in at the first filled column; `None` once it has left at the right.
 pub fn walker_boxes(
     who: Walker,
     elapsed: Duration,
@@ -184,7 +189,8 @@ pub fn walker_boxes(
     };
     let wide = first.split(' ').next().map_or(0, str::len) * scale;
     let tall = pattern.split(' ').count();
-    let travelled = steps.saturating_mul(CELLS_PER_STEP);
+    let first_filled = (0..cells).find(|&cell| filled(cell) > 0).unwrap_or(0);
+    let travelled = first_filled.saturating_add(steps.saturating_mul(CELLS_PER_STEP));
     if travelled >= cells + wide {
         return None;
     }
@@ -219,14 +225,21 @@ mod tests {
     }
 
     #[test]
+    fn a_walker_sets_out_at_the_first_filled_column() {
+        let half = |cell: usize| if cell < 50 { 0 } else { 30 };
+        let drawn = walker_boxes(Walker::Cat, STEP * 4, 100, half);
+        assert!(drawn.is_some_and(|cells| !cells.is_empty()));
+    }
+
+    #[test]
     fn empty_columns_show_nothing() {
-        assert!(word(2).boxes(40, 30, 30, |_| 0).is_empty());
+        assert!(word(2).boxes(40, 30, 30, |_| true, |_| 0).is_empty());
     }
 
     #[test]
     fn the_filled_boxes_are_the_word_cut_with_the_columns() {
-        let whole = word(2).boxes(40, 30, 30, |_| 30);
-        let half = word(2).boxes(40, 30, 30, |cell| if cell < 20 { 5 } else { 0 });
+        let whole = word(2).boxes(40, 30, 30, |_| true, |_| 30);
+        let half = word(2).boxes(40, 30, 30, |_| true, |cell| if cell < 20 { 5 } else { 0 });
         let expected: Vec<_> = whole
             .iter()
             .copied()
@@ -238,11 +251,11 @@ mod tests {
 
     #[test]
     fn a_narrow_or_low_graph_takes_the_smaller_word_and_then_none() {
-        let small = word(1).boxes(9, 30, 30, |_| 30);
+        let small = word(1).boxes(9, 30, 30, |_| true, |_| 30);
         assert!(!small.is_empty());
-        assert_eq!(word(2).boxes(9, 30, 30, |_| 30), small);
-        assert!(word(2).boxes(4, 30, 30, |_| 30).is_empty());
-        assert!(word(1).boxes(40, 23, 23, |_| 23).is_empty());
+        assert_eq!(word(2).boxes(9, 30, 30, |_| true, |_| 30), small);
+        assert!(word(2).boxes(4, 30, 30, |_| true, |_| 30).is_empty());
+        assert!(word(1).boxes(40, 23, 23, |_| true, |_| 23).is_empty());
     }
 
     #[test]
@@ -256,12 +269,12 @@ mod tests {
             ..long.clone()
         };
         assert_eq!(
-            both.boxes(40, 30, 30, |_| 30),
-            word(2).boxes(40, 30, 30, |_| 30)
+            both.boxes(40, 30, 30, |_| true, |_| 30),
+            word(2).boxes(40, 30, 30, |_| true, |_| 30)
         );
         assert_eq!(
-            both.boxes(80, 30, 30, |_| 30),
-            long.boxes(80, 30, 30, |_| 30)
+            both.boxes(80, 30, 30, |_| true, |_| 30),
+            long.boxes(80, 30, 30, |_| true, |_| 30)
         );
     }
 
@@ -279,6 +292,13 @@ mod tests {
         assert_eq!(leftmost(walked(10, 10)), Some(13));
         assert!(walked(23, 10).is_some());
         assert_eq!(walked(24, 10), None);
+    }
+
+    #[test]
+    fn a_word_waits_until_every_column_under_it_has_a_value() {
+        assert!(word(2)
+            .boxes(40, 30, 30, |cell| cell >= 20, |_| 30)
+            .is_empty());
     }
 
     #[test]

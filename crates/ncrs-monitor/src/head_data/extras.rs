@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use ncrs_ui_kit::history_graph::Column;
 use ncrs_ui_kit::pixel_words::{Glyph, HiddenWord, Walk, Walker};
 
 const SHORT_WORD: [Glyph; 4] = [Glyph::N, Glyph::C, Glyph::R, Glyph::S];
@@ -32,12 +33,22 @@ pub struct WalkClock {
 }
 
 impl WalkClock {
-    pub fn tick(&mut self, now: u64, since_open: u64, at: Instant) -> Option<Walk> {
+    /// Nobody sets out before `columns` are half filled: the figure would be unseen, and the
+    /// section used up.
+    pub fn tick(
+        &mut self,
+        now: u64,
+        since_open: u64,
+        at: Instant,
+        columns: &[Option<Column>],
+    ) -> Option<Walk> {
         self.walk = self
             .walk
             .filter(|walk| at.saturating_duration_since(walk.since) < WALK_AT_MOST);
         let section = now.div_euclid(SECTION_SECONDS);
-        if self.walk.is_none() && self.section != Some(section) {
+        let filled = columns.iter().flatten().count();
+        let half_filled = filled > 0 && filled * 2 >= columns.len();
+        if self.walk.is_none() && self.section != Some(section) && half_filled {
             if let Some(who) = walk_due(now, since_open) {
                 self.section = Some(section);
                 self.walk = Some(Walk {
@@ -122,14 +133,37 @@ mod tests {
         let start = Instant::now();
         let later = |seconds| start + Duration::from_secs(seconds);
         let mut clock = WalkClock::default();
-        assert!(clock.tick(1200, 10, start).is_none(), "just opened");
-        assert!(clock.tick(1250, 50, start).is_some());
+        let full = [Some(Column::default()); 4];
+        assert!(clock.tick(1200, 10, start, &full).is_none(), "just opened");
+        assert!(clock.tick(1250, 50, start, &full).is_some());
         assert_eq!(
-            clock.tick(1280, 80, later(30)).map(|walk| walk.since),
+            clock
+                .tick(1280, 80, later(30), &full)
+                .map(|walk| walk.since),
             Some(start)
         );
-        assert!(clock.tick(1310, 110, later(60)).is_none(), "crossed");
-        assert!(clock.tick(1500, 300, later(250)).is_none(), "same section");
-        assert!(clock.tick(1800, 600, later(550)).is_some(), "next section");
+        assert!(clock.tick(1310, 110, later(60), &full).is_none(), "crossed");
+        assert!(
+            clock.tick(1500, 300, later(250), &full).is_none(),
+            "same section"
+        );
+        assert!(
+            clock.tick(1800, 600, later(550), &full).is_some(),
+            "next section"
+        );
+    }
+
+    #[test]
+    fn an_emptier_graph_waits_and_keeps_its_section() {
+        let at = Instant::now();
+        let mut clock = WalkClock::default();
+        let filled = Some(Column::default());
+        assert!(clock.tick(1250, 50, at, &[]).is_none());
+        assert!(clock
+            .tick(1260, 60, at, &[None, None, None, filled])
+            .is_none());
+        assert!(clock
+            .tick(1270, 70, at, &[None, None, filled, filled])
+            .is_some());
     }
 }

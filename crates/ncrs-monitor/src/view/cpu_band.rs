@@ -1,5 +1,5 @@
 //! The band over the whole page: the CPU over time, its cores, graphics and
-//! the hottest spot.
+//! the temperature.
 
 use iced::alignment::Vertical;
 use iced::widget::{column, container, row, tooltip, Space};
@@ -7,7 +7,7 @@ use iced::{Color, Element, Length, Size};
 
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::core_bars::core_bars;
-use ncrs_ui_kit::history_graph::{history_graph, HistoryGraph};
+use ncrs_ui_kit::history_graph::{history_graph, HistoryGraph, Scale};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::page_text::{bold_line, figure_line, page_band, page_heading, page_line};
 use ncrs_ui_kit::palette::Palette;
@@ -24,7 +24,7 @@ use crate::state::State;
 const NOW_FROM: f32 = 0.995;
 /// A lower band has no room for the strip of what waits under the graph.
 const WAITING_FROM: f32 = 210.0;
-const STRIP_HEIGHT: f32 = 28.0;
+const STRIP_HEIGHT: f32 = 40.0;
 
 /// One of the page's graphs; a click on it looks back to that moment.
 pub fn graph<'a>(
@@ -138,18 +138,22 @@ fn strip<'a>(title: Msg, data: &'a (String, Graph), ctx: ViewCtx<'a>) -> Page<'a
 
 fn cores<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
     let (head, lang, palette) = (&state.head, ctx.lang, ctx.palette);
-    let mut title = row![
+    let title = row![
         page_heading(lang.text(Msg::MonitorCores), palette),
         Space::new().width(Length::Fill),
+        page_line(head.cores_time.as_str(), font_size::BODY, palette.dim_text),
     ];
-    if let Some(kinds) = &head.core_kinds {
-        title = title.push(page_line(kinds.as_str(), font_size::BODY, palette.dim_text));
-    }
+    let scale = Scale {
+        top: "100 %".to_owned(),
+        middle: String::new(),
+        zero: "0".to_owned(),
+    };
     let mut block = column![
         title,
         container(core_bars(
             &head.cores,
-            head.split_after,
+            &head.core_names,
+            scale,
             head.cores_busy,
             palette.status_bar,
             palette,

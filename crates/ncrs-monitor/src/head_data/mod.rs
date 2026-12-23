@@ -4,6 +4,8 @@
 use std::path::PathBuf;
 
 use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_os_probe::CoreKinds;
+use ncrs_ui_kit::format::estimated_width;
 use ncrs_ui_kit::format::shown_name;
 use ncrs_ui_kit::format::with_decimal_mark;
 use ncrs_ui_kit::history_graph::{
@@ -11,7 +13,7 @@ use ncrs_ui_kit::history_graph::{
 };
 use ncrs_ui_kit::meter::{meter_level_from, MeterLevel};
 use ncrs_ui_kit::pixel_words::{HiddenWord, Walk};
-use ncrs_ui_kit::theme::spacing;
+use ncrs_ui_kit::theme::{font_size, spacing};
 
 pub use load::LoadText;
 
@@ -36,8 +38,6 @@ const NARROW_GRAPH: f32 = 420.0;
 const TICK_ROOM: f32 = 48.0;
 const NET_FLOOR: u64 = 1_000_000;
 const DISK_FLOOR: u64 = 10_000_000;
-const TEMPERATURE_FLOOR: f32 = 30.0;
-const TEMPERATURE_TOP: f32 = 75.0;
 const SENSORS_IN_TIP: usize = 12;
 
 const WIDE_CPU_BAND: f32 = 1100.0;
@@ -135,9 +135,11 @@ pub struct HeadData {
     pub cpu_peak: Option<String>,
     pub load: Option<LoadText>,
     pub cores: Vec<f32>,
-    pub split_after: Option<usize>,
+    /// What the pointer says about each of `cores`.
+    pub core_names: Vec<String>,
+    /// "now" or the chosen time.
+    pub cores_time: String,
     pub cores_busy: bool,
-    pub core_kinds: Option<String>,
     pub graphics: Option<(String, Graph)>,
     pub hottest: Option<(String, Graph)>,
     pub sensors_tip: String,
@@ -311,16 +313,12 @@ impl Sheet<'_> {
                 start.get_or_insert(column);
             } else if let Some(first) = start.take() {
                 let (from, to) = (edge(first), edge(column));
-                if to.saturating_sub(from) >= GAP_SECONDS {
-                    let msg = if from < oldest {
-                        Msg::MonitorNotRecorded
-                    } else {
-                        Msg::MonitorAsleep
-                    };
+                // Before the first recording the graph is simply empty.
+                if from >= oldest && to.saturating_sub(from) >= GAP_SECONDS {
                     gaps.push(GapLabel {
                         from: share_of(window, from),
                         to: share_of(window, to),
-                        text: self.lang.text(msg).to_owned(),
+                        text: self.lang.text(Msg::MonitorAsleep).to_owned(),
                     });
                 }
             }
@@ -540,25 +538,69 @@ impl Sheet<'_> {
         graph
     }
 
-    /// A strip below the cores; none where nothing was ever measured.
+    /// A strip below the cores; none where nothing was ever measured. `named` says above the
+    /// value what it is, where the strip has room for that.
     fn strip(
         &self,
         width: f32,
         metric: Metric,
-        floor: f32,
-        top: f32,
+        top: &str,
+        named: Option<&str>,
         word: impl Fn(f32) -> String,
     ) -> Option<Graph> {
-        // A strip has no scale, so the gutter counts as room for columns.
-        let frame = self.frame(width + SCALE_GUTTER);
-        let mut up = self.series(&frame, metric, top);
+        let frame = self.frame(width);
+        let up = self.series(&frame, metric, 100.0);
         up.columns.iter().flatten().next()?;
-        let raw = up.clone();
-        for column in up.columns.iter_mut().flatten() {
-            column.mean = (column.mean - floor).max(0.0);
-            column.peak = (column.peak - floor).max(0.0);
+        let heading = named
+            .filter(|name| estimated_width(name, font_size::SMALL) + 2.0 * spacing::M <= width);
+        let mut graph = self.graph(&frame, up.clone(), |column, _| {
+            word(Self::column_peak(&up, column))
+        });
+        if let Some(name) = heading {
+            for (text, column) in graph.hover.iter_mut().zip(&up.columns) {
+                if column.is_some() {
+                    *text = format!("{name}\n{text}");
+                }
+            }
         }
-        Some(self.graph(&frame, up, |column, _| self.worded(&raw, column, &word)))
+        graph.scale = Some(Scale {
+            top: top.to_owned(),
+            middle: String::new(),
+            zero: "0".to_owned(),
+        });
+        Some(graph)
+    }
+
+    /// What the pointer says about each core.
+    fn core_names(&self, values: &[f32], kinds: Option<CoreKinds>) -> Vec<String> {
+        values
+            .iter()
+            .enumerate()
+            .map(|(core, value)| {
+                let msg = match kinds {
+                    None => Msg::MonitorCoreUse,
+                    Some(split) => {
+                        let efficient = if split.efficient_first {
+                            core < split.efficient
+                        } else {
+                            core >= split.fast
+                        };
+                        if efficient {
+                            Msg::MonitorCoreEfficient
+                        } else {
+                            Msg::MonitorCoreFast
+                        }
+                    }
+                };
+                fill_template(
+                    self.lang.text(msg),
+                    &[
+                        ("{core}", &(core + 1).to_string()),
+                        ("{value}", &percent_or_dash(Some(*value))),
+                    ],
+                )
+            })
+            .collect()
     }
 
     fn memory_short_at(&self, at: u64) -> bool {
@@ -616,20 +658,6 @@ impl Sheet<'_> {
                 lang.text(Msg::MonitorCpuFacts),
                 &[("{brand}", &cpu.brand), ("{cores}", &cpu.cores.to_string())],
             ));
-            if let Some(kinds) = cpu.kinds {
-                data.split_after = Some(if kinds.efficient_first {
-                    kinds.efficient
-                } else {
-                    kinds.fast
-                });
-                data.core_kinds = Some(fill_template(
-                    lang.text(Msg::MonitorCoreKinds),
-                    &[
-                        ("{efficient}", &kinds.efficient.to_string()),
-                        ("{fast}", &kinds.fast.to_string()),
-                    ],
-                ));
-            }
         }
         if let Some(host) = &latest.host {
             if let Some(seconds) = host.uptime_seconds {
@@ -768,21 +796,29 @@ impl HeadData {
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(at, value)| sheet.peak_text(at, &wording::rate(value as u64, false, lang)));
 
+        let shown = looking.window(now);
+        let measured = |metric| recording.history.peak(metric, shown).is_some();
+        // A strip that stands alone fills the width of both.
+        let strip_width = if measured(Metric::Gpu) && measured(Metric::Hottest) {
+            room.strip
+        } else {
+            2.0 * room.strip + spacing::SECTION_GAP
+        };
+        let percent = |value: f32| percent_or_dash(Some(value));
         data.graphics = sheet
-            .strip(room.strip, Metric::Gpu, 0.0, 100.0, |value| {
-                percent_or_dash(Some(value))
-            })
+            .strip(strip_width, Metric::Gpu, "100 %", None, percent)
             .map(|graph| {
                 let value = percent_or_dash(sample.and_then(|seen| seen.gpu));
                 (value, graph)
             });
         let degrees = |value: f32| format!("{value:.0} \u{b0}C");
+        let sensor = lang.text(Msg::MonitorHottestSensor);
         data.hottest = sheet
             .strip(
-                room.strip,
+                strip_width,
                 Metric::Hottest,
-                TEMPERATURE_FLOOR,
-                TEMPERATURE_TOP,
+                "100 \u{b0}C",
+                Some(sensor),
                 degrees,
             )
             .map(|graph| {
@@ -801,6 +837,12 @@ impl HeadData {
                     .as_ref()
                     .map_or_else(Vec::new, |cpu| cpu.per_core.clone()),
             };
+            let kinds = snapshot.cpu.as_ref().and_then(|cpu| cpu.kinds);
+            data.core_names = sheet.core_names(&data.cores, kinds);
+            data.cores_time = looking.at.map_or_else(
+                || lang.text(Msg::MonitorNow).to_owned(),
+                |at| wording::clock(at, looking.span != Span::Day),
+            );
             if looking.at.is_none() {
                 let interfaces: Vec<String> = snapshot
                     .networks
@@ -821,7 +863,7 @@ impl HeadData {
                 data.sensors_tip = sensors
                     .iter()
                     .take(SENSORS_IN_TIP)
-                    .map(|sensor| format!("{}  {}", sensor.label, degrees(sensor.celsius)))
+                    .map(|probe| format!("{}  {}", probe.label, degrees(probe.celsius)))
                     .collect::<Vec<_>>()
                     .join("\n");
             }

@@ -22735,6 +22735,12 @@
       "de": "{count} beendete Prozesse nicht aufgeräumt"
     },
     {
+      "key": "monitor.zombies_left_short",
+      "context": "Short form of monitor.zombies_left for a narrow column beside a program name",
+      "en": "{count} ended processes",
+      "de": "{count} beendete Prozesse"
+    },
+    {
       "key": "monitor.zombies_restart",
       "context": "Follows monitor.zombies_left below the list, as its own sentence: what helps",
       "en": "Restarting the program clears them away.",
@@ -22747,10 +22753,29 @@
       "de": "Kerne"
     },
     {
-      "key": "monitor.core_kinds",
-      "context": "Dim text beside \"Cores\": how many slow and fast ones there are",
-      "en": "{efficient} efficient · {fast} fast",
-      "de": "{efficient} sparsame · {fast} schnelle"
+      "key": "monitor.core_use",
+      "context": "Tooltip of one processor core; core is its number, value its use in percent",
+      "en": "Core {core}: {value}",
+      "de": "Kern {core}: {value}"
+    },
+    {
+      "key": "monitor.core_efficient",
+      "context": "Tooltip of one slow, power saving processor core; core is its number, value its use in percent",
+      "en": "Core {core}, efficient: {value}",
+      "de": "Kern {core}, sparsam: {value}"
+    },
+    {
+      "key": "monitor.core_fast",
+      "context": "Tooltip of one fast processor core; core is its number, value its use in percent",
+      "en": "Core {core}, fast: {value}",
+      "de": "Kern {core}, schnell: {value}"
+    },
+    {
+      "key": "monitor.hottest_sensor",
+      "context": "Tooltip of the temperature graph, on a line above the time and the degrees",
+      "en": "hottest sensor:",
+      "de": "heißester Messfühler:"
+    } sparsame · {fast} schnelle"
     },
     {
       "key": "monitor.graphics",
@@ -22760,9 +22785,9 @@
     },
     {
       "key": "monitor.hottest",
-      "context": "Label before the temperature of the hottest sensor",
-      "en": "Hottest spot",
-      "de": "Wärmste Stelle"
+      "context": "Label before the temperature of the hottest sensor, above a small graph of it",
+      "en": "Temperature",
+      "de": "Temperatur"
     },
     {
       "key": "monitor.memory",
@@ -22857,8 +22882,8 @@
     {
       "key": "monitor.unlisted_cpu",
       "context": "Beside the number of processes, macOS only: share of the processor used by system processes the system gives no details of. Placeholder is like 21 %.",
-      "en": "another {percent} in system processes macOS does not break down",
-      "de": "weitere {percent} bei Systemprozessen, die macOS nicht aufschlüsselt"
+      "en": "another {percent}: system processes and short-lived ones",
+      "de": "weitere {percent}: Systemprozesse und Kurzläufer"
     },
     {
       "key": "monitor.unlisted_cpu_elsewhere",

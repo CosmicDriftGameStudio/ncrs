@@ -14,7 +14,6 @@ const FOOT_GREEN: f32 = 0.62;
 const FOOT_BLUE: f32 = 0.81;
 /// How much of the text color the top of a calm graph takes.
 const CALM_TOP_SHARE: f32 = 0.7;
-const EMPTY_CORE_SHARE: f32 = 0.25;
 const GRID_SHARE: f32 = 0.3;
 const BASELINE_SHARE: f32 = 0.9;
 /// Below this ratio the lilac is lost on the cursor fill and the cursor ink is taken instead.
@@ -40,11 +39,6 @@ pub fn ramp(palette: &Palette, busy: bool) -> Vec<(f32, Color)> {
         let top = mix(palette.text, purple, CALM_TOP_SHARE);
         vec![(0.0, foot), (0.45, purple), (1.0, top)]
     }
-}
-
-/// The part of a core bar that is not in use.
-pub fn empty_core(palette: &Palette, ground: Color) -> Color {
-    mix(palette.dim_text, ground, EMPTY_CORE_SHARE)
 }
 
 pub fn grid_line(palette: &Palette, ground: Color) -> Color {

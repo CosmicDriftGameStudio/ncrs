@@ -181,7 +181,7 @@ impl State {
                     .map_or(0, |at| ctx.now.saturating_duration_since(at).as_secs());
                 self.head.cpu.walk = self
                     .walk_clock
-                    .tick(now, since_open, ctx.now)
+                    .tick(now, since_open, ctx.now, &self.head.cpu.up.columns)
                     .filter(|_| facts.playful);
             }
         }

@@ -584,3 +584,19 @@ fn a_small_window_matches_its_picture() {
 fn the_app_store_page_matches_its_picture() {
     matches_image(&opened(DRAFT), DRAFT, "monitor-store");
 }
+
+/// The size of the window the columns once cut their words in.
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn a_medium_window_matches_its_picture() {
+    let window = Size::new(1372.0, 925.0);
+    let mut state = opened(window);
+    state.list.unlisted = Some(35);
+    for row in state.list.rows.iter_mut().skip(1).take(1) {
+        row.about.zombies_left = Some(41);
+    }
+    if let Some(detail) = &mut state.list.detail {
+        detail.growth = crate::program_history::Growth::By(100 * MB as i64);
+    }
+    matches_image(&state, window, "monitor-medium");
+}
