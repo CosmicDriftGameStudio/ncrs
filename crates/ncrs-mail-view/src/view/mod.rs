@@ -414,18 +414,15 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
             },
             note: None,
             list: None,
-            cancel: ConfirmButton {
-                label: ctx.lang.text(Msg::DialogCancel),
-                key: Some(ESCAPE_KEY.to_owned()),
-            },
-            confirm: ConfirmButton {
-                label: ctx.lang.text(if cfg!(target_os = "windows") {
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            confirm: ConfirmButton::new(
+                ctx.lang.text(if cfg!(target_os = "windows") {
                     Msg::DeleteConfirmTrashWindows
                 } else {
                     Msg::DeleteConfirmTrash
                 }),
-                key: None,
-            },
+                None,
+            ),
             tone: Tone::Danger,
             focus: ask.focus,
             on_cancel: Message::ConfirmCancel,
@@ -711,14 +708,8 @@ fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Elem
             ),
             note: None,
             list: None,
-            cancel: ConfirmButton {
-                label: ctx.lang.text(Msg::DialogCancel),
-                key: Some(ESCAPE_KEY.to_owned()),
-            },
-            confirm: ConfirmButton {
-                label: ctx.lang.text(Msg::MailViewSaveConfirm),
-                key: None,
-            },
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewSaveConfirm), None),
             tone: Tone::Primary,
             focus: ask.focus,
             on_cancel: Message::ConfirmCancel,

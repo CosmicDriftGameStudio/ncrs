@@ -338,7 +338,7 @@ impl Dialog {
         match self {
             Self::Ask(_, buttons) => Some(buttons),
             Self::Cleanup(dialog) => match &mut dialog.phase {
-                Phase::Asking(asking) => Some(&mut asking.buttons),
+                Phase::Asking(buttons) => Some(buttons),
                 Phase::Fetching | Phase::Ready | Phase::Deleting | Phase::Done => None,
             },
             Self::Rename(_) | Self::Tag(_) | Self::Credential(_) => None,

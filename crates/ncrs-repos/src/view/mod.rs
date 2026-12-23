@@ -1,116 +1,153 @@
 //! The Repos tab: head, bulk bar, result banner, grouped list, log and status bar.
 
 mod cleanup_pane;
-mod cleanup_question;
 mod clone;
 mod credential;
 mod head;
 mod list;
 mod log;
 
-use iced::widget::{column, container, row, stack, Space};
+use iced::widget::{column, row, Space};
 use iced::{Element, Length};
+use ncrs_git::CleanupPlan;
 use ncrs_i18n::{fill_template, Msg};
+use ncrs_ui_kit::cleanup_question::{cleanup_question, CleanupNumbers};
+use ncrs_ui_kit::format::menu_key_label;
 use ncrs_ui_kit::kit::scrim;
-use ncrs_ui_kit::page::list_page::{PageMessage, RowMenu};
+use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
+use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::popup_menu::{
-    menu_rows_height, popup_at_row, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
-    POPUP_MENU_WIDTH,
-};
-use ncrs_ui_kit::row_scroll::PAGE_ID;
-use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
+use ncrs_ui_kit::splitter::{handle, with_split_layer};
 use ncrs_ui_kit::theme::spacing;
 
-use crate::cleanup::Phase;
+use crate::cleanup::{CleanupMessage, Phase};
 use crate::ctx::ViewCtx;
 use crate::message::{Message, Ui};
 use crate::panes::{tab_stops, Area, Layout, Split};
+use crate::shortcuts::Shortcut;
 use crate::state::State;
-use crate::view::cleanup_question::cleanup_question;
-
-/// Where the menu opens horizontally; its height follows the row of the cursor.
-const MENU_X: f32 = 280.0;
 
 /// The title of the tab.
 pub fn tab_title(ctx: ViewCtx<'_>) -> String {
     ctx.lang.text(Msg::ReposTitle).to_owned()
 }
 
-/// The menu of a row as the menu of the file panels draws it: groups with a line between them,
-/// what destroys something last.
-fn menu_rows(menu: &RowMenu<Message>, ctx: ViewCtx<'_>) -> Vec<MenuRow<Message>> {
-    let mut rows = Vec::new();
-    let mut at = 0;
-    for group in menu.groups() {
-        if !rows.is_empty() {
-            rows.push(MenuRow::Separator);
-        }
-        for item in group {
-            let on = |heard| item.message.is_some().then_some(Message::Page(heard));
-            let entry = PopupEntry {
-                label: ctx.lang.text(item.label).to_owned(),
-                key: Some(item.key.clone()).filter(|key| !key.is_empty()),
-                is_selected: at == menu.cursor(),
-                on_press: on(PageMessage::MenuPressed(at)),
-                on_hover: on(PageMessage::MenuHovered(at)),
-            };
-            rows.push(if item.is_danger {
-                MenuRow::Danger(entry)
-            } else {
-                MenuRow::Entry(entry)
-            });
-            at += 1;
-        }
-    }
-    rows
-}
-
-/// The menu under its row, once the place of the row is known.
-fn menu_layer<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let menu = state.page.menu()?;
-    let row = menu.row()?;
-    let rows = menu_rows(menu, ctx);
-    let height = menu_rows_height(&rows);
-    let origin = popup_at_row(row.y, row.height, ctx.window.height, MENU_X, height);
-    Some(popup_layer(
-        popup_menu_rows(rows, POPUP_MENU_WIDTH, origin, ctx.palette),
-        Some(Message::Page(PageMessage::MenuClosed)),
-        RightPress::Dismiss,
+/// The question before the clean-up of the pane deletes.
+fn question<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    let cleanup = state.cleanup.as_ref()?;
+    let focus = cleanup.question?.focus();
+    let plans: Vec<CleanupPlan> = cleanup
+        .order
+        .iter()
+        .filter_map(|repo| cleanup.plan_for(repo))
+        .collect();
+    let goes = CleanupNumbers {
+        repos: plans.len(),
+        branches: plans.iter().map(|plan| plan.branches.len()).sum(),
+        worktrees: plans.iter().map(|plan| plan.worktrees.len()).sum(),
+        on_server: if cleanup.delete_remote {
+            cleanup.remote_candidates().0
+        } else {
+            0
+        },
+    };
+    let answer = |is_yes| Message::Ui(Ui::Cleanup(CleanupMessage::Answered(is_yes)));
+    Some(cleanup_question(
+        goes,
+        focus,
+        answer,
+        ctx.window,
+        ctx.lang,
+        ctx.palette,
     ))
 }
 
+/// What Escape does while the list or the clean-up pane has the keys.
+fn escape_hint(state: &State) -> Option<Msg> {
+    if !state.filter().is_empty() {
+        return Some(Msg::SpaceKeyBack);
+    }
+    match &state.cleanup {
+        Some(cleanup) if cleanup.phase == Phase::Deleting => None,
+        None if state.run().is_some() => Some(Msg::SpaceKeyCloseResult),
+        Some(_) | None => Some(Msg::SplitterEscapeCloses),
+    }
+}
+
+/// The keys of the list, or of the clean-up pane while it has them.
+fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
+    let fixed = |key: &str, does| Some((key.to_owned(), does));
+    let own = |shortcut, does| Some((ctx.keys.label(shortcut), does));
+    let space = ctx.lang.text(Msg::SpaceKeyNameSpace);
+    let choose = fixed("\u{2191}\u{2193}", Msg::SpaceKeyChoose);
+    let search = fixed("/", Msg::SpaceKeySearch);
+    let sides = "\u{2190}/\u{2192}";
+    let next_area = fixed("Tab", Msg::SpaceKeyNextArea).filter(|_| tab_stops(state).len() > 1);
+    let escape = escape_hint(state).and_then(|does| fixed("Esc", does));
+    let pane = state
+        .cleanup
+        .as_ref()
+        .filter(|_| state.has_keys(Area::Cleanup));
+    let hints = if let Some(cleanup) = pane {
+        let is_ready = cleanup.phase == Phase::Ready;
+        let deletes = is_ready && cleanup.ticked().0 > 0;
+        vec![
+            choose,
+            fixed(space, Msg::SpaceKeyToggle).filter(|_| is_ready),
+            own(Shortcut::SelectAll, Msg::ReposKeyAll).filter(|_| is_ready),
+            fixed(sides, Msg::ReposKeyFold),
+            next_area,
+            fixed("\u{21b5}", Msg::SpaceKeyDeleteSafe).filter(|_| deletes),
+            escape,
+        ]
+    } else if state.groups().is_empty() {
+        vec![search, next_area, escape]
+    } else {
+        vec![
+            choose,
+            fixed(space, Msg::SpaceKeyToggle),
+            fixed(sides, Msg::SpaceKeyFold),
+            fixed("\u{21b5}", Msg::MonitorHintKeyOpen),
+            own(Shortcut::Favourite, Msg::ReposToggleFavourite),
+            search,
+            fixed(menu_key_label(), Msg::ReposKeyMenu),
+            next_area,
+            escape,
+        ]
+    };
+    hints
+        .into_iter()
+        .flatten()
+        .filter(|(key, _)| !key.is_empty())
+        .collect()
+}
+
 fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let progress;
-    let bar_hint = state.focus.bar(&tab_stops(state)).map(|(_, axis, _)| {
+    let bar = state.focus.bar(&tab_stops(state)).map(|(_, axis, _)| axis);
+    let over_the_list = keys_over_the_list(state.key_mode(), bar, ctx.lang);
+    let is_list_alone = over_the_list.is_none() && state.cleanup.is_none();
+    let running = state
+        .run()
+        .filter(|run| is_list_alone && !run.is_finished());
+    let progress = running.map(|run| {
         fill_template(
-            ctx.lang.text(match axis {
-                Axis::Columns => Msg::SplitterStatus,
-                Axis::Rows => Msg::SplitterStatusRows,
-            }),
-            &[("{escape}", ctx.lang.text(Msg::SplitterEscapeBack))],
-        )
-    });
-    let line = if let Some(failure) = state.failure() {
-        PageStatusLine::Failure(failure)
-    } else if let Some(hint) = bar_hint.as_deref() {
-        PageStatusLine::Hint(hint)
-    } else if state.cleanup.is_some() {
-        PageStatusLine::Hint(ctx.lang.text(Msg::ReposCleanupHint))
-    } else if let Some(run) = state.run().filter(|run| !run.is_finished()) {
-        progress = fill_template(
             ctx.lang.text(Msg::ReposRunProgress),
             &[
                 ("{done}", &run.done().to_string()),
                 ("{total}", &run.targets().len().to_string()),
                 ("{running}", &run.running().to_string()),
             ],
-        );
-        PageStatusLine::Hint(&progress)
-    } else if state.run().is_some() {
-        PageStatusLine::Hint(ctx.lang.text(Msg::ReposRunHint))
-    } else {
-        PageStatusLine::Hint(ctx.lang.text(Msg::ReposHint))
+        )
+    });
+    let hints = over_the_list.unwrap_or_else(|| area_keys(state, ctx));
+    let keys: Vec<(&str, &str)> = hints
+        .iter()
+        .map(|(key, does)| (key.as_str(), ctx.lang.text(*does)))
+        .collect();
+    let line = match (state.failure(), progress.as_deref()) {
+        (Some(failure), _) => PageStatusLine::Failure(failure),
+        (None, Some(done)) => PageStatusLine::Hint(done),
+        (None, None) => PageStatusLine::Keys(&keys),
     };
     let right = state
         .cleanup
@@ -184,8 +221,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     }
     let filled_page = page.width(Length::Fill).height(Length::Fill);
     let full_page = column![filled_page, status_bar(state, ctx)].height(Length::Fill);
-    // The page stays the first layer whatever lies over it, so the list keeps
-    // its scroll when a menu or a dialog opens.
     let columns_layer = with_split_layer(
         full_page,
         &state.split,
@@ -202,15 +237,20 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang,
         palette,
     );
-    let mut layers = stack![container(layered).id(PAGE_ID)];
+    let mut layers = with_row_menu(
+        layered,
+        &state.page,
+        Message::Page,
+        ctx.window,
+        ctx.lang,
+        palette,
+    );
     if let Some(ask) = &state.credential {
         layers = layers.push(scrim(credential::dialog(ask, ctx)));
     } else if let Some(draft) = state.clone_draft() {
         layers = layers.push(scrim(clone::dialog(draft, ctx)));
-    } else if let Some(question) = cleanup_question(state, ctx) {
+    } else if let Some(question) = question(state, ctx) {
         layers = layers.push(scrim(question));
-    } else if let Some(menu) = menu_layer(state, ctx) {
-        layers = layers.push(menu);
     }
     layers.into()
 }

@@ -17791,6 +17791,48 @@
       "de": "zurück zur Liste"
     },
     {
+      "key": "splitter.key_height",
+      "context": "After the key cap with the up and down arrows in the status bar while a handle between two panes above each other has the keyboard.",
+      "en": "height",
+      "de": "Höhe"
+    },
+    {
+      "key": "splitter.key_default_height",
+      "context": "After the key cap Home in the status bar while a handle between two panes above each other has the keyboard: the lower pane goes back to its usual height.",
+      "en": "default height",
+      "de": "Standardhöhe"
+    },
+    {
+      "key": "page.key_name_home",
+      "context": "Name of the Home key on the key cap in the status bar of a page. Keep it as it is on the keyboard.",
+      "en": "Home",
+      "de": "Pos1"
+    },
+    {
+      "key": "page.key_name_end",
+      "context": "Name of the End key on the key cap in the status bar of a page. Keep it as it is on the keyboard.",
+      "en": "End",
+      "de": "Ende"
+    },
+    {
+      "key": "page.key_first",
+      "context": "After the key cap Home in the status bar of a page while a context menu is open: goes to the first entry.",
+      "en": "first",
+      "de": "erster"
+    },
+    {
+      "key": "page.key_last",
+      "context": "After the key cap End in the status bar of a page while a context menu is open: goes to the last entry.",
+      "en": "last",
+      "de": "letzter"
+    },
+    {
+      "key": "page.key_run",
+      "context": "Verb after the Enter key cap in the status bar of a page while a context menu is open: runs the entry of the cursor.",
+      "en": "run",
+      "de": "ausführen"
+    },
+    {
       "key": "splitter.width",
       "context": "Small label near the handle while a pane's width or height is dragged. {width} is the width or height in pixels. Keep px.",
       "en": "{width} px",
@@ -18349,6 +18391,24 @@
       "de": "Noch keine Repositories. Lege in den Einstellungen unter Git einen Projektordner fest oder füge eins von Hand hinzu."
     },
     {
+      "key": "repos.empty_scanning",
+      "context": "Text in the empty Repos list while the search for repositories runs and has found none so far.",
+      "en": "Searching… What is found appears here right away.",
+      "de": "Suche läuft… Was gefunden wird, steht gleich hier."
+    },
+    {
+      "key": "repos.empty_filter",
+      "context": "Text in the Repos list when no repository matches the filter. {filter} is the text typed in the filter field.",
+      "en": "No repository matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Kein Repository passt zu „{filter}“. Ohne Filter siehst du wieder alle."
+    },
+    {
+      "key": "repos.empty_no_action",
+      "context": "Text in the Repos list when the tick box repos.only_needs_action is on and no repository is behind, ahead or changed. {switch} is the label of that tick box.",
+      "en": "No repository needs action. Without the tick at \"{switch}\" you see all of them.",
+      "de": "Kein Repository hat eine offene Aufgabe. Ohne den Haken „{switch}“ siehst du alle."
+    },
+    {
       "key": "repos.folder_gone",
       "context": "Result of a bulk action for a repository whose folder does not exist any more.",
       "en": "Folder is gone",
@@ -18415,22 +18475,28 @@
       "de": "nie"
     },
     {
-      "key": "repos.hint",
-      "context": "Hint in the status bar of the Repos tab: nothing runs until a button of the bulk actions is pressed.",
-      "en": "Nothing is changed until you press an action. Space ticks, * marks a favorite.",
-      "de": "Nichts wird geändert, bis du eine Aktion drückst. Leertaste wählt, * markiert einen Favoriten."
-    },
-    {
-      "key": "repos.run_hint",
-      "context": "Hint in the status bar of the Repos tab after a bulk action ended: Escape closes the result.",
-      "en": "Esc closes the result.",
-      "de": "Esc schließt das Ergebnis."
-    },
-    {
       "key": "repos.run_progress",
       "context": "Status bar of the Repos tab while a bulk action runs: how many repositories are done and how many run now.",
       "en": "{done} of {total} done · {running} running",
       "de": "{done} von {total} fertig · {running} laufen"
+    },
+    {
+      "key": "repos.key_menu",
+      "context": "After the key cap of the Option or Alt key in the status bar of the Repos tab: a tap on that key alone opens the menu of the row.",
+      "en": "tap: menu",
+      "de": "antippen: Menü"
+    },
+    {
+      "key": "repos.key_all",
+      "context": "After the key cap of \"select all\" in the status bar of the Repos tab while the clean-up pane has the keyboard: ticks every branch and worktree.",
+      "en": "all on",
+      "de": "alle an"
+    },
+    {
+      "key": "repos.key_fold",
+      "context": "After the key cap with the left and right arrows in the status bar of the Repos tab while the clean-up pane has the keyboard: closes and opens the entries of a repository.",
+      "en": "repo closed/open",
+      "de": "Repo zu/auf"
     },
     {
       "key": "repos.log_title",
@@ -19031,12 +19097,6 @@
       "context": "Right side of the status bar while the clean-up pane of the Repos tab is open: how many of the offered entries are ticked.",
       "en": "{chosen} of {count} chosen for deletion",
       "de": "{chosen} von {count} zum Löschen gewählt"
-    },
-    {
-      "key": "repos.cleanup_hint",
-      "context": "Status bar hint while the clean-up pane of the Repos tab is open: the keys that work in it.",
-      "en": "Up/Down choose · Space tick · Left/Right shut/open repo · Tab list/clean-up · Enter deletes · Esc closes",
-      "de": "Hoch/Runter wählen · Leertaste Haken · Links/Rechts Repo zu/auf · Tab Liste/Aufräumen · Enter löscht · Esc schließt"
     },
     {
       "key": "repos.cleanup_row_deleted",

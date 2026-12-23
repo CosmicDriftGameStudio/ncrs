@@ -404,9 +404,7 @@ fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
             state.focus.go_to(Area::List);
             list(state, PageMessage::Key(key), ctx)
         }
-        _ if state.has_keys(Area::Cleanup) => {
-            quiet(cleanup::pane(state, PageMessage::Key(key), ctx))
-        }
+        _ if state.has_keys(Area::Cleanup) => quiet(cleanup::pane(state, PageMessage::Key(key))),
         _ => list(state, PageMessage::Key(key), ctx),
     }
 }
@@ -580,7 +578,7 @@ fn routed(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             if incoming.goes_to_the_list() {
                 state.focus.go_to(Area::Cleanup);
             }
-            quiet(cleanup::pane(state, incoming, ctx))
+            quiet(cleanup::pane(state, incoming))
         }
         Message::Split(incoming) => column_split(state, incoming, ctx),
         Message::PaneSplit(incoming) => pane_split(state, incoming, ctx),

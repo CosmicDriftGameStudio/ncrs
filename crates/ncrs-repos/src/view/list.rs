@@ -3,22 +3,22 @@
 
 use std::path::Path;
 
-use iced::widget::{column, container, mouse_area, sensor};
-use iced::{Element, Length, Padding};
-use ncrs_i18n::{fill_template, Msg};
+use iced::widget::{column, container, mouse_area};
+use iced::{Color, Element, Length, Padding};
+use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
-use ncrs_ui_kit::git_state::{outcome_mark, outcome_mark_inked};
+use ncrs_ui_kit::git_state::outcome_mark_inked;
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::page::list_page::PageMessage;
-use ncrs_ui_kit::page_scroll::page_scroll_floating;
+use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::repo_row::{
     path_tail, repo_changes, repo_header_titled, repo_row, repo_standing, BranchTag, RepoColumn,
     RepoColumns, RepoRow,
 };
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
+use ncrs_ui_kit::theme::git::filled_row_ink;
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
@@ -26,7 +26,7 @@ use crate::message::{Message, Ui};
 use crate::panes::{Area, Layout};
 use crate::resize::{pane_of, shown_widths};
 use crate::rows::{name_of, Group, GroupKey, RepoStop, Row, RowKind};
-use crate::state::{State, LIST_ID};
+use crate::state::State;
 use crate::summary::Reading;
 
 /// The widest a location gets before its start is cut.
@@ -89,18 +89,16 @@ fn fetched_text(reading: Option<&Reading>, ctx: ViewCtx<'_>) -> String {
 }
 
 fn result_cell<'a>(
-    cursor: bool,
+    on_fill: Option<Color>,
     path: &Path,
     state: &'a State,
     ctx: ViewCtx<'a>,
 ) -> Option<Element<'a, Message>> {
     let outcome = state.run()?.result(path)?;
     // The cell is as wide as the "Cleanable" column; what git said is in the log.
-    Some(if cursor {
-        outcome_mark_inked(outcome.kind(), ctx.lang, ctx.palette.cursor_text)
-    } else {
-        outcome_mark(outcome.kind(), ctx.lang, ctx.palette)
-    })
+    let kind = outcome.kind();
+    let ink = on_fill.unwrap_or_else(|| kind.color(ctx.palette));
+    Some(outcome_mark_inked(kind, ctx.lang, ink))
 }
 
 fn one_row<'a>(
@@ -139,12 +137,10 @@ fn one_row<'a>(
     };
     let stop = RepoStop::Row(path.clone());
     let is_cursor = cursor == Some(&stop);
-    let note_ink = if is_cursor {
-        ctx.palette.cursor_text
-    } else {
-        ctx.palette.text
-    };
-    let result = result_cell(is_cursor, &row.owner, state, ctx).filter(|_| !is_worktree);
+    let is_marked = !is_worktree && state.is_marked(&path);
+    let on_fill = filled_row_ink(ctx.palette, is_cursor, is_marked);
+    let note_ink = on_fill.unwrap_or(ctx.palette.text);
+    let result = result_cell(on_fill, &row.owner, state, ctx).filter(|_| !is_worktree);
     let actions = if result.is_some() {
         result
     } else if let Some(count) =
@@ -173,7 +169,7 @@ fn one_row<'a>(
             fetched_text(reading, ctx)
         },
         favourite: !is_worktree && state.store().is_favourite(&path),
-        checked: !is_worktree && state.is_marked(&path),
+        checked: is_marked,
         cursor: is_cursor,
         worktree: is_worktree,
         unreachable,
@@ -183,12 +179,7 @@ fn one_row<'a>(
         actions,
     };
     let built = repo_row(item, columns(state, ctx), ctx.lang, ctx.palette);
-    let framed = if is_cursor {
-        container(built).id(FOCUSED_ROW_ID).into()
-    } else {
-        built
-    };
-    mouse_area(framed)
+    mouse_area(list_row(built, is_cursor))
         .on_press(Message::Page(PageMessage::Pressed(stop.clone())))
         .on_right_press(Message::Page(PageMessage::MenuAt(stop.clone())))
         .on_double_click(Message::Page(PageMessage::Opened(stop)))
@@ -214,11 +205,7 @@ fn group_view<'a>(
         },
         ctx.palette,
     );
-    let mut body = column![if has_focus {
-        container(head).id(FOCUSED_ROW_ID).into()
-    } else {
-        head
-    }];
+    let mut body = column![list_row(head, has_focus)];
     for row in &group.rows {
         body = body.push(one_row(row, state, cursor, ctx));
     }
@@ -236,6 +223,22 @@ fn all_checked(state: &State) -> Check {
         0 => Check::Off,
         count if count >= repos => Check::On,
         _ => Check::Mixed,
+    }
+}
+
+/// Why the list is empty, and what brings the repositories back.
+fn empty_text(state: &State, lang: Language) -> String {
+    let has_repos = !state.store().repos.is_empty();
+    let filled = |text, slot, value| fill_template(lang.text(text), &[(slot, value)]);
+    if has_repos && !state.filter().is_empty() {
+        filled(Msg::ReposEmptyFilter, "{filter}", state.filter())
+    } else if has_repos && state.only_needing_action() {
+        let switch = lang.text(Msg::ReposOnlyNeedsAction);
+        filled(Msg::ReposEmptyNoAction, "{switch}", switch)
+    } else if state.is_scanning() {
+        lang.text(Msg::ReposEmptyScanning).to_owned()
+    } else {
+        lang.text(Msg::ReposEmpty).to_owned()
     }
 }
 
@@ -271,7 +274,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .map(|stop| &stop.key);
     let body: Element<'a, Message> = if groups.is_empty() {
         container(page_line(
-            ctx.lang.text(Msg::ReposEmpty),
+            empty_text(state, ctx.lang),
             font_size::BODY,
             ctx.palette.dim_text,
         ))
@@ -288,13 +291,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     };
     column![
         header,
-        sensor(page_scroll_floating(
-            LIST_ID,
+        scrolling_list(
+            &state.page,
             body,
             Padding::from([0.0, spacing::PAGE_INSET]),
-        ))
-        .on_show(|room| Message::Page(PageMessage::Sized(room)))
-        .on_resize(|room| Message::Page(PageMessage::Sized(room))),
+            Message::Page
+        ),
         footnote(is_run, state, ctx),
     ]
     .height(Length::Fill)

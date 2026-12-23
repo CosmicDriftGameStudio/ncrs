@@ -12,7 +12,7 @@ use ncrs_git::{
     CleanupBranch, CleanupList, CleanupPlan, CleanupReason, CleanupReport, CleanupTarget,
     UndoRecord, UndoSummary,
 };
-use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_i18n::Msg;
 use ncrs_ui_kit::kit::{Check, Tone};
 use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::page::list_model::Stop;
@@ -31,7 +31,7 @@ use crate::summary::Reading;
 use crate::update::{enqueue_read, pump_reads, Outcome};
 
 /// The id of the scrollable around the entries of the pane.
-pub const CLEANUP_LIST_ID: &str = "repos-cleanup-list";
+const CLEANUP_LIST_ID: &str = "repos-cleanup-list";
 
 /// What can be ticked: a worktree (its branch goes with it) or a branch.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -146,8 +146,6 @@ pub struct Cleanup {
     pub page: ListPage<Line, Message>,
     /// Whether what is ticked is to be deleted, asked in a dialog.
     pub question: Option<Question>,
-    /// The label of the red button of the question, with the numbers it was asked with.
-    pub confirm_label: String,
     /// The Keep section shows its text.
     pub keep_open: bool,
     pub delete_remote: bool,
@@ -198,7 +196,6 @@ impl Cleanup {
             phase,
             page: ListPage::new(CLEANUP_LIST_ID, size::CHECK_ROW),
             question: None,
-            confirm_label: String::new(),
             keep_open: false,
             delete_remote: false,
             fetched_at: None,
@@ -689,24 +686,10 @@ fn undone(
 }
 
 /// Enter on any line and the button: the question, if anything is ticked.
-fn ask(cleanup: &mut Cleanup, lang: Language) {
-    let (entries, repos) = cleanup.ticked();
-    if cleanup.phase != Phase::Ready || entries == 0 {
-        return;
+fn ask(cleanup: &mut Cleanup) {
+    if cleanup.phase == Phase::Ready && cleanup.ticked().0 > 0 {
+        cleanup.question = Some(Question::new(Tone::Danger));
     }
-    let label = if repos == 1 {
-        Msg::GitViewCleanupConfirm
-    } else {
-        Msg::ReposCleanupConfirm
-    };
-    cleanup.confirm_label = fill_template(
-        lang.text(label),
-        &[
-            ("{count}", &entries.to_string()),
-            ("{repos}", &repos.to_string()),
-        ],
-    );
-    cleanup.question = Some(Question::new(Tone::Danger));
 }
 
 fn answered(state: &mut State, is_yes: bool, ctx: &Ctx) -> Outcome {
@@ -753,12 +736,12 @@ fn for_the_page(message: PageMessage<Line>, phase: Phase) -> Option<PageMessage<
 }
 
 /// The keys and the pointer in the pane.
-pub fn pane(state: &mut State, message: PageMessage<Line>, ctx: &Ctx) -> Task<Message> {
+pub fn pane(state: &mut State, message: PageMessage<Line>) -> Task<Message> {
     let Some(cleanup) = state.cleanup.as_mut() else {
         return Task::none();
     };
     if message == PageMessage::Key(PageKey::Enter) {
-        ask(cleanup, ctx.lang);
+        ask(cleanup);
         return Task::none();
     }
     let Some(heard) = for_the_page(message, cleanup.phase) else {
@@ -823,7 +806,7 @@ pub fn update(state: &mut State, message: CleanupMessage, ctx: &Ctx) -> Outcome 
         }
         CleanupMessage::Ask => {
             if let Some(cleanup) = state.cleanup.as_mut() {
-                ask(cleanup, ctx.lang);
+                ask(cleanup);
             }
         }
     }

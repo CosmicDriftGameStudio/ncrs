@@ -18,13 +18,13 @@ pub enum DraftFocus {
     Cancel,
 }
 
-pub struct DraftDialog<'a, M> {
+pub struct DraftDialog<M> {
     pub title: String,
     pub body: String,
     /// Without it the dialog only asks whether to throw the mail away.
-    pub keep: Option<ConfirmButton<'a>>,
-    pub discard: ConfirmButton<'a>,
-    pub cancel: ConfirmButton<'a>,
+    pub keep: Option<ConfirmButton>,
+    pub discard: ConfirmButton,
+    pub cancel: ConfirmButton,
     pub focus: DraftFocus,
     pub on_keep: M,
     pub on_discard: M,
@@ -34,7 +34,7 @@ pub struct DraftDialog<'a, M> {
     pub hint: Option<String>,
 }
 
-impl<M> std::fmt::Debug for DraftDialog<'_, M> {
+impl<M> std::fmt::Debug for DraftDialog<M> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DraftDialog")
             .field("title", &self.title)
@@ -43,7 +43,7 @@ impl<M> std::fmt::Debug for DraftDialog<'_, M> {
 }
 
 pub fn draft_dialog<'a, M: Clone + 'a>(
-    dialog: DraftDialog<'a, M>,
+    dialog: DraftDialog<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let mut buttons: Vec<Element<'a, M>> = Vec::new();

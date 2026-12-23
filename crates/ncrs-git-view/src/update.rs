@@ -298,7 +298,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::BlamePressed(_)
         | Message::BlameScrolled(_)
         | Message::FileMenu(_)) => file_views::handle(state, file, ctx),
-        Message::Cleanup(request) => crate::cleanup::update(state, request, ctx.lang),
+        Message::Cleanup(request) => crate::cleanup::update(state, request),
         Message::QuestionKey(key) => question_key(state, key, ctx),
         Message::ConfirmDialog if matches!(state.actions.dialog, Some(Dialog::Tag(_))) => {
             commit_menu::handle(state, Message::CreateTag, ctx)

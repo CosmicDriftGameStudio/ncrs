@@ -294,10 +294,20 @@ mod ui_tests {
         fixture.tick("ncrs");
         fixture.send(ui(Ui::Bulk(BulkAction::Fetch)));
         fixture.press("tab");
-        assert!(shows_text(
-            &fixture.state,
-            "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc back to the list"
-        ));
+        for text in ["⇧↑↓", "height", "default height", "to the list"] {
+            assert!(shows_text(&fixture.state, text), "{text}");
+        }
+    }
+
+    #[test]
+    fn the_status_bar_names_only_the_keys_that_work() {
+        let mut full = crowded();
+        assert!(shows_text(&full.state, "Favorite on/off"));
+        assert!(!shows_text(&full.state, "next area"));
+        full.page(PageMessage::Typed("wetter".to_owned()));
+        full.press("enter");
+        assert!(shows_text(&full.state, "search"));
+        assert!(!shows_text(&full.state, "Favorite on/off"));
     }
 
     #[test]
@@ -414,6 +424,68 @@ mod ui_tests {
         assert!(shows_text(&fixture.state, "Delete 48 in 6 repos?"));
         fixture.press("esc");
         assert!(!shows_text(&fixture.state, "Delete 48 in 6 repos?"));
+    }
+
+    #[test]
+    fn an_empty_list_says_why() {
+        let mut nothing_yet = fixture(&[], 0);
+        assert!(matches_picture(
+            &nothing_yet.state,
+            "tests/snapshots/repos-empty-nothing-yet"
+        ));
+        nothing_yet.ctx.settings.sources = vec![nothing_yet.dir.path().to_path_buf()];
+        nothing_yet.send(ui(Ui::ScanNow));
+        assert!(matches_picture(
+            &nothing_yet.state,
+            "tests/snapshots/repos-empty-scanning"
+        ));
+
+        let mut filtered = crowded();
+        filtered.page(PageMessage::Typed("wetter".to_owned()));
+        assert!(matches_picture(
+            &filtered.state,
+            "tests/snapshots/repos-empty-filter"
+        ));
+
+        let mut all_done = fixture(&NAMES, 5);
+        for name in NAMES {
+            all_done.reading(name, read(summary(0, 0, 0)));
+        }
+        all_done.send(ui(Ui::OnlyNeedingActionToggled));
+        assert!(matches_picture(
+            &all_done.state,
+            "tests/snapshots/repos-empty-no-action"
+        ));
+    }
+
+    #[test]
+    fn repos_filter_has_the_keys() {
+        let mut fixture = crowded();
+        fixture.press("/");
+        fixture.page(PageMessage::Typed("in".to_owned()));
+        assert!(matches_picture(
+            &fixture.state,
+            "tests/snapshots/repos-filter"
+        ));
+    }
+
+    #[test]
+    fn repos_bar_beside_the_cleanup_has_the_keys() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        fixture.press("shift+tab");
+        assert!(matches_picture(&fixture.state, "tests/snapshots/repos-bar"));
+    }
+
+    #[test]
+    fn repos_cleanup_question() {
+        let mut fixture = cleanup_fixture();
+        answer_reads(&mut fixture, 6);
+        fixture.press("enter");
+        assert!(matches_picture(
+            &fixture.state,
+            "tests/snapshots/repos-cleanup-question"
+        ));
     }
 
     #[test]

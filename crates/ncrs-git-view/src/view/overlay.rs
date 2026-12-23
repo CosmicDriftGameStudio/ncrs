@@ -404,14 +404,8 @@ pub(in crate::view) fn asking<'a>(
             body: asked.body,
             note: asked.note,
             list: asked.list,
-            cancel: ConfirmButton {
-                label: lang.text(Msg::GitViewDialogCancel),
-                key: Some(ESCAPE_KEY.to_owned()),
-            },
-            confirm: ConfirmButton {
-                label: asked.confirm,
-                key: None,
-            },
+            cancel: ConfirmButton::new(lang.text(Msg::GitViewDialogCancel), Some(ESCAPE_KEY)),
+            confirm: ConfirmButton::new(asked.confirm, None),
             tone: asked.tone,
             focus: buttons.focus(),
             on_cancel: Message::CloseDialog,
@@ -891,8 +885,12 @@ pub fn over<'a>(
                 page,
                 scrim(super::cleanup::cleanup_dialog(dialog, &state.name, ctx))
             ];
-            if let Phase::Asking(asking) = &dialog.phase {
-                layers = layers.push(scrim(super::cleanup::cleanup_question(dialog, asking, ctx)));
+            if let Phase::Asking(buttons) = &dialog.phase {
+                layers = layers.push(scrim(super::cleanup::question(
+                    dialog,
+                    buttons.focus(),
+                    ctx,
+                )));
             }
             return layers.into();
         }
