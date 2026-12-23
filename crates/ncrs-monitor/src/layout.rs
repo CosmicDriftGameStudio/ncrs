@@ -1,75 +1,127 @@
-//! The heights on the System page that the row count and the menu position
-//! are worked out from. The view gives these regions exactly these heights.
+//! The regions of the page in pixels. The view gives them exactly these sizes;
+//! the row count, the menu position and the data fetched for drawing are worked
+//! out from the same numbers.
 
+use iced::Size;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
-use ncrs_ui_kit::meter::{meter_height, DEFAULT_BAR_HEIGHT};
-use ncrs_ui_kit::theme::{font_size, size, spacing};
+use ncrs_ui_kit::theme::{size, spacing};
 
-/// iced's relative line height, the one the host line is set in.
-const LINE_HEIGHT_FACTOR: f32 = 1.3;
-const HOST_LINE: f32 = font_size::TITLE * LINE_HEIGHT_FACTOR;
-/// Between the host line and the meters.
-pub const TOP_GAP: f32 = spacing::XL;
-const TOP_PADDING: f32 = 2.0 * spacing::PAGE_INSET;
+use crate::head_data::HeadRoom;
+use crate::panes::{Layout, SavedPanes, Split};
+use crate::state::State;
+use crate::view::list;
 
-/// The top band before it is dragged: the host line, the meters with the usual
-/// bar and the padding, rounded up to whole pixels.
-pub const TOP_BAND_HEIGHT: f32 =
-    (TOP_PADDING + HOST_LINE + TOP_GAP + meter_height(DEFAULT_BAR_HEIGHT, true)).ceil();
-/// The least a top band can be: the meters' titles and bars and the padding.
-pub const TOP_BAND_MIN: f32 = (TOP_PADDING + meter_height(DEFAULT_BAR_HEIGHT, false)).ceil();
+/// App Store: the sandbox shows no other programs.
+pub const SANDBOXED: bool = cfg!(feature = "sandbox");
+pub const VERDICT_HEIGHT: f32 = 44.0;
+/// Heading, switch and filter above the table.
+pub const LIST_HEAD_HEIGHT: f32 = 28.0;
+/// The head of the list, the column header and four rows.
+pub const LIST_MIN: f32 = LIST_HEAD_HEIGHT + spacing::HEAD_GAP + 5.0 * ROW_HEIGHT;
+/// The detail when it is not more than its first line.
+pub const DETAIL_LINE: f32 = 36.0;
+/// A page lower than this under its head opens with the detail as one line.
+const DETAIL_OPENS_FROM: f32 = 480.0;
 
-/// What a top band of a given height shows: the host line and the detail line
-/// go first when it is lower than their lines need, and what is left over makes
-/// the bars taller, so nothing is cut off and no gap opens.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct TopBandContent {
-    pub host_line: bool,
-    pub detail_line: bool,
-    pub bar_height: f32,
+pub fn body_height(window_height: f32) -> f32 {
+    window_height - size::TITLE_BAR - size::STATUS_BAR
 }
 
-pub fn top_band_content(band: f32) -> TopBandContent {
-    let inner = band - TOP_PADDING;
-    let meters = |detail_line| meter_height(DEFAULT_BAR_HEIGHT, detail_line);
-    let (host_line, detail_line, used) = if inner >= HOST_LINE + TOP_GAP + meters(true) {
-        (true, true, HOST_LINE + TOP_GAP + meters(true))
-    } else if inner >= meters(true) {
-        (false, true, meters(true))
-    } else {
-        (false, false, meters(false))
-    };
-    TopBandContent {
-        host_line,
-        detail_line,
-        bar_height: DEFAULT_BAR_HEIGHT + (inner - used).max(0.0),
+#[derive(Debug, Clone, Copy)]
+pub struct Areas {
+    window: Size,
+    head: f32,
+    side: f32,
+    /// The height of the detail, when it is more than one line.
+    detail: Option<f32>,
+}
+
+impl Areas {
+    /// The sizes as shown now, also while a handle is dragged.
+    pub fn of(state: &State, window: Size, saved: SavedPanes) -> Self {
+        let layout = Layout::new(window, saved);
+        let shown = |split| state.split.size_of(split, layout.pane(split));
+        let mut areas = Self {
+            window,
+            head: shown(Split::Top),
+            side: shown(Split::Side),
+            detail: None,
+        };
+        let detail = layout.pane(Split::Detail);
+        let room = areas.inner_height() - LIST_MIN - size::SPLITTER;
+        if state.detail_open && room >= detail.min {
+            areas.detail = Some(shown(Split::Detail).min(room));
+        }
+        areas
     }
-}
-/// The line with the heading, the counts and the filter above the table.
-pub const TASKS_HEAD_HEIGHT: f32 = 28.0;
-pub const TASKS_HEAD_GAP: f32 = spacing::HEAD_GAP;
-pub const PAGE_PADDING: f32 = spacing::PAGE_INSET;
 
-/// From the top of the window to the first task row: the title bar of the
-/// window, the top band as shown and its handle, the head of the tasks and the
-/// table's column header.
-pub fn rows_top(top_band: f32) -> f32 {
-    size::TITLE_BAR
-        + top_band
-        + size::SPLITTER
-        + PAGE_PADDING
-        + TASKS_HEAD_HEIGHT
-        + TASKS_HEAD_GAP
-        + ROW_HEIGHT
-}
+    /// Whether a page of this size starts with the full detail.
+    pub fn opens_with_detail(self) -> bool {
+        self.lower_height() >= DETAIL_OPENS_FROM
+    }
 
-/// Under the last row: the padding and the status bar.
-pub const ROWS_BOTTOM: f32 = PAGE_PADDING + size::STATUS_BAR;
+    pub fn head_room(self) -> HeadRoom {
+        if SANDBOXED {
+            HeadRoom::from_bands(self.window.width, self.window.width / 2.0)
+        } else {
+            HeadRoom::from_bands(self.window.width, self.side)
+        }
+    }
 
-/// How many whole task rows fit under a top band of `top_band` pixels; a row
-/// that would be cut off is left out.
-pub fn visible_rows(window_height: f32, top_band: f32) -> usize {
-    (((window_height - rows_top(top_band) - ROWS_BOTTOM) / ROW_HEIGHT)
-        .floor()
-        .max(1.0)) as usize
+    pub fn cpu_band(self) -> Size {
+        Size::new(self.window.width, self.head)
+    }
+
+    fn lower_height(self) -> f32 {
+        body_height(self.window.height) - VERDICT_HEIGHT - self.head - size::SPLITTER
+    }
+
+    /// Everything under the handle of the head.
+    pub fn lower(self) -> Size {
+        Size::new(self.window.width, self.lower_height())
+    }
+
+    pub fn side_band(self) -> Size {
+        Size::new(self.side, self.lower_height())
+    }
+
+    fn inner_width(self) -> f32 {
+        self.window.width - self.side - size::SPLITTER - 2.0 * spacing::PAGE_INSET
+    }
+
+    fn inner_height(self) -> f32 {
+        self.lower_height() - 2.0 * spacing::PAGE_INSET
+    }
+
+    pub fn list(self) -> Size {
+        let below = self
+            .detail
+            .map_or(DETAIL_LINE, |detail| detail + size::SPLITTER);
+        Size::new(self.inner_width(), self.inner_height() - below)
+    }
+
+    /// The height of the detail's handle's pane; `None` while it is one line.
+    pub fn detail_pane(self) -> Option<f32> {
+        self.detail
+    }
+
+    pub fn detail(self) -> Size {
+        Size::new(self.inner_width(), self.detail.unwrap_or(DETAIL_LINE))
+    }
+
+    pub fn visible_rows(self) -> usize {
+        list::visible_rows(self.list().height)
+    }
+
+    /// From the top of the window to the first row of the list.
+    pub fn rows_top(self) -> f32 {
+        size::TITLE_BAR
+            + VERDICT_HEIGHT
+            + self.head
+            + size::SPLITTER
+            + spacing::PAGE_INSET
+            + LIST_HEAD_HEIGHT
+            + spacing::HEAD_GAP
+            + ROW_HEIGHT
+    }
 }

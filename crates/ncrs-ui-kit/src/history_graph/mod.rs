@@ -10,10 +10,13 @@ use std::fmt;
 
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path};
 use iced::widget::{stack, text::Alignment};
-use iced::{alignment, mouse, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme};
+use iced::{
+    alignment, mouse, window, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme,
+};
 
 use crate::graph_names::{place_names, text_width};
 use crate::palette::Palette;
+use crate::pixel_words::{walker_boxes, HiddenWord, Walk, STEP};
 use crate::theme::graph::{self, fill_ramp, path_of};
 use crate::theme::{font_size, git, size, spacing};
 
@@ -25,6 +28,8 @@ pub const SCALE_GUTTER: f32 = 40.0;
 
 /// The height of one step of a column; its last pixel is the gap to the next one.
 pub const LEVEL_STEP: f32 = 4.0;
+/// The lower plot of two mirrored series keeps this much room, also with nothing in it.
+const LOWEST_BELOW: f32 = 3.0 * LEVEL_STEP;
 /// A value above this share of the maximum shows at least one step.
 const VISIBLE_SHARE: f32 = 0.002;
 
@@ -94,11 +99,24 @@ pub struct Cursor {
     pub text: String,
 }
 
+/// What hangs under the zero line on a scale of its own, [`size::GRAPH_BELOW`] high.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Below {
+    /// Its `max` is the foot of the strip.
+    pub series: Series,
+    /// Beside the strip, in its color.
+    pub title: String,
+    /// The text of `max`.
+    pub top: String,
+}
+
 /// Everything a graph shows. All texts arrive finished.
 pub struct HistoryGraph<'a, M> {
     pub up: Series,
     /// Hangs under the zero line in pink while `up` turns cyan.
     pub down: Option<Series>,
+    /// Not for mirrored graphs.
+    pub below: Option<Below>,
     /// `None` draws a bare strip: no scale, no lines, the columns from the left edge.
     pub scale: Option<Scale>,
     /// What the graph lies on; it also cuts the columns into steps.
@@ -111,6 +129,11 @@ pub struct HistoryGraph<'a, M> {
     /// Empty leaves out the axis and its height.
     pub ticks: Vec<Tick>,
     pub cursor: Option<Cursor>,
+    /// Shows on the boxes the upper series fills; it says nothing about the values.
+    pub hidden: Option<HiddenWord>,
+    /// A figure walking through the filled boxes of the upper series, in place of the word; the
+    /// canvas moves it by itself. Mirrored graphs have none.
+    pub walk: Option<Walk>,
     /// A click or drag, as the share of the plot width.
     pub on_pick: Option<Box<dyn Fn(f32) -> M + 'a>>,
     /// The tooltip for the share of the plot width under the pointer.
@@ -156,14 +179,24 @@ fn x_of(fraction: f32, width: f32, gutter: f32) -> f32 {
 }
 
 /// The heights of the upper and the lower plot of two mirrored series, one pixel of zero line
-/// between them, in the ratio of their maxima and each at least one step.
+/// between them: the lower one as high as its values need next to the upper scale, at least
+/// [`LOWEST_BELOW`].
 fn split_mirrored(height: f32, up_max: f32, down_max: f32) -> (f32, f32) {
     let sum = up_max + down_max;
     let share = if sum > 0.0 { up_max / sum } else { 0.5 };
-    let exact = ((height - 1.0) * share / LEVEL_STEP).round() * LEVEL_STEP;
-    let highest = ((height - 1.0 - LEVEL_STEP) / LEVEL_STEP).floor() * LEVEL_STEP;
+    let exact = ((height - 1.0) * share / LEVEL_STEP).floor() * LEVEL_STEP;
+    let highest = ((height - 1.0 - LOWEST_BELOW) / LEVEL_STEP).floor() * LEVEL_STEP;
     let up = exact.min(highest).max(LEVEL_STEP);
     (up, (height - up - 1.0).max(0.0))
+}
+
+/// The highest value a series shows.
+fn highest_of(series: &Series) -> f32 {
+    series
+        .columns
+        .iter()
+        .flatten()
+        .fold(0.0, |high, column| high.max(column.peak).max(column.mean))
 }
 
 /// The first row below the top of an upper plot that the step gaps are cut into.
@@ -236,26 +269,82 @@ fn column_rects(columns: &[Option<Column>], busy: &[bool], max: f32, plot: Plot)
     batches
 }
 
+/// The columns of boxes of a plot, and the steps of each that the mean of a series fills.
+fn filled_boxes(
+    columns: &[Option<Column>],
+    max: f32,
+    plot: Plot,
+) -> (usize, impl Fn(usize) -> usize + '_) {
+    let cells = ((plot.right - plot.left).max(0.0) / COLUMN_STEP).floor() as usize;
+    let filled = move |cell: usize| {
+        (cell + columns.len())
+            .checked_sub(cells)
+            .and_then(|index| columns.get(index).copied().flatten())
+            .map_or(0, |column| steps_in(level(column.mean, max, plot.height)))
+    };
+    (cells, filled)
+}
+
+fn steps_in(height: f32) -> usize {
+    (height / LEVEL_STEP).floor() as usize
+}
+
+fn box_rect(cells: usize, plot: Plot, (cell, step): (usize, usize)) -> Rectangle {
+    let x = plot.right - (cells - cell) as f32 * COLUMN_STEP;
+    let y = plot.top + plot.height - (step + 1) as f32 * LEVEL_STEP;
+    Rectangle::new(Point::new(x, y), Size::new(COLUMN_WIDTH, LEVEL_STEP))
+}
+
+/// The boxes of `word` that the means of an upward plot fill.
+fn hidden_rects(
+    word: &HiddenWord,
+    columns: &[Option<Column>],
+    max: f32,
+    plot: Plot,
+    graph_height: f32,
+) -> Vec<Rectangle> {
+    let (cells, filled) = filled_boxes(columns, max, plot);
+    word.boxes(cells, steps_in(plot.height), steps_in(graph_height), filled)
+        .into_iter()
+        .map(|position| box_rect(cells, plot, position))
+        .collect()
+}
+
 /// The vertical parts of a graph: names, plot, times.
 #[derive(Debug, Clone, Copy)]
 struct Rows {
     plot_top: f32,
     plot_height: f32,
+    /// The strip under the zero line.
+    below: f32,
 }
 
 impl Rows {
-    fn new(height: f32, has_names: bool, has_axis: bool) -> Self {
+    fn new(height: f32, has_names: bool, has_axis: bool, has_below: bool) -> Self {
+        let below = if has_below { size::GRAPH_BELOW } else { 0.0 };
         let names = if has_names { size::GRAPH_NAMES } else { 0.0 };
         let axis = if has_axis { size::GRAPH_AXIS } else { 0.0 };
         Self {
             plot_top: names,
-            plot_height: (height - names - axis).max(0.0).floor(),
+            plot_height: (height - names - axis - below).max(0.0).floor(),
+            below,
         }
     }
 
     fn bottom(self) -> f32 {
         self.plot_top + self.plot_height
     }
+
+    /// Where the axis starts.
+    fn end(self) -> f32 {
+        self.bottom() + self.below
+    }
+}
+
+/// `y` of a text, moved so that the text stays between the top and the bottom.
+fn inside_rows(y: f32, rows: Rows) -> f32 {
+    let half = font_size::SMALL / 2.0 + 1.0;
+    y.min(rows.bottom() - half).max(half)
 }
 
 fn label(content: String, position: Point, color: Color, align_x: Alignment) -> canvas::Text {
@@ -276,12 +365,14 @@ fn label(content: String, position: Point, color: Color, align_x: Alignment) -> 
 struct BaseData {
     up: Series,
     down: Option<Series>,
+    below: Option<Below>,
     scale: Option<Scale>,
     background: Color,
     busy: Vec<bool>,
     names: Vec<PeakName>,
     gaps: Vec<GapLabel>,
     has_axis: bool,
+    hidden: Option<HiddenWord>,
     palette: Palette,
 }
 
@@ -300,7 +391,12 @@ impl BaseData {
 
     fn draw(&self, frame: &mut Frame) {
         let width = frame.width().floor();
-        let rows = Rows::new(frame.height(), self.has_names(), self.has_axis);
+        let rows = Rows::new(
+            frame.height(),
+            self.has_names(),
+            self.has_axis,
+            self.below.is_some(),
+        );
         match &self.down {
             Some(down) => self.draw_mirrored(frame, down, width, rows),
             None => self.draw_single(frame, width, rows),
@@ -317,9 +413,7 @@ impl BaseData {
         if let Some(scale) = &self.scale {
             self.line(frame, width, clear_of_stripes(top, top, height), grid);
             self.line(frame, width, clear_of_stripes(middle, top, height), grid);
-            self.scale_text(frame, &scale.top, top, rows);
-            self.scale_text(frame, &scale.middle, middle, rows);
-            self.scale_text(frame, &scale.zero, rows.bottom(), rows);
+            self.scale_texts(frame, scale, (top, middle, rows.bottom()), rows);
         }
         let plot = Plot {
             left: self.gutter(),
@@ -336,30 +430,64 @@ impl BaseData {
         fill_ramp(frame, &batches.busy_faint, &busy, span, graph::PEAK_ALPHA);
         fill_ramp(frame, &batches.calm, &calm, span, 1.0);
         fill_ramp(frame, &batches.busy, &busy, span, 1.0);
+        self.draw_hidden(frame, plot, self.up.max, height, graph::HIDDEN_ALPHA);
         self.stripes(frame, width, top, height, first_stripe(height));
         if self.scale.is_some() {
             self.line(frame, width, rows.bottom() - 1.0, grid);
         }
+        if let Some(below) = &self.below {
+            self.draw_below(frame, below, width, rows);
+        }
+    }
+
+    fn draw_below(&self, frame: &mut Frame, below: &Below, width: f32, rows: Rows) {
+        let plot = Plot {
+            left: self.gutter(),
+            right: width,
+            top: rows.bottom(),
+            height: rows.below,
+            upward: false,
+        };
+        let batches = column_rects(&below.series.columns, &[], below.series.max, plot);
+        let color = git::orange();
+        frame.fill(
+            &path_of(&batches.calm_faint),
+            color.scale_alpha(graph::PEAK_ALPHA),
+        );
+        frame.fill(&path_of(&batches.calm), color);
+        self.stripes(frame, width, rows.bottom(), rows.below, LEVEL_STEP - 1.0);
+        if self.scale.is_none() {
+            return;
+        }
+        let mut side = |content: &str, y: f32, ink: Color| {
+            frame.fill_text(label(
+                content.to_owned(),
+                Point::new(SCALE_GUTTER - SCALE_TEXT_GAP, y),
+                ink,
+                Alignment::Right,
+            ));
+        };
+        side(&below.title, rows.bottom() + rows.below / 2.0, color);
+        side(
+            &below.top,
+            rows.end() - font_size::SMALL / 2.0,
+            graph::label_ink(&self.palette, self.background),
+        );
     }
 
     fn draw_mirrored(&self, frame: &mut Frame, down: &Series, width: f32, rows: Rows) {
         let top = rows.plot_top;
-        let (up_height, down_height) = split_mirrored(rows.plot_height, self.up.max, down.max);
+        let (_, down_height) = split_mirrored(rows.plot_height, self.up.max, highest_of(down));
         // One pixel stands for the same amount above and below, and neither side is clipped.
-        let per_pixel = (self.up.max / up_height).max(if down_height > 0.0 {
-            down.max / down_height
-        } else {
-            0.0
-        });
+        let (up_max, up_height) = self.upper(rows.plot_height);
+        let per_pixel = up_max / up_height;
         let zero = top + up_height;
         let middle = top + up_height / 2.0;
         if let Some(scale) = &self.scale {
             let grid = graph::grid_line(&self.palette, self.background);
             self.line(frame, width, clear_of_stripes(top, top, up_height), grid);
             self.line(frame, width, clear_of_stripes(middle, top, up_height), grid);
-            self.scale_text(frame, &scale.top, top, rows);
-            self.scale_text(frame, &scale.middle, middle, rows);
-            self.scale_text(frame, &scale.zero, zero, rows);
+            self.scale_texts(frame, scale, (top, middle, zero), rows);
         }
         let sides = [
             (&self.up, git::cyan(), top, up_height, true),
@@ -379,6 +507,11 @@ impl BaseData {
                 color.scale_alpha(graph::PEAK_ALPHA),
             );
             frame.fill(&path_of(&batches.calm), color);
+            if upward {
+                let max = per_pixel * height;
+                let alpha = graph::HIDDEN_FLAT_ALPHA;
+                self.draw_hidden(frame, plot, max, rows.plot_height, alpha);
+            }
             let first = if upward {
                 first_stripe(height)
             } else {
@@ -392,6 +525,27 @@ impl BaseData {
             zero,
             graph::zero_line(&self.palette, self.background),
         );
+    }
+
+    fn draw_hidden(&self, frame: &mut Frame, plot: Plot, max: f32, graph_height: f32, alpha: f32) {
+        let Some(word) = &self.hidden else { return };
+        let boxes = hidden_rects(word, &self.up.columns, max, plot, graph_height);
+        frame.fill(&path_of(&boxes), self.background.scale_alpha(alpha));
+    }
+
+    /// The largest value the upper plot has room for, and its height.
+    fn upper(&self, plot_height: f32) -> (f32, f32) {
+        let Some(down) = &self.down else {
+            return (self.up.max, plot_height);
+        };
+        let needed = highest_of(down);
+        let (up_height, down_height) = split_mirrored(plot_height, self.up.max, needed);
+        let below = if down_height > 0.0 {
+            needed / down_height
+        } else {
+            0.0
+        };
+        ((self.up.max / up_height).max(below) * up_height, up_height)
     }
 
     fn line(&self, frame: &mut Frame, width: f32, y: f32, color: Color) {
@@ -417,9 +571,28 @@ impl BaseData {
         frame.fill(&path_of(&rects), self.background);
     }
 
+    /// A short graph says less rather than printing one text over another.
+    fn scale_texts(
+        &self,
+        frame: &mut Frame,
+        scale: &Scale,
+        (top, middle, zero): (f32, f32, f32),
+        rows: Rows,
+    ) {
+        let line = font_size::SMALL + 2.0;
+        // The outer texts are drawn inside the graph, so measure where they land.
+        let (highest, lowest) = (inside_rows(top, rows), inside_rows(zero, rows));
+        self.scale_text(frame, &scale.top, highest, rows);
+        if middle - highest >= line && lowest - middle >= line {
+            self.scale_text(frame, &scale.middle, middle, rows);
+        }
+        if lowest - highest >= line {
+            self.scale_text(frame, &scale.zero, lowest, rows);
+        }
+    }
+
     fn scale_text(&self, frame: &mut Frame, content: &str, y: f32, rows: Rows) {
-        let half = font_size::SMALL / 2.0 + 1.0;
-        let inside = y.min(rows.bottom() - half).max(half);
+        let inside = inside_rows(y, rows);
         frame.fill_text(label(
             content.to_owned(),
             Point::new(SCALE_GUTTER - SCALE_TEXT_GAP, inside),
@@ -507,9 +680,11 @@ impl<M> canvas::Program<M> for BaseProgram {
 struct OverlayProgram<'a, M> {
     gutter: f32,
     has_names: bool,
+    has_below: bool,
     background: Color,
     ticks: Vec<Tick>,
     cursor: Option<Cursor>,
+    walk: Option<(Walk, Series)>,
     on_pick: Option<Box<dyn Fn(f32) -> M + 'a>>,
     on_hover: Option<Box<dyn Fn(f32) -> String + 'a>>,
     palette: Palette,
@@ -522,11 +697,37 @@ struct OverlayState {
 }
 
 impl<M> OverlayProgram<'_, M> {
+    /// The boxes the walking figure darkens now; `None` once there is nothing to move.
+    fn walker(&self, bounds: Rectangle) -> Option<Vec<Rectangle>> {
+        let (walk, series) = self.walk.as_ref()?;
+        let rows = Rows::new(
+            bounds.height,
+            self.has_names,
+            !self.ticks.is_empty(),
+            self.has_below,
+        );
+        let plot = Plot {
+            left: self.gutter,
+            right: bounds.width.floor(),
+            top: rows.plot_top,
+            height: rows.plot_height,
+            upward: true,
+        };
+        let (cells, filled) = filled_boxes(&series.columns, series.max, plot);
+        let boxes = walker_boxes(walk.who, walk.since.elapsed(), cells, filled)?;
+        Some(
+            boxes
+                .into_iter()
+                .map(|position| box_rect(cells, plot, position))
+                .collect(),
+        )
+    }
+
     fn draw_axis(&self, frame: &mut Frame, width: f32, rows: Rows) {
         if self.ticks.is_empty() {
             return;
         }
-        let y = rows.bottom() + AXIS_TEXT_TOP + font_size::SMALL / 2.0;
+        let y = rows.end() + AXIS_TEXT_TOP + font_size::SMALL / 2.0;
         let char_width = font_size::SMALL * CHAR_SHARE;
         let cursor_x = self.cursor.as_ref().map(|cursor| {
             x_of(cursor.at.clamp(0.0, 1.0), width, self.gutter)
@@ -534,6 +735,11 @@ impl<M> OverlayProgram<'_, M> {
                 .max(self.gutter + CURSOR_TEXT_MARGIN)
         });
         let ink = graph::label_ink(&self.palette, self.background);
+        let flush_from = self
+            .ticks
+            .iter()
+            .find(|tick| tick.at >= 1.0)
+            .map_or(width, |tick| width - text_width(&tick.text, char_width));
         for tick in &self.ticks {
             let flush_right = tick.at >= 1.0;
             let x = x_of(tick.at.clamp(0.0, 1.0), width, self.gutter);
@@ -544,7 +750,12 @@ impl<M> OverlayProgram<'_, M> {
             };
             let under_cursor =
                 cursor_x.is_some_and(|cursor| (center - cursor).abs() < CURSOR_CLEARANCE);
-            if under_cursor || (!flush_right && x <= self.gutter + FIRST_TICK_MARGIN) {
+            let touches_last = !flush_right
+                && x + text_width(&tick.text, char_width) / 2.0 + char_width > flush_from;
+            if under_cursor
+                || touches_last
+                || (!flush_right && x <= self.gutter + FIRST_TICK_MARGIN)
+            {
                 continue;
             }
             let (position, align) = if flush_right {
@@ -615,6 +826,12 @@ impl<M> canvas::Program<M> for OverlayProgram<'_, M> {
         bounds: Rectangle,
         cursor: mouse::Cursor,
     ) -> Option<canvas::Action<M>> {
+        // The canvas moves the figure by itself, without a message to the app.
+        if let canvas::Event::Window(window::Event::RedrawRequested(now)) = event {
+            return self
+                .walker(bounds)
+                .map(|_| canvas::Action::request_redraw_at(*now + STEP));
+        }
         let canvas::Event::Mouse(mouse_event) = event else {
             return None;
         };
@@ -658,13 +875,23 @@ impl<M> canvas::Program<M> for OverlayProgram<'_, M> {
     ) -> Vec<Geometry> {
         let mut frame = Frame::new(renderer, bounds.size());
         let width = bounds.width.floor();
-        let rows = Rows::new(bounds.height, self.has_names, !self.ticks.is_empty());
+        let rows = Rows::new(
+            bounds.height,
+            self.has_names,
+            !self.ticks.is_empty(),
+            self.has_below,
+        );
+        if let Some(boxes) = self.walker(bounds) {
+            let shade = self.background.scale_alpha(graph::HIDDEN_ALPHA);
+            frame.fill(&path_of(&boxes), shade);
+        }
         if let Some(chosen) = &self.cursor {
             let at = x_of(chosen.at.clamp(0.0, 1.0), width, self.gutter).round();
             let x = (at - 1.0).max(self.gutter);
             frame.fill_rectangle(
-                Point::new(x, 0.0),
-                Size::new(spacing::BORDER_WIDTH, rows.bottom()),
+                // Below the names, which it would otherwise strike through.
+                Point::new(x, rows.plot_top),
+                Size::new(spacing::BORDER_WIDTH, rows.plot_height + rows.below),
                 self.palette.text,
             );
         }
@@ -694,23 +921,31 @@ impl<M> canvas::Program<M> for OverlayProgram<'_, M> {
 
 /// The graph, filling the room it gets.
 pub fn history_graph<'a, M: 'a>(graph: HistoryGraph<'a, M>, palette: &Palette) -> Element<'a, M> {
+    let walk = graph
+        .walk
+        .filter(|_| graph.down.is_none())
+        .map(|walk| (walk, graph.up.clone()));
     let data = BaseData {
         up: graph.up,
         down: graph.down,
+        below: graph.below,
         scale: graph.scale,
         background: graph.background,
         busy: graph.busy,
         names: graph.names,
         gaps: graph.gaps,
         has_axis: !graph.ticks.is_empty(),
+        hidden: graph.hidden.filter(|_| graph.walk.is_none()),
         palette: *palette,
     };
     let overlay = OverlayProgram {
         gutter: data.gutter(),
         has_names: data.has_names(),
+        has_below: data.below.is_some(),
         background: data.background,
         ticks: graph.ticks,
         cursor: graph.cursor,
+        walk,
         on_pick: graph.on_pick,
         on_hover: graph.on_hover,
         palette: *palette,
@@ -731,89 +966,4 @@ pub fn history_graph<'a, M: 'a>(graph: HistoryGraph<'a, M>, palette: &Palette) -
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn column(mean: f32, peak: f32) -> Option<Column> {
-        Some(Column { mean, peak })
-    }
-
-    fn plot() -> Plot {
-        Plot {
-            left: SCALE_GUTTER,
-            right: 80.0,
-            top: 0.0,
-            height: 40.0,
-            upward: true,
-        }
-    }
-
-    #[test]
-    fn a_height_comes_in_whole_steps() {
-        assert_eq!(level(50.0, 100.0, 40.0), 20.0);
-        assert_eq!(level(56.0, 100.0, 40.0), 24.0);
-        assert_eq!(level(200.0, 100.0, 40.0), 40.0);
-    }
-
-    #[test]
-    fn a_tiny_value_shows_one_step_and_nothing_shows_none() {
-        assert_eq!(level(0.3, 100.0, 40.0), 4.0);
-        assert_eq!(level(0.1, 100.0, 40.0), 0.0);
-        assert_eq!(level(0.0, 100.0, 40.0), 0.0);
-        assert_eq!(level(5.0, 0.0, 40.0), 0.0);
-    }
-
-    #[test]
-    fn a_click_is_a_share_of_the_plot_right_of_the_scale() {
-        assert_eq!(fraction_at(10.0, 240.0, SCALE_GUTTER), 0.0);
-        assert_eq!(fraction_at(140.0, 240.0, SCALE_GUTTER), 0.5);
-        assert_eq!(fraction_at(900.0, 240.0, SCALE_GUTTER), 1.0);
-        assert_eq!(fraction_at(10.0, 30.0, SCALE_GUTTER), 0.0);
-    }
-
-    #[test]
-    fn the_columns_of_a_width_leave_the_scale_free() {
-        assert_eq!(columns_in(SCALE_GUTTER + 42.0), 10);
-        assert_eq!(columns_in(SCALE_GUTTER), 0);
-        assert_eq!(columns_in(0.0), 0);
-    }
-
-    #[test]
-    fn columns_stand_flush_right_and_those_left_of_the_scale_are_dropped() {
-        let columns = vec![column(100.0, 100.0); 12];
-        let batches = column_rects(&columns, &[], 100.0, plot());
-        assert_eq!(batches.calm.len(), 10);
-        assert_eq!(batches.calm.last().map(|rect| rect.x), Some(76.0));
-    }
-
-    #[test]
-    fn mean_is_solid_the_way_to_the_peak_is_faint_and_busy_is_apart() {
-        let columns = [column(50.0, 100.0), column(50.0, 50.0)];
-        let batches = column_rects(&columns, &[true, false], 100.0, plot());
-        assert_eq!((batches.busy.len(), batches.busy_faint.len()), (1, 1));
-        assert_eq!((batches.calm.len(), batches.calm_faint.len()), (1, 0));
-    }
-
-    #[test]
-    fn no_input_and_only_gaps_draw_no_column() {
-        for columns in [Vec::new(), vec![None; 5]] {
-            let batches = column_rects(&columns, &[], 100.0, plot());
-            assert!(batches.calm.is_empty() && batches.calm_faint.is_empty());
-        }
-    }
-
-    #[test]
-    fn mirrored_plots_share_the_height_by_their_maxima() {
-        assert_eq!(split_mirrored(101.0, 75.0, 25.0), (76.0, 24.0));
-        assert_eq!(split_mirrored(101.0, 100.0, 0.0), (96.0, 4.0));
-        assert_eq!(split_mirrored(101.0, 0.0, 100.0), (4.0, 96.0));
-    }
-
-    #[test]
-    fn a_grid_line_never_lies_in_a_step_gap() {
-        for height in [40.0, 41.0, 42.0, 43.0] {
-            let y = clear_of_stripes(height / 2.0, 0.0, height);
-            assert!((y - first_stripe(height)).rem_euclid(LEVEL_STEP) >= 0.5);
-        }
-    }
-}
+mod tests;

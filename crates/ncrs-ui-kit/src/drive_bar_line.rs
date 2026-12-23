@@ -1,35 +1,21 @@
-//! The line under a drive of the Monitor's drive table: a short bar, the
-//! percentage, how much of the drive is used, and an action at the right end.
+//! The line of a drive in the Monitor's drive list.
 
-use iced::widget::text::Wrapping;
-use iced::widget::{container, row, text};
+use iced::widget::{container, row, Row};
 use iced::{alignment, Color, Element, Length};
 
+use crate::kit::list_row;
 use crate::meter::MeterLevel;
+use crate::page_text::{bold_line, ellipsis_line, fitting_line, page_line, CutAt};
 use crate::palette::Palette;
-use crate::theme::{self, font_size, spacing};
+use crate::theme::{self, font_size, size, spacing};
 
 const BAR_WIDTH: f32 = 120.0;
-/// The bar in a narrow pane or next to a button: the detail text keeps its room.
+/// The bar in a narrow pane: the text keeps its room.
 const BAR_WIDTH_SHORT: f32 = 64.0;
 const BAR_HEIGHT: f32 = 6.0;
+const NAME_WIDTH: f32 = 130.0;
+const PERCENT_WIDTH: f32 = 40.0;
 const PORTIONS: u16 = 100;
-
-pub struct DriveBarLine<'a, M> {
-    /// How full the drive is, `0.0` to `1.0`.
-    pub fraction: f32,
-    pub level: MeterLevel,
-    /// "92 %".
-    pub value: String,
-    /// "814 GB of 926 GB · 78 GB free".
-    pub detail: String,
-    /// The drive row above is the cursor row: its text takes the cursor ink.
-    pub on_cursor: bool,
-    /// A narrow pane: a shorter bar, and the action goes on a line of its own under it.
-    pub narrow: bool,
-    /// A button at the right end, or nothing.
-    pub action: Option<Element<'a, M>>,
-}
 
 fn fill_color(level: MeterLevel, palette: &Palette) -> Color {
     match level {
@@ -39,65 +25,94 @@ fn fill_color(level: MeterLevel, palette: &Palette) -> Color {
     }
 }
 
-pub fn drive_bar_line<'a, M: 'a>(line: DriveBarLine<'a, M>, palette: &Palette) -> Element<'a, M> {
-    let filled = (line.fraction.clamp(0.0, 1.0) * f32::from(PORTIONS)).round() as u16;
+fn bar<'a, M: 'a>(fraction: f32, level: MeterLevel, palette: &Palette) -> Row<'a, M> {
+    let filled = (fraction.clamp(0.0, 1.0) * f32::from(PORTIONS)).round() as u16;
     let part = |portion: u16, tint: Color| {
         container("")
             .width(Length::FillPortion(portion))
             .height(BAR_HEIGHT)
             .style(theme::line(tint))
     };
-    let mut bar = row![];
+    let mut strip = row![];
     if filled > 0 {
-        bar = bar.push(part(filled, fill_color(line.level, palette)));
+        strip = strip.push(part(filled, fill_color(level, palette)));
     }
     if filled < PORTIONS {
-        bar = bar.push(part(PORTIONS - filled, palette.border_inactive));
+        strip = strip.push(part(PORTIONS - filled, palette.border_inactive));
     }
-    let label = |content: String, tint: Color, font: iced::Font| {
-        text(content)
-            .size(font_size::BODY)
-            .font(font)
-            .color(tint)
-            .wrapping(Wrapping::None)
-    };
-    let (ink, detail_ink) = if line.on_cursor {
-        (palette.cursor_text, palette.cursor_text)
-    } else {
-        (palette.text, palette.dim_text)
-    };
-    let strip = row![
-        container(bar).width(if line.narrow || line.action.is_some() {
-            BAR_WIDTH_SHORT
-        } else {
-            BAR_WIDTH
-        }),
-        label(line.value, ink, crate::APP_FONT_BOLD),
-        crate::page_text::ellipsis_line(
-            line.detail,
-            font_size::BODY,
-            crate::APP_FONT,
-            detail_ink,
-            crate::page_text::CutAt::End,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
-    let Some(action) = line.action else {
-        return strip.into();
-    };
-    if line.narrow {
-        return iced::widget::column![strip, action]
-            .spacing(spacing::XS)
-            .into();
-    }
-    strip.push(action).into()
+    strip
 }
 
-impl<M> std::fmt::Debug for DriveBarLine<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DriveBarLine")
-            .field("value", &self.value)
-            .finish_non_exhaustive()
+/// A drive as one row of a list: name, bar, percentage, what is free and the rate at the right.
+#[derive(Debug, Clone)]
+pub struct DriveListLine<M> {
+    pub name: String,
+    /// How full the drive is, `0.0` to `1.0`.
+    pub fraction: f32,
+    pub level: MeterLevel,
+    pub percent: String,
+    pub free: String,
+    pub transfer: String,
+    /// Nothing moves: the rate is drawn faint.
+    pub idle: bool,
+    pub on_cursor: bool,
+    /// A narrow column: a shorter bar and no rate.
+    pub narrow: bool,
+    pub on_press: M,
+}
+
+pub fn drive_line<'a, M: Clone + 'a>(line: DriveListLine<M>, palette: &Palette) -> Element<'a, M> {
+    let ink = |plain: Color| {
+        if line.on_cursor {
+            palette.cursor_text
+        } else {
+            plain
+        }
+    };
+    let bar_width = if line.narrow {
+        BAR_WIDTH_SHORT
+    } else {
+        BAR_WIDTH
+    };
+    let percent_ink = match line.level {
+        MeterLevel::Normal => palette.text,
+        level @ (MeterLevel::Warning | MeterLevel::Critical) => fill_color(level, palette),
+    };
+    let mut cells = row![
+        container(ellipsis_line(
+            line.name,
+            font_size::BODY,
+            crate::APP_FONT,
+            ink(palette.text),
+            CutAt::End,
+        ))
+        .width(NAME_WIDTH),
+        container(bar(line.fraction, line.level, palette)).width(bar_width),
+        container(bold_line(line.percent, font_size::BODY, ink(percent_ink)))
+            .align_right(PERCENT_WIDTH),
+        page_line(line.free, font_size::BODY, ink(palette.dim_text)),
+    ]
+    .spacing(spacing::M)
+    .height(size::ROW)
+    .align_y(alignment::Vertical::Center);
+    // A narrow column has no room for the rate; the disk graph's head says it already.
+    if !line.narrow {
+        let transfer_ink = if line.idle {
+            palette.dim_text
+        } else {
+            palette.text
+        };
+        cells = cells.push(fitting_line(
+            vec![line.transfer],
+            font_size::BODY,
+            ink(transfer_ink),
+        ));
     }
+    list_row(
+        cells.into(),
+        line.on_press,
+        line.on_cursor,
+        line.on_cursor,
+        palette,
+    )
 }

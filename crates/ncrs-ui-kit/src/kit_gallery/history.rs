@@ -11,6 +11,7 @@ use crate::history_graph::{
 };
 use crate::mini_history::mini_history;
 use crate::palette::{Palette, ThemePreset};
+use crate::pixel_words::{Glyph, HiddenWord};
 use crate::theme::{self, spacing};
 
 type Cell<'a> = Element<'a, ()>;
@@ -65,6 +66,7 @@ fn ticks(texts: &[&str]) -> Vec<Tick> {
 
 fn base<'a>(up: Vec<Option<Column>>) -> HistoryGraph<'a, ()> {
     HistoryGraph {
+        below: None,
         up: Series {
             columns: up,
             max: 100.0,
@@ -77,6 +79,8 @@ fn base<'a>(up: Vec<Option<Column>>) -> HistoryGraph<'a, ()> {
         gaps: Vec::new(),
         ticks: ticks(&["14:24", "14:26", "14:28", "14:30"]),
         cursor: None,
+        hidden: None,
+        walk: None,
         on_pick: None,
         on_hover: None,
     }
@@ -94,6 +98,7 @@ fn busy_now<'a>() -> HistoryGraph<'a, ()> {
         .map(|index| index * 5 > up.len() * 2)
         .collect();
     HistoryGraph {
+        below: None,
         busy,
         names: vec![PeakName {
             from: 0.4,
@@ -119,13 +124,25 @@ fn page<'a>(name: &str, height: f32, content: Cell<'a>) {
 #[test]
 fn the_graph_of_now_and_of_a_chosen_time_look_the_same() {
     let chosen = HistoryGraph {
+        below: None,
         cursor: Some(Cursor {
             at: 0.23,
             text: "14:24:20".to_owned(),
         }),
         ..busy_now()
     };
-    let content = column![shown(busy_now()), shown(chosen)].spacing(spacing::L);
+    let hiding = HistoryGraph {
+        below: None,
+        hidden: Some(HiddenWord {
+            short: None,
+            glyphs: [Glyph::N, Glyph::C, Glyph::R, Glyph::S].to_vec(),
+            scale: 3,
+            at: 0.69,
+            foot: 0.24,
+        }),
+        ..busy_now()
+    };
+    let content = column![shown(hiding), shown(chosen)].spacing(spacing::L);
     page("history-now", 360.0, content.into());
 }
 
@@ -164,6 +181,7 @@ fn a_day_with_a_gap_and_names_looks_the_same() {
         })
         .collect();
     let graph = HistoryGraph {
+        below: None,
         busy,
         names,
         gaps: vec![GapLabel {
@@ -189,6 +207,7 @@ fn two_mirrored_series_and_a_bare_strip_look_the_same() {
     });
     let sent = columns(|index, _| Some(6.0 * wave(index.div_euclid(5))));
     let mirrored = HistoryGraph {
+        below: None,
         down: Some(Series {
             columns: sent,
             max: 10.0,
@@ -201,6 +220,7 @@ fn two_mirrored_series_and_a_bare_strip_look_the_same() {
         ..base(Vec::new())
     };
     let strip = HistoryGraph {
+        below: None,
         scale: None,
         ticks: Vec::new(),
         ..base(columns(|index, _| {

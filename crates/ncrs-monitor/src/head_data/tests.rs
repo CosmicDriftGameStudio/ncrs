@@ -1,0 +1,177 @@
+use super::*;
+use crate::snapshot::{CpuInfo, Snapshot};
+
+const DE: Language = Language::German;
+// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
+const NOW: u64 = 1_798_032_260;
+const ROOM: HeadRoom = HeadRoom {
+    cpu: SCALE_GUTTER + 1200.0,
+    side: SCALE_GUTTER + 600.0,
+    strip: 160.0,
+};
+
+fn recorded(times: impl Iterator<Item = u64>, cpu: impl Fn(u64) -> f32) -> Recording {
+    let mut recording = Recording::default();
+    for at in times {
+        let sample = Sample {
+            at,
+            cpu: cpu(at),
+            ..Sample::default()
+        };
+        recording.history.push(sample, &[]);
+    }
+    recording
+}
+
+fn collected(recording: &Recording, span: Span, now: u64) -> HeadData {
+    let looking = Looking {
+        span,
+        ..Looking::default()
+    };
+    HeadData::collect(recording, &looking, ROOM, &HeadFacts::default(), now, DE)
+}
+
+#[test]
+fn a_scale_ends_at_the_next_round_number() {
+    assert_eq!(nice_ceiling(0.0, NET_FLOOR), 1_000_000);
+    assert_eq!(nice_ceiling(43_000_000.0, NET_FLOOR), 50_000_000);
+    assert_eq!(nice_ceiling(1_100_000_000.0, DISK_FLOOR), 2_000_000_000);
+    assert_eq!(nice_ceiling(20_000_000.0, DISK_FLOOR), 20_000_000);
+    let scale = rate_scale(50_000_000, 'B', DE);
+    assert_eq!((scale.top.as_str(), scale.middle.as_str()), ("50 MB", "25"));
+    let unit_scale = rate_scale(1_000_000_000, 'B', DE);
+    assert_eq!(
+        (unit_scale.top.as_str(), unit_scale.middle.as_str()),
+        ("1 GB", "0,5")
+    );
+}
+
+#[test]
+fn ticks_stand_at_full_local_times_and_end_with_now() {
+    let recording = Recording::default();
+    for (span, first) in [
+        (Span::TenMinutes, "14:15"),
+        (Span::Hour, "13:30"),
+        (Span::Day, "15:00"),
+    ] {
+        let ticks = collected(&recording, span, NOW).cpu.ticks;
+        assert_eq!(ticks.first().map(|tick| tick.text.as_str()), Some(first));
+        assert_eq!(ticks.last().map(|tick| tick.at), Some(1.0));
+    }
+}
+
+#[test]
+fn a_day_keeps_its_columns_between_two_measurements() {
+    let recording = recorded((NOW - 3000..=NOW).step_by(2), |at| (at % 50) as f32);
+    let before = collected(&recording, Span::Day, NOW).cpu;
+    let after = collected(&recording, Span::Day, NOW + 2).cpu;
+    assert_eq!(before.window, after.window);
+    assert_eq!(before.up, after.up);
+}
+
+#[test]
+fn a_name_stands_over_the_load_it_caused() {
+    let mut recording = recorded((NOW - 600..=NOW).step_by(2), |at| {
+        if at >= NOW - 300 {
+            95.0
+        } else {
+            5.0
+        }
+    });
+    let facts = ProgramFacts {
+        name: "cargo build".to_owned(),
+        detail: None,
+        folders: Vec::new(),
+        children: None,
+        service: None,
+        is_system: false,
+        user: String::new(),
+        command: String::new(),
+        program: None,
+        pid: 1,
+        start_time: 0,
+    };
+    for at in (NOW - 600..=NOW).step_by(10) {
+        let usage = ProgramUse {
+            cpu: 61.0,
+            ..ProgramUse::default()
+        };
+        recording
+            .programs
+            .push(at, 10, vec![(facts.clone(), usage)]);
+    }
+    let names = collected(&recording, Span::TenMinutes, NOW).cpu.names;
+    assert_eq!(names.len(), 1);
+    assert!(names
+        .iter()
+        .all(|name| name.text == "cargo build" && name.from > 0.4 && name.to > 0.99));
+}
+
+#[test]
+fn a_hole_is_sleep_and_the_time_before_was_not_recorded() {
+    let times = (NOW - 400..=NOW - 300).chain(NOW - 100..=NOW).step_by(2);
+    let recording = recorded(times, |_| 1.0);
+    let gaps = collected(&recording, Span::TenMinutes, NOW).cpu.gaps;
+    let texts: Vec<&str> = gaps.iter().map(|gap| gap.text.as_str()).collect();
+    assert_eq!(
+        texts,
+        [
+            DE.text(Msg::MonitorNotRecorded),
+            DE.text(Msg::MonitorAsleep)
+        ]
+    );
+}
+
+fn loaded(load: Option<[f32; 3]>) -> HeadData {
+    let mut recording = Recording {
+        latest: Some(Snapshot {
+            cpu: Some(CpuInfo {
+                brand: String::new(),
+                cores: 12,
+                percent: None,
+                per_core: Vec::new(),
+                kinds: None,
+            }),
+            ..Snapshot::default()
+        }),
+        ..Recording::default()
+    };
+    for at in (NOW - 600..=NOW).step_by(2) {
+        let sample = Sample {
+            at,
+            load,
+            ..Sample::default()
+        };
+        recording.history.push(sample, &[]);
+    }
+    collected(&recording, Span::TenMinutes, NOW)
+}
+
+#[test]
+fn what_waits_for_a_core_hangs_under_the_cpu_graph() {
+    let busy = loaded(Some([68.0, 59.0, 29.0]));
+    let below = busy.cpu.below.expect("56 wait");
+    assert_eq!((below.series.max, below.top.as_str()), (96.0, "96"));
+    assert!(below
+        .series
+        .columns
+        .iter()
+        .flatten()
+        .all(|c| c.peak == 56.0));
+    assert!(busy
+        .cpu
+        .hover
+        .last()
+        .is_some_and(|tip| tip.ends_with(", etwa 56 warten")));
+    assert!(busy.load.is_some_and(|load| load.queued));
+    let calm = loaded(Some([12.0, 12.0, 12.0]));
+    assert!(calm.cpu.below.is_none());
+    assert!(calm.load.is_some_and(|load| !load.queued));
+}
+
+#[test]
+fn a_system_without_a_load_says_nothing_about_waiting() {
+    let none = loaded(None);
+    assert!(none.load.is_none());
+    assert!(none.cpu.below.is_none());
+}

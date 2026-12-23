@@ -25,4 +25,6 @@ pub enum Action {
     PaneResized(Resized<Split>),
     /// The app shows the Platz tab.
     OpenSpace,
+    /// The system's own monitor is opened (the App Store version lists no programs).
+    OpenActivityMonitor,
 }

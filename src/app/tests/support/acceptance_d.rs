@@ -457,11 +457,8 @@ fn drive(
     }
 }
 
-fn drives_measured(app: &mut App, rows: Vec<ncrs_monitor::DriveRow>) {
-    drop(app.update(Message::Monitor(
-        ncrs_monitor::MonitorMessage::DrivesMeasured(rows),
-    )));
-}
+/// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
+const BOARD_NOW: u64 = 1_798_032_260;
 
 /// One process of the board's list: cpu, resident MB, pid, user, seconds of cpu time, status, command.
 type Process = (f32, u64, u32, &'static str, u64, char, &'static str);
@@ -568,7 +565,7 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
         .map(
             |&(cpu, megabytes, pid, user, seconds, status, command)| TaskRow {
                 pid,
-                start_time: 1_000 + u64::from(pid),
+                start_time: BOARD_NOW - 3_600 - u64::from(pid % 1_000),
                 name: command.rsplit('/').next().unwrap_or(command).to_owned(),
                 user: user.to_owned(),
                 cpu: Some(cpu),
@@ -650,19 +647,17 @@ fn board_snapshot() -> ncrs_monitor::Snapshot {
 pub(in crate::app) fn monitor_app() -> App {
     let mut app = platz_app();
     drop(app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Toggle)));
-    drop(
-        app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Measured(
-            Box::new(board_snapshot()),
-        ))),
-    );
-    drives_measured(
-        &mut app,
-        vec![
-            drive("Macintosh HD", "/", 926, 78, (22 * MB, 41 * MB)),
-            drive("Archiv", "/Volumes/Archiv", 2_000, 1_180, (0, 0)),
-            drive("UzeN1wWoFdWU", "/Volumes/UzeN1wWoFdWU", 512, 420, (0, 0)),
-        ],
-    );
+    let drives = vec![
+        drive("Macintosh HD", "/", 926, 78, (22 * MB, 41 * MB)),
+        drive("Archiv", "/Volumes/Archiv", 2_000, 1_180, (0, 0)),
+        drive("UzeN1wWoFdWU", "/Volumes/UzeN1wWoFdWU", 512, 420, (0, 0)),
+    ];
+    let ctx = ncrs_monitor::Ctx {
+        unix_now: BOARD_NOW,
+        ..app.monitor_ctx()
+    };
+    let recording = ncrs_monitor::Recording::of(board_snapshot(), drives, ctx.unix_now);
+    app.monitor.show_recording(recording, &ctx);
     app.space_hint = Some(ncrs_monitor::DiskHint {
         used_percent: 92,
         available: 78 * GB,

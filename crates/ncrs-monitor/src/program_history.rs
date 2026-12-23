@@ -16,6 +16,7 @@ const GAP_SECONDS: u64 = 3 * ROUND_SECONDS;
 const KEPT_PER_METRIC: usize = 10;
 
 const TRAIL_POINTS: usize = 360;
+const TRAIL_GROWTH_END: usize = 256;
 const TRAIL_CPU_FROM: f32 = 0.1;
 const TRAIL_MEMORY_FROM: u64 = 50 * 1024 * 1024;
 
@@ -313,6 +314,13 @@ impl ProgramHistory {
                 }
             }
         }
+        // Only the largest are kept per round: a round without a program says nothing about
+        // the memory it held then, so it must not count as none.
+        if metric == UseMetric::Memory {
+            for series in &mut points {
+                series.retain(|&(_, held)| held > 0.0);
+            }
+        }
         points
             .into_iter()
             .map(|series| column_series(series.into_iter(), window, count, GAP_SECONDS))
@@ -320,6 +328,20 @@ impl ProgramHistory {
     }
 
     pub fn totals(&self, window: Window) -> Vec<(&ProgramFacts, Totals)> {
+        self.totals_where(window, |_| true)
+    }
+
+    pub fn totals_of(&self, name: &str, window: Window) -> Option<Totals> {
+        self.totals_where(window, |kept| kept == name)
+            .pop()
+            .map(|(_, totals)| totals)
+    }
+
+    fn totals_where(
+        &self,
+        window: Window,
+        wanted: impl Fn(&str) -> bool,
+    ) -> Vec<(&ProgramFacts, Totals)> {
         let mut awake_seconds: u64 = 0;
         let mut last_round = 0;
         let mut sums: HashMap<&str, Sum<'_>> = HashMap::new();
@@ -332,7 +354,11 @@ impl ProgramHistory {
             awake_seconds = awake_seconds.saturating_add(covered);
             last_round = round.at;
             for kept in round.programs.iter() {
-                let Some(facts) = self.facts.get(kept.facts) else {
+                let Some(facts) = self
+                    .facts
+                    .get(kept.facts)
+                    .filter(|facts| wanted(&facts.name))
+                else {
                     continue;
                 };
                 let usage = kept.usage();
@@ -402,11 +428,15 @@ impl ProgramHistory {
     }
 }
 
+/// Ten seconds of one process, packed like the rounds.
 #[derive(Debug, Clone, Copy)]
 struct Point {
-    at: u64,
-    usage: ProgramUse,
-    readings: u32,
+    at: u32,
+    cpu: u16,
+    readings: u16,
+    memory_kib: u32,
+    read_kib: u32,
+    written_kib: u32,
 }
 
 /// The history of single processes, only while the page is open.
@@ -442,14 +472,16 @@ impl ProcessTrails {
             }
             let trail = self.trails.entry(key).or_default();
             match trail.back_mut() {
-                Some(point) if at.saturating_sub(point.at) < ROUND_SECONDS => {
+                Some(point) if at.saturating_sub(u64::from(point.at)) < ROUND_SECONDS => {
                     point.add_reading(usage);
                 }
-                _ => trail.push_back(Point {
-                    at,
-                    usage,
-                    readings: 1,
-                }),
+                _ => {
+                    // Doubling past a full trail would hold 512 points.
+                    if trail.len() == TRAIL_GROWTH_END {
+                        trail.reserve_exact(TRAIL_POINTS + 1 - trail.len());
+                    }
+                    trail.push_back(Point::new(at, usage));
+                }
             }
             while trail.len() > TRAIL_POINTS {
                 trail.pop_front();
@@ -470,7 +502,7 @@ impl ProcessTrails {
             .get(&(pid, start_time))
             .into_iter()
             .flatten()
-            .map(|point| (point.at, metric.of(point.usage)));
+            .map(|point| (u64::from(point.at), metric.of(point.usage())));
         column_series(points, window, count, GAP_SECONDS)
     }
 
@@ -482,9 +514,49 @@ impl ProcessTrails {
         self.since = None;
         self.trails = HashMap::new();
     }
+
+    #[cfg(test)]
+    fn kept_bytes(&self) -> usize {
+        self.trails.capacity() * size_of::<((u32, u64), VecDeque<Point>)>()
+            + self
+                .trails
+                .values()
+                .map(|trail| trail.capacity() * size_of::<Point>())
+                .sum::<usize>()
+    }
 }
 
 impl Point {
+    fn new(at: u64, usage: ProgramUse) -> Self {
+        let mut point = Self {
+            at: u32::try_from(at).unwrap_or(u32::MAX),
+            cpu: 0,
+            readings: 1,
+            memory_kib: 0,
+            read_kib: 0,
+            written_kib: 0,
+        };
+        point.put(usage);
+        point
+    }
+
+    fn put(&mut self, usage: ProgramUse) {
+        self.cpu = (usage.cpu.clamp(0.0, 100.0) * CPU_STEPS_PER_PERCENT).round() as u16;
+        self.memory_kib = packed_kib(usage.memory);
+        self.read_kib = packed_kib(usage.read);
+        self.written_kib = packed_kib(usage.written);
+    }
+
+    fn usage(self) -> ProgramUse {
+        ProgramUse {
+            cpu: f32::from(self.cpu) / CPU_STEPS_PER_PERCENT,
+            memory: u64::from(self.memory_kib) * KIBIBYTE,
+            read: u64::from(self.read_kib) * KIBIBYTE,
+            written: u64::from(self.written_kib) * KIBIBYTE,
+            processes: 1,
+        }
+    }
+
     /// The running mean of the readings that fall into one point.
     fn add_reading(&mut self, next: ProgramUse) {
         let before = u64::from(self.readings);
@@ -496,10 +568,14 @@ impl Point {
                 .checked_div(count)
                 .unwrap_or(new)
         };
-        self.usage.cpu = (self.usage.cpu * before as f32 + next.cpu) / count as f32;
-        self.usage.memory = mean(self.usage.memory, next.memory);
-        self.usage.read = mean(self.usage.read, next.read);
-        self.usage.written = mean(self.usage.written, next.written);
+        let old = self.usage();
+        self.put(ProgramUse {
+            cpu: (old.cpu * before as f32 + next.cpu) / count as f32,
+            memory: mean(old.memory, next.memory),
+            read: mean(old.read, next.read),
+            written: mean(old.written, next.written),
+            processes: 1,
+        });
     }
 }
 
@@ -647,6 +723,27 @@ mod tests {
         }
         assert!(programs.rounds.iter().all(|kept| kept.programs.len() == 25));
         let bytes = machine.kept_bytes() + programs.kept_bytes();
+        assert!(bytes <= 10_000_000, "{bytes} bytes");
+    }
+
+    /// Every process of a busy computer with a trail, the page open for more
+    /// than an hour. Kept only while the page is open, on top of the day.
+    #[test]
+    fn the_trails_of_every_process_take_at_most_ten_megabytes() {
+        let tasks: Vec<TaskRow> = (0..1_350)
+            .map(|pid: u32| TaskRow {
+                pid,
+                resident: 1 << 30,
+                ..TaskRow::default()
+            })
+            .collect();
+        let mut trails = ProcessTrails::default();
+        let points: u64 = 400;
+        for number in 0..points {
+            trails.push(10 * number, &tasks, 12);
+        }
+        assert!(trails.trails.values().all(|trail| trail.len() == 360));
+        let bytes = trails.kept_bytes();
         assert!(bytes <= 10_000_000, "{bytes} bytes");
     }
 

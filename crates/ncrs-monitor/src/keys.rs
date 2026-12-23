@@ -4,10 +4,11 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_ui_kit::splitter::{key_message, Axis, PaneSide};
 
+use crate::ending::{EndForce, ASK_OFFERED};
 use crate::message::MonitorMessage;
+use crate::page::SortKey;
 use crate::panes::Split;
-use crate::state::{State, KILL_OFFERED};
-use crate::tasks::TaskColumn;
+use crate::state::State;
 
 #[derive(Debug, Clone)]
 pub enum MonitorKey {
@@ -37,7 +38,7 @@ impl KeyFacts {
     pub fn of(state: &State, context_menu_pressed: bool, bound_untyped: bool) -> Self {
         Self {
             filter_focused: state.filter_focused,
-            dialog_open: state.kill_dialog.is_some(),
+            dialog_open: state.end_dialog.is_some(),
             menu_open: state.menu.is_some(),
             context_menu_pressed,
             bound_untyped,
@@ -63,12 +64,16 @@ fn bar_key(
 ) -> Option<ncrs_ui_kit::splitter::SplitMessage<Split>> {
     let axis = match split {
         Split::Side => Axis::Columns,
-        Split::Top => Axis::Rows,
+        Split::Top | Split::Detail => Axis::Rows,
     };
-    key_message(split, axis, PaneSide::Start, key, modifiers)
+    let side = match split {
+        Split::Side | Split::Top => PaneSide::Start,
+        Split::Detail => PaneSide::End,
+    };
+    key_message(split, axis, side, key, modifiers)
 }
 
-/// Tab and the keys of whatever the keys are on besides the tasks: a handle or the drive list.
+/// Tab and the keys of whatever the keys are on besides the list: a handle or the drive list.
 fn stop_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
     use MonitorMessage as M;
     if matches!(key.as_ref(), Key::Named(Named::Tab)) {
@@ -95,40 +100,110 @@ fn stop_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorK
     None
 }
 
+/// A held key never gets here: the app repeats movement keys only.
+fn dialog_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
+    use MonitorMessage as M;
+    let message = match key.as_ref() {
+        Key::Named(Named::Enter) if modifiers.is_empty() => Some(M::DialogEnter),
+        Key::Named(Named::Enter) if modifiers == Modifiers::COMMAND => {
+            ASK_OFFERED.then_some(M::ConfirmEnd(EndForce::Ask))
+        }
+        Key::Named(Named::Enter) if modifiers == Modifiers::COMMAND | Modifiers::SHIFT => {
+            Some(M::ConfirmEnd(EndForce::Force))
+        }
+        Key::Named(Named::Tab) => Some(M::DialogFocus(modifiers != Modifiers::SHIFT)),
+        Key::Named(Named::ArrowRight) => Some(M::DialogFocus(true)),
+        Key::Named(Named::ArrowLeft) => Some(M::DialogFocus(false)),
+        _ => None,
+    };
+    message
+        .map(MonitorKey::Message)
+        .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound))
+}
+
+fn menu_key(key: &Key, facts: KeyFacts) -> Option<MonitorKey> {
+    use MonitorMessage as M;
+    let message = match key.as_ref() {
+        _ if facts.context_menu_pressed => Some(M::MenuClose),
+        Key::Named(Named::ArrowUp) => Some(M::MenuMove(-1)),
+        Key::Named(Named::ArrowDown) => Some(M::MenuMove(1)),
+        Key::Named(Named::Enter) => Some(M::MenuActivate),
+        _ => None,
+    };
+    message
+        .map(MonitorKey::Message)
+        .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound))
+}
+
+fn cursor_key(key: &Key, facts: KeyFacts) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    match key.as_ref() {
+        Key::Named(Named::ArrowUp) => Some(M::Move(-1)),
+        Key::Named(Named::ArrowDown) => Some(M::Move(1)),
+        Key::Named(Named::PageUp) => Some(M::PageMove(-1)),
+        Key::Named(Named::PageDown) => Some(M::PageMove(1)),
+        Key::Named(Named::Home) => Some(M::First),
+        Key::Named(Named::End) => Some(M::Last),
+        Key::Named(Named::Enter) if facts.filter_focused => Some(M::FilterDone),
+        Key::Named(Named::Enter) => Some(M::ToggleDetail),
+        _ => None,
+    }
+}
+
+/// How far Shift+arrow goes back, in single steps.
+const LONG_STEP: isize = 10;
+
+/// The keys that are text while the filter field has the focus.
+fn page_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
+    use MonitorMessage as M;
+    let plain = (modifiers - Modifiers::SHIFT).is_empty();
+    let step = if modifiers == Modifiers::SHIFT {
+        LONG_STEP
+    } else {
+        1
+    };
+    match key.as_ref() {
+        Key::Named(Named::ArrowLeft) if plain => return Some(M::LookBack(-step)),
+        Key::Named(Named::ArrowRight) if plain => return Some(M::LookBack(step)),
+        // "=" is where "+" sits unshifted on a US keyboard.
+        Key::Character("+" | "=") if plain => return Some(M::CloserSpan),
+        Key::Character("-") if plain => return Some(M::WiderSpan),
+        _ => {}
+    }
+    if modifiers == Modifiers::COMMAND && is_letter(key, "c") {
+        return Some(M::CopySelectedCommand);
+    }
+    if !modifiers.is_empty() {
+        return None;
+    }
+    [
+        ("p", M::PreviousPeak),
+        ("c", M::SortBy(SortKey::Cpu)),
+        ("m", M::NextMemorySort),
+        ("d", M::NextDiskSort),
+        ("s", M::SortBy(SortKey::Age)),
+        ("t", M::SortBy(SortKey::CpuTime)),
+        ("g", M::NextKind),
+        ("k", M::AskEnd),
+        ("o", M::GoToSelectedFolder),
+    ]
+    .into_iter()
+    .find_map(|(letter, message)| is_letter(key, letter).then_some(message))
+}
+
 pub fn monitor_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
     use MonitorMessage as M;
     let message = |message| Some(MonitorKey::Message(message));
     let plain = (modifiers - Modifiers::SHIFT).is_empty();
-    let named = |wanted: Named| matches!(key.as_ref(), Key::Named(pressed) if pressed == wanted);
 
-    if named(Named::Escape) {
+    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
         return message(M::Escape);
     }
     if facts.dialog_open {
-        return if named(Named::Enter) {
-            message(M::DialogEnter)
-        } else if named(Named::Tab) || named(Named::ArrowLeft) || named(Named::ArrowRight) {
-            message(M::KillFocus)
-        } else if facts.bound_untyped {
-            Some(MonitorKey::Bound)
-        } else {
-            None
-        };
+        return dialog_key(key, modifiers, facts);
     }
     if facts.menu_open {
-        return if facts.context_menu_pressed {
-            message(M::MenuClose)
-        } else if named(Named::ArrowUp) {
-            message(M::MenuMove(-1))
-        } else if named(Named::ArrowDown) {
-            message(M::MenuMove(1))
-        } else if named(Named::Enter) {
-            message(M::MenuActivate)
-        } else if facts.bound_untyped {
-            Some(MonitorKey::Bound)
-        } else {
-            None
-        };
+        return menu_key(key, facts);
     }
     if is_find(key, modifiers) {
         return message(M::FocusFilter);
@@ -142,45 +217,15 @@ pub fn monitor_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<M
         }
     }
     if plain {
-        let moved = match key.as_ref() {
-            Key::Named(Named::ArrowUp) => Some(M::Move(-1)),
-            Key::Named(Named::ArrowDown) => Some(M::Move(1)),
-            Key::Named(Named::PageUp) => Some(M::PageMove(-1)),
-            Key::Named(Named::PageDown) => Some(M::PageMove(1)),
-            Key::Named(Named::Home) => Some(M::First),
-            Key::Named(Named::End) => Some(M::Last),
-            Key::Named(Named::Enter) if facts.filter_focused => Some(M::FilterDone),
-            _ => None,
-        };
-        if moved.is_some() {
-            return moved.map(MonitorKey::Message);
+        if let Some(moved) = cursor_key(key, facts) {
+            return message(moved);
         }
     }
     // A field that has the focus types the letters itself; what reaches here
     // from it is not text.
     if !facts.filter_focused {
-        if plain && named(Named::ArrowLeft) {
-            return message(M::ShiftCommands(-1));
-        }
-        if plain && named(Named::ArrowRight) {
-            return message(M::ShiftCommands(1));
-        }
-        if modifiers.is_empty() {
-            if is_letter(key, "c") {
-                return message(M::SortBy(TaskColumn::Cpu));
-            }
-            if is_letter(key, "m") {
-                return message(M::SortBy(TaskColumn::Memory));
-            }
-            if is_letter(key, "t") {
-                return message(M::SortBy(TaskColumn::Time));
-            }
-            if is_letter(key, "g") {
-                return message(M::ToggleGroups);
-            }
-            if KILL_OFFERED && is_letter(key, "k") {
-                return message(M::AskKill);
-            }
+        if let Some(pressed) = page_key(key, modifiers) {
+            return message(pressed);
         }
     }
     facts.bound_untyped.then_some(MonitorKey::Bound)
@@ -201,47 +246,80 @@ mod tests {
         }
     }
 
+    fn on_list(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
+        pressed(key, modifiers, KeyFacts::default())
+    }
+
+    const DIALOG: KeyFacts = KeyFacts {
+        filter_focused: false,
+        dialog_open: true,
+        menu_open: false,
+        context_menu_pressed: false,
+        bound_untyped: false,
+        drive_focused: false,
+        bar_focused: None,
+    };
+
     #[test]
     fn tab_moves_the_cursor_to_the_drives_and_enter_opens_one() {
-        let on_tasks = KeyFacts::default();
         let on_drives = KeyFacts {
             drive_focused: true,
             ..KeyFacts::default()
         };
         let tab = Key::Named(Named::Tab);
-        let enter = Key::Named(Named::Enter);
-        assert!(matches!(
-            monitor_key(&tab, Modifiers::empty(), on_tasks),
-            Some(MonitorKey::Message(MonitorMessage::NextStop))
-        ));
-        assert!(matches!(
-            monitor_key(&enter, Modifiers::empty(), on_drives),
-            Some(MonitorKey::Message(MonitorMessage::DriveOpen))
-        ));
-        assert!(matches!(
-            monitor_key(&tab, Modifiers::SHIFT, on_drives),
-            Some(MonitorKey::Message(MonitorMessage::PreviousStop))
-        ));
+        assert_eq!(
+            on_list(&tab, Modifiers::empty()),
+            Some(MonitorMessage::NextStop)
+        );
+        assert_eq!(
+            pressed(&Key::Named(Named::Enter), Modifiers::empty(), on_drives),
+            Some(MonitorMessage::DriveOpen)
+        );
+        assert_eq!(
+            pressed(&tab, Modifiers::SHIFT, on_drives),
+            Some(MonitorMessage::PreviousStop)
+        );
     }
 
     #[test]
-    fn letters_sort_and_ask_to_kill_while_the_list_has_the_keys() {
-        let none = Modifiers::empty();
-        let facts = KeyFacts::default();
-        assert!(matches!(
-            pressed(&character("c"), none, facts),
-            Some(MonitorMessage::SortBy(TaskColumn::Cpu))
-        ));
-        assert!(matches!(
-            pressed(&character("t"), none, facts),
-            Some(MonitorMessage::SortBy(TaskColumn::Time))
-        ));
+    fn each_letter_sorts_or_acts_while_the_list_has_the_keys() {
+        use MonitorMessage as M;
+        for (letter, message) in [
+            ("p", M::PreviousPeak),
+            ("c", M::SortBy(SortKey::Cpu)),
+            ("m", M::NextMemorySort),
+            ("d", M::NextDiskSort),
+            ("s", M::SortBy(SortKey::Age)),
+            ("t", M::SortBy(SortKey::CpuTime)),
+            ("g", M::NextKind),
+            ("k", M::AskEnd),
+            ("o", M::GoToSelectedFolder),
+            ("+", M::CloserSpan),
+            ("-", M::WiderSpan),
+        ] {
+            assert_eq!(
+                on_list(&character(letter), Modifiers::empty()),
+                Some(message),
+                "{letter}"
+            );
+        }
         assert_eq!(
-            matches!(
-                pressed(&character("k"), none, facts),
-                Some(MonitorMessage::AskKill)
-            ),
-            KILL_OFFERED
+            on_list(&character("c"), Modifiers::COMMAND),
+            Some(M::CopySelectedCommand)
+        );
+        assert_eq!(on_list(&character("k"), Modifiers::COMMAND), None);
+    }
+
+    #[test]
+    fn arrows_go_back_in_time_and_shift_takes_the_long_step() {
+        let left = Key::Named(Named::ArrowLeft);
+        assert_eq!(
+            on_list(&left, Modifiers::empty()),
+            Some(MonitorMessage::LookBack(-1))
+        );
+        assert_eq!(
+            on_list(&Key::Named(Named::ArrowRight), Modifiers::SHIFT),
+            Some(MonitorMessage::LookBack(LONG_STEP))
         );
     }
 
@@ -251,36 +329,36 @@ mod tests {
             filter_focused: true,
             ..KeyFacts::default()
         };
-        for letter in ["c", "m", "t", "k"] {
-            assert!(pressed(&character(letter), Modifiers::empty(), facts).is_none());
+        for letter in ["c", "m", "d", "k", "p", "+"] {
+            assert_eq!(pressed(&character(letter), Modifiers::empty(), facts), None);
         }
-        assert!(matches!(
+        assert_eq!(
+            pressed(&Key::Named(Named::ArrowLeft), Modifiers::empty(), facts),
+            None
+        );
+        assert_eq!(
             pressed(&Key::Named(Named::ArrowDown), Modifiers::empty(), facts),
             Some(MonitorMessage::Move(1))
-        ));
-    }
-
-    #[test]
-    fn a_letter_with_a_modifier_is_not_a_sort_key() {
-        assert!(pressed(&character("c"), Modifiers::COMMAND, KeyFacts::default()).is_none());
+        );
+        assert_eq!(
+            pressed(&Key::Named(Named::Enter), Modifiers::empty(), facts),
+            Some(MonitorMessage::FilterDone)
+        );
     }
 
     #[test]
     fn find_focuses_the_filter() {
-        assert!(matches!(
-            pressed(&character("f"), Modifiers::COMMAND, KeyFacts::default()),
+        assert_eq!(
+            on_list(&character("f"), Modifiers::COMMAND),
             Some(MonitorMessage::FocusFilter)
-        ));
+        );
     }
 
     #[test]
     fn escape_always_goes_to_the_page_which_closes_the_top_layer_first() {
         for facts in [
             KeyFacts::default(),
-            KeyFacts {
-                dialog_open: true,
-                ..KeyFacts::default()
-            },
+            DIALOG,
             KeyFacts {
                 menu_open: true,
                 ..KeyFacts::default()
@@ -290,25 +368,33 @@ mod tests {
                 ..KeyFacts::default()
             },
         ] {
-            assert!(matches!(
+            assert_eq!(
                 pressed(&Key::Named(Named::Escape), Modifiers::empty(), facts),
                 Some(MonitorMessage::Escape)
-            ));
+            );
         }
     }
 
     #[test]
-    fn the_dialog_keeps_the_other_keys_from_the_list() {
-        let facts = KeyFacts {
-            dialog_open: true,
-            ..KeyFacts::default()
-        };
-        assert!(pressed(&character("c"), Modifiers::empty(), facts).is_none());
-        assert!(pressed(&Key::Named(Named::ArrowDown), Modifiers::empty(), facts).is_none());
-        assert!(matches!(
-            pressed(&Key::Named(Named::Enter), Modifiers::empty(), facts),
+    fn the_dialog_ends_only_with_a_chord_and_never_with_k_again() {
+        let none = Modifiers::empty();
+        let enter = Key::Named(Named::Enter);
+        for letter in ["k", "c"] {
+            assert_eq!(pressed(&character(letter), none, DIALOG), None);
+        }
+        assert_eq!(pressed(&Key::Named(Named::ArrowDown), none, DIALOG), None);
+        assert_eq!(
+            pressed(&enter, none, DIALOG),
             Some(MonitorMessage::DialogEnter)
-        ));
+        );
+        assert_eq!(
+            pressed(&enter, Modifiers::COMMAND, DIALOG),
+            ASK_OFFERED.then_some(MonitorMessage::ConfirmEnd(EndForce::Ask))
+        );
+        assert_eq!(
+            pressed(&enter, Modifiers::COMMAND | Modifiers::SHIFT, DIALOG),
+            Some(MonitorMessage::ConfirmEnd(EndForce::Force))
+        );
     }
 
     #[test]

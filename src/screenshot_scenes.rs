@@ -403,6 +403,9 @@ fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskR
     }
 }
 
+/// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
+const MONITOR_NOW: u64 = 1_798_032_260;
+
 /// The system page of a Mac with 24 programs, drives and sensors.
 pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
     let mut tasks: Vec<TaskRow> = PROCESSES
@@ -484,18 +487,24 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
         pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
         panes: ncrs_monitor::SavedPanes::default(),
+        unix_now: MONITOR_NOW,
+        lang: Language::English,
+        own_copy_rate: None,
     };
     let mut state = ncrs_monitor::State::default();
-    for message in [
+    drop(ncrs_monitor::update(
+        &mut state,
         MonitorMessage::Toggle,
-        MonitorMessage::Measured(Box::new(snapshot)),
-        MonitorMessage::DrivesMeasured(vec![
-            drive("Macintosh HD", "/", "apfs", 994, 412),
-            drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
-        ]),
-    ] {
-        drop(ncrs_monitor::update(&mut state, message, &ctx));
-    }
+        &ctx,
+    ));
+    let drives = vec![
+        drive("Macintosh HD", "/", "apfs", 994, 412),
+        drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
+    ];
+    state.show_recording(
+        ncrs_monitor::Recording::of(snapshot, drives, MONITOR_NOW),
+        &ctx,
+    );
     state
 }
 

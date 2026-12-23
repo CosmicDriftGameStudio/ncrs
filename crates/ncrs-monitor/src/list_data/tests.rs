@@ -1,0 +1,328 @@
+use std::path::PathBuf;
+
+use ncrs_i18n::Language;
+
+use super::{shape_trail, Depth, Endable, ListData, ListRow};
+use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
+use crate::program_history::UseMetric;
+use crate::programs::{Program, ProgramFacts, ProgramUse, ServiceNote};
+use crate::recorder::Recording;
+use crate::snapshot::{Snapshot, TaskRow, TaskStatus};
+use ncrs_ui_kit::history_graph::Column;
+
+const NOW: u64 = 100_000;
+const OLD: u64 = 1_000;
+const MB: u64 = 1_000_000;
+
+struct Fake {
+    name: &'static str,
+    cpu: f32,
+    memory: u64,
+    start: u64,
+    processes: Vec<&'static str>,
+}
+
+fn fake(name: &'static str, cpu: f32, memory: u64) -> Fake {
+    Fake {
+        name,
+        cpu,
+        memory,
+        start: OLD,
+        processes: vec![name],
+    }
+}
+
+fn recording(fakes: &[Fake]) -> Recording {
+    let mut tasks = Vec::new();
+    let mut grouped = Vec::new();
+    let mut pid = 10;
+    for program in fakes {
+        let first = tasks.len();
+        let leader = pid;
+        for process in &program.processes {
+            tasks.push(TaskRow {
+                pid,
+                start_time: program.start,
+                name: (*process).to_owned(),
+                user: "anna".to_owned(),
+                command: (*process).to_owned(),
+                ..TaskRow::default()
+            });
+            pid += 1;
+        }
+        grouped.push(Program {
+            facts: ProgramFacts {
+                name: program.name.to_owned(),
+                detail: None,
+                folders: vec![PathBuf::from("/code")],
+                children: None,
+                service: None,
+                is_system: false,
+                user: "anna".to_owned(),
+                command: program.name.to_owned(),
+                program: None,
+                pid: leader,
+                start_time: program.start,
+            },
+            usage: ProgramUse {
+                cpu: program.cpu,
+                memory: program.memory,
+                processes: program.processes.len() as u32,
+                ..ProgramUse::default()
+            },
+            members: (first..tasks.len()).collect(),
+            zombies: 0,
+        });
+    }
+    let mut recording = Recording {
+        latest: Some(Snapshot {
+            tasks,
+            ..Snapshot::default()
+        }),
+        grouped,
+        ..Recording::default()
+    };
+    push_round(&mut recording, NOW);
+    recording
+}
+
+fn push_round(recording: &mut Recording, at: u64) {
+    let round = recording
+        .grouped
+        .iter()
+        .map(|program| (program.facts.clone(), program.usage))
+        .collect();
+    recording.programs.push(at, 2, round);
+}
+
+fn looking(kind: ListKind, sort: SortKey) -> Looking {
+    Looking {
+        kind,
+        sort,
+        ..Looking::default()
+    }
+}
+
+fn names(list: &ListData) -> Vec<&str> {
+    list.rows.iter().map(|row| row.name.as_str()).collect()
+}
+
+fn row<'a>(list: &'a ListData, name: &str) -> &'a ListRow {
+    list.rows.iter().find(|row| row.name == name).unwrap()
+}
+
+fn cargo() -> Fake {
+    Fake {
+        processes: vec!["cargo", "rustc", "ld", "cc", "sh", "clang", "ar", "nm"],
+        ..fake("cargo build", 14.0, 500 * MB)
+    }
+}
+
+#[test]
+fn programs_sort_by_processor_and_processes_list_every_task() {
+    let recording = recording(&[fake("mail", 1.0, 90 * MB), cargo()]);
+    let programs = ListData::collect(
+        &recording,
+        &looking(ListKind::Programs, SortKey::Cpu),
+        "",
+        NOW,
+        Language::German,
+    );
+    assert_eq!(names(&programs), ["cargo build", "mail"]);
+    let processes = ListData::collect(
+        &recording,
+        &looking(ListKind::Processes, SortKey::Cpu),
+        "",
+        NOW,
+        Language::German,
+    );
+    assert_eq!(processes.rows.len(), 9);
+}
+
+#[test]
+fn the_tree_sums_the_rest_and_opens_it() {
+    let recording = recording(&[cargo()]);
+    let mut tree = looking(ListKind::Tree, SortKey::Cpu);
+    let list = ListData::collect(&recording, &tree, "", NOW, Language::German);
+    assert_eq!(list.rows.len(), 7);
+    let more = list.rows.last().unwrap();
+    assert_eq!(more.key, RowKey::More("cargo build".to_owned()));
+    assert_eq!(more.count, 3);
+    assert_eq!(more.depth, Depth::Child { last: true });
+    tree.opened = Some("cargo build".to_owned());
+    let open = ListData::collect(&recording, &tree, "", NOW, Language::German);
+    assert_eq!(open.rows.len(), 9);
+}
+
+#[test]
+fn the_filter_finds_a_child_and_shows_its_program_above_it() {
+    let recording = recording(&[fake("mail", 1.0, 90 * MB), cargo()]);
+    let list = ListData::collect(
+        &recording,
+        &looking(ListKind::Programs, SortKey::Cpu),
+        "RUSTC",
+        NOW,
+        Language::German,
+    );
+    assert_eq!(names(&list), ["cargo build", "rustc"]);
+}
+
+#[test]
+fn growth_puts_growing_first_then_new_then_unchanged() {
+    let mut recording = recording(&[
+        fake("large", 0.0, 9_000 * MB),
+        fake("node", 0.0, 100 * MB),
+        Fake {
+            start: NOW - 60,
+            ..fake("fresh", 0.0, 6_000 * MB)
+        },
+    ]);
+    recording.grouped[1].usage.memory = 500 * MB;
+    push_round(&mut recording, NOW + 10);
+    let list = ListData::collect(
+        &recording,
+        &looking(ListKind::Programs, SortKey::Growth),
+        "",
+        NOW + 10,
+        Language::German,
+    );
+    assert_eq!(names(&list), ["node", "fresh", "large"]);
+}
+
+#[test]
+fn an_ended_program_stays_in_the_day() {
+    let mut recording = recording(&[fake("mail", 1.0, 90 * MB), fake("ccusage", 2.0, MB)]);
+    recording.grouped.pop();
+    push_round(&mut recording, NOW + 10);
+    let day = Looking {
+        span: Span::Day,
+        ..Looking::default()
+    };
+    let list = ListData::collect(&recording, &day, "", NOW + 10, Language::German);
+    let ended = row(&list, "ccusage");
+    assert_eq!(ended.memory, None);
+    assert_eq!(ended.end, Endable::Ended);
+}
+
+#[test]
+fn only_running_programs_of_the_own_user_can_be_ended() {
+    let mut recording = recording(&[
+        fake("mail", 1.0, MB),
+        fake("kernel", 1.0, MB),
+        fake("other", 1.0, MB),
+        fake("ncrs", 1.0, MB),
+    ]);
+    recording.grouped[1].facts.is_system = true;
+    recording.grouped[2].facts.user = "ben".to_owned();
+    let own = std::process::id();
+    let tasks = &mut recording.latest.as_mut().unwrap().tasks;
+    tasks[3].pid = own;
+    let list = ListData::collect(&recording, &Looking::default(), "", NOW, Language::German);
+    assert!(matches!(&row(&list, "mail").end, Endable::Yes(request) if request.targets.len() == 1));
+    assert_eq!(row(&list, "kernel").end, Endable::System);
+    assert_eq!(row(&list, "other").end, Endable::OtherUser);
+    assert_eq!(row(&list, "ncrs").end, Endable::Own);
+}
+
+#[test]
+fn memory_that_does_not_change_draws_a_low_even_line() {
+    let flat = Some(Column {
+        mean: 41e6,
+        peak: 41e6,
+    });
+    let (columns, max) = shape_trail(UseMetric::Memory, vec![flat; 4]);
+    assert!(columns
+        .iter()
+        .flatten()
+        .all(|column| column.peak > 0.0 && column.peak < max / 2.0));
+}
+
+#[test]
+fn many_processes_are_grouped_and_sorted() {
+    let fakes: Vec<Fake> = (0..670)
+        .map(|at| Fake {
+            processes: vec!["worker", "helper"],
+            ..fake(Box::leak(format!("p{at}").into_boxed_str()), at as f32, MB)
+        })
+        .collect();
+    let recording = recording(&fakes);
+    let list = ListData::collect(
+        &recording,
+        &looking(ListKind::Tree, SortKey::Cpu),
+        "",
+        NOW,
+        Language::German,
+    );
+    assert_eq!(list.rows.len(), 670 * 3);
+    assert_eq!(list.rows[0].name, "p669");
+}
+
+#[test]
+fn the_filter_finds_a_service_by_its_explanation() {
+    let mut recording = recording(&[fake("mds", 1.0, MB), fake("mail", 1.0, MB)]);
+    recording.grouped[0].facts.service = Some(ServiceNote::Spotlight);
+    let explanation = Language::German.text(ServiceNote::Spotlight.text());
+    let list = ListData::collect(
+        &recording,
+        &Looking::default(),
+        explanation,
+        NOW,
+        Language::German,
+    );
+    assert_eq!(names(&list), ["mds"]);
+}
+
+/// One program that has left `zombies` ended processes behind.
+fn leaving(zombies: u32) -> Recording {
+    let mut recording = recording(&[fake("cogno", 1.0, MB)]);
+    recording.grouped[0].zombies = zombies;
+    recording
+}
+
+#[test]
+fn ended_processes_left_behind_are_said_from_ten_on() {
+    for (left, said) in [(9, None), (10, Some(10)), (40, Some(40))] {
+        for kind in [ListKind::Programs, ListKind::Tree] {
+            let list = ListData::collect(
+                &leaving(left),
+                &looking(kind, SortKey::Cpu),
+                "",
+                NOW,
+                Language::German,
+            );
+            assert_eq!(list.rows[0].about.zombies_left, said);
+        }
+    }
+    let past = Looking {
+        at: Some(NOW),
+        ..Looking::default()
+    };
+    let list = ListData::collect(&leaving(40), &past, "", NOW, Language::German);
+    assert_eq!(list.rows[0].about.zombies_left, None);
+}
+
+#[test]
+fn an_ended_process_cannot_be_ended() {
+    let mut recording = recording(&[fake("cogno", 1.0, MB)]);
+    if let Some(latest) = &mut recording.latest {
+        latest.tasks.push(TaskRow {
+            pid: 90_000,
+            parent: latest.tasks.first().map(|task| task.pid),
+            name: "<defunct>".to_owned(),
+            user: "anna".to_owned(),
+            status: Some(TaskStatus::Zombie),
+            ..TaskRow::default()
+        });
+    }
+    let list = ListData::collect(
+        &recording,
+        &looking(ListKind::Processes, SortKey::Cpu),
+        "",
+        NOW,
+        Language::German,
+    );
+    let ended: Vec<_> = list.rows.iter().filter(|row| row.zombie).collect();
+    assert_eq!(ended.len(), 1);
+    assert_eq!(ended[0].end, Endable::Ended);
+    assert_eq!(ended[0].about.program.as_deref(), Some("cogno"));
+}

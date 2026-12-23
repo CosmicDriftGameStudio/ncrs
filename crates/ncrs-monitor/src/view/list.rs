@@ -1,0 +1,539 @@
+//! The program list: heading, switch and filter over a table whose columns
+//! follow the width.
+
+use iced::widget::{column, container, mouse_area, row, Space};
+use iced::{alignment, Color, Length, Size};
+
+use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
+use ncrs_ui_kit::format::home_relative;
+use ncrs_ui_kit::kit;
+use ncrs_ui_kit::layout::ROW_HEIGHT;
+use ncrs_ui_kit::mini_history;
+use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
+use ncrs_ui_kit::palette::Palette;
+use ncrs_ui_kit::theme::{font_size, size, spacing};
+
+use super::Page;
+use crate::ctx::ViewCtx;
+use crate::list_data::{Depth, ListData, ListRow};
+use crate::message::MonitorMessage;
+use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
+use crate::program_history::Growth;
+use crate::state::State;
+use crate::wording;
+
+pub const FILTER_ID: &str = "monitor-filter";
+const HEAD_HEIGHT: f32 = 28.0;
+/// Below this the names get less room and the head drops its hint.
+const NARROW: f32 = 700.0;
+const NAME_WIDTH: f32 = 190.0;
+const NARROW_NAME_WIDTH: f32 = 124.0;
+const FILL_LEAST: f32 = 90.0;
+const TRAIL_WIDTH: f32 = 150.0;
+const NARROW_TRAIL_WIDTH: f32 = 66.0;
+const TRAIL_BESIDE_GROWTH: f32 = 116.0;
+const NARROW_TRAIL_BESIDE_GROWTH: f32 = 50.0;
+const GROWTH_WIDTH: f32 = 74.0;
+const CPU_WIDTH: f32 = 60.0;
+const MEMORY_WIDTH: f32 = 80.0;
+const READ_WIDTH: f32 = 76.0;
+const WRITE_WIDTH: f32 = 82.0;
+const SUM_CPU_WIDTH: f32 = 64.0;
+const SUM_MEMORY_WIDTH: f32 = 112.0;
+const SUM_WRITE_WIDTH: f32 = 98.0;
+const SINCE_WIDTH: f32 = 58.0;
+const PID_WIDTH: f32 = 58.0;
+const USER_WIDTH: f32 = 62.0;
+const CPU_TIME_WIDTH: f32 = 62.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Field {
+    Name,
+    Note,
+    Trail,
+    Growth,
+    Cpu,
+    Memory,
+    Read,
+    Written,
+    Since,
+    Pid,
+    Process,
+    User,
+    CpuTime,
+}
+
+impl Field {
+    const fn sorts_by(self) -> Option<SortKey> {
+        match self {
+            Self::Growth => Some(SortKey::Growth),
+            Self::Cpu => Some(SortKey::Cpu),
+            Self::Memory => Some(SortKey::Memory),
+            Self::Read => Some(SortKey::Read),
+            Self::Written => Some(SortKey::Written),
+            Self::Since => Some(SortKey::Age),
+            Self::CpuTime => Some(SortKey::CpuTime),
+            Self::Name | Self::Note | Self::Trail | Self::Pid | Self::Process | Self::User => None,
+        }
+    }
+
+    /// These take what the others leave.
+    const fn fills(self) -> bool {
+        matches!(self, Self::Note | Self::Process)
+    }
+}
+
+fn is_flat(looking: &Looking) -> bool {
+    looking.kind == ListKind::Processes && looking.at.is_none()
+}
+
+/// The columns a width has room for, with their widths.
+fn plan(width: f32, looking: &Looking) -> Vec<(Field, f32)> {
+    let narrow = width < NARROW;
+    let sums = looking.shows_totals();
+    let growth = matches!(looking.sort, SortKey::Memory | SortKey::Growth);
+    let numbers = [
+        (Field::Cpu, if sums { SUM_CPU_WIDTH } else { CPU_WIDTH }),
+        (
+            Field::Memory,
+            if sums { SUM_MEMORY_WIDTH } else { MEMORY_WIDTH },
+        ),
+        (Field::Read, if sums { MEMORY_WIDTH } else { READ_WIDTH }),
+        (
+            Field::Written,
+            if sums { SUM_WRITE_WIDTH } else { WRITE_WIDTH },
+        ),
+        (Field::Since, SINCE_WIDTH),
+    ];
+    let mut columns = if is_flat(looking) {
+        vec![
+            (Field::Pid, PID_WIDTH),
+            (Field::Process, FILL_LEAST),
+            (Field::User, USER_WIDTH),
+            (Field::CpuTime, CPU_TIME_WIDTH),
+        ]
+    } else {
+        let name = if narrow {
+            NARROW_NAME_WIDTH
+        } else {
+            NAME_WIDTH
+        };
+        let trail = match (growth, narrow) {
+            (false, false) => TRAIL_WIDTH,
+            (false, true) => NARROW_TRAIL_WIDTH,
+            (true, false) => TRAIL_BESIDE_GROWTH,
+            (true, true) => NARROW_TRAIL_BESIDE_GROWTH,
+        };
+        let mut columns = vec![
+            (Field::Name, name),
+            (Field::Note, FILL_LEAST),
+            (Field::Trail, trail),
+        ];
+        if growth {
+            columns.push((Field::Growth, GROWTH_WIDTH));
+        }
+        columns
+    };
+    columns.extend(numbers);
+    let dropped = [
+        Field::Since,
+        Field::Read,
+        Field::Written,
+        Field::Trail,
+        Field::User,
+        Field::CpuTime,
+        Field::Growth,
+        Field::Note,
+        Field::Pid,
+    ];
+    for field in dropped {
+        if needed_width(&columns) <= width {
+            break;
+        }
+        if field.sorts_by() != Some(looking.sort) {
+            columns.retain(|(kept, _)| *kept != field);
+        }
+    }
+    columns
+}
+
+fn needed_width(columns: &[(Field, f32)]) -> f32 {
+    let gaps = columns.len().saturating_sub(1) as f32 * spacing::M;
+    2.0 * spacing::L + gaps + columns.iter().map(|(_, width)| width).sum::<f32>()
+}
+
+/// Rows that fit under the head and the column header in this height.
+pub fn visible_rows(height: f32) -> usize {
+    let room = height - HEAD_HEIGHT - spacing::HEAD_GAP - ROW_HEIGHT;
+    (room.max(0.0) / ROW_HEIGHT).floor() as usize
+}
+
+pub fn trail_columns(width: f32, looking: &Looking) -> usize {
+    plan(width, looking)
+        .iter()
+        .find(|(field, _)| *field == Field::Trail)
+        .map_or(0, |&(_, taken)| mini_history::columns_in(taken))
+}
+
+pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> {
+    let ViewCtx { lang, palette, .. } = ctx;
+    let looking = &state.looking;
+    let list = &state.list;
+    let shown = plan(room.width, looking);
+    let columns: Vec<TableColumn<MonitorMessage>> = shown
+        .iter()
+        .map(|&(field, width)| TableColumn {
+            title: title(field, looking, room.width, lang),
+            width: if field.fills() {
+                Length::Fill
+            } else {
+                Length::Fixed(width)
+            },
+            align_right: matches!(
+                field,
+                Field::Growth
+                    | Field::Cpu
+                    | Field::Memory
+                    | Field::Read
+                    | Field::Written
+                    | Field::Since
+                    | Field::Pid
+                    | Field::CpuTime
+            ),
+            sort: if field.sorts_by() == Some(looking.sort) {
+                SortMark::Descending
+            } else {
+                SortMark::None
+            },
+            on_press: field.sorts_by().map(MonitorMessage::SortBy),
+        })
+        .collect();
+    let visible = visible_rows(room.height);
+    let first = state.window.offset(list.rows.len(), visible);
+    let rows = list
+        .rows
+        .iter()
+        .skip(first)
+        .take(visible)
+        .map(|item| TableRow {
+            cells: shown
+                .iter()
+                .map(|&(field, _)| cell(item, field, looking, list.now, lang, palette))
+                .collect(),
+            is_cursor: state.drive_focus.is_none() && state.selected.as_ref() == Some(&item.key),
+            on_press: Some(MonitorMessage::SelectRow(item.key.clone())),
+            on_right_press: Some(MonitorMessage::OpenMenu(item.key.clone())),
+        })
+        .collect();
+
+    let table = mouse_area(data_table(&columns, rows, palette)).on_scroll(MonitorMessage::Scroll);
+    let mut block = column![container(head(state, list, ctx, room.width))
+        .height(HEAD_HEIGHT)
+        .align_y(alignment::Vertical::Center)]
+    .spacing(spacing::HEAD_GAP)
+    .width(Length::Fill)
+    .push(table);
+    let filter = state.filter.trim();
+    if list.rows.is_empty() && !filter.is_empty() {
+        block = block.push(page_line(
+            fill_template(lang.text(Msg::MonitorNoMatch), &[("{filter}", filter)]),
+            font_size::BODY,
+            palette.dim_text,
+        ));
+    }
+    block.into()
+}
+
+fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> Page<'a> {
+    let ViewCtx { lang, palette, .. } = ctx;
+    let looking = &state.looking;
+    let kinds = [
+        (lang.text(Msg::MonitorKindPrograms), ListKind::Programs),
+        (lang.text(Msg::MonitorKindTree), ListKind::Tree),
+        (lang.text(Msg::MonitorKindProcesses), ListKind::Processes),
+    ];
+    let options = kinds.map(|(label, kind)| (label, MonitorMessage::SetKind(kind)));
+    let selected = kinds
+        .iter()
+        .position(|(_, kind)| *kind == looking.kind)
+        .unwrap_or_default();
+    let find_key = if cfg!(target_os = "macos") {
+        "⌘F"
+    } else {
+        "Ctrl+F"
+    };
+    let placeholder = fill_template(
+        lang.text(Msg::MonitorFilterPlaceholder),
+        &[("{key}", find_key)],
+    );
+    let narrow = width < NARROW;
+    let filter = container(kit::text_field(
+        &placeholder,
+        &state.filter,
+        FILTER_ID,
+        Some(MonitorMessage::FilterChanged),
+        MonitorMessage::FilterDone,
+        palette,
+    ))
+    .width(if narrow {
+        size::FIELD_SHORT
+    } else {
+        size::FIELD_WIDE
+    });
+    let hint: Page<'a> = if narrow {
+        Space::new().width(Length::Fill).into()
+    } else {
+        ellipsis_line(
+            hint(looking, list, lang),
+            font_size::BODY,
+            ncrs_ui_kit::APP_FONT,
+            palette.dim_text,
+            CutAt::End,
+        )
+    };
+    row![
+        page_heading(lang.text(Msg::MonitorKindPrograms), palette),
+        kit::segmented(&options, selected, true, palette),
+        hint,
+        filter
+    ]
+    .spacing(spacing::L)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
+fn hint(looking: &Looking, list: &ListData, lang: Language) -> String {
+    let msg = if looking.at.is_some() {
+        if looking.kind == ListKind::Programs {
+            Msg::MonitorListPast
+        } else {
+            Msg::MonitorListPastProcesses
+        }
+    } else if looking.shows_totals() {
+        if looking.sort == SortKey::Written {
+            Msg::MonitorWrittenNote
+        } else if looking.span == Span::Day {
+            Msg::MonitorListDay
+        } else {
+            Msg::MonitorListHour
+        }
+    } else {
+        return fill_template(
+            lang.text(Msg::MonitorListCounts),
+            &[
+                ("{processes}", &list.processes.to_string()),
+                ("{programs}", &list.programs.to_string()),
+            ],
+        );
+    };
+    lang.text(msg).to_owned()
+}
+
+fn title(field: Field, looking: &Looking, width: f32, lang: Language) -> String {
+    let sums = looking.shows_totals();
+    let msg = match field {
+        Field::Note => return String::new(),
+        Field::Trail => {
+            let span = lang.text(looking.span.title());
+            if width < NARROW {
+                return span.to_owned();
+            }
+            let value = lang.text(match looking.sort {
+                SortKey::Cpu | SortKey::CpuTime => Msg::MonitorMeterCpu,
+                SortKey::Memory | SortKey::Growth | SortKey::Age => Msg::MonitorColumnMemory,
+                SortKey::Read => Msg::MonitorColumnReads,
+                SortKey::Written => Msg::MonitorColumnWrites,
+            });
+            return format!("{value}, {span}");
+        }
+        Field::Name => Msg::MonitorColumnProgram,
+        Field::Growth => Msg::MonitorColumnGrowth,
+        Field::Cpu if sums => Msg::MonitorColumnCpuMean,
+        Field::Cpu => Msg::MonitorMeterCpu,
+        Field::Memory if sums => Msg::MonitorColumnMemoryNow,
+        Field::Memory => Msg::MonitorColumnMemory,
+        Field::Read if sums => Msg::MonitorColumnReadTotal,
+        Field::Read => Msg::MonitorColumnReads,
+        Field::Written if sums => Msg::MonitorColumnWrittenTotal,
+        Field::Written => Msg::MonitorColumnWrites,
+        Field::Since => Msg::MonitorColumnSince,
+        Field::Pid => Msg::MonitorColPid,
+        Field::Process => Msg::MonitorColumnProcess,
+        Field::User => Msg::MonitorColUser,
+        Field::CpuTime => Msg::MonitorColumnCpuTime,
+    };
+    lang.text(msg).to_owned()
+}
+
+pub fn zombies_text(left: u32, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::MonitorZombiesLeft),
+        &[("{count}", &left.to_string())],
+    )
+}
+
+/// The faint text beside a name.
+fn note(item: &ListRow, lang: Language) -> String {
+    let about = &item.about;
+    let mut parts: Vec<String> = Vec::new();
+    if item.zombie {
+        parts.push(lang.text(Msg::MonitorZombie).to_owned());
+    }
+    if item.own {
+        parts.push(lang.text(Msg::MonitorThisApp).to_owned());
+    }
+    match about.service {
+        Some(service) if about.is_system => parts.push(fill_template(
+            lang.text(Msg::MonitorSystemPart),
+            &[("{what}", lang.text(service.text()))],
+        )),
+        Some(service) => parts.push(lang.text(service.text()).to_owned()),
+        None => parts.extend(about.detail.clone()),
+    }
+    if let Some((first, rest)) = about.folders.split_first() {
+        let home = std::env::home_dir().unwrap_or_default();
+        let folder = home_relative(first, &home);
+        parts.push(if rest.is_empty() {
+            fill_template(lang.text(Msg::MonitorInFolder), &[("{folder}", &folder)])
+        } else {
+            fill_template(
+                lang.text(Msg::MonitorInFoldersMore),
+                &[("{folders}", &folder), ("{count}", &rest.len().to_string())],
+            )
+        });
+    }
+    if let Some((count, name)) = &about.children {
+        parts.push(format!("{count} × {name}"));
+    }
+    parts.extend(about.program.clone());
+    parts.extend(about.zombies_left.map(|left| zombies_text(left, lang)));
+    parts.join(" · ")
+}
+
+/// A value that is nothing is drawn faint.
+fn number(text: String, palette: &Palette) -> TableCell {
+    let color: Option<Color> = (text == "0").then_some(palette.dim_text);
+    TableCell {
+        color,
+        ..TableCell::plain(text)
+    }
+}
+
+fn faint(text: impl Into<String>, palette: &Palette) -> TableCell {
+    TableCell {
+        color: Some(palette.dim_text),
+        ..TableCell::cut(text)
+    }
+}
+
+/// A faint word in a column of numbers, set right like them.
+fn faint_number(text: &str, palette: &Palette) -> TableCell {
+    TableCell {
+        color: Some(palette.dim_text),
+        ..TableCell::plain(text)
+    }
+}
+
+fn name_cell(item: &ListRow, lang: Language) -> TableCell {
+    if let RowKey::More(_) = item.key {
+        let msg = if item.count == 1 {
+            Msg::MonitorMoreOne
+        } else {
+            Msg::MonitorMoreMany
+        };
+        let text = fill_template(lang.text(msg), &[("{count}", &item.count.to_string())]);
+        return TableCell::cut(format!("└ {text}"));
+    }
+    match item.depth {
+        Depth::Child { last } => {
+            let branch = if last { "└" } else { "├" };
+            TableCell::cut(format!("{branch} {}", item.name))
+        }
+        Depth::Program if item.count > 1 => {
+            TableCell::plain(item.name.clone()).with_note(format!("×{}", item.count))
+        }
+        Depth::Program => TableCell::cut(item.name.clone()),
+    }
+}
+
+fn cell(
+    item: &ListRow,
+    field: Field,
+    looking: &Looking,
+    now: u64,
+    lang: Language,
+    palette: &Palette,
+) -> TableCell {
+    let sums = looking.shows_totals();
+    let amount = |value: Option<u64>| match value {
+        Some(known) if sums => number(wording::bytes(known, lang), palette),
+        Some(known) => number(wording::rate(known, false, lang), palette),
+        None => TableCell::plain(String::new()),
+    };
+    match field {
+        Field::Name => name_cell(item, lang),
+        Field::Process => {
+            let note = note(item, lang);
+            if note.is_empty() {
+                TableCell::cut(item.name.clone())
+            } else {
+                TableCell::plain(item.name.clone()).with_note(note)
+            }
+        }
+        Field::Note if item.depth == Depth::Program => faint(note(item, lang), palette),
+        Field::Note => TableCell::plain(String::new()),
+        Field::Trail => TableCell::trail(item.trail.clone(), item.trail_max),
+        Field::Growth => match item.growth {
+            _ if item.depth != Depth::Program => TableCell::plain(String::new()),
+            Growth::New => faint_number(lang.text(Msg::MonitorGrewNew), palette),
+            Growth::By(by) => number(wording::growth(by, lang), palette),
+            Growth::Unchanged => number("0".to_owned(), palette),
+        },
+        Field::Cpu => item.cpu.map_or_else(
+            || TableCell::plain(String::new()),
+            |cpu| number(wording::percent(cpu, lang), palette),
+        ),
+        Field::Memory => item.memory.map_or_else(
+            || faint_number(lang.text(Msg::MonitorEnded), palette),
+            |memory| number(wording::bytes(memory, lang), palette),
+        ),
+        Field::Read => amount(item.read),
+        Field::Written => amount(item.written),
+        Field::Since => TableCell::plain(
+            item.since
+                .map_or_else(String::new, |since| wording::since(since, now, lang)),
+        ),
+        Field::Pid => TableCell::plain(item.pid.to_string()),
+        Field::User => TableCell::cut(item.user.clone()),
+        Field::CpuTime => TableCell::plain(wording::duration(item.cpu_seconds, lang)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{plan, Field};
+    use crate::page::{Looking, SortKey};
+
+    fn fields(width: f32, sort: SortKey) -> Vec<Field> {
+        let looking = Looking {
+            sort,
+            ..Looking::default()
+        };
+        plan(width, &looking)
+            .into_iter()
+            .map(|(field, _)| field)
+            .collect()
+    }
+
+    #[test]
+    fn a_narrow_list_keeps_name_processor_memory_and_the_sorted_column() {
+        assert!(fields(1700.0, SortKey::Cpu).contains(&Field::Since));
+        let narrow = fields(340.0, SortKey::Written);
+        for kept in [Field::Name, Field::Cpu, Field::Memory, Field::Written] {
+            assert!(narrow.contains(&kept), "{kept:?}");
+        }
+        assert!(!narrow.contains(&Field::Since));
+        assert!(!narrow.contains(&Field::Read));
+    }
+}

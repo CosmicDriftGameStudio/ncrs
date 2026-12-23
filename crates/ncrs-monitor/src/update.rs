@@ -1,28 +1,28 @@
-use std::sync::PoisonError;
 use std::time::Duration;
 
 use iced::widget::operation;
-use iced::Task;
+use iced::{Point, Task};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::kill::{KillFailure, KillTarget};
-use crate::layout::{rows_top, visible_rows};
+use crate::ending::{self, EndDialog, EndFailure, EndFocus, EndForce, ASK_OFFERED};
+use crate::head_data::HeadData;
+use crate::layout::{Areas, SANDBOXED};
+use crate::list_data::{Endable, ListData};
 use crate::message::MonitorMessage;
+use crate::page::{ListKind, RowKey, SortKey};
 use crate::panes::{move_focus, takes_the_keys_back, Layout};
-use crate::recorder::{Recorder, Recording};
-use crate::sampler::kill_task;
-use crate::snapshot::{Snapshot, TaskRow};
-use crate::state::{program_folder, Failure, KillDialog, Menu, MenuEntry, State};
-use crate::tasks::{clamp_command_offset, shifted_command_offset};
+use crate::recorder::Recorder;
+use crate::refresh::{refresh, Why};
+use crate::state::{folder_to_go_to, looking_for, Failure, Menu, MenuEntry, Notice, State};
 use crate::view::FILTER_ID;
 
 /// How often the page asks while it waits for the first measurement.
 const FIRST_MEASUREMENT_POLL: Duration = Duration::from_millis(150);
-/// Measurements after which the page stops waiting for drives that hang.
-const AWAITED_ROUNDS: u64 = 4;
+/// Steps of the arrow keys across the time shown.
+const STEPS_PER_SPAN: u64 = 60;
 
 type Outcome = (Task<MonitorMessage>, Option<Action>);
 
@@ -40,97 +40,116 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
     if takes_the_keys_back(&message) {
         state.bar_focus = None;
     }
-    let layout = Layout::new(ctx.window_size, ctx.panes);
-    let top_band = layout.top_height(state);
-    let visible = visible_rows(ctx.window_size.height, top_band);
+    let areas = Areas::of(state, ctx.window_size, ctx.panes);
+    let visible = areas.visible_rows();
     if matches!(message, M::Move(_) | M::PageMove(_) | M::First | M::Last) {
         state.last_navigation = Some(ctx.now);
     }
     match message {
         M::Toggle if state.open => close(state),
-        M::Toggle => open(state, visible),
+        M::Toggle => open(state, ctx),
         M::Close => close(state),
         M::Tick if state.is_navigating(ctx.now) => none(),
         M::Tick => {
-            read_recorder(state, visible);
-            none()
-        }
-        M::Measured(snapshot) => {
             if state.shows_values() {
-                show_snapshot(state, *snapshot, visible);
+                refresh(state, ctx, Why::Measured);
             }
             none()
         }
-        M::DrivesMeasured(rows) => {
-            if state.open {
-                state.drive_rows = Some(rows);
-            }
-            none()
-        }
-        M::Move(by) => {
-            move_cursor(state, by, visible);
-            none()
-        }
+        M::Move(by) => move_to(state, state.cursor_index.saturating_add_signed(by), ctx),
         M::PageMove(pages) => {
-            move_cursor(state, pages.saturating_mul(visible as isize), visible);
-            none()
+            let by = pages.saturating_mul(visible as isize);
+            move_to(state, state.cursor_index.saturating_add_signed(by), ctx)
         }
-        M::First => {
-            state.put_cursor_on_row(0);
-            state.window.ensure_visible(0, state.order.len(), visible);
-            none()
-        }
-        M::Last => {
-            let last = state.order.len().saturating_sub(1);
-            state.put_cursor_on_row(last);
-            state
-                .window
-                .ensure_visible(last, state.order.len(), visible);
-            none()
-        }
-        M::ShiftCommands(direction) => {
-            let first = state.window.offset(state.order.len(), visible);
-            let longest = state.longest_command(first, first + visible);
-            state.command_offset = shifted_command_offset(state.command_offset, direction, longest);
-            none()
-        }
+        M::First => move_to(state, 0, ctx),
+        M::Last => move_to(state, state.list.rows.len(), ctx),
         M::Scroll(delta) => {
             let mut cursor = state.cursor_index;
             state
                 .window
-                .scroll(delta, state.order.len(), visible, &mut cursor);
-            state.put_cursor_on_row(cursor);
+                .scroll(delta, state.list.rows.len(), visible, &mut cursor);
+            state.select_row(cursor);
+            refresh(state, ctx, Why::Rows);
             none()
         }
-        M::SelectRow(pid) => {
+        M::SelectRow(key) => {
             state.menu = None;
             state.drive_focus = None;
-            if let Some(row) = row_of(state, pid) {
-                state.put_cursor_on_row(row);
-            }
+            select(state, &key);
+            refresh(state, ctx, Why::Rows);
             (check_filter_focus(), None)
         }
-        M::ToggleGroups => {
-            state.toggle_grouping();
-            keep_command_offset_in_range(state, visible);
-            none()
+        M::LookBack(steps) => {
+            look_back(state, steps, ctx.unix_now);
+            looked(state, ctx)
         }
+        M::LookAt { at, sort } => {
+            state.looking.at = (at < ctx.unix_now).then_some(at);
+            if let Some(key) = sort {
+                state.looking.sort = key;
+            }
+            state.restart_list();
+            looked(state, ctx)
+        }
+        M::LookNow => {
+            state.looking.at = None;
+            looked(state, ctx)
+        }
+        M::PreviousPeak => {
+            state.seeks_peak = true;
+            looked(state, ctx)
+        }
+        M::SetSpan(span) => {
+            state.looking.span = span;
+            looked(state, ctx)
+        }
+        M::CloserSpan => {
+            state.looking.span = state.looking.span.closer();
+            looked(state, ctx)
+        }
+        M::WiderSpan => {
+            state.looking.span = state.looking.span.wider();
+            looked(state, ctx)
+        }
+        M::SetKind(kind) => show_kind(state, kind, ctx),
+        M::NextKind => show_kind(state, state.looking.kind.next(), ctx),
+        M::SortBy(sort) => sort_by(state, sort, ctx),
+        M::NextMemorySort => {
+            let sort = match state.looking.sort {
+                SortKey::Memory => SortKey::Growth,
+                _ => SortKey::Memory,
+            };
+            sort_by(state, sort, ctx)
+        }
+        M::NextDiskSort => {
+            let sort = match state.looking.sort {
+                SortKey::Read => SortKey::Written,
+                _ => SortKey::Read,
+            };
+            sort_by(state, sort, ctx)
+        }
+        M::ToggleDetail => match &state.selected {
+            Some(RowKey::More(program)) => {
+                state.looking.opened = Some(program.clone());
+                looked(state, ctx)
+            }
+            _ => {
+                state.detail_open = !state.detail_open;
+                keep_cursor_in_view(state, ctx);
+                refresh(state, ctx, Why::Resized);
+                none()
+            }
+        },
         M::ClickedAway => (check_filter_focus(), None),
         M::FilterFocusChecked(focused) => {
             state.filter_focused = focused;
             none()
         }
-        M::SortBy(column) => {
-            state.column = column;
-            state.restart_list();
-            (check_filter_focus(), None)
-        }
         M::FilterChanged(filter) => {
             state.filter = filter;
             state.filter_focused = true;
             state.restart_list();
-            keep_command_offset_in_range(state, visible);
-            none()
+            looked(state, ctx)
         }
         M::FocusFilter => {
             state.filter_focused = true;
@@ -140,63 +159,64 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             state.filter_focused = false;
             (release_focus(), None)
         }
-        M::Escape => escape(state),
-        M::AskKill => {
-            if let Some(task) = state.task_under_cursor().cloned() {
-                ask_kill(state, &task);
-            }
+        M::Escape => escape(state, ctx),
+        M::AskEnd => {
+            ask_end(state);
             none()
         }
-        M::KillFocus => {
-            if let Some(dialog) = state.kill_dialog.as_mut() {
-                dialog.focus = 1 - dialog.focus;
-            }
+        M::ConfirmEnd(force) => confirm_end(state, force),
+        M::CancelEnd => {
+            state.end_dialog = None;
             none()
         }
-        M::DialogEnter => match state.kill_dialog.as_ref().map(|dialog| dialog.focus) {
-            Some(1) => confirm_kill(state),
-            _ => {
-                state.kill_dialog = None;
+        M::DialogEnter => match state.end_dialog.as_ref().map(|dialog| dialog.focus) {
+            Some(EndFocus::Force) => confirm_end(state, EndForce::Force),
+            Some(EndFocus::Ask) => confirm_end(state, EndForce::Ask),
+            Some(EndFocus::Cancel) | None => {
+                state.end_dialog = None;
                 none()
             }
         },
-        M::ConfirmKill => confirm_kill(state),
-        M::CancelKill => {
-            state.kill_dialog = None;
+        M::DialogFocus(forwards) => {
+            if let Some(dialog) = state.end_dialog.as_mut() {
+                dialog.next(forwards);
+            }
             none()
         }
-        M::Killed { name, result } => {
-            report_kill(state, &name, result);
+        M::Ended { name, result } => {
+            report_end(state, name, result);
             if let Some(recorder) = &state.recorder {
                 recorder.measure_now();
             }
             none()
         }
-        M::OpenMenu(pid) => {
-            if let Some(row) = row_of(state, pid) {
-                state.put_cursor_on_row(row);
-            }
-            if let Some(task) = state.task_by_pid(pid).cloned() {
-                open_menu(state, task, ctx.pointer, ctx);
+        M::GoToSelectedFolder => go_to_folder(state),
+        M::CopySelectedCommand => copy_command(state),
+        M::OpenActivityMonitor => (Task::none(), Some(Action::OpenActivityMonitor)),
+        M::OpenMenu(key) => {
+            if select(state, &key) {
+                refresh(state, ctx, Why::Rows);
+                open_menu(state, key, ctx.pointer, ctx);
             }
             (check_filter_focus(), None)
         }
         M::OpenMenuAtCursor => {
-            if let Some(task) = state.task_under_cursor().cloned() {
+            if let Some(key) = state.selected.clone() {
                 let row = state
                     .cursor_index
-                    .saturating_sub(state.window.offset(state.order.len(), visible));
-                let at = iced::Point::new(
-                    ctx.window_size.width / 3.0,
-                    (rows_top(top_band) + ROW_HEIGHT * (row as f32 + 1.0))
+                    .saturating_sub(state.window.offset(state.list.rows.len(), visible));
+                let width = areas.list().width;
+                let at = Point::new(
+                    ctx.window_size.width - width + width / 4.0,
+                    (areas.rows_top() + ROW_HEIGHT * (row as f32 + 1.0))
                         .min(ctx.window_size.height),
                 );
-                open_menu(state, task, at, ctx);
+                open_menu(state, key, at, ctx);
             }
             none()
         }
         M::MenuKey => {
-            if state.kill_dialog.is_some() || state.filter_focused {
+            if state.end_dialog.is_some() || state.filter_focused {
                 none()
             } else if state.menu.is_some() {
                 update(state, M::MenuClose, ctx)
@@ -227,39 +247,34 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             (check_filter_focus(), None)
         }
         M::OpenDrive(folder) => open_drive(state, folder),
-        M::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
+        M::AskWhyDiskFull | M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
         M::NextStop => {
-            move_focus(state, true);
+            move_focus(state, true, areas.detail_pane().is_some());
             none()
         }
         M::PreviousStop => {
-            move_focus(state, false);
+            move_focus(state, false, areas.detail_pane().is_some());
             none()
         }
         M::Split(moved) => {
+            let layout = Layout::new(ctx.window_size, ctx.panes);
             let resized = state.split.update(moved, |split| layout.pane(split));
-            let rows = visible_rows(ctx.window_size.height, layout.top_height(state));
-            state
-                .window
-                .ensure_visible(state.cursor_index, state.order.len(), rows);
-            keep_command_offset_in_range(state, rows);
+            keep_cursor_in_view(state, ctx);
+            refresh(state, ctx, Why::Resized);
             (Task::none(), resized.map(Action::PaneResized))
         }
         M::DriveMove(by) => {
-            let last = state.drives_to_show().len().saturating_sub(1);
+            let last = state.head.drives.len().saturating_sub(1);
             if let Some(at) = state.drive_focus.as_mut() {
                 *at = at.saturating_add_signed(by).min(last);
             }
             none()
         }
         M::DriveOpen => {
-            let folder = state.drive_focus.and_then(|at| {
-                state
-                    .drives_to_show()
-                    .get(at)
-                    .map(|drive| drive.mount.clone())
-            });
+            let folder = state
+                .drive_focus
+                .and_then(|at| state.head.drives.get(at))
+                .map(|drive| drive.mount.clone());
             match folder {
                 Some(mount) => open_drive(state, mount),
                 None => none(),
@@ -283,80 +298,91 @@ fn none() -> Outcome {
     (Task::none(), None)
 }
 
-fn row_of(state: &State, pid: u32) -> Option<usize> {
-    state
-        .order
-        .iter()
-        .position(|&at| state.tasks().get(at).is_some_and(|task| task.pid == pid))
+/// Another time, span, view or order: everything is read again.
+fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
+    state.menu = None;
+    refresh(state, ctx, Why::Looked);
+    (check_filter_focus(), None)
 }
 
-fn open(state: &mut State, visible: usize) -> Outcome {
+fn show_kind(state: &mut State, kind: ListKind, ctx: &Ctx) -> Outcome {
+    state.looking.kind = kind;
+    state.looking.opened = None;
+    state.restart_list();
+    looked(state, ctx)
+}
+
+fn sort_by(state: &mut State, sort: SortKey, ctx: &Ctx) -> Outcome {
+    state.looking.sort = sort;
+    if sort == SortKey::CpuTime {
+        state.looking.kind = ListKind::Processes;
+    }
+    state.restart_list();
+    looked(state, ctx)
+}
+
+fn look_back(state: &mut State, steps: isize, now: u64) {
+    let step = state
+        .looking
+        .span
+        .seconds()
+        .checked_div(STEPS_PER_SPAN)
+        .unwrap_or(0)
+        .max(state.refresh_every().as_secs());
+    let at = state
+        .looking
+        .at
+        .unwrap_or(now)
+        .saturating_add_signed((steps as i64).saturating_mul(step as i64));
+    state.looking.at = (at < now).then_some(at);
+}
+
+fn select(state: &mut State, key: &RowKey) -> bool {
+    let row = state.list.rows.iter().position(|row| row.key == *key);
+    if let Some(position) = row {
+        state.select_row(position);
+        state.notice = None;
+    }
+    row.is_some()
+}
+
+fn move_to(state: &mut State, row: usize, ctx: &Ctx) -> Outcome {
+    state.select_row(row);
+    state.notice = None;
+    keep_cursor_in_view(state, ctx);
+    refresh(state, ctx, Why::Rows);
+    none()
+}
+
+fn keep_cursor_in_view(state: &mut State, ctx: &Ctx) {
+    let visible = Areas::of(state, ctx.window_size, ctx.panes).visible_rows();
+    state
+        .window
+        .ensure_visible(state.cursor_index, state.list.rows.len(), visible);
+}
+
+fn open(state: &mut State, ctx: &Ctx) -> Outcome {
     state.open = true;
-    state.column = crate::tasks::TaskColumn::from_setting(state.settings.sort);
+    state.looking = looking_for(state.settings.sort);
     state.filter.clear();
     state.filter_focused = false;
-    state.cursor_index = 0;
-    state.grouped = false;
-    state.groups.clear();
-    state.window = ncrs_ui_kit::list_window::ListWindow::default();
-    state.command_offset = 0;
+    state.restart_list();
+    state.head = HeadData::default();
+    state.list = ListData::default();
     state.menu = None;
-    state.kill_dialog = None;
+    state.end_dialog = None;
     state.failure = None;
     state.notice = None;
-    state.reorder();
+    state.seeks_peak = false;
+    state.full_at = None;
+    state.opened_at = Some(ctx.now);
+    state.detail_open = Areas::of(state, ctx.window_size, ctx.panes).opens_with_detail();
     state.pace_recorder();
     // What the background measured shows at once.
     state.seen_round = 0;
-    state.awaiting_since = state.recorder.as_ref().map(Recorder::shared).map(|shared| {
-        let recording = shared.lock().unwrap_or_else(PoisonError::into_inner);
-        recording.round
-    });
-    read_recorder(state, visible);
+    state.awaiting_since = state.recorder.as_ref().map(Recorder::round);
+    refresh(state, ctx, Why::Looked);
     (Task::none(), Some(Action::Opened))
-}
-
-/// Takes over what the recorder measured since the last look.
-fn read_recorder(state: &mut State, visible: usize) {
-    if !state.shows_values() {
-        return;
-    }
-    let Some(shared) = state.recorder.as_ref().map(Recorder::shared) else {
-        return;
-    };
-    let recording = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if recording.round <= state.seen_round {
-        return;
-    }
-    state.seen_round = recording.round;
-    let is_complete = state.awaiting_since.is_some_and(|since| {
-        recording.round >= since.saturating_add(AWAITED_ROUNDS)
-            || recording.failure.is_some()
-            || (recording.round > since && has_every_value(&recording))
-    });
-    if is_complete {
-        state.awaiting_since = None;
-    }
-    let failure = recording.failure.clone();
-    let latest = recording.latest.clone();
-    let drives = recording.drives.clone();
-    drop(recording);
-    if state.open && !drives.is_empty() {
-        state.drive_rows = Some(drives);
-    }
-    if let Some(reason) = failure {
-        state.failure = Some(Failure::Measure(reason));
-    } else if let Some(snapshot) = latest {
-        show_snapshot(state, snapshot, visible);
-    }
-}
-
-fn has_every_value(recording: &Recording) -> bool {
-    !recording.drives.is_empty()
-        && recording.latest.as_ref().is_some_and(|latest| {
-            latest.cpu.as_ref().is_some_and(|cpu| cpu.percent.is_some())
-                && latest.tasks.iter().any(|task| task.cpu.is_some())
-        })
 }
 
 fn close(state: &mut State) -> Outcome {
@@ -365,9 +391,10 @@ fn close(state: &mut State) -> Outcome {
     }
     state.open = false;
     state.menu = None;
-    state.kill_dialog = None;
+    state.end_dialog = None;
     state.filter_focused = false;
-    state.drive_rows = None;
+    state.head = HeadData::default();
+    state.list = ListData::default();
     state.drive_focus = None;
     state.bar_focus = None;
     state.awaiting_since = None;
@@ -376,110 +403,106 @@ fn close(state: &mut State) -> Outcome {
     (release_focus(), Some(Action::Closed))
 }
 
-/// Esc closes one layer: the dialog, the menu, the filter field, the page.
-fn escape(state: &mut State) -> Outcome {
-    if state.kill_dialog.take().is_some()
+/// Esc closes one layer: the dialog, the menu, the drive list or handle, the
+/// filter, the look back, the page.
+fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
+    if state.end_dialog.take().is_some()
         || state.menu.take().is_some()
         || state.drive_focus.take().is_some()
         || state.bar_focus.take().is_some()
     {
         none()
-    } else if state.filter_focused {
+    } else if state.filter_focused || !state.filter.is_empty() {
         state.filter_focused = false;
         state.filter.clear();
         state.restart_list();
+        refresh(state, ctx, Why::Looked);
         (release_focus(), None)
+    } else if state.looking.at.take().is_some() {
+        refresh(state, ctx, Why::Looked);
+        none()
     } else {
         close(state)
     }
 }
 
-fn show_snapshot(state: &mut State, snapshot: Snapshot, visible: usize) {
-    // A cursor nobody moved stays on the top row, whatever task a refresh puts there.
-    let cursor_was_moved = state.last_navigation.is_some() || state.cursor_index != 0;
-    let followed = state.pid_under_cursor().filter(|_| cursor_was_moved);
-    state.snapshot = Some(snapshot);
-    state.failure = None;
-    if state.open {
-        state.reorder();
-        let before = state.cursor_index;
-        state.follow_pid(followed);
-        if state.cursor_index != before {
-            state
-                .window
-                .ensure_visible(state.cursor_index, state.order.len(), visible);
-        }
-        keep_command_offset_in_range(state, visible);
-    }
-}
-
-fn keep_command_offset_in_range(state: &mut State, visible: usize) {
-    let first = state.window.offset(state.order.len(), visible);
-    let longest = state.longest_command(first, first + visible);
-    state.command_offset = clamp_command_offset(state.command_offset, longest);
-}
-
-fn move_cursor(state: &mut State, by: isize, visible: usize) {
-    let target = state.cursor_index.saturating_add_signed(by);
-    state.put_cursor_on_row(target);
-    state
-        .window
-        .ensure_visible(state.cursor_index, state.order.len(), visible);
-}
-
-fn ask_kill(state: &mut State, task: &TaskRow) {
-    if !crate::state::KILL_OFFERED || !state.entry_is_enabled(MenuEntry::Kill, task) {
+/// Opens the question, or says why this row cannot be ended.
+fn ask_end(state: &mut State) {
+    if SANDBOXED {
         return;
     }
-    state.kill_dialog = Some(KillDialog {
-        target: KillTarget {
-            pid: task.pid,
-            start_time: task.start_time,
-            name: task.name.clone(),
-        },
-        focus: 0,
-    });
-}
-
-fn confirm_kill(state: &mut State) -> Outcome {
-    let Some(dialog) = state.kill_dialog.take() else {
-        return none();
+    let Some(row) = state.selected_row() else {
+        return;
     };
-    let name = dialog.target.name.clone();
-    let task = Task::perform(
-        async move { tokio::task::spawn_blocking(move || kill_task(&dialog.target)).await },
-        move |joined| MonitorMessage::Killed {
-            name: name.clone(),
-            result: joined.unwrap_or(Err(KillFailure::NotKilled)),
-        },
-    );
-    (task, None)
-}
-
-fn report_kill(state: &mut State, name: &str, result: Result<(), KillFailure>) {
-    state.failure = None;
-    state.notice = None;
-    match result {
-        Ok(()) => state.notice = Some(name.to_owned()),
-        Err(failure) => {
-            state.failure = Some(Failure::Kill {
-                name: name.to_owned(),
-                failure,
+    if matches!(row.key, RowKey::More(_)) {
+        return;
+    }
+    match &row.end {
+        Endable::Yes(request) => {
+            state.end_dialog = Some(EndDialog::new(request.clone()));
+            state.notice = None;
+        }
+        why => {
+            state.notice = Some(Notice::Refused {
+                name: row.name.clone(),
+                why: why.clone(),
             });
         }
     }
 }
 
-fn open_menu(state: &mut State, task: TaskRow, at: iced::Point, ctx: &Ctx) {
+fn confirm_end(state: &mut State, force: EndForce) -> Outcome {
+    if force == EndForce::Ask && !ASK_OFFERED {
+        return none();
+    }
+    let Some(dialog) = state.end_dialog.take() else {
+        return none();
+    };
+    let name = dialog.request.name.clone();
+    let task = Task::perform(
+        async move { tokio::task::spawn_blocking(move || ending::end(&dialog.request, force)).await },
+        move |joined| MonitorMessage::Ended {
+            name: name.clone(),
+            result: joined.unwrap_or(Err(EndFailure::Changed)),
+        },
+    );
+    (task, None)
+}
+
+fn report_end(state: &mut State, name: String, result: Result<ending::Ended, EndFailure>) {
+    state.failure = None;
+    state.notice = None;
+    match result {
+        Ok(how) => state.notice = Some(Notice::Ended { name, how }),
+        Err(failure) => state.failure = Some(Failure::End { name, failure }),
+    }
+}
+
+fn go_to_folder(state: &mut State) -> Outcome {
+    let Some(folder) = state.selected_row().and_then(folder_to_go_to) else {
+        return none();
+    };
+    open_drive(state, folder)
+}
+
+fn copy_command(state: &State) -> Outcome {
+    let command = state
+        .selected_row()
+        .map(|row| row.command.clone())
+        .filter(|command| !command.is_empty());
+    (Task::none(), command.map(Action::CopyToClipboard))
+}
+
+fn open_menu(state: &mut State, key: RowKey, at: Point, ctx: &Ctx) {
     let entries = state.menu_entries().len();
     let height = ncrs_ui_kit::popup_menu::popup_menu_height(entries);
-    let origin = iced::Point::new(
+    let origin = Point::new(
         at.x.min(ctx.window_size.width - ncrs_ui_kit::popup_menu::POPUP_MENU_WIDTH)
             .max(0.0),
         at.y.min(ctx.window_size.height - height).max(0.0),
     );
     state.menu = Some(Menu {
-        task,
+        key,
         origin,
         selected: 0,
     });
@@ -492,30 +515,15 @@ fn choose_entry(state: &mut State, selected: usize) -> Outcome {
     let Some(&entry) = state.menu_entries().get(selected) else {
         return none();
     };
-    if !state.entry_is_enabled(entry, &menu.task) {
+    if !state.entry_is_enabled(entry, &menu.key) || !select(state, &menu.key) {
         return none();
     }
     match entry {
         MenuEntry::Kill => {
-            ask_kill(state, &menu.task);
+            ask_end(state);
             none()
         }
-        MenuEntry::CopyCommandLine => (
-            Task::none(),
-            Some(Action::CopyToClipboard(menu.task.command)),
-        ),
-        MenuEntry::GoToFolder => {
-            let Some((folder, file)) = program_folder(&menu.task) else {
-                return none();
-            };
-            let (close_task, _) = close(state);
-            (
-                close_task,
-                Some(Action::GoToFolder {
-                    folder,
-                    file: Some(file),
-                }),
-            )
-        }
+        MenuEntry::CopyCommandLine => copy_command(state),
+        MenuEntry::GoToFolder => go_to_folder(state),
     }
 }

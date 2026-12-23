@@ -14,7 +14,6 @@ use sysinfo::{
 };
 
 use crate::drives::{is_system_volume, DriveDepth, DriveProbe};
-use crate::kill::{check_kill, KillFailure, KillTarget};
 use crate::snapshot::{
     CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskCounts, TaskRow, TaskStatus,
     Usage,
@@ -296,29 +295,6 @@ impl Sampler {
                 + count_status(&tasks, TaskStatus::Zombie),
         });
         (tasks, counts)
-    }
-}
-
-/// Kills the task if it still is the one the page showed.
-pub fn kill_task(target: &KillTarget) -> Result<(), KillFailure> {
-    let mut system = System::new().map_err(|_unreadable| KillFailure::NotKilled)?;
-    let pid = Pid::from_u32(target.pid);
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&[pid]),
-        true,
-        ProcessRefreshKind::nothing().without_tasks(),
-    );
-    let process = system.process(pid);
-    check_kill(
-        target,
-        std::process::id(),
-        process.map(sysinfo::Process::start_time),
-    )
-    .map_err(KillFailure::Refused)?;
-    if process.is_some_and(sysinfo::Process::kill) {
-        Ok(())
-    } else {
-        Err(KillFailure::NotKilled)
     }
 }
 

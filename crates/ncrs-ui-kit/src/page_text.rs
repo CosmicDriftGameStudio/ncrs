@@ -2,7 +2,7 @@
 //! size and color, and the heading of a block.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{container, text, Container};
+use iced::widget::{container, row, text, Container, Space};
 use iced::{Color, Element, Length};
 
 use crate::palette::Palette;
@@ -144,6 +144,90 @@ pub fn ellipsis_line<'a, M: 'a>(
             .color(color)
             .wrapping(Wrapping::None)
             .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(size * LINE_HEIGHT_FACTOR)
+        .into()
+}
+
+/// As many of the leading `parts` as fit whole, at the right of the width left over: half a
+/// figure would read as another number.
+pub fn fitting_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    let line = iced::widget::responsive(move |bounds| {
+        let shown = (1..=parts.len())
+            .rev()
+            .filter_map(|count| parts.get(..count))
+            .map(|kept| kept.join(" \u{b7} "))
+            .find(|joined| crate::format::estimated_width(joined, size) <= bounds.width)
+            .unwrap_or_default();
+        text(shown)
+            .size(size)
+            .color(color)
+            .wrapping(Wrapping::None)
+            .width(Length::Fill)
+            .align_x(iced::alignment::Horizontal::Right)
+            .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(size * LINE_HEIGHT_FACTOR)
+        .into()
+}
+
+/// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: `lead`
+/// goes first, then the parts. A part marked `true` stands out in orange; `tip` explains the parts.
+pub fn figure_line<'a, M: 'a>(
+    lead: Option<String>,
+    parts: Vec<(String, bool)>,
+    tip: Option<String>,
+    size: f32,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = *palette;
+    let line = iced::widget::responsive(move |bounds| {
+        let fits = |content: &str| crate::format::estimated_width(content, size) <= bounds.width;
+        let said: String = parts.iter().map(|(part, _)| part.as_str()).collect();
+        let opening = lead
+            .as_ref()
+            .map(|first| {
+                if said.is_empty() {
+                    first.clone()
+                } else {
+                    format!("{first} \u{b7} ")
+                }
+            })
+            .filter(|whole| fits(&format!("{whole}{said}")));
+        let dim = |content: String, color: Color| {
+            text(content)
+                .size(size)
+                .color(color)
+                .wrapping(Wrapping::None)
+        };
+        let mut shown = row![Space::new().width(Length::Fill)];
+        if let Some(opened) = opening {
+            shown = shown.push(dim(opened, colors.dim_text));
+        }
+        if !said.is_empty() && fits(&said) {
+            let figures = row(parts.iter().map(|(part, warns)| {
+                let color = if *warns {
+                    theme::git::orange()
+                } else {
+                    colors.dim_text
+                };
+                dim(part.clone(), color).into()
+            }));
+            shown = match &tip {
+                Some(explained) => shown.push(crate::kit::tooltip(
+                    figures,
+                    explained.clone(),
+                    iced::widget::tooltip::Position::Bottom,
+                    &colors,
+                )),
+                None => shown.push(figures),
+            };
+        }
+        shown.into()
     });
     container(line)
         .width(Length::Fill)

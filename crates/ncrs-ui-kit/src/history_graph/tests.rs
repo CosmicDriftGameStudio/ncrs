@@ -1,0 +1,84 @@
+use super::*;
+
+fn column(mean: f32, peak: f32) -> Option<Column> {
+    Some(Column { mean, peak })
+}
+
+fn plot() -> Plot {
+    Plot {
+        left: SCALE_GUTTER,
+        right: 80.0,
+        top: 0.0,
+        height: 40.0,
+        upward: true,
+    }
+}
+
+#[test]
+fn a_height_comes_in_whole_steps() {
+    assert_eq!(level(50.0, 100.0, 40.0), 20.0);
+    assert_eq!(level(56.0, 100.0, 40.0), 24.0);
+    assert_eq!(level(200.0, 100.0, 40.0), 40.0);
+}
+
+#[test]
+fn a_tiny_value_shows_one_step_and_nothing_shows_none() {
+    assert_eq!(level(0.3, 100.0, 40.0), 4.0);
+    assert_eq!(level(0.1, 100.0, 40.0), 0.0);
+    assert_eq!(level(0.0, 100.0, 40.0), 0.0);
+    assert_eq!(level(5.0, 0.0, 40.0), 0.0);
+}
+
+#[test]
+fn a_click_is_a_share_of_the_plot_right_of_the_scale() {
+    assert_eq!(fraction_at(10.0, 240.0, SCALE_GUTTER), 0.0);
+    assert_eq!(fraction_at(140.0, 240.0, SCALE_GUTTER), 0.5);
+    assert_eq!(fraction_at(900.0, 240.0, SCALE_GUTTER), 1.0);
+    assert_eq!(fraction_at(10.0, 30.0, SCALE_GUTTER), 0.0);
+}
+
+#[test]
+fn the_columns_of_a_width_leave_the_scale_free() {
+    assert_eq!(columns_in(SCALE_GUTTER + 42.0), 10);
+    assert_eq!(columns_in(SCALE_GUTTER), 0);
+    assert_eq!(columns_in(0.0), 0);
+}
+
+#[test]
+fn columns_stand_flush_right_and_those_left_of_the_scale_are_dropped() {
+    let columns = vec![column(100.0, 100.0); 12];
+    let batches = column_rects(&columns, &[], 100.0, plot());
+    assert_eq!(batches.calm.len(), 10);
+    assert_eq!(batches.calm.last().map(|rect| rect.x), Some(76.0));
+}
+
+#[test]
+fn mean_is_solid_the_way_to_the_peak_is_faint_and_busy_is_apart() {
+    let columns = [column(50.0, 100.0), column(50.0, 50.0)];
+    let batches = column_rects(&columns, &[true, false], 100.0, plot());
+    assert_eq!((batches.busy.len(), batches.busy_faint.len()), (1, 1));
+    assert_eq!((batches.calm.len(), batches.calm_faint.len()), (1, 0));
+}
+
+#[test]
+fn no_input_and_only_gaps_draw_no_column() {
+    for columns in [Vec::new(), vec![None; 5]] {
+        let batches = column_rects(&columns, &[], 100.0, plot());
+        assert!(batches.calm.is_empty() && batches.calm_faint.is_empty());
+    }
+}
+
+#[test]
+fn mirrored_plots_share_the_height_by_their_maxima() {
+    assert_eq!(split_mirrored(101.0, 75.0, 25.0), (72.0, 28.0));
+    assert_eq!(split_mirrored(101.0, 100.0, 0.0), (88.0, 12.0));
+    assert_eq!(split_mirrored(101.0, 0.0, 100.0), (4.0, 96.0));
+}
+
+#[test]
+fn a_grid_line_never_lies_in_a_step_gap() {
+    for height in [40.0, 41.0, 42.0, 43.0] {
+        let y = clear_of_stripes(height / 2.0, 0.0, height);
+        assert!((y - first_stripe(height)).rem_euclid(LEVEL_STEP) >= 0.5);
+    }
+}

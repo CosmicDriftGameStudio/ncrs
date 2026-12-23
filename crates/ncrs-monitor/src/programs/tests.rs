@@ -268,10 +268,16 @@ fn the_detail_names_the_script_or_class() {
 
 #[test]
 fn three_process_names_are_one_spotlight() {
+    let folder = "/System/Library/Frameworks/CoreServices.framework/Versions/A/Support";
     let programs = grouped(&[
-        row(10, 1, "mds", "mds"),
-        row(11, 1, "mds_stores", "mds_stores"),
-        row(12, 1, "mdworker_shared", "mdworker_shared"),
+        row(10, 1, &format!("{folder}/mds"), "mds"),
+        row(11, 1, &format!("{folder}/mds_stores"), "mds_stores"),
+        row(
+            12,
+            1,
+            &format!("{folder}/mdworker_shared"),
+            "mdworker_shared",
+        ),
     ]);
     assert_eq!(programs.len(), 1);
     let spotlight = named(&programs, "Spotlight");
@@ -293,4 +299,68 @@ fn cpu_is_the_share_of_the_whole_computer() {
     let mut task = row(10, 1, "/opt/busy", "busy");
     task.cpu = Some(1200.0);
     assert_eq!(grouped(&[task])[0].usage.cpu, 100.0);
+}
+
+#[test]
+fn a_name_alone_makes_no_system_service() {
+    let of = |path: &str, user: &str, program: Option<&str>| {
+        let mut task = row(10, 1, path, path);
+        task.user = user.into();
+        task.program = program.map(PathBuf::from);
+        grouped(&[task]).remove(0).facts
+    };
+    let windows = |path: &str, user: &str| {
+        let mut task = row(10, 1, "svchost.exe", path);
+        task.user = user.into();
+        task.program = Some(PathBuf::from(path));
+        grouped(&[task]).remove(0).facts
+    };
+
+    for facts in [
+        of("/tmp/logd", "anna", Some("/tmp/logd")),
+        of("/usr/local/bin/logd", "anna", Some("/usr/local/bin/logd")),
+        of("logd", "anna", None),
+        windows("C:\\Users\\anna\\svchost.exe", "anna"),
+        windows("C:\\Users\\anna\\windows\\svchost.exe", "anna"),
+    ] {
+        assert!(!facts.is_system, "{facts:?}");
+        assert_eq!(facts.service, None, "{facts:?}");
+    }
+    for facts in [
+        of("/usr/libexec/logd", "root", Some("/usr/libexec/logd")),
+        of("logd", "root", None),
+        of("WindowServer", "_windowserver", None),
+        windows("C:\\Windows\\System32\\svchost.exe", "anna"),
+        windows("C:\\Windows\\System32\\svchost.exe", "SYSTEM"),
+    ] {
+        assert!(facts.is_system, "{facts:?}");
+        assert!(facts.service.is_some(), "{facts:?}");
+    }
+}
+
+fn ended(pid: u32, parent: u32) -> TaskRow {
+    TaskRow {
+        status: Some(TaskStatus::Zombie),
+        ..row(pid, parent, "<defunct>", "<defunct>")
+    }
+}
+
+#[test]
+fn an_ended_process_counts_for_the_program_that_left_it() {
+    let mut tasks = terminal_with_shell();
+    tasks.push(row(20, 1, "/opt/cogno", "cogno"));
+    tasks.push(row(21, 20, "/opt/worker", "worker"));
+    // Left by the child, by the leader, by the first process and by nobody known.
+    tasks.extend([ended(30, 21), ended(31, 20), ended(32, 1), ended(33, 999)]);
+    let programs = grouped(&tasks);
+    let cogno = named(&programs, "cogno");
+    assert_eq!(cogno.zombies, 2);
+    assert_eq!(cogno.usage.processes, 2);
+    assert_eq!(
+        programs.iter().map(|program| program.zombies).sum::<u32>(),
+        2
+    );
+    assert!(programs
+        .iter()
+        .all(|program| program.facts.name != "<defunct>"));
 }

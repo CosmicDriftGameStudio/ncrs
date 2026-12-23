@@ -3,7 +3,9 @@ use iced::widget::{button, column, container, row, text, tooltip, Space, Stack};
 use iced::{alignment, Element, Length, Padding};
 
 use ncrs_i18n::fill_template;
+use ncrs_monitor::{StatusPart, BADGE_TRAIL_WIDTH};
 use ncrs_ui_kit::badge_dot::badge_dot;
+use ncrs_ui_kit::mini_history::mini_history;
 
 use super::format;
 use super::format::estimated_text_width;
@@ -174,7 +176,7 @@ pub struct VersionBadge<M> {
 /// The short text of the System page at the far right of the bar; pressing it
 /// opens the page.
 pub struct MonitorBadge<M> {
-    pub text: String,
+    pub parts: Vec<StatusPart>,
     pub on_press: M,
 }
 
@@ -754,6 +756,28 @@ fn store_badge<'a, M: Clone + 'a>(badge: StoreBadge<M>, palette: &Palette) -> El
     .into()
 }
 
+fn badge_values<'a, M: 'a>(parts: Vec<StatusPart>, palette: &Palette) -> Element<'a, M> {
+    row(parts.into_iter().map(|part| {
+        let name = text(part.text)
+            .size(font_size::SMALL)
+            .color(palette.dim_text)
+            .wrapping(text::Wrapping::None);
+        match part.trail {
+            Some(trail) => row![
+                name,
+                container(mini_history(&trail, 100.0, false, palette)).width(BADGE_TRAIL_WIDTH),
+            ]
+            .spacing(spacing::XS)
+            .align_y(alignment::Vertical::Center)
+            .into(),
+            None => name.into(),
+        }
+    }))
+    .spacing(spacing::M)
+    .align_y(alignment::Vertical::Center)
+    .into()
+}
+
 /// The system monitor badge, with its tooltip.
 fn monitor_badge<'a, M: Clone + 'a>(
     badge: MonitorBadge<M>,
@@ -761,15 +785,10 @@ fn monitor_badge<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     ncrs_ui_kit::kit::tooltip(
-        button(
-            text(badge.text)
-                .size(font_size::SMALL)
-                .color(palette.dim_text)
-                .wrapping(text::Wrapping::None),
-        )
-        .on_press(badge.on_press)
-        .padding([0.0, FIELD_PADDING_X])
-        .style(theme::icon_button(palette)),
+        button(badge_values(badge.parts, palette))
+            .on_press(badge.on_press)
+            .padding([0.0, FIELD_PADDING_X])
+            .style(theme::icon_button(palette)),
         lang.text(Msg::MonitorBadgeTooltip),
         tooltip::Position::Top,
         palette,

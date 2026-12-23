@@ -49,6 +49,8 @@ pub enum Metric {
     Written,
     Gpu,
     Hottest,
+    /// The 1 minute load above what this many cores can run at once.
+    Waiting(u16),
 }
 
 impl Sample {
@@ -63,6 +65,7 @@ impl Sample {
             Metric::Written => Some(self.written as f32),
             Metric::Gpu => self.gpu,
             Metric::Hottest => self.hottest,
+            Metric::Waiting(cores) => self.load.map(|[one, ..]| (one - f32::from(cores)).max(0.0)),
         }
     }
 }
@@ -203,6 +206,10 @@ impl History {
                 .iter()
                 .map(|percent| percent.clamp(0.0, 100.0).round() as u8),
         );
+    }
+
+    pub fn newest(&self) -> Option<u64> {
+        self.samples.back().map(|sample| sample.at())
     }
 
     /// The last sample at or before `at`; `None` in a gap.

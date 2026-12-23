@@ -108,6 +108,7 @@ pub mod page_scroll;
 pub mod page_status_bar;
 pub mod page_text;
 pub mod panel_footer_mail;
+pub mod pixel_words;
 pub mod place_row_alert;
 pub mod stage_row;
 pub mod success_line;
@@ -138,6 +139,7 @@ pub mod stacked_bar;
 pub use ncrs_core::tags;
 pub mod theme;
 pub mod tree_list;
+pub mod verdict_line;
 
 #[cfg(test)]
 mod tests {

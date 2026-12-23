@@ -1,33 +1,47 @@
 //! The short text of the badge in the status bar of the main window.
 
 use ncrs_config::system_monitor::{StatusStyle, StatusValue};
+use ncrs_ui_kit::history_graph::Column;
 
 use crate::snapshot::Snapshot;
 use crate::state::State;
 use crate::units::{short_rate, DASH};
 
-const FULL_BAR: char = '\u{2588}';
+/// The width of the history in the badge, in pixels.
+pub const BADGE_TRAIL_WIDTH: f32 = 48.0;
+/// How far back the history in the badge reaches.
+pub const BADGE_SECONDS: u64 = 600;
 
-const BARS: [char; 8] = [
-    '\u{2581}', '\u{2582}', '\u{2583}', '\u{2584}', '\u{2585}', '\u{2586}', '\u{2587}', '\u{2588}',
-];
+/// One value of the badge; with a trail the text is only its name.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StatusPart {
+    pub text: String,
+    /// Percent per column, the newest at the right.
+    pub trail: Option<Vec<Option<Column>>>,
+}
 
 /// Loopback carries no traffic that left the computer.
 pub fn is_loopback(name: &str) -> bool {
     matches!(name, "lo" | "lo0") || name.starts_with("Loopback")
 }
 
-fn bar(percent: f32) -> char {
-    let step = (percent.clamp(0.0, 100.0) / 100.0 * (BARS.len() as f32 - 1.0)).round() as usize;
-    BARS.get(step).copied().unwrap_or(FULL_BAR)
+fn percent_text(percent: Option<f32>) -> String {
+    percent.map_or_else(|| DASH.to_owned(), |value| format!("{value:.0}%"))
 }
 
-fn level(percent: Option<f32>, style: StatusStyle) -> String {
-    match (percent, style) {
-        (None, _) => DASH.to_owned(),
-        (Some(value), StatusStyle::Number) => format!("{value:.0}%"),
-        (Some(value), StatusStyle::Symbol) => bar(value).to_string(),
+/// The trail where there is one to draw, else the number.
+fn level(name: &str, percent: Option<f32>, trail: Option<&[Option<Column>]>) -> StatusPart {
+    match trail.filter(|columns| columns.iter().any(Option::is_some)) {
+        Some(columns) => StatusPart {
+            text: name.to_owned(),
+            trail: Some(columns.to_vec()),
+        },
+        None => plain(format!("{name} {}", percent_text(percent))),
     }
+}
+
+fn plain(text: String) -> StatusPart {
+    StatusPart { text, trail: None }
 }
 
 fn network_text(snapshot: &Snapshot, bits: bool) -> String {
@@ -55,8 +69,8 @@ fn network_text(snapshot: &Snapshot, bits: bool) -> String {
     )
 }
 
-/// `None` when no value is selected. Network and load are always numbers.
-pub fn status_text(state: &State) -> Option<String> {
+/// `None` when no value is selected. Swap, load and network are always text.
+pub fn status_parts(state: &State) -> Option<Vec<StatusPart>> {
     let settings = state.settings();
     let values = settings.badge_values();
     if values.is_empty() {
@@ -64,34 +78,35 @@ pub fn status_text(state: &State) -> Option<String> {
     }
     let snapshot = state.snapshot();
     let bits = settings.network_unit == ncrs_config::system_monitor::NetworkUnit::Bits;
-    let parts: Vec<String> = values
+    let is_symbol = settings.status_style == StatusStyle::Symbol;
+    let parts = values
         .into_iter()
         .map(|value| match value {
             StatusValue::Cpu => {
                 let percent = snapshot
                     .and_then(|s| s.cpu.as_ref())
                     .and_then(|cpu| cpu.percent);
-                format!("CPU {}", level(percent, settings.status_style))
+                level("CPU", percent, is_symbol.then_some(&state.cpu_trail))
             }
             StatusValue::Memory => {
                 let percent = snapshot.and_then(|s| s.memory).map(|usage| usage.percent());
-                format!("MEM {}", level(percent, settings.status_style))
+                level("MEM", percent, is_symbol.then_some(&state.memory_trail))
             }
             StatusValue::Swap => {
                 let percent = snapshot.and_then(|s| s.swap).map(|usage| usage.percent());
-                format!("SWAP {}", level(percent, settings.status_style))
+                plain(format!("SWAP {}", percent_text(percent)))
             }
             StatusValue::Load => {
                 let one = snapshot
                     .and_then(|s| s.load)
                     .map(|load| format!("{:.2}", load.one));
-                format!("LOAD {}", one.unwrap_or_else(|| DASH.to_owned()))
+                plain(format!("LOAD {}", one.unwrap_or_else(|| DASH.to_owned())))
             }
-            StatusValue::Network => snapshot.map_or_else(
+            StatusValue::Network => plain(snapshot.map_or_else(
                 || format!("\u{2193}{DASH} \u{2191}{DASH}"),
                 |measured| network_text(measured, bits),
-            ),
+            )),
         })
         .collect();
-    Some(parts.join("  "))
+    Some(parts)
 }

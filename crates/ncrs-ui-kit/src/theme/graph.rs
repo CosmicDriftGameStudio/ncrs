@@ -22,6 +22,9 @@ const ROW_CONTRAST: f32 = 2.0;
 
 /// How strongly the part between the mean and the peak of a column shows.
 pub const PEAK_ALPHA: f32 = 0.4;
+/// How much of the ground lies on a box of a hidden word, on a ramp and on a single color.
+pub const HIDDEN_ALPHA: f32 = 0.3;
+pub const HIDDEN_FLAT_ALPHA: f32 = 0.24;
 
 /// The color stops of a graph from its foot (0) to its top (1).
 pub fn ramp(palette: &Palette, busy: bool) -> Vec<(f32, Color)> {

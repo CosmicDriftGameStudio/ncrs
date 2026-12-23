@@ -2,9 +2,10 @@
 //! System page lists its tasks in. The caller builds only the rows in view.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{column, container, mouse_area, row, text, Row};
+use iced::widget::{column, container, mouse_area, responsive, row, text, Row};
 use iced::{alignment, Color, Element, Length};
 
+use crate::format::{estimated_width, fit_end};
 use crate::history_graph::Column as HistoryColumn;
 use crate::layout::ROW_HEIGHT;
 use crate::palette::Palette;
@@ -54,6 +55,35 @@ pub struct TableCell {
     /// A small history over the whole width of the column instead of a text,
     /// and the value its full height stands for.
     pub trail: Option<(Vec<Option<HistoryColumn>>, f32)>,
+}
+
+/// The line height of a text, as a multiple of its size.
+const NOTE_LINE: f32 = 1.3;
+
+/// A text and its dim note. A short note such as a count stays whole and the text gives way;
+/// a long one gives way to the text.
+fn noted_text<'a, M: 'a>(name: String, note: String, ink: Color, dim: Color) -> Element<'a, M> {
+    let line = responsive(move |bounds| {
+        let size = font_size::ROW;
+        let note_width = estimated_width(&note, size);
+        let (shown, noted) = if note_width <= bounds.width / 2.0 {
+            let room = bounds.width - note_width - spacing::XS;
+            (fit_end(&name, room, size), note.clone())
+        } else {
+            let room = bounds.width - estimated_width(&name, size) - spacing::XS;
+            (name.clone(), fit_end(&note, room, size))
+        };
+        row![
+            text(shown).size(size).color(ink).wrapping(Wrapping::None),
+            text(noted).size(size).color(dim).wrapping(Wrapping::None)
+        ]
+        .spacing(spacing::XS)
+        .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(font_size::ROW * NOTE_LINE)
+        .into()
 }
 
 impl TableCell {
@@ -220,6 +250,11 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
             .zip(table_row.cells)
             .map(|(column, cell)| {
                 let ink = cell.color.unwrap_or(text_color);
+                let name = cell
+                    .note
+                    .as_ref()
+                    .map(|_| cell.text.clone())
+                    .unwrap_or_default();
                 let plain: Element<'a, M> = if cell.cut {
                     crate::page_text::ellipsis_line(
                         cell.text,
@@ -236,15 +271,7 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
                         .into()
                 };
                 let noted: Element<'a, M> = match cell.note {
-                    Some(note) => row![
-                        plain,
-                        text(note)
-                            .size(font_size::ROW)
-                            .color(palette.dim_text)
-                            .wrapping(Wrapping::None)
-                    ]
-                    .spacing(spacing::XS)
-                    .into(),
+                    Some(note) => noted_text(name, note, ink, palette.dim_text),
                     None => plain,
                 };
                 let label = if let Some(series) = cell.swatch {

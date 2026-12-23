@@ -128,6 +128,8 @@ pub const RESULT_BANNER: f32 = 36.0;
 /// that carries the times.
 pub const GRAPH_NAMES: f32 = 18.0;
 pub const GRAPH_AXIS: f32 = 18.0;
+/// The strip under the zero line of a graph, for a value with a scale of its own.
+pub const GRAPH_BELOW: f32 = 44.0;
 /// The history of one program in a table row.
 pub const MINI_HISTORY: f32 = 18.0;
 /// The room between two core bars, between the two kinds of cores and between two rows of bars.

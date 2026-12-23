@@ -9,14 +9,27 @@ use std::path::{Component, Path, PathBuf};
 
 pub use services::ServiceNote;
 
-use crate::snapshot::TaskRow;
-use crate::tasks::group_key;
+use crate::snapshot::{TaskRow, TaskStatus};
 
 /// Also ends the walk through a parent chain that loops.
 const MAX_ANCESTORS: usize = 32;
+/// In place of a group for a process that is in none.
+const NO_PROGRAM: usize = usize::MAX;
 const MAX_SHOWN_ARGUMENT: usize = 24;
 /// The app's own bundle name, so the app and what it simulates are one program.
 const SIMULATOR: &str = "Simulator";
+
+/// The name a task is grouped under: the process name without a closing
+/// bracket part, so `Helper (Renderer)` and `Helper` are one program.
+pub fn group_key(name: &str) -> &str {
+    let trimmed = name.trim_end();
+    if trimmed.ends_with(')') {
+        if let Some(open) = trimmed.rfind(" (") {
+            return trimmed[..open].trim_end();
+        }
+    }
+    trimmed
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProgramFacts {
@@ -56,6 +69,8 @@ pub struct Program {
     pub usage: ProgramUse,
     /// Positions in the tasks, the leading one first.
     pub members: Vec<usize>,
+    /// Ended processes whose parent is a member and has not collected them. They are no members.
+    pub zombies: u32,
 }
 
 struct Process<'a> {
@@ -80,16 +95,19 @@ impl<'a> Process<'a> {
             };
         }
         let bundle = program.and_then(outermost_bundle);
-        // XprotectService ships inside an .app; a user's own app that happens
-        // to hold a process of the same name stays that app.
-        let service = services::lookup(name)
-            .filter(|_| bundle.is_none() || program.is_some_and(is_in_system_folder));
+        // Any program can call itself logd: a service is only what lies where
+        // the system keeps its own.
+        let service = services::lookup(name).filter(|_| is_run_by_the_system(task));
         Self {
             task,
             name,
             bundle,
             service,
         }
+    }
+
+    fn is_zombie(&self) -> bool {
+        self.task.status == Some(TaskStatus::Zombie)
     }
 
     fn keeps_its_children_apart(&self) -> bool {
@@ -236,10 +254,48 @@ fn outermost_bundle(program: &Path) -> Option<String> {
     None
 }
 
+/// Where only the system, or an administrator, can put a program.
 fn is_in_system_folder(path: &Path) -> bool {
-    ["/System", "/usr", "/sbin", "/Library/Apple"]
-        .iter()
-        .any(|folder| path.starts_with(folder))
+    let is_unix_folder = [
+        "/System",
+        "/usr",
+        "/sbin",
+        "/lib",
+        "/lib64",
+        "/Library/Apple",
+    ]
+    .iter()
+    .any(|folder| path.starts_with(folder));
+    // Homebrew on an Intel Mac hands /usr/local to the user.
+    if is_unix_folder {
+        return !path.starts_with("/usr/local");
+    }
+    let text = windows_text(path);
+    text.split_once(":/").is_some_and(|(drive, folders)| {
+        drive.len() == 1
+            && [
+                "windows/",
+                "program files/windows defender/",
+                "programdata/microsoft/windows defender/",
+            ]
+            .iter()
+            .any(|folder| folders.starts_with(folder))
+    })
+}
+
+/// The systems tell no path for many processes of other accounts, so there the
+/// account has to be one of the system's.
+fn is_run_by_the_system(task: &TaskRow) -> bool {
+    match task.program.as_deref() {
+        Some(path) => is_in_system_folder(path),
+        None => {
+            is_unix_system_account(&task.user)
+                || is_windows_system_account(&task.user)
+                // Windows does not even tell the account of its core processes,
+                // while those of the own account can always be read.
+                || (cfg!(windows) && task.user.is_empty())
+        }
+    }
 }
 
 fn is_macos_system_path(path: &Path) -> bool {
@@ -256,13 +312,16 @@ fn is_macos_system_path(path: &Path) -> bool {
         && !text.contains("/Finder.app/")
 }
 
+fn windows_text(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/").to_lowercase()
+}
+
 fn is_windows_core(path: &Path, task: &TaskRow) -> bool {
-    let text = path.to_string_lossy().replace('\\', "/").to_lowercase();
-    let user = task.user.to_uppercase();
-    text.contains(":/windows/system32/")
-        && ["SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE"]
-            .iter()
-            .any(|account| user.ends_with(account))
+    windows_text(path).contains(":/windows/system32/") && is_windows_system_account(&task.user)
+}
+
+fn is_windows_system_account(user: &str) -> bool {
+    ["SYSTEM", "LOCAL SERVICE", "NETWORK SERVICE"].contains(&user.to_uppercase().as_str())
 }
 
 fn is_unix_system_account(user: &str) -> bool {
@@ -369,6 +428,25 @@ fn detail_of(name: &str, arguments: &[&str]) -> Option<String> {
         ["run", script, ..] if matches!(name, "npm" | "yarn" | "pnpm") => run_script(script),
         [first, ..] => short_argument(first),
         [] => None,
+    }
+}
+
+/// One process under its program: `rustc ncrs_files`, `cargo test`.
+pub fn process_label(task: &TaskRow) -> String {
+    let name = readable_name(task);
+    let arguments = arguments(task);
+    // The compiler's first argument says nothing about what it compiles.
+    let compiled = arguments
+        .iter()
+        .skip_while(|argument| **argument != "--crate-name")
+        .nth(1)
+        .and_then(|argument| showable(argument));
+    let added = compiled
+        .or_else(|| subcommand(name, &arguments).map(str::to_owned))
+        .or_else(|| detail_of(name, &arguments));
+    match added {
+        Some(words) => format!("{name} {words}"),
+        None => name.to_owned(),
     }
 }
 
@@ -575,6 +653,10 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
     let mut groups: Vec<(String, Vec<usize>)> = Vec::new();
     let mut program_of: Vec<usize> = Vec::with_capacity(processes.len());
     for position in 0..processes.len() {
+        if processes.get(position).is_some_and(Process::is_zombie) {
+            program_of.push(NO_PROGRAM);
+            continue;
+        }
         let leader = leader_of(position, &processes, &by_pid);
         let name = processes
             .get(leader)
@@ -588,6 +670,21 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
             members.push(position);
         }
         program_of.push(group);
+    }
+
+    let mut zombies = vec![u32::MIN; groups.len()];
+    for process in processes.iter().filter(|process| process.is_zombie()) {
+        // The first process collects what it inherits, so it never leaves any behind.
+        let left = process
+            .task
+            .parent
+            .filter(|&pid| pid > 1)
+            .and_then(|pid| by_pid.get(&pid))
+            .and_then(|&above| program_of.get(above))
+            .and_then(|&group| zombies.get_mut(group));
+        if let Some(found) = left {
+            *found += 1;
+        }
     }
 
     groups
@@ -655,6 +752,7 @@ fn group_with_home(tasks: &[TaskRow], cores: usize, home: Option<&Path>) -> Vec<
                 facts,
                 usage,
                 members,
+                zombies: zombies.get(index).copied().unwrap_or_default(),
             })
         })
         .collect()

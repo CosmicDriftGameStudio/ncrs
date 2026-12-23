@@ -12,7 +12,7 @@ use crate::history::{History, Sample};
 use crate::program_history::{ProcessTrails, ProgramHistory};
 use crate::programs::{group_programs, Program, ProgramFacts, ProgramUse};
 use crate::sampler::{Basics, Sampler};
-use crate::snapshot::{DiskRate, DriveRow, SensorRow, Snapshot, TaskCounts, TaskRow};
+use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow};
 use crate::status::is_loopback;
 
 const BACKGROUND_STEP: Duration = Duration::from_secs(2);
@@ -96,12 +96,19 @@ impl Recorder {
         let _ = self.commands.send(Command::MeasureNow);
     }
 
+    /// Measurements taken so far.
+    pub fn round(&self) -> u64 {
+        self.shared()
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .round
+    }
+
     pub fn shared(&self) -> Arc<Mutex<Recording>> {
         Arc::clone(&self.shared)
     }
 
-    /// Without a thread: a test writes the measurements itself.
-    #[cfg(test)]
+    /// Without a thread: tests and pictures write the measurements themselves.
     pub fn detached() -> Self {
         let (commands, _) = mpsc::channel();
         Self {
@@ -224,6 +231,15 @@ impl ProgramRound {
     }
 }
 
+/// What all interfaces but the loopback move together.
+fn traffic_of(networks: &[NetworkRow], rate: fn(&NetworkRow) -> Option<u64>) -> u64 {
+    networks
+        .iter()
+        .filter(|network| !is_loopback(&network.name))
+        .filter_map(rate)
+        .fold(0, u64::saturating_add)
+}
+
 fn share(sum: u64, over: u32) -> u64 {
     sum.checked_div(u64::from(over)).unwrap_or_default()
 }
@@ -262,14 +278,7 @@ impl Recording {
             latest.counts = counts;
         }
         if let (true, Some(cpu)) = (keep, basics.cpu.percent) {
-            let sum = |rate: fn(&crate::snapshot::NetworkRow) -> Option<u64>| {
-                basics
-                    .networks
-                    .iter()
-                    .filter(|network| !is_loopback(&network.name))
-                    .filter_map(rate)
-                    .fold(0, u64::saturating_add)
-            };
+            let sum = |rate: fn(&NetworkRow) -> Option<u64>| traffic_of(&basics.networks, rate);
             let sample = Sample {
                 at,
                 cpu,
@@ -304,6 +313,40 @@ impl Recording {
         latest.disk = disk;
         self.failure = None;
         self.round = self.round.saturating_add(1);
+    }
+}
+
+impl Recording {
+    /// One finished measurement of `at`, for tests and pictures.
+    pub fn of(snapshot: Snapshot, drives: Vec<DriveRow>, at: u64) -> Self {
+        let cpu = snapshot.cpu.as_ref();
+        let grouped = group_programs(&snapshot.tasks, cpu.map_or(1, |seen| seen.cores));
+        let traffic = |rate: fn(&NetworkRow) -> Option<u64>| traffic_of(&snapshot.networks, rate);
+        let mut recording = Self::default();
+        recording.history.push(
+            Sample {
+                received: traffic(|network| network.received_per_second),
+                sent: traffic(|network| network.transmitted_per_second),
+                read: snapshot.disk.map_or(0, |rate| rate.read),
+                written: snapshot.disk.map_or(0, |rate| rate.written),
+                at,
+                cpu: cpu.and_then(|seen| seen.percent).unwrap_or_default(),
+                memory: snapshot.memory.map_or(0, |memory| memory.used),
+                ..Sample::default()
+            },
+            &[],
+        );
+        let round = grouped
+            .iter()
+            .map(|program| (program.facts.clone(), program.usage))
+            .collect();
+        recording
+            .programs
+            .push(at, u32::try_from(ROUND_SECONDS).unwrap_or(1), round);
+        recording.grouped = grouped;
+        recording.latest = Some(snapshot);
+        recording.drives = drives;
+        recording
     }
 }
 

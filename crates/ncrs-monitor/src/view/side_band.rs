@@ -1,0 +1,341 @@
+//! The column beside the list: memory, network, disk and the drives.
+
+use iced::alignment::Vertical;
+use iced::widget::{column, container, row, Space};
+use iced::{Length, Padding, Size};
+
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::drive_bar_line::{drive_line, DriveListLine};
+use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::meter::MeterLevel;
+use ncrs_ui_kit::page_scroll::page_scroll_floating;
+use ncrs_ui_kit::page_text::{bold_line, fitting_line, page_heading, page_line};
+use ncrs_ui_kit::theme::{self, font_size, git, size, spacing};
+
+use super::cpu_band::graph;
+use super::Page;
+use crate::ctx::ViewCtx;
+use crate::head_data::{DriveLine, Graph};
+use crate::message::MonitorMessage;
+use crate::page::SortKey;
+use crate::state::State;
+
+/// Narrower than this, the extra figures go and drives name one direction.
+const NARROW_BELOW: f32 = 480.0;
+/// Lower than this, the pressure graph goes.
+const SHORT_BELOW: f32 = 560.0;
+const GRAPH_MIN: f32 = 48.0;
+const HEAD_HEIGHT: f32 = 24.0;
+const SCROLL_ID: &str = "monitor-side-graphs";
+
+struct Side<'a> {
+    state: &'a State,
+    ctx: ViewCtx<'a>,
+    narrow: bool,
+    short: bool,
+}
+
+impl<'a> Side<'a> {
+    fn plot(&self, data: &'a Graph, sort: Option<SortKey>) -> Page<'a> {
+        graph(
+            data,
+            self.ctx.palette.background,
+            sort,
+            false,
+            self.ctx.palette,
+        )
+    }
+
+    fn dim(&self, text: &str) -> Page<'a> {
+        page_line(text, font_size::BODY, self.ctx.palette.dim_text)
+    }
+
+    /// Heading and figures from the left, `extra` at the right end.
+    fn head(&self, title: Msg, figures: Vec<Page<'a>>, extra: Vec<String>) -> Page<'a> {
+        self.head_of(title, figures, extra, false)
+    }
+
+    fn head_of(
+        &self,
+        title: Msg,
+        figures: Vec<Page<'a>>,
+        extra: Vec<String>,
+        narrow_keeps: bool,
+    ) -> Page<'a> {
+        let mut line = row![page_heading(self.ctx.lang.text(title), self.ctx.palette)]
+            .spacing(if self.narrow { spacing::M } else { spacing::L })
+            .align_y(Vertical::Center);
+        for figure in figures {
+            line = line.push(figure);
+        }
+        line = line.push(if self.narrow && !narrow_keeps {
+            Space::new().width(Length::Fill).into()
+        } else {
+            fitting_line(extra, font_size::BODY, self.ctx.palette.dim_text)
+        });
+        container(line)
+            .width(Length::Fill)
+            .height(HEAD_HEIGHT)
+            .clip(true)
+            .into()
+    }
+
+    fn memory_head(&self) -> Page<'a> {
+        let (head, palette) = (&self.state.head, self.ctx.palette);
+        let figures = vec![
+            bold_line(head.memory_value.as_str(), font_size::FIGURE, palette.text),
+            self.dim(&head.memory_of),
+        ];
+        // Without the pressure graph its statement moves up here, also in a narrow column.
+        let statement = (self.short && head.pressure.is_some()).then(|| self.statement_text());
+        let narrow_keeps = statement.is_some();
+        let extra = statement
+            .map(str::to_owned)
+            .into_iter()
+            .chain(head.swapped.clone().filter(|_| !self.narrow))
+            .collect();
+        self.head_of(Msg::MonitorMemory, figures, extra, narrow_keeps)
+    }
+
+    fn statement_text(&self) -> &'a str {
+        self.ctx.lang.text(if self.state.head.pressure_raised {
+            Msg::MonitorPressureShort
+        } else {
+            Msg::MonitorPressureEnough
+        })
+    }
+
+    fn statement(&self) -> Page<'a> {
+        let ink = if self.state.head.pressure_raised {
+            git::orange()
+        } else {
+            self.ctx.palette.dim_text
+        };
+        page_line(self.statement_text(), font_size::BODY, ink)
+    }
+
+    fn pressure_head(&self, value: &str) -> Page<'a> {
+        row![
+            self.dim(self.ctx.lang.text(Msg::MonitorPressure)),
+            bold_line(value, font_size::BODY, self.ctx.palette.text),
+            self.statement(),
+        ]
+        .spacing(spacing::M)
+        .height(HEAD_HEIGHT)
+        .align_y(Vertical::Center)
+        .into()
+    }
+
+    fn network_head(&self) -> Page<'a> {
+        let (head, palette) = (&self.state.head, self.ctx.palette);
+        let figures = vec![
+            bold_line(
+                format!("\u{2193} {}", head.received),
+                font_size::BODY,
+                git::cyan(),
+            ),
+            bold_line(
+                format!("\u{2191} {}", head.sent),
+                font_size::BODY,
+                palette.tagged,
+            ),
+        ];
+        // The parts at the end go first, so the peak leads.
+        let extra = head
+            .network_peak
+            .iter()
+            .chain(&head.interfaces)
+            .cloned()
+            .collect();
+        self.head(Msg::MonitorNetwork, figures, extra)
+    }
+
+    fn disk_head(&self) -> Page<'a> {
+        let (head, lang, palette) = (&self.state.head, self.ctx.lang, self.ctx.palette);
+        let worded =
+            |msg: Msg, rate: &str| ncrs_i18n::fill_template(lang.text(msg), &[("{rate}", rate)]);
+        let figures = vec![
+            bold_line(
+                worded(Msg::MonitorDiskReads, &head.read),
+                font_size::BODY,
+                git::cyan(),
+            ),
+            bold_line(
+                worded(Msg::MonitorDiskWrites, &head.written),
+                font_size::BODY,
+                palette.tagged,
+            ),
+        ];
+        let peak = head.disk_peak.iter().cloned().collect();
+        self.head(Msg::MonitorDisk, figures, peak)
+    }
+
+    /// Each graph with its head, and its share of the height.
+    fn graphs(&self) -> Vec<(Page<'a>, Page<'a>, u16)> {
+        let head = &self.state.head;
+        let mut graphs = vec![(
+            self.memory_head(),
+            self.plot(&head.memory, Some(SortKey::Memory)),
+            3,
+        )];
+        if let Some((value, pressure)) = head.pressure.as_ref().filter(|_| !self.short) {
+            graphs.push((
+                self.pressure_head(value),
+                self.plot(pressure, Some(SortKey::Memory)),
+                1,
+            ));
+        }
+        graphs.push((self.network_head(), self.plot(&head.network, None), 3));
+        graphs.push((
+            self.disk_head(),
+            self.plot(&head.disk, Some(SortKey::Read)),
+            4,
+        ));
+        graphs
+    }
+
+    fn drive(&self, position: usize, drive: &DriveLine) -> Page<'a> {
+        let transfer = if self.narrow {
+            &drive.transfer_short
+        } else {
+            &drive.transfer
+        };
+        drive_line(
+            DriveListLine {
+                name: drive.name.clone(),
+                fraction: drive.fraction,
+                level: drive.level,
+                percent: drive.percent.clone(),
+                free: drive.free.clone(),
+                transfer: transfer.clone(),
+                idle: drive.idle,
+                on_cursor: self.state.drive_focus == Some(position),
+                narrow: self.narrow,
+                on_press: MonitorMessage::OpenDrive(drive.mount.clone()),
+            },
+            self.ctx.palette,
+        )
+    }
+
+    fn drives(&self) -> Option<Page<'a>> {
+        let (state, lang, palette) = (self.state, self.ctx.lang, self.ctx.palette);
+        if state.head.drives.is_empty() {
+            return None;
+        }
+        let mut title = row![
+            page_heading(lang.text(Msg::MonitorDrives), palette),
+            Space::new().width(Length::Fill),
+        ]
+        .align_y(Vertical::Center);
+        let home = state
+            .home_drive_position()
+            .and_then(|position| state.head.drives.get(position));
+        if let Some(drive) = home {
+            let tone = if drive.level == MeterLevel::Normal {
+                Tone::Secondary
+            } else {
+                Tone::Warning
+            };
+            let label = lang.text(Msg::MonitorSpaceButton);
+            let press = Some(MonitorMessage::OpenSpace);
+            title = title.push(if state.space.key.is_empty() {
+                kit::button(label, press, tone, palette)
+            } else {
+                kit::key_button(label, &state.space.key, press, tone, palette)
+            });
+        }
+        let mut block = column![title].spacing(spacing::XS);
+        for (position, drive) in state.head.drives.iter().enumerate() {
+            block = block.push(self.drive(position, drive));
+        }
+        Some(block.into())
+    }
+}
+
+fn side<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Side<'a> {
+    Side {
+        state,
+        ctx,
+        narrow: room.width < NARROW_BELOW,
+        short: room.height < SHORT_BELOW,
+    }
+}
+
+fn surface<'a>(content: Page<'a>, room: Size, ctx: ViewCtx<'a>) -> Page<'a> {
+    container(content)
+        .padding(Padding::new(spacing::PAGE_INSET))
+        .width(room.width)
+        .height(room.height)
+        .clip(true)
+        .style(theme::root(ctx.palette))
+        .into()
+}
+
+pub fn side_band<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> {
+    let side = side(state, ctx, room);
+    let graphs = side.graphs();
+    let drives = side.drives();
+    let count = graphs.len() as f32;
+    let drive_rows = state.head.drives.len() as f32;
+    let fixed = 2.0 * spacing::PAGE_INSET
+        + count * (HEAD_HEIGHT + spacing::M)
+        + if drives.is_some() {
+            size::BUTTON + drive_rows * (size::ROW + spacing::XS) + spacing::M
+        } else {
+            0.0
+        };
+    // Too low even for the smallest graphs: they scroll, the drives stay.
+    let scrolls = (room.height - fixed) / count < GRAPH_MIN;
+    let mut stack = column![].spacing(spacing::M);
+    for (head, plot, share) in graphs {
+        let height = if scrolls {
+            Length::Fixed(GRAPH_MIN)
+        } else {
+            Length::FillPortion(share)
+        };
+        stack = stack.push(head).push(container(plot).height(height));
+    }
+    let body: Page<'a> = if scrolls {
+        page_scroll_floating(SCROLL_ID, stack.into(), Padding::ZERO)
+    } else {
+        stack.into()
+    };
+    let mut content = column![container(body).height(Length::Fill)].spacing(spacing::M);
+    if let Some(list) = drives {
+        content = content.push(list);
+    }
+    surface(content.into(), room, ctx)
+}
+
+/// App Store: no programs, so the graphs take the whole page in two halves.
+pub fn store_body<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> {
+    let half = Size::new(room.width / 2.0, room.height);
+    let left = side(state, ctx, half);
+    let mut memory_and_network = column![].spacing(spacing::M);
+    let mut graphs = left.graphs();
+    let disk = graphs.pop();
+    for (head, plot, share) in graphs {
+        memory_and_network = memory_and_network
+            .push(head)
+            .push(container(plot).height(Length::FillPortion(share)));
+    }
+    let mut disk_and_drives = column![].spacing(spacing::M);
+    if let Some((head, plot, _)) = disk {
+        disk_and_drives = disk_and_drives
+            .push(head)
+            .push(container(plot).height(Length::Fill));
+    }
+    if let Some(drives) = left.drives() {
+        disk_and_drives = disk_and_drives.push(drives);
+    }
+    disk_and_drives = disk_and_drives.push(page_line(
+        ctx.lang.text(Msg::MonitorNoProgramsInStore),
+        font_size::BODY,
+        ctx.palette.dim_text,
+    ));
+    row![
+        surface(memory_and_network.into(), half, ctx),
+        surface(disk_and_drives.into(), half, ctx),
+    ]
+    .into()
+}

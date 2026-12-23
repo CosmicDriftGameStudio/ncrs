@@ -40,7 +40,7 @@ fn pressing_the_badge_opens_the_page() {
     let badge = app.monitor_badge();
     assert!(badge
         .as_ref()
-        .is_some_and(|shown| shown.text.starts_with("CPU")));
+        .is_some_and(|shown| shown.parts.iter().any(|part| part.text.starts_with("CPU"))));
     if let Some(shown) = badge {
         drop(app.update(shown.on_press));
     }

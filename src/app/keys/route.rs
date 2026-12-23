@@ -436,7 +436,7 @@ pub(in crate::app) fn repeats(message: &Message) -> bool {
                     | MonitorMessage::PageMove(_)
                     | MonitorMessage::First
                     | MonitorMessage::Last
-                    | MonitorMessage::ShiftCommands(_)
+                    | MonitorMessage::LookBack(_)
                     | MonitorMessage::MenuMove(_),
             )
             | Message::Panel(PanelMessage::PageUp)

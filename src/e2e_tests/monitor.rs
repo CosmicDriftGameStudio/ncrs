@@ -11,7 +11,9 @@ use iced::keyboard::{key::Named, Key, Modifiers};
 use iced_test::core::widget::operation::Focusable;
 use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{Point, Rectangle};
-use ncrs_monitor::{MonitorMessage, TaskColumn, FILTER_ID};
+#[cfg(all(unix, not(feature = "sandbox")))]
+use ncrs_monitor::ListKind;
+use ncrs_monitor::{MonitorMessage, RowKey, SortKey, FILTER_ID};
 
 use super::*;
 
@@ -83,6 +85,80 @@ fn open_page(
     (dir, session)
 }
 
+fn selected(monitor: &ncrs_monitor::State) -> Option<RowKey> {
+    monitor.selected_row().map(|row| row.key.clone())
+}
+
+/// Lists single processes and puts the cursor on the one with `pid`.
+#[cfg(all(unix, not(feature = "sandbox")))]
+fn select_process<P: iced::Program<State = App, Message = Message> + 'static>(
+    session: &mut Session<P>,
+    pid: u32,
+) -> RowKey {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    session.send(Message::Monitor(MonitorMessage::SetKind(
+        ListKind::Processes,
+    )));
+    let key = loop {
+        let found = session
+            .app
+            .monitor_for_test()
+            .list
+            .rows
+            .iter()
+            .map(|row| row.key.clone())
+            .find(|key| matches!(key, RowKey::Process { pid: listed, .. } if *listed == pid));
+        if let Some(key) = found {
+            break key;
+        }
+        assert!(Instant::now() < deadline, "process {pid} was not listed");
+        std::thread::sleep(Duration::from_millis(20));
+        session.send(Message::Monitor(MonitorMessage::Tick));
+        session.settle();
+    };
+    session.send(Message::Monitor(MonitorMessage::SelectRow(key.clone())));
+    assert_eq!(selected(session.app.monitor_for_test()), Some(key.clone()));
+    key
+}
+
+/// The first place under `top` that reads `text`.
+fn text_under<P: iced::Program<State = App, Message = Message> + 'static>(
+    session: &mut Session<P>,
+    text: &str,
+    top: f32,
+) -> Point {
+    let found = Arc::new(Mutex::new(None));
+    session.operate(Box::new(FindText {
+        text: text.to_owned(),
+        top,
+        found: Arc::clone(&found),
+    }));
+    let bounds: Option<Rectangle> = *found.lock().expect("the bounds slot");
+    bounds.expect("the text is on the page").center()
+}
+
+struct FindText {
+    text: String,
+    top: f32,
+    found: Arc<Mutex<Option<Rectangle>>>,
+}
+
+impl Operation for FindText {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation)) {
+        operate(self);
+    }
+
+    fn text(&mut self, _id: Option<&Id>, bounds: Rectangle, text: &str) {
+        if text == self.text && bounds.y > self.top {
+            if let Ok(mut slot) = self.found.lock() {
+                if slot.is_none_or(|first| bounds.y < first.y) {
+                    *slot = Some(bounds);
+                }
+            }
+        }
+    }
+}
+
 fn focus_filter_and_type<P: iced::Program<State = App, Message = Message> + 'static>(
     session: &mut Session<P>,
     text: &str,
@@ -102,17 +178,20 @@ fn focus_filter_and_type<P: iced::Program<State = App, Message = Message> + 'sta
 #[test]
 fn f12_opens_escape_closes_and_the_letters_sort() {
     let (_dir, mut session) = open_page("monitor-keys");
-    assert_eq!(session.app.monitor_for_test().sorted_by(), TaskColumn::Cpu);
+    assert_eq!(session.app.monitor_for_test().looking().sort, SortKey::Cpu);
 
     session.press(Key::Character("m".into()));
     assert_eq!(
-        session.app.monitor_for_test().sorted_by(),
-        TaskColumn::Memory
+        session.app.monitor_for_test().looking().sort,
+        SortKey::Memory
     );
     session.press(Key::Character("t".into()));
-    assert_eq!(session.app.monitor_for_test().sorted_by(), TaskColumn::Time);
+    assert_eq!(
+        session.app.monitor_for_test().looking().sort,
+        SortKey::CpuTime
+    );
     session.press(Key::Character("c".into()));
-    assert_eq!(session.app.monitor_for_test().sorted_by(), TaskColumn::Cpu);
+    assert_eq!(session.app.monitor_for_test().looking().sort, SortKey::Cpu);
 
     session.press(Key::Named(Named::Escape));
     assert!(!session.app.monitor_for_test().is_open());
@@ -128,26 +207,25 @@ fn f12_opens_escape_closes_and_the_letters_sort() {
 
 #[cfg(not(feature = "sandbox"))]
 #[test]
-fn the_arrows_move_the_row_and_scroll_the_command() {
+fn the_arrows_move_the_row_and_go_back_in_time() {
     let (_dir, mut session) = open_page("monitor-arrows");
     session.press(Key::Named(Named::ArrowDown));
-    let first = session.app.monitor_for_test().pid_under_cursor();
-    assert!(first.is_some(), "Down put the cursor on no task");
+    let first = selected(session.app.monitor_for_test());
+    assert!(first.is_some(), "Down put the cursor on no row");
     assert_eq!(session.app.monitor_for_test().cursor_index, 1);
     session.press(Key::Named(Named::ArrowDown));
-    let second = session.app.monitor_for_test().pid_under_cursor();
-    assert_ne!(second, first);
+    assert_ne!(selected(session.app.monitor_for_test()), first);
     session.press(Key::Named(Named::ArrowUp));
-    assert_eq!(session.app.monitor_for_test().pid_under_cursor(), first);
+    assert_eq!(session.app.monitor_for_test().cursor_index, 1);
 
-    assert_eq!(session.app.monitor_for_test().command_offset, 0);
-    session.press(Key::Named(Named::ArrowRight));
-    assert!(
-        session.app.monitor_for_test().command_offset > 0,
-        "Right did not move the command"
-    );
+    assert_eq!(session.app.monitor_for_test().looking().at, None);
     session.press(Key::Named(Named::ArrowLeft));
-    assert_eq!(session.app.monitor_for_test().command_offset, 0);
+    session.press(Key::Named(Named::Escape));
+    assert!(
+        session.app.monitor_for_test().is_open(),
+        "Escape in the look back returns to now"
+    );
+    assert_eq!(session.app.monitor_for_test().looking().at, None);
 }
 
 #[test]
@@ -163,41 +241,39 @@ fn a_click_beside_the_filter_gives_the_keys_back_and_escape_closes_once() {
 
     session.press(Key::Character("m".into()));
     assert_eq!(
-        session.app.monitor_for_test().sorted_by(),
-        TaskColumn::Memory
+        session.app.monitor_for_test().looking().sort,
+        SortKey::Memory
     );
 
     session.press(Key::Named(Named::Escape));
-    assert!(!session.app.monitor_for_test().is_open());
-    assert_eq!(
-        session.app.monitor_for_test().filter_text(),
-        "x",
-        "Escape was taken twice: once to clear the filter, once to close"
+    assert!(
+        session.app.monitor_for_test().is_open(),
+        "the filter is the layer above the page"
     );
+    assert_eq!(session.app.monitor_for_test().filter_text(), "");
+    session.press(Key::Named(Named::Escape));
+    assert!(!session.app.monitor_for_test().is_open());
 }
 
 #[test]
 fn a_click_on_a_column_title_gives_the_keys_back() {
     let (_dir, mut session) = open_page("monitor-click-title");
-    let bounds = focus_filter_and_type(&mut session, "x");
+    let filter = focus_filter_and_type(&mut session, "e");
 
-    let title = Point::new(
-        bounds.center_x(),
-        bounds.y
-            + bounds.height
-            + ncrs_ui_kit::theme::spacing::M
-            + ncrs_ui_kit::layout::ROW_HEIGHT / 2.0,
-    );
+    let heading = ncrs_i18n::Language::default().text(ncrs_i18n::Msg::MonitorColumnMemory);
+    // The list head lies under the filter; the graphs above say "Memory" too.
+    let title = text_under(&mut session, heading, filter.y);
     session.click_at(title);
     assert_eq!(
-        session.app.monitor_for_test().sorted_by(),
-        TaskColumn::Command,
-        "the click did not land on the title of the command column"
+        session.app.monitor_for_test().looking().sort,
+        SortKey::Memory,
+        "the click did not land on the title of the memory column"
     );
     assert!(!session.app.monitor_for_test().filter_has_focus());
 
     session.press(Key::Character("c".into()));
-    assert_eq!(session.app.monitor_for_test().sorted_by(), TaskColumn::Cpu);
+    assert_eq!(session.app.monitor_for_test().looking().sort, SortKey::Cpu);
+    session.press(Key::Named(Named::Escape));
     session.press(Key::Named(Named::Escape));
     assert!(!session.app.monitor_for_test().is_open());
 }
@@ -276,11 +352,7 @@ fn kill_ends_the_chosen_task_and_only_that_one() {
     let mut chosen = Sleeper::start("7001");
     let mut other = Sleeper::start("7002");
     let (_dir, mut session) = open_page("monitor-kill");
-    session.send(Message::Monitor(MonitorMessage::SelectRow(chosen.0.id())));
-    assert_eq!(
-        session.app.monitor_for_test().pid_under_cursor(),
-        Some(chosen.0.id())
-    );
+    select_process(&mut session, chosen.0.id());
 
     session.press(Key::Character("k".into()));
     assert!(
@@ -307,7 +379,8 @@ fn kill_ends_the_chosen_task_and_only_that_one() {
 fn copy_command_line_puts_the_whole_line_on_the_clipboard() {
     let task = Sleeper::start("7003");
     let (_dir, mut session) = open_page("monitor-copy");
-    session.send(Message::Monitor(MonitorMessage::OpenMenu(task.0.id())));
+    let key = select_process(&mut session, task.0.id());
+    session.send(Message::Monitor(MonitorMessage::OpenMenu(key)));
     assert!(session.app.monitor_for_test().menu_is_open());
     // Kill, then Copy command line.
     session.press(Key::Named(Named::ArrowDown));
@@ -400,24 +473,18 @@ fn an_option_tap_opens_the_menu_on_the_first_row_and_the_choice_is_copied() {
         !session.app.context_menu_is_open(),
         "the panel under the page opened a menu"
     );
-    let first = session
+    let expected = session
         .app
         .monitor_for_test()
-        .pid_under_cursor()
+        .selected_row()
+        .map(|row| row.command.clone())
         .expect("the first row has the cursor");
     // Kill is the first entry when it is offered; Copy command line is next.
-    if ncrs_monitor::KILL_OFFERED {
+    if !cfg!(feature = "sandbox") {
         session.press(Key::Named(Named::ArrowDown));
     }
     session.press(Key::Named(Named::Enter));
     session.settle();
-    let expected = session
-        .app
-        .monitor_for_test()
-        .snapshot()
-        .and_then(|snapshot| snapshot.tasks.iter().find(|task| task.pid == first))
-        .map(|task| task.command.clone())
-        .expect("the task of the first row");
     assert_eq!(
         session
             .widgets
@@ -467,85 +534,12 @@ fn shift_f10_right_after_f12_opens_the_menu_on_the_first_row() {
     assert!(!session.app.context_menu_is_open());
 }
 
-#[cfg(all(unix, not(feature = "sandbox")))]
-#[test]
-fn grouped_there_is_no_kill_and_ungrouped_it_hits_only_the_chosen_task() {
-    let mut chosen = Sleeper::start("7101");
-    let mut other = Sleeper::start("7102");
-    let (_dir, mut session) = open_page("monitor-group");
-    focus_filter_and_type(&mut session, "sleep 710");
-    session.press(Key::Named(Named::Enter));
-    assert!(!session.app.monitor_for_test().filter_has_focus());
-
-    session.press(Key::Character("g".into()));
-    let monitor = session.app.monitor_for_test();
-    assert!(monitor.is_grouped());
-    let sleeps = monitor
-        .groups
-        .iter()
-        .find(|group| group.name == "sleep")
-        .expect("the sleeps are a row");
-    assert!(sleeps.count() >= 2, "the two sleeps are one row");
-    let representative = sleeps.row.pid;
-    let expected = monitor
-        .snapshot()
-        .and_then(|snapshot| {
-            snapshot
-                .tasks
-                .iter()
-                .find(|task| task.pid == representative)
-        })
-        .map(|task| task.command.clone())
-        .expect("the task that stands for the group");
-    session.send(Message::Monitor(MonitorMessage::SelectRow(representative)));
-
-    session.press(Key::Character("k".into()));
-    assert!(
-        !session.app.monitor_for_test().dialog_is_open(),
-        "k asked while grouped"
-    );
-
-    // With no Kill entry the first entry is Copy command line.
-    session.press_with(Key::Named(Named::F10), Modifiers::SHIFT);
-    assert!(session.app.monitor_for_test().menu_is_open());
-    session.press(Key::Named(Named::Enter));
-    session.settle();
-    assert!(
-        !session.app.monitor_for_test().dialog_is_open(),
-        "the menu of a group asked to kill"
-    );
-    let pasted = session
-        .widgets
-        .clipboard
-        .content
-        .clone()
-        .unwrap_or_default();
-    assert_eq!(pasted, expected, "not the line of the smallest pid");
-
-    session.press(Key::Character("g".into()));
-    assert!(!session.app.monitor_for_test().is_grouped());
-    session.send(Message::Monitor(MonitorMessage::SelectRow(chosen.0.id())));
-    session.press(Key::Character("k".into()));
-    assert!(session.app.monitor_for_test().dialog_is_open());
-    session.press(Key::Named(Named::Tab));
-    session.press(Key::Named(Named::Enter));
-    session.settle();
-    assert!(
-        wait_until_exited(&mut chosen.0).is_some(),
-        "the chosen task is still running"
-    );
-    assert!(
-        matches!(other.0.try_wait(), Ok(None)),
-        "the other task was ended as well"
-    );
-}
-
 #[test]
 fn the_page_opens_with_the_cursor_on_row_zero_and_a_tick_does_not_move_it() {
     let (_dir, mut session) = open_page("monitor-row-zero");
     let monitor = session.app.monitor_for_test();
     assert_eq!(monitor.cursor_index, 0);
-    assert_eq!(monitor.window.offset(monitor.order.len(), 1), 0);
+    assert_eq!(monitor.window.offset(monitor.list.rows.len(), 1), 0);
 
     session.send(Message::Monitor(MonitorMessage::Tick));
     session.settle();
@@ -553,7 +547,7 @@ fn the_page_opens_with_the_cursor_on_row_zero_and_a_tick_does_not_move_it() {
     assert!(measured.snapshot().is_some());
     assert_eq!(measured.cursor_index, 0, "a measurement moved the cursor");
     assert_eq!(
-        measured.window.offset(measured.order.len(), 1),
+        measured.window.offset(measured.list.rows.len(), 1),
         0,
         "a measurement scrolled the list"
     );
