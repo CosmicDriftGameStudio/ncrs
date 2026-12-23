@@ -93,6 +93,7 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::DiffLoaded(generation, result) => diff_loaded(state, ctx, generation, *result),
         Message::FilterChanged(filter) => {
+            state.filter_focused = true;
             state.filter = filter;
             state.limit = PAGE;
             state.commit_anchor = None;

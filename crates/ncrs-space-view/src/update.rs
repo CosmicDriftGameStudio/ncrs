@@ -118,6 +118,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(operation::focus(FILTER_ID))
         }
         Message::FilterChanged(text) => {
+            state.filter_focused = true;
             state.filter = text;
             keep_cursor_in_view(state);
             nothing()

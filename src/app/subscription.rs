@@ -107,6 +107,7 @@ impl App {
                     match event {
                         keyboard::Event::KeyPressed {
                             key,
+                            modified_key,
                             physical_key,
                             modifiers,
                             repeat,
@@ -121,7 +122,7 @@ impl App {
                                 .0
                                 .lock()
                                 .unwrap_or_else(|poisoned| poisoned.into_inner()),
-                            key,
+                            shifted_key(key, modified_key, modifiers),
                             physical_key,
                             modifiers,
                             repeat,

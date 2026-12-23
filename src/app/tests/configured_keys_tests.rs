@@ -712,3 +712,44 @@ fn command_z_in_the_mail_tab_undoes_in_the_mail_view_not_in_the_panels() {
         Some(Message::Mail(ncrs_mail_view::Message::Undo))
     );
 }
+
+#[test]
+fn shift_alone_gives_the_character_it_types_and_leaves_letters_and_chords() {
+    let pressed = |plain: &str, shifted: &str, modifiers: Modifiers| {
+        shifted_key(character(plain), character(shifted), modifiers)
+    };
+    let shift = Modifiers::SHIFT;
+    // German, then US.
+    assert_eq!(pressed("7", "/", shift), character("/"));
+    assert_eq!(pressed("+", "*", shift), character("*"));
+    assert_eq!(pressed("8", "*", shift), character("*"));
+    assert_eq!(pressed("a", "A", shift), character("a"));
+    assert_eq!(pressed("ä", "Ä", shift), character("ä"));
+    for held in [
+        Modifiers::empty(),
+        shift | Modifiers::LOGO,
+        shift | Modifiers::ALT,
+        shift | Modifiers::CTRL,
+    ] {
+        assert_eq!(pressed("7", "/", held), character("7"), "{held:?}");
+    }
+    let shifted_enter = shifted_key(named(Named::Enter), named(Named::Enter), shift);
+    assert_eq!(shifted_enter, named(Named::Enter));
+}
+
+#[test]
+fn no_default_key_waits_for_a_digit_or_a_symbol_with_shift() {
+    use ncrs_config::keymap::{default_bindings_for, KeyPlatform};
+    for platform in KeyPlatform::ALL {
+        for (action, binding) in default_bindings_for(platform) {
+            let Key::Character(typed) = &binding.key else {
+                continue;
+            };
+            assert!(
+                !binding.modifiers.shift() || typed.chars().all(char::is_alphabetic),
+                "{platform:?}: {}",
+                action.name()
+            );
+        }
+    }
+}

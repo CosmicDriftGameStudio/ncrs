@@ -417,6 +417,16 @@ impl State {
             })
     }
 
+    fn commit_field_has_keys(&self) -> bool {
+        self.changes_shown()
+            && self.area == Area::Detail
+            && self
+                .actions
+                .local
+                .as_ref()
+                .is_some_and(|local| local.focus.is_field())
+    }
+
     /// What the keys of the tab need to know.
     pub fn key_context(&self) -> crate::keys::KeyContext {
         crate::keys::KeyContext {
@@ -434,6 +444,7 @@ impl State {
                 Some(crate::actions::Dialog::Cleanup(_))
             ),
             picker_open: self.picker.is_some(),
+            commit_field: self.commit_field_has_keys(),
             sync_menu_open: self.actions.sync_menu.is_some(),
             area: self.area,
         }

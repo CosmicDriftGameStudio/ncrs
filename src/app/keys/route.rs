@@ -280,6 +280,22 @@ fn lowercase_character(key: &Key) -> Key {
     }
 }
 
+/// The key with what Shift alone makes of it: "/" on Shift+7 of a German keyboard. The system
+/// names a key without its modifiers, and a capital is still the key of its letter.
+pub(in crate::app) fn shifted_key(key: Key, modified_key: Key, modifiers: Modifiers) -> Key {
+    let is_another_character = match (&key, &modified_key) {
+        (Key::Character(plain), Key::Character(shifted)) => {
+            plain.to_lowercase() != shifted.to_lowercase()
+        }
+        _ => false,
+    };
+    if modifiers == Modifiers::SHIFT && is_another_character {
+        modified_key
+    } else {
+        key
+    }
+}
+
 /// The key a binding is written against.
 ///
 /// With Option held a Mac types another character: Option+C is "ç", and with
@@ -365,6 +381,9 @@ pub fn route_press(
     modifiers: Modifiers,
     repeat: bool,
 ) -> Option<Message> {
+    if prompt.escape_answered && matches!(key, Key::Named(Named::Escape)) {
+        return None;
+    }
     // A text prompt types what the key produced, so only the bindings see the
     // physical letter.
     let routed_key = if prompt.top_modal() == Some(Modal::Prompt) {

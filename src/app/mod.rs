@@ -542,6 +542,8 @@ pub struct PromptKeyState {
     pub git_keys: Arc<ncrs_git_view::GitKeys>,
     /// A prompt is open, so keys belong to it.
     pub open: bool,
+    /// `InputState` answers an Escape no field took, so the routing does not.
+    pub escape_answered: bool,
     /// A job is running, so Escape stops it rather than doing nothing.
     pub job_running: bool,
     /// The config error is up, so Escape dismisses it.
@@ -644,6 +646,7 @@ impl Default for PromptKeyState {
             keymap: Keymap::built_in(),
             git_keys: Arc::default(),
             open: false,
+            escape_answered: false,
             job_running: false,
             config_error: false,
             conflict_open: false,
