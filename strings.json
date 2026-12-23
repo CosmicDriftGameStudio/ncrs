@@ -22399,6 +22399,12 @@
       "de": "Platz schaffen…"
     },
     {
+      "key": "monitor.space_tip",
+      "context": "Tooltip of the button next to a drive that opens the Platz tab",
+      "en": "Shows first what takes up space. Nothing is deleted without your OK.",
+      "de": "Zeigt zuerst, was Platz belegt. Gelöscht wird nur nach deinem OK."
+    },
+    {
       "key": "monitor.space_percent",
       "context": "Share of the drive that is used, in the drive row of the System monitor. {percent} is a number.",
       "en": "{percent} %",
@@ -22645,6 +22651,12 @@
       "de": "ist fast voll ({free} frei), dort Platz schaffen."
     },
     {
+      "key": "monitor.verdict_drive_full_too",
+      "context": "Follows a drive name in bold, after a sentence about something more pressing; keep it short.",
+      "en": "is nearly full.",
+      "de": "ist fast voll."
+    },
+    {
       "key": "monitor.verdict_copying",
       "context": "At the top while this app copies files; {rate} is its speed",
       "en": "ncrs is copying at {rate}.",
@@ -22784,27 +22796,9 @@
     },
     {
       "key": "monitor.load",
-      "context": "Right of the head of the CPU graph: the 1 minute load of the system and the number of processor cores; the text about waiting follows, so it ends with a comma and a space",
-      "en": "Load {one} on {cores} cores, ",
-      "de": "Last {one} bei {cores} Kernen, "
-    },
-    {
-      "key": "monitor.load_alone",
-      "context": "The 1 minute load of the system alone, above a CPU graph too low for more",
-      "en": "Load {one}",
-      "de": "Last {one}"
-    },
-    {
-      "key": "monitor.load_short",
-      "context": "Above a low CPU graph on an overbooked computer: the 1 minute load, followed by monitor.load_times",
-      "en": "Load {one}, ",
-      "de": "Last {one}, "
-    },
-    {
-      "key": "monitor.load_times",
-      "context": "Follows monitor.load_short: how many times the number of cores the load is, shown in a warning color",
-      "en": "{n}×",
-      "de": "{n}-fach"
+      "context": "Right of the head of the CPU graph, dim, behind the text about waiting: the 1 minute load of the system and the number of processor cores",
+      "en": "Load {one} on {cores} cores",
+      "de": "Last {one} bei {cores} Kernen"
     },
     {
       "key": "monitor.load_waiting",
@@ -22834,13 +22828,13 @@
       "key": "monitor.waiting",
       "context": "Very short label left of the strip under the CPU graph that shows how much waits for a core",
       "en": "waiting",
-      "de": "wartet"
+      "de": "warten"
     },
     {
       "key": "monitor.verdict_cpu_overbooked",
       "context": "First words at the top when the processor has been busy for {time} and {n} times as much work is queued as it can do",
-      "en": "CPU busy for {time}: {n} times more to do than it can handle.",
-      "de": "CPU seit {time} ausgelastet: {n}-mal so viel zu tun, wie sie schafft."
+      "en": "CPU busy for {time}: {n} times more to do than this computer can handle.",
+      "de": "CPU seit {time} ausgelastet: {n}-mal so viel zu tun, wie der Rechner schafft."
     },
     {
       "key": "monitor.zombies_left",
@@ -23001,14 +22995,26 @@
     {
       "key": "monitor.unlisted_cpu",
       "context": "Beside the number of processes, macOS only: share of the processor used by system processes the system gives no details of. Placeholder is like 21 %.",
-      "en": "another {percent}: system processes and short-lived ones",
-      "de": "weitere {percent}: Systemprozesse und Kurzläufer"
+      "en": "another {percent}: system and short-lived ones",
+      "de": "weitere {percent}: System und Kurzläufer"
     },
     {
       "key": "monitor.unlisted_cpu_elsewhere",
       "context": "Beside the number of processes on Linux and Windows: share of the processor no listed process accounts for. Placeholder is like 21 %.",
       "en": "another {percent} not accounted for by any process",
       "de": "weitere {percent} ohne zugehörigen Prozess"
+    },
+    {
+      "key": "monitor.unlisted_share",
+      "context": "Share of the processor inside monitor.unlisted_cpu, named when the written rate follows it. Placeholder is like 8 %.",
+      "en": "{percent} CPU",
+      "de": "{percent} CPU"
+    },
+    {
+      "key": "monitor.unlisted_written",
+      "context": "Inside monitor.unlisted_cpu: what the drives write beyond what the listed programs write. Placeholder is like 123 MB/s.",
+      "en": "{rate} writing",
+      "de": "{rate} Schreiben"
     },
     {
       "key": "monitor.list_hour",
@@ -23429,6 +23435,24 @@
       "context": "Status bar, after K: asks to end the chosen program",
       "en": "end",
       "de": "beenden"
+    },
+    {
+      "key": "monitor.key_space_bar",
+      "context": "Key cap label for the space bar in the status bar and the command list of the System page",
+      "en": "Space",
+      "de": "Leertaste"
+    },
+    {
+      "key": "monitor.hint_key_fold",
+      "context": "Status bar, after the space bar, tree view of the System page: opens or closes the processes of the chosen program",
+      "en": "open/close",
+      "de": "auf/zu"
+    },
+    {
+      "key": "monitor.command_fold",
+      "context": "Entry of the command list: opens or closes the processes of the chosen program in the tree view",
+      "en": "Tree: open or close the processes of a program",
+      "de": "Baum: Prozesse eines Programms auf- oder zuklappen"
     },
     {
       "key": "monitor.no_programs_in_store",

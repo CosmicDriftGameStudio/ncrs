@@ -1,5 +1,7 @@
 //! What the monitor page looks at: how far back, which list, which row.
 
+use std::collections::HashSet;
+
 use crate::programs::ProgramKey;
 use ncrs_i18n::Msg;
 
@@ -103,9 +105,16 @@ pub struct Looking {
     pub sort: SortKey,
     /// Program whose tree shows all children.
     pub opened: Option<ProgramKey>,
+    /// The groups of the tree that are open; `None` until it is decided which one starts open.
+    pub unfolded: Option<HashSet<ProgramKey>>,
 }
 
 impl Looking {
+    /// Whether the list is the tree of what runs now.
+    pub fn is_tree(&self) -> bool {
+        self.kind == ListKind::Tree && self.at.is_none()
+    }
+
     /// Graphs: always ends at now, also looking back.
     pub fn window(&self, now: u64) -> Window {
         Window {

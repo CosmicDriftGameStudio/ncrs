@@ -212,7 +212,7 @@ fn fitting<'a, M: 'a>(
 }
 
 /// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: `lead`
-/// goes first, then the parts. A part with a color
+/// goes first, then the parts from the end. A part with a color
 /// is drawn in it, the others are dim; `tip` explains the parts.
 pub fn figure_line<'a, M: 'a>(
     lead: Option<String>,
@@ -224,7 +224,16 @@ pub fn figure_line<'a, M: 'a>(
     let colors = *palette;
     let line = iced::widget::responsive(move |bounds| {
         let fits = |content: &str| crate::format::estimated_width(content, size) <= bounds.width;
-        let said: String = parts.iter().map(|(part, _)| part.as_str()).collect();
+        let mut kept = parts.len();
+        let mut said: String = parts.iter().map(|(part, _)| part.as_str()).collect();
+        while kept > 0 && !fits(&said) {
+            kept -= 1;
+            said = parts
+                .iter()
+                .take(kept)
+                .map(|(part, _)| part.as_str())
+                .collect();
+        }
         let opening = lead
             .as_ref()
             .map(|first| {
@@ -245,9 +254,10 @@ pub fn figure_line<'a, M: 'a>(
         if let Some(opened) = opening {
             shown = shown.push(dim(opened, colors.dim_text));
         }
-        if !said.is_empty() && fits(&said) {
+        if !said.is_empty() {
             let figures = row(parts
                 .iter()
+                .take(kept)
                 .map(|(part, color)| dim(part.clone(), color.unwrap_or(colors.dim_text)).into()));
             shown = match &tip {
                 Some(explained) => shown.push(crate::kit::tooltip(

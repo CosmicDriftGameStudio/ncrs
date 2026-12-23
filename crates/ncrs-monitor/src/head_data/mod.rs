@@ -147,6 +147,7 @@ pub struct HeadData {
     pub memory_value: String,
     pub memory_of: String,
     pub swapped: Option<String>,
+    pub memory_peak: Option<String>,
     /// Value and graph; none where the system reports no pressure.
     pub pressure: Option<(String, Graph)>,
     pub pressure_raised: bool,
@@ -794,6 +795,9 @@ impl HeadData {
         data.cpu_peak = sheet
             .peak(Metric::Cpu)
             .map(|(at, value)| sheet.peak_text(at, &percent_or_dash(Some(value))));
+        data.memory_peak = sheet
+            .peak(Metric::Memory)
+            .map(|(at, value)| sheet.peak_text(at, &wording::memory(value as u64, lang)));
         data.network_peak = sheet.peak(Metric::Received).map(|(at, peak)| {
             let value = wording::rate(peak as u64, facts.bits, lang);
             sheet.peak_text(at, &format!("\u{2193} {value}"))
@@ -867,7 +871,8 @@ impl HeadData {
                         format!("{} {value}", network.name)
                     })
                     .collect();
-                data.interfaces = (!interfaces.is_empty()).then(|| interfaces.join(" \u{b7} "));
+                data.interfaces = (!interfaces.is_empty() && !facts.sandboxed)
+                    .then(|| interfaces.join(" \u{b7} "));
                 let mut sensors: Vec<_> = snapshot.sensors.iter().collect();
                 sensors.sort_by(|a, b| b.celsius.total_cmp(&a.celsius));
                 data.sensors_tip = sensors

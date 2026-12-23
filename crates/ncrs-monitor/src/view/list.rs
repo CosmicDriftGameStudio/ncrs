@@ -8,7 +8,9 @@ use iced::widget::{column, container, mouse_area, row, Space};
 use iced::{alignment, Color, Length, Size};
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::data_table::{data_table, SortMark, TableCell, TableColumn, TableRow};
+use ncrs_ui_kit::data_table::{
+    data_table, data_table_folding, Fold, SortMark, TableCell, TableColumn, TableRow,
+};
 use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
@@ -16,6 +18,7 @@ use ncrs_ui_kit::mini_history;
 use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
+use ncrs_ui_kit::tree_list;
 
 use super::Page;
 use crate::ctx::ViewCtx;
@@ -128,11 +131,17 @@ fn plan(width: f32, looking: &Looking) -> Vec<(Field, f32)> {
             (Field::CpuTime, CPU_TIME_WIDTH),
         ]
     } else {
-        let name = if narrow {
-            NARROW_NAME_WIDTH
+        let sign = if looking.is_tree() {
+            tree_list::LABEL_LEAD
         } else {
-            NAME_WIDTH
+            0.0
         };
+        let name = sign
+            + if narrow {
+                NARROW_NAME_WIDTH
+            } else {
+                NAME_WIDTH
+            };
         let trail = match (growth, narrow) {
             (false, false) => TRAIL_WIDTH,
             (false, true) => NARROW_TRAIL_WIDTH,
@@ -241,23 +250,38 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     let note_room = note_width(room.width, &shown);
     let visible = visible_rows(room.height);
     let first = state.window.offset(list.rows.len(), visible);
-    let rows = list
-        .rows
-        .iter()
-        .skip(first)
-        .take(visible)
-        .map(|item| TableRow {
-            cells: shown
-                .iter()
-                .map(|&(field, _)| cell(item, field, looking, note_room, list.now, lang, palette))
-                .collect(),
-            is_cursor: !state.drive_list_has_focus() && state.selected.as_ref() == Some(&item.key),
-            on_press: Some(MonitorMessage::SelectRow(item.key.clone())),
-            on_right_press: Some(MonitorMessage::OpenMenu(item.key.clone())),
-        })
-        .collect();
+    let filtered = !state.filter.trim().is_empty();
+    let in_view = list.rows.iter().skip(first).take(visible);
+    let row_of = |item: &ListRow| TableRow {
+        cells: shown
+            .iter()
+            .map(|&(field, _)| cell(item, field, looking, note_room, list.now, lang, palette))
+            .collect(),
+        is_cursor: !state.drive_list_has_focus() && state.selected.as_ref() == Some(&item.key),
+        on_press: Some(MonitorMessage::SelectRow(item.key.clone())),
+        on_right_press: Some(MonitorMessage::OpenMenu(item.key.clone())),
+    };
+    let rows = if looking.is_tree() {
+        let folding = in_view
+            .map(|item| {
+                let fold = item.open.map(|open| Fold {
+                    open,
+                    on_press: match &item.key {
+                        RowKey::Program(key) if !filtered => {
+                            Some(MonitorMessage::ToggleGroup(Some(key.clone())))
+                        }
+                        _ => None,
+                    },
+                });
+                (row_of(item), fold)
+            })
+            .collect();
+        data_table_folding(&columns, folding, palette)
+    } else {
+        data_table(&columns, in_view.map(row_of).collect(), palette)
+    };
 
-    let table = mouse_area(data_table(&columns, rows, palette)).on_scroll(MonitorMessage::Scroll);
+    let table = mouse_area(rows).on_scroll(MonitorMessage::Scroll);
     let mut block = column![container(head(state, list, ctx, room.width))
         .height(HEAD_HEIGHT)
         .align_y(alignment::Vertical::Center)]
@@ -302,7 +326,10 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
         palette,
     ))
     .width(
-        if narrow || list.unlisted.is_some() && width < WIDE_FILTER_BESIDE_UNLISTED_FROM {
+        if narrow
+            || (list.unlisted.is_some() || list.unlisted_written.is_some())
+                && width < WIDE_FILTER_BESIDE_UNLISTED_FROM
+        {
             size::FIELD_SHORT
         } else {
             size::FIELD_WIDE
@@ -367,18 +394,38 @@ fn hint(looking: &Looking, list: &ListData, lang: Language) -> (String, Option<S
                 ("{programs}", &list.programs.to_string()),
             ],
         );
-        let Some(percent) = list.unlisted else {
-            return (counts, None);
-        };
-        let msg = if cfg!(target_os = "macos") {
-            Msg::MonitorUnlistedCpu
-        } else {
-            Msg::MonitorUnlistedCpuElsewhere
-        };
-        let unlisted = fill_template(lang.text(msg), &[("{percent}", &format!("{percent} %"))]);
-        return (counts, Some(unlisted));
+        return (counts, unlisted(list, lang));
     };
     (lang.text(msg).to_owned(), None)
+}
+
+/// What no program in the list accounts for.
+fn unlisted(list: &ListData, lang: Language) -> Option<String> {
+    let cpu = list.unlisted.map(|percent| format!("{percent} %"));
+    let share = match list.unlisted_written {
+        None => cpu?,
+        Some(missing) => {
+            let rate = wording::rate(missing, false, lang);
+            let written =
+                fill_template(lang.text(Msg::MonitorUnlistedWritten), &[("{rate}", &rate)]);
+            match cpu {
+                Some(percent) => {
+                    let share = fill_template(
+                        lang.text(Msg::MonitorUnlistedShare),
+                        &[("{percent}", &percent)],
+                    );
+                    format!("{share}, {written}")
+                }
+                None => written,
+            }
+        }
+    };
+    let msg = if cfg!(target_os = "macos") {
+        Msg::MonitorUnlistedCpu
+    } else {
+        Msg::MonitorUnlistedCpuElsewhere
+    };
+    Some(fill_template(lang.text(msg), &[("{percent}", &share)]))
 }
 
 fn title(field: Field, looking: &Looking, width: f32, lang: Language) -> String {
@@ -459,11 +506,6 @@ fn note(item: &ListRow, room: Option<f32>, lang: Language) -> String {
             parts.extend(about.detail.clone());
         }
     }
-    parts.extend(
-        about
-            .zombies_left
-            .map(|left| zombies_note(left, room, lang)),
-    );
     let home = std::env::home_dir().unwrap_or_default();
     let mut telling = about
         .folders
@@ -485,6 +527,21 @@ fn note(item: &ListRow, room: Option<f32>, lang: Language) -> String {
         parts.push(format!("{count} × {name}"));
     }
     parts.extend(about.program.clone());
+    // Last, and only as a whole: cut, it would take the room of what the program does.
+    if let Some(left) = about.zombies_left {
+        let zombies = zombies_note(left, room, lang);
+        let fits = room.is_none_or(|free| {
+            let whole = shown_name(
+                &[&*parts, std::slice::from_ref(&zombies)]
+                    .concat()
+                    .join(" · "),
+            );
+            estimated_width(&whole, font_size::ROW) <= free
+        });
+        if fits {
+            parts.push(zombies);
+        }
+    }
     shown_name(&parts.join(" · "))
 }
 

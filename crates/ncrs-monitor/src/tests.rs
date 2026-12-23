@@ -122,14 +122,39 @@ fn a_tick_waits_while_a_key_has_just_moved_the_cursor() {
 #[test]
 fn the_cursor_goes_to_the_program_the_sentence_names_unless_one_was_chosen() {
     let mut state = page();
-    send(&mut state, MonitorMessage::SortBy(SortKey::Age));
-    assert!(state.cursor_index > 0, "not the first by age");
+    send(&mut state, MonitorMessage::SortBy(SortKey::Growth));
+    assert_eq!(
+        state.cursor_index, 0,
+        "the sentence speaks of the processor"
+    );
+    send(&mut state, MonitorMessage::SortBy(SortKey::Cpu));
+    send(&mut state, MonitorMessage::SetSpan(Span::Day));
     assert_eq!(selected_name(&state), Some("cargo build"));
-    send(&mut state, MonitorMessage::Move(-1));
+    send(&mut state, MonitorMessage::Move(1));
     let chosen = selected_name(&state).map(str::to_owned);
     assert_ne!(chosen.as_deref(), Some("cargo build"));
     send(&mut state, MonitorMessage::SetSpan(Span::Hour));
     assert_eq!(selected_name(&state), chosen.as_deref());
+}
+
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn the_tree_starts_with_the_marked_group_open_and_keeps_what_was_toggled() {
+    let open = |state: &State| {
+        let rows = &state.list.rows;
+        rows.iter().filter(|row| row.open == Some(true)).count()
+    };
+    let mut state = page();
+    send(&mut state, MonitorMessage::SetKind(ListKind::Tree));
+    assert_eq!(open(&state), 1);
+    send(&mut state, MonitorMessage::Move(1));
+    send(&mut state, MonitorMessage::ToggleGroup(None));
+    assert_eq!(open(&state), 0, "from a process its group is closed");
+    assert_eq!(selected_name(&state), Some("cargo build"));
+    state.show_recording(recorded(), &ctx());
+    assert_eq!(open(&state), 0);
+    send(&mut state, MonitorMessage::ToggleGroup(None));
+    assert_eq!(open(&state), 1);
 }
 
 #[test]

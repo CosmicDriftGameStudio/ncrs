@@ -30,9 +30,11 @@ use rows::{
 };
 
 const UNLISTED_SHOWN_FROM: u32 = 5;
+/// Writing no program accounts for is said from this much and a tenth of all of it on.
+const UNLISTED_WRITTEN_FROM: u64 = 10 * MEGABYTE;
 const SHOWN_CHILDREN: usize = 5;
-/// The full height of a processor trail, in percent of the whole computer.
-const CPU_TRAIL_TOP: f32 = 80.0;
+/// A trail is as high as its own highest value, from these on.
+const CPU_TRAIL_LEAST_TOP: f32 = 10.0;
 const MEGABYTE: u64 = 1_000_000;
 /// Smaller changes of memory count as none.
 const GROWTH_FROM: i64 = 50 * MEGABYTE as i64;
@@ -40,7 +42,7 @@ const MEMORY_TRAIL_LEAST_SPAN: f32 = (50 * MEGABYTE) as f32;
 const MEMORY_TRAIL_LEAST_SHARE: f32 = 0.1;
 /// The share of its range a memory trail stands above its floor, so that steady memory shows.
 const MEMORY_TRAIL_FOOT: f32 = 0.2;
-const TRANSFER_TRAIL_TOP: f32 = (300 * MEGABYTE) as f32;
+const TRANSFER_TRAIL_LEAST_TOP: f32 = (10 * MEGABYTE) as f32;
 /// Below these a trail draws nothing.
 const CPU_TRAIL_FROM: f32 = 0.15;
 const TRANSFER_TRAIL_FROM: f32 = 300_000.0;
@@ -84,6 +86,8 @@ pub struct About {
 pub struct ListRow {
     pub key: RowKey,
     pub depth: Depth,
+    /// For a row that leads a group of the tree: whether the group is open.
+    pub open: Option<bool>,
     pub name: String,
     /// Processes of a program; in the "more" row the number left out.
     pub count: u32,
@@ -154,6 +158,8 @@ pub struct ListData {
     /// Percent of the processor the list does not account for, from
     /// `UNLISTED_SHOWN_FROM` on.
     pub unlisted: Option<u32>,
+    /// Bytes per second the drives write beyond what the programs do, where that is worth saying.
+    pub unlisted_written: Option<u64>,
     pub now: u64,
 }
 
@@ -188,10 +194,11 @@ impl ListData {
             groups.sort_by(|a, b| compare(&a.row, &b.row, sort));
             // A program the filter names stands before one it merely runs in.
             groups.sort_by_cached_key(|group| !named_like(&group.row, &needle));
-            let tree = looking.kind == ListKind::Tree && looking.at.is_none();
+            let tree = looking.is_tree();
             flatten(groups, looking, &needle, sort, tree)
         };
         Self {
+            unlisted_written: unlisted_written(recording, looking),
             rows,
             detail: None,
             unlisted: recording
@@ -266,6 +273,23 @@ impl ListData {
         let selected = key.and_then(|wanted| self.rows.iter().find(|shown| shown.key == *wanted));
         self.detail = selected.and_then(|found| detail(recording, looking, found, columns, now));
     }
+}
+
+/// Only of what runs now: the sums and the past are not compared with the drives.
+fn unlisted_written(recording: &Recording, looking: &Looking) -> Option<u64> {
+    if looking.at.is_some() || looking.shows_totals() {
+        return None;
+    }
+    let disks = recording.latest.as_ref()?.disk?.written;
+    let listed: u64 = recording
+        .grouped
+        .iter()
+        .map(|program| program.usage.written)
+        .sum();
+    let missing = disks.checked_sub(listed).filter(|&missing| missing > 0)?;
+    let asked = matches!(looking.sort, SortKey::Read | SortKey::Written);
+    (asked || missing > UNLISTED_WRITTEN_FROM && missing.saturating_mul(10) > disks)
+        .then_some(missing)
 }
 
 fn detail(
@@ -559,6 +583,7 @@ fn program_row(facts: &ProgramFacts, usage: ProgramUse, end: Endable) -> ListRow
     ListRow {
         key: RowKey::Program(facts.key()),
         depth: Depth::Program,
+        open: None,
         name: facts.name.clone(),
         count: usage.processes,
         about: about_of(facts),
@@ -591,6 +616,7 @@ fn process_row(index: &Index<'_>, task: &TaskRow, program: Option<&Program>) -> 
             start_time: task.start_time,
         },
         depth: Depth::Program,
+        open: None,
         name: task.name.clone(),
         count: 1,
         about: About {

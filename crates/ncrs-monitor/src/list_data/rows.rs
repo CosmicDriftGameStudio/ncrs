@@ -97,7 +97,7 @@ pub fn program_groups<'a>(
         let key = (facts.name.as_str(), facts.is_system);
         recording.grouped.get(*index.by_key.get(&key)?)
     };
-    let tree = looking.kind == ListKind::Tree && looking.at.is_none();
+    let tree = looking.is_tree();
     let group = |facts: &ProgramFacts, mut row: ListRow, members: Option<&'a Program>| {
         row.growth = growth
             .get(&(facts.name.as_str(), facts.is_system))
@@ -185,12 +185,30 @@ pub fn flatten(
     tree: bool,
 ) -> Vec<ListRow> {
     let mut rows = Vec::new();
-    for Group { row, mut children } in groups {
+    for Group {
+        mut row,
+        mut children,
+    } in groups
+    {
         let key = match &row.key {
             RowKey::Program(key) => Some(key.clone()),
             _ => None,
         };
         let sums = looking.shows_totals();
+        // A filter opens every group it found something in.
+        row.open = key
+            .as_ref()
+            .filter(|_| tree && !children.is_empty())
+            .map(|leading| {
+                !needle.is_empty()
+                    || looking
+                        .unfolded
+                        .as_ref()
+                        .is_some_and(|open| open.contains(leading))
+            });
+        if row.open == Some(false) {
+            children.clear();
+        }
         rows.push(row);
         children.sort_by(|a, b| compare(a, b, sort));
         let cut =
@@ -219,6 +237,7 @@ fn more_row(key: ProgramKey, hidden: &[ListRow]) -> ListRow {
     ListRow {
         key: RowKey::More(key),
         depth: Depth::Program,
+        open: None,
         name: String::new(),
         count: hidden.len() as u32,
         about: About::default(),
@@ -293,7 +312,7 @@ pub fn shape_trail(
 ) -> (Vec<Option<Column>>, f32) {
     let peak = series.iter().flatten().map(|c| c.peak).fold(0.0, f32::max);
     let (low, top, least) = match metric {
-        UseMetric::Cpu => (0.0, CPU_TRAIL_TOP, CPU_TRAIL_FROM),
+        UseMetric::Cpu => (0.0, peak.max(CPU_TRAIL_LEAST_TOP), CPU_TRAIL_FROM),
         UseMetric::Memory => {
             let low = series
                 .iter()
@@ -308,7 +327,7 @@ pub fn shape_trail(
             ((low - foot).max(0.0), range + foot, 0.0)
         }
         UseMetric::Read | UseMetric::Written => {
-            (0.0, peak.max(TRANSFER_TRAIL_TOP), TRANSFER_TRAIL_FROM)
+            (0.0, peak.max(TRANSFER_TRAIL_LEAST_TOP), TRANSFER_TRAIL_FROM)
         }
     };
     let shown = |value: f32| {

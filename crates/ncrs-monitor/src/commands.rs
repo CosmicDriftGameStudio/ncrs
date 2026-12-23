@@ -25,6 +25,7 @@ fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorM
         (Msg::MonitorCommandSince, "S", M::SortBy(SortKey::Age)),
         (Msg::MonitorCommandCpuTime, "T", M::SortBy(SortKey::CpuTime)),
         (Msg::MonitorCommandKind, "G", M::NextKind),
+        (Msg::MonitorCommandFold, "", M::ToggleGroup(None)),
         (Msg::MonitorCommandDetails, "\u{21b5}", M::ToggleDetail),
         (Msg::MonitorCommandFolder, "O", M::GoToSelectedFolder),
         (Msg::MonitorCommandCopy, COPY_KEY, M::CopySelectedCommand),
@@ -44,7 +45,14 @@ fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorM
 /// [`message_of_command`].
 pub fn commands(lang: Language) -> Vec<(String, String)> {
     offered(SANDBOXED)
-        .map(|(label, key, _)| (lang.text(label).to_owned(), key.to_owned()))
+        .map(|(label, key, message)| {
+            // The one key whose name is a word.
+            let shown = match message {
+                MonitorMessage::ToggleGroup(_) => lang.text(Msg::MonitorKeySpaceBar),
+                _ => key,
+            };
+            (lang.text(label).to_owned(), shown.to_owned())
+        })
         .collect()
 }
 

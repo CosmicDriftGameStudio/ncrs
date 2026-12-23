@@ -170,6 +170,9 @@ fn programs_sort_by_processor_and_processes_list_every_task() {
 fn the_tree_sums_the_rest_and_opens_it() {
     let recording = recording(&[cargo()]);
     let mut tree = looking(ListKind::Tree, SortKey::Cpu);
+    let closed = ListData::collect(&recording, &tree, "", NOW, Language::German);
+    assert_eq!((closed.rows.len(), closed.rows[0].open), (1, Some(false)));
+    tree.unfolded = Some([user_program("cargo build")].into());
     let list = ListData::collect(&recording, &tree, "", NOW, Language::German);
     assert_eq!(list.rows.len(), 7);
     let more = list.rows.last().unwrap();
@@ -273,13 +276,9 @@ fn many_processes_are_grouped_and_sorted() {
         })
         .collect();
     let recording = recording(&fakes);
-    let list = ListData::collect(
-        &recording,
-        &looking(ListKind::Tree, SortKey::Cpu),
-        "",
-        NOW,
-        Language::German,
-    );
+    let mut tree = looking(ListKind::Tree, SortKey::Cpu);
+    tree.unfolded = Some(fakes.iter().map(|fake| user_program(fake.name)).collect());
+    let list = ListData::collect(&recording, &tree, "", NOW, Language::German);
     assert_eq!(list.rows.len(), 670 * 3);
     assert_eq!(list.rows[0].name, "p669");
 }

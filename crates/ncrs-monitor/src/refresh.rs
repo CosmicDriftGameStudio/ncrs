@@ -13,7 +13,7 @@ use crate::head_data::{HeadData, HeadFacts};
 use crate::history::{Metric, Window, KEPT_SECONDS};
 use crate::layout::{Areas, SANDBOXED};
 use crate::list_data::{Depth, ListData};
-use crate::page::Span;
+use crate::page::{RowKey, Span};
 use crate::recorder::{Recorder, Recording};
 use crate::state::{CursorBy, Failure, State};
 use crate::status::{BADGE_SECONDS, BADGE_TRAIL_WIDTH};
@@ -199,6 +199,18 @@ impl State {
             self.list = ListData::collect(recording, &self.looking, &self.filter, now, ctx.lang);
             self.full_at = Some(ctx.now);
             self.follow_selection(visible);
+            // The tree starts with the marked group open and every other closed.
+            if self.looking.is_tree() && self.looking.unfolded.is_none() && self.selected.is_some()
+            {
+                let marked = match &self.selected {
+                    Some(RowKey::Program(key)) => Some(key.clone()),
+                    _ => None,
+                };
+                self.looking.unfolded = Some(marked.into_iter().collect());
+                self.list =
+                    ListData::collect(recording, &self.looking, &self.filter, now, ctx.lang);
+                self.follow_selection(visible);
+            }
         }
         let first = self.window.offset(self.list.rows.len(), visible);
         let columns = list::trail_columns(areas.list().width, &self.looking);
@@ -228,7 +240,9 @@ impl State {
             return false;
         }
         let named = self.list.rows.iter().position(|row| {
-            row.depth == Depth::Program && verdict.program.as_ref() == Some(&row.name)
+            row.depth == Depth::Program
+                && verdict.program_sorts.contains(&self.looking.sort)
+                && verdict.program.as_ref() == Some(&row.name)
         });
         let Some(row) = named else {
             self.cursor_by = CursorBy::Top;

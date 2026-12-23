@@ -7,6 +7,7 @@ use ncrs_ui_kit::splitter::SplitMessage;
 use crate::ending::{EndFailure, EndForce, Ended};
 use crate::page::{ListKind, RowKey, SortKey, Span};
 use crate::panes::Split;
+use crate::programs::ProgramKey;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MonitorMessage {
@@ -41,6 +42,8 @@ pub enum MonitorMessage {
     /// Read, then written.
     NextDiskSort,
     ToggleDetail,
+    /// Opens or closes a group of the tree; `None` for the one the cursor is in.
+    ToggleGroup(Option<ProgramKey>),
     SelectRow(RowKey),
 
     FilterChanged(String),

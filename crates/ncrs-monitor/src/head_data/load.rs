@@ -27,15 +27,12 @@ fn heat_of(cores: u16) -> Heat {
 /// The load in the head of the CPU graph.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LoadText {
-    pub full: String,
-    /// What follows `full`: how many wait, or that nobody does.
+    /// What leads: how many wait, or that nobody does.
     pub waiting: String,
+    /// The load and the cores it is held against, dim behind `waiting`.
+    pub full: String,
     /// How many wait and the colors they are read on; none while nobody does.
     pub queued: Option<(Heat, f32)>,
-    /// For a graph too low for the strip of what waits.
-    pub short: String,
-    /// What follows `short` on an overbooked computer, in the color of what waits.
-    pub times: Option<String>,
     /// The 5 and 15 minute means; none while looking back.
     pub means: Option<String>,
 }
@@ -88,20 +85,6 @@ pub fn load_text(load: [f32; 3], cores: u16, past: bool, lang: Language) -> Load
     let [one, five, fifteen] = load;
     let shown = load_value(one, lang);
     let waiting = waiting_words(one - f32::from(cores), lang);
-    let times = overbooked(one, cores).map(|times| {
-        fill_template(
-            lang.text(Msg::MonitorLoadTimes),
-            &[("{n}", &times.to_string())],
-        )
-    });
-    let short = fill_template(
-        lang.text(if times.is_some() {
-            Msg::MonitorLoadShort
-        } else {
-            Msg::MonitorLoadAlone
-        }),
-        &[("{one}", &shown)],
-    );
     LoadText {
         full: fill_template(
             lang.text(Msg::MonitorLoad),
@@ -111,8 +94,6 @@ pub fn load_text(load: [f32; 3], cores: u16, past: bool, lang: Language) -> Load
             .is_some()
             .then(|| (heat_of(cores), one - f32::from(cores))),
         waiting: waiting.unwrap_or_else(|| lang.text(Msg::MonitorLoadNone).to_owned()),
-        short,
-        times,
         means: (!past).then(|| {
             fill_template(
                 lang.text(Msg::MonitorLoadMeans),
@@ -196,17 +177,13 @@ mod tests {
     #[test]
     fn the_load_is_worded_against_the_cores() {
         let busy = load_text([68.0, 59.0, 29.0], 12, false, DE);
-        assert_eq!(busy.full, "Last 68 bei 12 Kernen, ");
+        assert_eq!(busy.full, "Last 68 bei 12 Kernen");
         assert_eq!(
             (
                 busy.waiting.as_str(),
                 busy.queued.map(|(_, waiting)| waiting)
             ),
             ("etwa 56 Aufgaben warten", Some(56.0))
-        );
-        assert_eq!(
-            (busy.short.as_str(), busy.times.as_deref()),
-            ("Last 68, ", Some("6-fach"))
         );
         assert_eq!(
             busy.means.as_deref(),
@@ -217,7 +194,6 @@ mod tests {
             (calm.waiting.as_str(), calm.queued),
             ("niemand wartet", None)
         );
-        assert_eq!(calm.short, "Last 8,4");
         assert_eq!(calm.means, None);
         assert_eq!(
             waiting_words(1.2, DE).as_deref(),

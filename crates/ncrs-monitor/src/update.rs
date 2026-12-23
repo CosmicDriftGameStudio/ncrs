@@ -12,10 +12,11 @@ use crate::ctx::Ctx;
 use crate::ending::{self, EndDialog, EndFailure, EndFocus, EndForce, ASK_OFFERED};
 use crate::head_data::HeadData;
 use crate::layout::{Areas, SANDBOXED};
-use crate::list_data::{Endable, ListData};
+use crate::list_data::{Depth, Endable, ListData};
 use crate::message::MonitorMessage;
 use crate::page::{ListKind, RowKey, SortKey};
 use crate::panes::{tab_stops, takes_the_keys_back, Area, Layout};
+use crate::programs::ProgramKey;
 use crate::recorder::Recorder;
 use crate::refresh::{refresh, Why};
 use crate::state::{
@@ -146,6 +147,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
                 none()
             }
         },
+        M::ToggleGroup(key) => toggle_group(state, key, ctx),
         M::ClickedAway => (check_filter_focus(), None),
         M::FilterFocusChecked(focused) => {
             state.filter_focused = focused;
@@ -316,7 +318,45 @@ fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
 fn show_kind(state: &mut State, kind: ListKind, ctx: &Ctx) -> Outcome {
     state.looking.kind = kind;
     state.looking.opened = None;
+    state.looking.unfolded = None;
     state.restart_list();
+    looked(state, ctx)
+}
+
+/// The cursor goes to the group that was opened or closed. A filter keeps all of them open.
+fn toggle_group(state: &mut State, key: Option<ProgramKey>, ctx: &Ctx) -> Outcome {
+    if !state.looking.is_tree() || !state.filter.trim().is_empty() {
+        return none();
+    }
+    let leading = key.or_else(|| {
+        state
+            .list
+            .rows
+            .iter()
+            .take(state.cursor_index.saturating_add(1))
+            .rev()
+            .find_map(|row| match (&row.key, row.depth) {
+                (RowKey::Program(found), Depth::Program) => Some(found.clone()),
+                _ => None,
+            })
+    });
+    let Some(group) = leading else {
+        return none();
+    };
+    let row = RowKey::Program(group.clone());
+    let folds = state
+        .list
+        .rows
+        .iter()
+        .any(|listed| listed.key == row && listed.open.is_some());
+    if !folds {
+        return none();
+    }
+    select(state, &row);
+    let open = state.looking.unfolded.get_or_insert_default();
+    if !open.remove(&group) {
+        open.insert(group);
+    }
     looked(state, ctx)
 }
 
@@ -492,6 +532,7 @@ fn page_message(state: &mut State, key: PageKey, ctx: &Ctx) -> Option<MonitorMes
         PageKey::Escape => Some(M::Escape),
         PageKey::Find => Some(M::FocusFilter),
         PageKey::Menu => Some(M::OpenMenuAtCursor),
+        PageKey::Space if state.looking.is_tree() => Some(M::ToggleGroup(None)),
         PageKey::Space | PageKey::MarkAll | PageKey::NextStop { .. } => None,
     }
 }

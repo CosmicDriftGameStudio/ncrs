@@ -90,7 +90,7 @@ pub fn graph<'a>(
     )
 }
 
-fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>, tall: bool) -> Page<'a> {
+fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
     let (head, palette) = (&state.head, ctx.palette);
     let dim = |text: &str| page_line(text, font_size::BODY, palette.dim_text);
     let mut facts = dim(&head.cpu_facts);
@@ -115,14 +115,10 @@ fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>, tall: bool) -> Page<'a> {
             let heat = load
                 .queued
                 .map(|(heat, waiting)| heat.color(waiting, palette));
-            if tall {
-                vec![(load.full.clone(), None), (load.waiting.clone(), heat)]
-            } else {
-                let times = load.times.clone().map(|times| (times, heat));
-                std::iter::once((load.short.clone(), None))
-                    .chain(times)
-                    .collect()
-            }
+            vec![
+                (load.waiting.clone(), heat),
+                (format!(" \u{b7} {}", load.full), None),
+            ]
         }
         None => Vec::new(),
     };
@@ -214,7 +210,7 @@ pub fn cpu_band<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> 
     let cores_room = cores_width(room.width);
     let tall = room.height >= WAITING_FROM;
     let main = column![
-        heading(state, ctx, tall),
+        heading(state, ctx),
         container(graph(
             &state.head.cpu,
             palette.status_bar,

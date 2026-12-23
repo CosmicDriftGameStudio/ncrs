@@ -372,6 +372,7 @@ mod tests {
                 | Msg::MonitorColumnCpuMean
                 | Msg::MonitorSystemPart
                 | Msg::MonitorInFolder
+                | Msg::MonitorUnlistedShare
                 | Msg::MonitorDetailPid
                 // The same word in both languages, like ColumnName.
                 | Msg::TrashColumnName

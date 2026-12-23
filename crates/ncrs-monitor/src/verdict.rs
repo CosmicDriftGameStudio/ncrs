@@ -1,6 +1,7 @@
 //! The one sentence at the head of the page: whether there is something to
 //! do. Fixed rules, at most the most important statement plus a full disk.
 
+use crate::page::SortKey;
 use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::wording;
@@ -28,6 +29,8 @@ pub struct Verdict {
     pub parts: Vec<VerdictPart>,
     /// The program the sentence names; the list opens on it.
     pub program: Option<String>,
+    /// The orders of the list by what the sentence speaks of; only in these it opens there.
+    pub program_sorts: &'static [SortKey],
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -100,6 +103,7 @@ pub fn verdict(input: &VerdictInput, sandboxed: bool, lang: Language) -> Verdict
             lead: lang.text(Msg::MonitorVerdictMeasuring).to_owned(),
             parts: Vec::new(),
             program: None,
+            program_sorts: &[],
         },
         VerdictInput::Now(seen) => now_verdict(seen, sandboxed, lang),
         VerdictInput::Past {
@@ -156,10 +160,12 @@ fn push_activity_monitor(parts: &mut Vec<VerdictPart>, sandboxed: bool, lang: La
 fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
     let mut parts = Vec::new();
     let mut named = None;
+    let mut sorts: &'static [SortKey] = &[];
     let lead = if let Some(largest) = &seen.memory_short {
         match largest {
             Some((name, size)) => {
                 named = Some(name.clone());
+                sorts = &[SortKey::Memory, SortKey::Growth];
                 let held = wording::memory(*size, lang);
                 parts.push(VerdictPart::Strong(name.clone()));
                 parts.push(VerdictPart::Text(filled(
@@ -177,6 +183,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         let program = seen.cpu_program.as_ref().filter(|_| !sandboxed);
         if let Some(busiest) = program {
             named = Some(busiest.name.clone());
+            sorts = &[SortKey::Cpu];
             parts.push(VerdictPart::Strong(busiest.name.clone()));
             parts.push(share(Msg::MonitorVerdictCpuBy, busiest.cpu, seen.cpu, lang));
         }
@@ -201,6 +208,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
     } else if let Some(used) = &seen.drive_busy {
         if let Some(program) = &used.program {
             named = Some(program.clone());
+            sorts = &[SortKey::Read, SortKey::Written];
             parts.push(VerdictPart::Strong(program.clone()));
             parts.push(transfer(
                 used,
@@ -222,24 +230,23 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         })
     };
 
-    let full = seen.full_drive.as_ref().map(|drive| {
-        let free = wording::bytes(drive.free, lang);
-        let text = filled(Msg::MonitorVerdictDriveFull, "{free}", &free, lang);
-        (drive.name.clone(), text)
-    });
-    let (tone, first) = match (lead, full) {
+    let (tone, first) = match (lead, seen.full_drive.as_ref()) {
         (Some(said), drive) => {
-            if let Some((name, text)) = drive {
-                parts.push(VerdictPart::Strong(name));
-                parts.push(VerdictPart::Text(text));
+            if let Some(full) = drive {
+                parts.push(VerdictPart::Strong(full.name.clone()));
+                parts.push(VerdictPart::Text(
+                    lang.text(Msg::MonitorVerdictDriveFullToo).to_owned(),
+                ));
             }
             (VerdictTone::Busy, said)
         }
-        (None, Some((name, text))) => {
+        (None, Some(full)) => {
+            let free = wording::bytes(full.free, lang);
+            let text = filled(Msg::MonitorVerdictDriveFull, "{free}", &free, lang);
             parts.push(VerdictPart::Text(
                 lang.text(Msg::MonitorVerdictCalmElse).to_owned(),
             ));
-            (VerdictTone::Busy, format!("{name} {text}"))
+            (VerdictTone::Busy, format!("{} {text}", full.name))
         }
         (None, None) => {
             parts.push(VerdictPart::Text(
@@ -256,6 +263,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         lead: first,
         parts,
         program: named,
+        program_sorts: sorts,
     }
 }
 
@@ -279,15 +287,18 @@ fn past_verdict(lead: String, seen: &PastSeen, sandboxed: bool, lang: Language) 
             lead,
             parts: vec![text(msg)],
             program: None,
+            program_sorts: &[],
         };
     };
     let mut tone = VerdictTone::Busy;
     let mut parts = Vec::new();
     let mut named = None;
+    let mut sorts: &'static [SortKey] = &[];
     if *busy {
         match cpu_program.as_ref().filter(|_| !sandboxed) {
             Some(program) => {
                 named = Some(program.name.clone());
+                sorts = &[SortKey::Cpu];
                 parts.push(text(Msg::MonitorVerdictPastCpu));
                 parts.push(VerdictPart::Strong(program.name.clone()));
                 parts.push(share(Msg::MonitorVerdictPastCpuBy, program.cpu, *cpu, lang));
@@ -300,6 +311,7 @@ fn past_verdict(lead: String, seen: &PastSeen, sandboxed: bool, lang: Language) 
         }
     } else if let Some(used) = drive_busy {
         named.clone_from(&used.program);
+        sorts = &[SortKey::Read, SortKey::Written];
         let subject = used
             .program
             .clone()
@@ -327,6 +339,7 @@ fn past_verdict(lead: String, seen: &PastSeen, sandboxed: bool, lang: Language) 
         lead,
         parts,
         program: named,
+        program_sorts: sorts,
     }
 }
 

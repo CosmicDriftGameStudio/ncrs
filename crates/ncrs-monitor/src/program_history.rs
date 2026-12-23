@@ -414,6 +414,13 @@ impl ProgramHistory {
                     still_runs: false,
                 });
                 sum.facts = facts;
+                // Started after it was last seen: growth counts for the run that is on.
+                if facts.known_since > sum.last_round {
+                    sum.first_at = round.at;
+                    sum.first_memory = usage.memory;
+                    sum.settled = None;
+                    sum.earliest_start = None;
+                }
                 sum.cpu_seconds += f64::from(usage.cpu) * covered as f64;
                 sum.read = sum.read.saturating_add(usage.read.saturating_mul(covered));
                 sum.written = sum
@@ -722,6 +729,37 @@ mod tests {
         history.push(1_020, 10, vec![(facts("a", 1, 10), usage(1.0, 10_240, 0))]);
         let totals = history.totals(DAY);
         assert_eq!(of(&totals, "a").growth, Growth::By(6144));
+    }
+
+    #[test]
+    fn a_program_that_ran_again_grows_by_the_run_that_is_on() {
+        let mut history = ProgramHistory::default();
+        history.push(1_010, 10, vec![(facts("a", 1, 10), usage(1.0, 9 << 20, 0))]);
+        history.push(
+            5_000,
+            10,
+            vec![(facts("a", 2, 4_900), usage(1.0, 1 << 20, 0))],
+        );
+        assert_eq!(
+            of(&history.totals(window_to(5_000)), "a").growth,
+            Growth::New
+        );
+        history.push(
+            5_600,
+            10,
+            vec![(facts("a", 2, 4_900), usage(1.0, 3 << 20, 0))],
+        );
+        history.push(
+            6_000,
+            10,
+            vec![(facts("a", 2, 4_900), usage(1.0, 8 << 20, 0))],
+        );
+        let grown = history.totals(window_to(6_000));
+        assert_eq!(of(&grown, "a").growth, Growth::By(5 << 20));
+    }
+
+    fn window_to(to: u64) -> Window {
+        Window { from: 1_000, to }
     }
 
     /// One reading every ten minutes from 09:00 on, of a program started at `started`.

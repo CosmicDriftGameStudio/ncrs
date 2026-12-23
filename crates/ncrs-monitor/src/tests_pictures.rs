@@ -163,7 +163,7 @@ fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
                 start_time: NOW - started,
                 cpu: Some(share * CORES as f32 / count as f32),
                 resident: (gib * grown * GIB / count as f32) as u64,
-                cpu_seconds: u64::from(pid),
+                written_per_second: (name == "Mail").then_some(200_000),
                 ..process(pid, name, folder, if system { "root" } else { "anna" })
             });
         }
@@ -239,6 +239,11 @@ fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
             });
         }
         tasks.push(cargo);
+    }
+    for task in &mut tasks {
+        let running = (NOW - ago).saturating_sub(task.start_time);
+        let used = task.cpu.unwrap_or(0.0) / 100.0 * running as f32;
+        task.cpu_seconds = (used as u64).max(2);
     }
     tasks
 }

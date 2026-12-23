@@ -102,10 +102,11 @@ impl<'a> Side<'a> {
         ];
         // Without the pressure graph its statement moves up here, also in a narrow column.
         let statement = (self.short && head.pressure.is_some()).then(|| self.statement_text());
-        let narrow_keeps = statement.is_some();
+        let narrow_keeps = statement.is_some() || head.memory_peak.is_some();
         let extra = statement
             .map(str::to_owned)
             .into_iter()
+            .chain(head.memory_peak.clone())
             .chain(head.swapped.clone().filter(|_| !self.narrow))
             .collect();
         self.head_of(Msg::MonitorMemory, figures, extra, narrow_keeps)
@@ -254,11 +255,17 @@ impl<'a> Side<'a> {
             };
             let label = lang.text(Msg::MonitorSpaceButton);
             let press = Some(MonitorMessage::OpenSpace);
-            title = title.push(if state.space.key.is_empty() {
+            let button = if state.space.key.is_empty() {
                 kit::button(label, press, tone, palette)
             } else {
                 kit::key_button(label, &state.space.key, press, tone, palette)
-            });
+            };
+            title = title.push(kit::tooltip(
+                button,
+                lang.text(Msg::MonitorSpaceTip),
+                iced::widget::tooltip::Position::Top,
+                palette,
+            ));
         }
         let mut block = column![title].spacing(spacing::XS);
         for (position, drive) in state.head.drives.iter().enumerate() {

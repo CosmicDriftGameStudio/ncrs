@@ -137,7 +137,15 @@ fn hints(state: &State, lang: Language) -> Vec<(&str, &'static str)> {
             keys.push(("M", lang.text(Msg::MonitorHintKeyMemory)));
             keys.push(("D", lang.text(Msg::MonitorHintKeyDisk)));
             keys.push(("G", lang.text(Msg::MonitorHintKeyKind)));
-            keys.push(("K", lang.text(Msg::MonitorHintKeyEnd)));
+            if state.looking.is_tree() {
+                keys.push((
+                    lang.text(Msg::MonitorKeySpaceBar),
+                    lang.text(Msg::MonitorHintKeyFold),
+                ));
+            }
+            if state.looking.at.is_none() {
+                keys.push(("K", lang.text(Msg::MonitorHintKeyEnd)));
+            }
         }
     }
     keys.push(("F1", lang.text(Msg::ShortcutCommands)));

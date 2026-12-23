@@ -10,6 +10,7 @@ use crate::history_graph::Column as HistoryColumn;
 use crate::layout::ROW_HEIGHT;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
+use crate::tree_list;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SortMark {
@@ -207,11 +208,75 @@ pub fn data_table<'a, M: Clone + 'a>(
     )
 }
 
+/// The sign in front of a row that opens and closes its group.
+#[derive(Debug, Clone)]
+pub struct Fold<M> {
+    pub open: bool,
+    /// What a click on the sign sends; `None` while the group cannot be closed.
+    pub on_press: Option<M>,
+}
+
+type BodyRow<'a, M> = (TableRow<M>, Option<Element<'a, M>>, Sign<M>);
+
+/// What stands in front of the first cell of a row.
+enum Sign<M> {
+    Absent,
+    /// The room of a sign, so that the names stand in one line.
+    Blank,
+    Fold(Fold<M>),
+}
+
+/// [`data_table`] whose rows may open and close a group.
+pub fn data_table_folding<'a, M: Clone + 'a>(
+    columns: &[TableColumn<M>],
+    rows: Vec<(TableRow<M>, Option<Fold<M>>)>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let signed = rows
+        .into_iter()
+        .map(|(row_of, fold)| (row_of, None, fold.map_or(Sign::Blank, Sign::Fold)))
+        .collect();
+    table(columns, signed, palette)
+}
+
 /// Like [`data_table`], with a line of its own under any row (a bar and its
 /// figures); it stands inside the row's cursor and click area.
 pub fn data_table_with_lines<'a, M: Clone + 'a>(
     columns: &[TableColumn<M>],
     rows: Vec<(TableRow<M>, Option<Element<'a, M>>)>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let plain = rows
+        .into_iter()
+        .map(|(row_of, below)| (row_of, below, Sign::Absent))
+        .collect();
+    table(columns, plain, palette)
+}
+
+fn sign_slot<'a, M: Clone + 'a>(sign: Sign<M>, ink: Color) -> Option<Element<'a, M>> {
+    let slot = |mark: &'static str| {
+        container(text(mark).size(font_size::ROW).color(ink)).width(tree_list::LABEL_LEAD)
+    };
+    match sign {
+        Sign::Absent => None,
+        Sign::Blank => Some(slot("").into()),
+        Sign::Fold(fold) => {
+            let mark = slot(if fold.open {
+                tree_list::MARK_OPEN
+            } else {
+                tree_list::MARK_CLOSED
+            });
+            Some(match fold.on_press {
+                Some(press) => mouse_area(mark).on_press(press).into(),
+                None => mark.into(),
+            })
+        }
+    }
+}
+
+fn table<'a, M: Clone + 'a>(
+    columns: &[TableColumn<M>],
+    rows: Vec<BodyRow<'a, M>>,
     palette: &Palette,
 ) -> Element<'a, M> {
     let header_cells = columns.iter().fold(row![], |cells, column| {
@@ -239,12 +304,13 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
         .padding([0.0, spacing::L])
         .align_y(alignment::Vertical::Center);
 
-    let body = rows.into_iter().map(|(table_row, below)| {
+    let body = rows.into_iter().map(|(table_row, below, sign)| {
         let text_color = if table_row.is_cursor {
             palette.cursor_text
         } else {
             palette.text
         };
+        let mut slot = sign_slot(sign, text_color);
         let cells: Row<'a, M> = columns
             .iter()
             .zip(table_row.cells)
@@ -289,7 +355,11 @@ pub fn data_table_with_lines<'a, M: Clone + 'a>(
                 } else {
                     noted
                 };
-                aligned(label, column.width, column.align_right)
+                let signed = match slot.take() {
+                    Some(mark) => row![mark, label].into(),
+                    None => label,
+                };
+                aligned(signed, column.width, column.align_right)
             })
             .fold(row![], Row::push);
         let plain_line = container(cells.spacing(spacing::M).height(ROW_HEIGHT))

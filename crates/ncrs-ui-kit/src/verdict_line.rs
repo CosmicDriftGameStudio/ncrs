@@ -10,7 +10,7 @@ use crate::badge_dot::badge_dot;
 use crate::format::{estimated_width, fit_end};
 use crate::kit::{self, Tone};
 use crate::palette::Palette;
-use crate::theme::{font_size, size, spacing};
+use crate::theme::{font_size, spacing};
 
 const BUTTON_PADDING: f32 = 2.0 * spacing::L;
 
@@ -49,7 +49,7 @@ pub fn verdict_line<'a, M: Clone + 'a>(
     } = line;
     let colors = *palette;
     let sentence =
-        responsive(move |room| said(dot, &lead, &parts, room.width, &colors)).height(size::BUTTON);
+        responsive(move |room| said(dot, &lead, &parts, room.width, &colors)).height(Length::Fill);
     let mut whole = row![container(sentence).width(Length::Fill).clip(true)]
         .spacing(spacing::L)
         .align_y(Vertical::Center);
@@ -67,6 +67,13 @@ fn said<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let mut left = width - 2.0 * spacing::M;
+    if let Some(wrapped) = wrapped(lead, parts, left, palette) {
+        return row![badge_dot(dot, spacing::M), wrapped]
+            .spacing(spacing::M)
+            .height(Length::Fill)
+            .align_y(Vertical::Center)
+            .into();
+    }
     let lead_shown = fit_end(lead, left, font_size::TITLE);
     let mut cut = lead_shown != lead;
     left -= estimated_width(&lead_shown, font_size::TITLE);
@@ -132,6 +139,49 @@ fn said<'a, M: Clone + 'a>(
         spans.push(span(shown).size(font_size::BODY).font(font).color(ink));
     }
     push_text(line, spans).into()
+}
+
+/// How much of two lines a text may fill and still be sure to end in the second.
+const TWO_LINES: f32 = 1.9;
+
+/// A sentence without buttons that is too long for one line, broken at its words: as many of its
+/// sentences as are sure to end in the second line.
+fn wrapped<'a, M: 'a>(
+    lead: &str,
+    parts: &[LinePart<M>],
+    width: f32,
+    palette: &Palette,
+) -> Option<Element<'a, M>> {
+    let mut needed = estimated_width(lead, font_size::TITLE);
+    let mut spans: Vec<Span<'a, (), iced::Font>> = vec![span(lead.to_owned())
+        .size(font_size::TITLE)
+        .font(crate::APP_FONT_BOLD)
+        .color(palette.text)];
+    // How many spans end with a sentence that still fits.
+    let mut whole = 0;
+    for part in parts {
+        let (text, font, ink) = match part {
+            LinePart::Plain(text) => (text, crate::APP_FONT, palette.text),
+            LinePart::Strong(text) => (text, crate::APP_FONT_BOLD, palette.text),
+            LinePart::Faint(text) => (text, crate::APP_FONT, palette.dim_text),
+            LinePart::Button(..) => return None,
+        };
+        for sentence in text.split_inclusive(". ") {
+            let spaced = format!(" {}", sentence.trim_end());
+            needed += estimated_width(&spaced, font_size::BODY);
+            spans.push(span(spaced).size(font_size::BODY).font(font).color(ink));
+            if needed <= TWO_LINES * width && sentence.trim_end().ends_with('.') {
+                whole = spans.len();
+            }
+        }
+    }
+    spans.truncate(whole);
+    (needed > width && whole > 0).then(|| {
+        rich_text(spans)
+            .width(Length::Fill)
+            .wrapping(Wrapping::Word)
+            .into()
+    })
 }
 
 /// `text` cut to `width`: after its last whole sentence that fits, or after `before` where that
