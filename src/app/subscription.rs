@@ -157,7 +157,7 @@ impl App {
             self.mail_sync_subscription(),
             if self.repos_shown() {
                 iced::time::every(ncrs_repos::REFRESH_EVERY)
-                    .map(|_| Message::Repos(ncrs_repos::Message::Tick))
+                    .map(|_| Message::Repos(ncrs_repos::Message::Done(ncrs_repos::Done::Tick)))
             } else {
                 Subscription::none()
             },

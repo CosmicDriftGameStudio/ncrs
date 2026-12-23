@@ -45,11 +45,10 @@ fn question<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>>
         repos: plans.len(),
         branches: plans.iter().map(|plan| plan.branches.len()).sum(),
         worktrees: plans.iter().map(|plan| plan.worktrees.len()).sum(),
-        on_server: if cleanup.delete_remote {
-            cleanup.remote_candidates().0
-        } else {
-            0
-        },
+        on_server: plans
+            .iter()
+            .map(|plan| plan.remote_branches().count())
+            .sum(),
     };
     let answer = |is_yes| Message::Ui(Ui::Cleanup(CleanupMessage::Answered(is_yes)));
     Some(cleanup_question(
@@ -108,7 +107,7 @@ fn area_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
             fixed(space, Msg::SpaceKeyToggle),
             fixed(sides, Msg::SpaceKeyFold),
             fixed("\u{21b5}", Msg::MonitorHintKeyOpen),
-            own(Shortcut::Favourite, Msg::ReposToggleFavourite),
+            own(Shortcut::Favourite, Msg::ReposKeyFavourite),
             search,
             fixed(menu_key_label(), Msg::ReposKeyMenu),
             next_area,

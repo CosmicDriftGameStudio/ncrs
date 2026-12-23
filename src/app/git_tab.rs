@@ -207,7 +207,9 @@ impl App {
                 .as_ref()
                 .is_some_and(|tab| tab.job == request.job) =>
             {
-                self.update_repos(ncrs_repos::Message::CredentialAsked(request))
+                self.update_repos(ncrs_repos::Message::Done(
+                    ncrs_repos::Done::CredentialAsked(request),
+                ))
             }
             None => {
                 ncrs_git::askpass::answer(request.id, None);

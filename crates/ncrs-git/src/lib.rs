@@ -46,7 +46,7 @@ pub use changes::ChangeLists;
 pub use cleanup::{
     cleanup_list, remote_state, remote_tips, CleanupBranch, CleanupList, CleanupPlan,
     CleanupReason, CleanupReport, CleanupRow, CleanupTarget, CleanupWorktree, KeepReason, Kept,
-    RemoteState,
+    RemoteBranch, RemoteState,
 };
 pub use cli::{write_actions_available, Git, GitCli, WRITE_ACTIONS_ENABLED};
 pub use clone::clone;

@@ -698,7 +698,7 @@ impl App {
                 if searches_alike {
                     return Task::none();
                 }
-                self.update_repos(ncrs_repos::Message::Rescan)
+                self.update_repos(ncrs_repos::Message::Done(ncrs_repos::Done::Rescan))
             }
             SettingChange::Space(settings) => {
                 self.space_settings = settings;

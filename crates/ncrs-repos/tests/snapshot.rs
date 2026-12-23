@@ -302,12 +302,12 @@ mod ui_tests {
     #[test]
     fn the_status_bar_names_only_the_keys_that_work() {
         let mut full = crowded();
-        assert!(shows_text(&full.state, "Favorite on/off"));
+        assert!(shows_text(&full.state, "favorite on/off"));
         assert!(!shows_text(&full.state, "next area"));
         full.page(PageMessage::Typed("wetter".to_owned()));
         full.press("enter");
         assert!(shows_text(&full.state, "search"));
-        assert!(!shows_text(&full.state, "Favorite on/off"));
+        assert!(!shows_text(&full.state, "favorite on/off"));
     }
 
     #[test]

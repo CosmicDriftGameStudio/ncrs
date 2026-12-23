@@ -1,6 +1,7 @@
 use crate::app::*;
 use crate::messages::{MenuMessage, StoreMessage};
 use ncrs_ops::QueueMessage;
+use ncrs_ui_kit::page::keys::KeyMode as PageKeyMode;
 
 /// Which keys the open delete dialog answers to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -661,8 +662,7 @@ pub(in crate::app) fn git_page_key(
 /// The Repos tab is up: it takes its own keys; of the bindings only the ones
 /// that switch pages or quit pass.
 pub(in crate::app) fn repos_page_key(
-    text: bool,
-    menu: bool,
+    mode: PageKeyMode,
     repos_keys: &ncrs_repos::ReposKeys,
     key: &Key,
     key_modifiers: Modifiers,
@@ -676,12 +676,9 @@ pub(in crate::app) fn repos_page_key(
         Some(Message::CopyToClipboard(ClipboardKind::Path)) => Some(ncrs_repos::AppKey::CopyPath),
         _ => None,
     };
-    if let Some(message) =
-        ncrs_repos::repos_key(repos_keys, key, key_modifiers, text, menu, app_key)
-    {
-        return Some(Message::Repos(message));
-    }
-    bound.filter(is_page_spanning)
+    ncrs_repos::repos_key(repos_keys, mode, key, key_modifiers, app_key)
+        .map(Message::Repos)
+        .or_else(|| bound.filter(is_page_spanning))
 }
 
 /// The Platz tab is up: it takes its own keys; of the bindings only the ones

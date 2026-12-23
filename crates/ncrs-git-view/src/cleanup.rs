@@ -108,11 +108,11 @@ impl CleanupDialog {
         worktrees.chain(branches).collect()
     }
 
-    /// Branches whose remote branch may go with them.
+    /// Branches whose remote branch may go with them; a worktree takes its own along.
     pub fn remote_count(&self) -> usize {
-        self.list
-            .branches
-            .iter()
+        let of_worktrees = self.list.worktrees.iter().map(|found| &found.branch);
+        of_worktrees
+            .chain(&self.list.branches)
             .filter(|found| found.remote_tip.is_some())
             .count()
     }

@@ -28,10 +28,10 @@ fn drag(fixture: &mut common::Fixture, column: RepoColumn, from: f32, to: f32) -
 }
 
 fn widths_of(actions: Vec<Action>) -> ReposColumnWidths {
-    let Some(Action::ColumnsResized(widths)) = actions.into_iter().next() else {
+    let Some(Action::SettingsChanged(changed)) = actions.into_iter().next() else {
         panic!("no widths reported");
     };
-    widths
+    changed.columns
 }
 
 #[test]
@@ -43,7 +43,7 @@ fn dragging_the_name_edge_right_widens_it_and_reports_the_width_once() {
         name: Some(310),
         ..ReposColumnWidths::default()
     };
-    assert_eq!(actions, vec![Action::ColumnsResized(wanted)]);
+    assert_eq!(widths_of(actions), wanted);
     assert!(fixture
         .send(Message::Split(SplitMessage::Released))
         .is_empty());

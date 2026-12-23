@@ -4,6 +4,30 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Repos tab: the status bar names the keys that work right now, marked
+  repositories are purple as in the file panes, and an empty list says why it is
+  empty. `Esc` closes the tab, `Tab` reaches every area, `←` and `→` fold a
+  group, and `Home`, `End` and `Tab` work in the menu of a row.
+- Cleaning up branches and worktrees asks before it deletes, in the Git tab and
+  in the Repos tab. It names what undo does not bring back.
+- Git tab: a question about something undo cannot bring back starts on "Cancel".
+
+### Fixed
+
+- `/` and `*` work on keyboards that type them with Shift, such as the German
+  one.
+- macOS: `F3`, `F5`, `⌘V` and other keys of the menu bar no longer act on the file
+  panes while another tab or the trash is in front.
+- `Esc` in the command palette and the command line, and in the filter of the
+  system monitor, does one thing and not two.
+- A tap on `⌥` opens no menu behind a dialog or the trash.
+- "Delete" in the function bar does nothing while the trash hides the file pane.
+- Git clean-up: the number of server branches includes those of worktrees.
+
 ## [2.0.7] — 2026-12-22
 
 ### Fixed

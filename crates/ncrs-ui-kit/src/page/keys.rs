@@ -87,6 +87,7 @@ const fn reaches(mode: KeyMode, key: PageKey) -> bool {
             PageKey::Move(Step::Up | Step::Down | Step::PageUp | Step::PageDown)
                 | PageKey::Enter
                 | PageKey::Escape
+                | PageKey::NextStop { .. }
         ),
         KeyMode::Text => matches!(key, PageKey::Escape),
         KeyMode::Menu => !matches!(key, PageKey::Extend(_) | PageKey::MarkAll | PageKey::Find),
@@ -201,10 +202,19 @@ mod tests {
     }
 
     #[test]
-    fn the_filter_leaves_the_page_up_and_down_enter_and_escape() {
+    fn the_filter_leaves_the_page_up_and_down_enter_escape_and_tab() {
         assert_eq!(
             reaching(KeyMode::Field, EVERY_KEY),
-            ["up", "down", "pageup", "pagedown", "enter", "esc"]
+            [
+                "up",
+                "down",
+                "pageup",
+                "pagedown",
+                "enter",
+                "esc",
+                "tab",
+                "shift+tab"
+            ]
         );
     }
 

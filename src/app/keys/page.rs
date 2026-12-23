@@ -4,6 +4,8 @@
 
 use crate::app::*;
 use crate::messages::SettingsFeature;
+use ncrs_ui_kit::page::keys::{KeyMode as PageKeyMode, PageKey};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 /// The page that has the keys, each with what its keys depend on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,11 +24,7 @@ pub enum KeyPage {
         id: GitTabId,
         context: ncrs_git_view::KeyContext,
     },
-    Repos {
-        /// The filter has the focus or the clone dialog is up.
-        text: bool,
-        menu: bool,
-    },
+    Repos(PageKeyMode),
     Space(ncrs_space_view::KeyMode),
     Mail(ncrs_mail_view::KeyMode),
     Filing(ncrs_filing_view::KeyFacts),
@@ -101,10 +99,10 @@ impl App {
                 id,
                 context: state.key_context(),
             }),
-            ShownTab::Repos => self.repos.as_ref().map(|state| KeyPage::Repos {
-                text: state.takes_text(),
-                menu: state.menu_open(),
-            }),
+            ShownTab::Repos => self
+                .repos
+                .as_ref()
+                .map(|state| KeyPage::Repos(state.key_mode())),
             ShownTab::Space => self.space.as_ref().map(|state| {
                 KeyPage::Space(ncrs_space_view::KeyMode {
                     filter_focused: state.filter_focused(),
@@ -153,6 +151,10 @@ impl App {
     }
 }
 
+const fn repos_page_message(key: PageKey) -> Message {
+    Message::Repos(ncrs_repos::Message::Page(PageMessage::Key(key)))
+}
+
 impl KeyPage {
     /// What a press does on the page. Of the bindings only the ones that reach past a page count.
     pub(in crate::app) fn key(
@@ -171,8 +173,8 @@ impl KeyPage {
             Self::Git { id, context } => {
                 git_page_key(id, context, &prompt.git_keys, key, key_modifiers, bound)
             }
-            Self::Repos { text, menu } => {
-                repos_page_key(text, menu, &prompt.repos_keys, key, key_modifiers, bound)
+            Self::Repos(mode) => {
+                repos_page_key(mode, &prompt.repos_keys, key, key_modifiers, bound)
             }
             Self::Space(mode) => {
                 space_page_key(mode, &prompt.space_keys, key, key_modifiers, bound)
@@ -188,7 +190,7 @@ impl KeyPage {
         match self {
             Self::Settings(_) => true,
             Self::Monitor(_)
-            | Self::Repos { .. }
+            | Self::Repos(_)
             | Self::Viewer { .. }
             | Self::Notes { .. }
             | Self::Git { .. }
@@ -211,7 +213,7 @@ impl KeyPage {
             Self::Viewer { .. } => None,
             Self::Notes { .. } => Some(Message::Notes(ncrs_notes::Message::Escape)),
             Self::Git { id, .. } => Some(Message::GitView(*id, ncrs_git_view::Message::Escape)),
-            Self::Repos { .. } => Some(Message::Repos(ncrs_repos::Message::Escape)),
+            Self::Repos(_) => Some(repos_page_message(PageKey::Escape)),
             Self::Space(_) => Some(Message::Space(ncrs_space_view::Message::Escape)),
             Self::Mail(_) => Some(Message::Mail(ncrs_mail_view::Message::Escape)),
             Self::Filing(facts) => Some(if facts.renaming {
@@ -234,7 +236,7 @@ impl KeyPage {
             | Self::Viewer { .. }
             | Self::Notes { .. }
             | Self::Git { .. }
-            | Self::Repos { .. }
+            | Self::Repos(_)
             | Self::Space(_)
             | Self::Mail(_)
             | Self::Filing(_) => false,
@@ -253,8 +255,8 @@ impl KeyPage {
             Self::Git { id, context } => context
                 .takes_menu_key()
                 .then_some(Message::GitView(*id, ncrs_git_view::Message::OpenMenuKey)),
-            Self::Repos { text, menu } => {
-                (!(*text || *menu)).then_some(Message::Repos(ncrs_repos::Message::OpenMenuKey))
+            Self::Repos(mode) => {
+                (*mode == PageKeyMode::List).then(|| repos_page_message(PageKey::Menu))
             }
             Self::Space(mode) => (!(mode.filter_focused || mode.menu_open || mode.confirm_open))
                 .then_some(Message::Space(ncrs_space_view::Message::OpenMenuKey)),
@@ -271,7 +273,7 @@ impl KeyPage {
         match self {
             Self::Settings(_) | Self::Notes { .. } => true,
             Self::Monitor(facts) => facts.filter,
-            Self::Repos { text, .. } => *text,
+            Self::Repos(mode) => mode.takes_text(),
             Self::Space(mode) => mode.filter_focused,
             Self::Filing(facts) => facts.renaming,
             Self::Git { context, .. } => context.takes_text(),
@@ -291,7 +293,7 @@ impl KeyPage {
             | Self::Monitor(_)
             | Self::Viewer { .. }
             | Self::Git { .. }
-            | Self::Repos { .. }
+            | Self::Repos(_)
             | Self::Space(_)
             | Self::Filing(_) => Availability::PageKeys,
         }

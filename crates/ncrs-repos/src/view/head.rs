@@ -139,12 +139,18 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut line = row![]
         .spacing(spacing::L)
         .align_y(alignment::Vertical::Center);
-    let scope_label = fill_template(
-        ctx.lang.text(Msg::ReposScopeLabel),
-        &[("{what}", &scope_text(scope, &targets, ctx))],
-    );
+    let clean_up = ctx
+        .lang
+        .text(Msg::ReposToolbarCleanup)
+        .trim_end_matches('\u{2026}');
+    let has_targets = !targets.is_empty();
+    let scope_label = has_targets.then(|| {
+        let what = scope_text(scope, &targets, ctx);
+        let label = fill_template(ctx.lang.text(Msg::ReposScopeLabel), &[("{what}", &what)]);
+        page_line(label, font_size::BODY, palette.dim_text)
+    });
     line = line
-        .push(page_line(&scope_label, font_size::BODY, palette.dim_text))
+        .push(scope_label)
         .push(bulk(BulkAction::Fetch, Shortcut::Fetch))
         .push(bulk(BulkAction::SwitchToDefault, Shortcut::SwitchToDefault))
         .push(bulk(BulkAction::PullFastForward, Shortcut::PullFastForward))
@@ -152,13 +158,11 @@ pub fn actions<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .push(bulk(BulkAction::Push, Shortcut::Push))
         .push(git_button(
             GitAction::CleanUp,
-            Some(format!(
-                "{} {}",
-                ctx.lang
-                    .text(Msg::ReposToolbarCleanup)
-                    .trim_end_matches('\u{2026}'),
-                targets.len()
-            )),
+            Some(if has_targets {
+                format!("{clean_up} {}", targets.len())
+            } else {
+                clean_up.to_owned()
+            }),
             Msg::ReposToolbarCleanup,
             Shortcut::CleanUp,
             Message::Ui(Ui::Cleanup(CleanupMessage::Open)),

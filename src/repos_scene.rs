@@ -6,7 +6,7 @@ use std::time::{Duration, SystemTime};
 
 use ncrs_git::{RepoSummary, WorktreeSummary};
 use ncrs_i18n::Language;
-use ncrs_repos::{Ctx, Message, Origin, Reading, State, Store};
+use ncrs_repos::{Ctx, Done, Message, Origin, Reading, State, Store};
 
 const ROOT: &str = "/Users/alex/code";
 const FAVOURITES: usize = 3;
@@ -85,14 +85,14 @@ pub fn repos_tab(lang: Language) -> State {
         let read = Reading::Read(Box::new(summary(row, index)));
         drop(ncrs_repos::update(
             &mut state,
-            Message::SummaryRead(repo(row.0), Box::new(read)),
+            Message::Done(Done::SummaryRead(repo(row.0), Box::new(read))),
             &ctx,
         ));
     }
     for (name, branches) in CLEANABLE {
         drop(ncrs_repos::update(
             &mut state,
-            Message::CleanableRead(repo(name), Some(branches)),
+            Message::Done(Done::CleanableRead(repo(name), Some(branches))),
             &ctx,
         ));
     }

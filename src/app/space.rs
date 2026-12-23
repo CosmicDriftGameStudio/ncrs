@@ -20,21 +20,9 @@ impl App {
 
     /// The repositories the Repos tab knows: where worktrees and `target` folders are looked for.
     fn space_repos(&self) -> Vec<PathBuf> {
-        let paths = |store: &ncrs_repos::Store| {
-            store
-                .repos
-                .iter()
-                .map(|entry| entry.path.clone())
-                .collect::<Vec<_>>()
-        };
-        match &self.repos {
-            Some(state) => paths(state.store()),
-            None => self
-                .repos_file()
-                .and_then(|file| ncrs_repos::Store::read(&file).ok())
-                .map(|store| paths(&store))
-                .unwrap_or_default(),
-        }
+        ncrs_repos::Store::known(self.repos.as_ref(), self.repos_file().as_deref())
+            .map(|store| store.paths())
+            .unwrap_or_default()
     }
 
     pub(in crate::app) fn space_ctx(&self) -> ncrs_space_view::Ctx {
