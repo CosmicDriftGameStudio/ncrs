@@ -26,7 +26,8 @@ All notable changes to this project are documented here. The format follows
   system monitor, does one thing and not two.
 - A tap on `⌥` opens no menu behind a dialog or the trash, nor while you write a
   commit message.
-- "Delete" in the function bar does nothing while the trash hides the file pane.
+- "Delete" in the function bar, copying a path and sending by mail do nothing while the
+  trash hides the file pane.
 - Git clean-up: the number of server branches includes those of worktrees.
 - Repos clean-up: undo brings deleted branches back after you closed the result,
   as the page says. Closing it used to lose them.

@@ -344,3 +344,21 @@ async fn deleting_with_the_trash_open_does_not_touch_the_panel_behind_it() {
         assert!(app.ops.delete_dialog.is_none());
     }
 }
+
+#[tokio::test]
+async fn the_file_hidden_by_the_trash_is_neither_copied_nor_mailed() {
+    let mut app = App::with_fixed_trash();
+    let rows = &app.panels.left.entries;
+    app.panels.left.selected = rows.iter().position(|row| !row.is_dir).unwrap();
+    let notice = app.notice.clone();
+    drop(app.update(Message::CopyToClipboard(ClipboardKind::Path)));
+    assert_eq!(app.notice, notice);
+    drop(app.send_by_mail());
+    assert_eq!(app.job_error, None);
+
+    app.ops.trash_view = None;
+    drop(app.update(Message::CopyToClipboard(ClipboardKind::Path)));
+    assert_ne!(app.notice, notice, "the same row, now in sight");
+    drop(app.send_by_mail());
+    assert!(app.job_error.is_some(), "no index to mail from");
+}
