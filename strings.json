@@ -11719,12 +11719,6 @@
       "de": "Netzwerkgeschwindigkeit in"
     },
     {
-      "key": "settings.row_system_drive_column",
-      "context": "Label of the row that sets whether the drive list on the Monitor page shows used or free space, on the settings tab.",
-      "en": "Drive column",
-      "de": "Laufwerksspalte"
-    },
-    {
       "key": "settings.row_system_status_cpu",
       "context": "Label of the on/off switch that puts the CPU load in the status bar, on the settings tab.",
       "en": "Status bar: CPU",
@@ -11813,18 +11807,6 @@
       "context": "Choice of the network speed row on the settings tab: speed in bits per second.",
       "en": "Bits",
       "de": "Bits"
-    },
-    {
-      "key": "settings.system_drive_used",
-      "context": "Choice of the drive column row on the settings tab: show the used space.",
-      "en": "Used",
-      "de": "Belegt"
-    },
-    {
-      "key": "settings.system_drive_free",
-      "context": "Choice of the drive column row on the settings tab: show the free space.",
-      "en": "Free",
-      "de": "Frei"
     },
     {
       "key": "settings.system_style_number",

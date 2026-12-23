@@ -179,7 +179,7 @@ pub fn file_list_tags_settings(tags: &FileListTags) -> [Setting; 3] {
     ]
 }
 
-pub fn system_settings(settings: &SystemSettings) -> [Setting; 9] {
+pub fn system_settings(settings: &SystemSettings) -> [Setting; 8] {
     let list = |entries: Vec<&str>| toml_edit::Value::Array(entries.into_iter().collect());
     let setting = |key: &'static str, value: toml_edit::Value| Setting {
         tables: &[SYSTEM_TABLE],
@@ -190,7 +190,6 @@ pub fn system_settings(settings: &SystemSettings) -> [Setting; 9] {
         setting("refresh", settings.refresh.name().into()),
         setting("sort", settings.sort.name().into()),
         setting("network_unit", settings.network_unit.name().into()),
-        setting("drive_column", settings.drive_column.name().into()),
         setting(
             "status_values",
             list(

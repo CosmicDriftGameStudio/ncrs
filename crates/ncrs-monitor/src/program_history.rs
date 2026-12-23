@@ -203,8 +203,8 @@ impl FactsTable {
 pub struct ProgramHistory {
     rounds: VecDeque<Round>,
     facts: FactsTable,
-    /// Pid and start time of every program of the latest round, kept or not.
-    running: HashSet<(u32, u64)>,
+    /// Every program of the latest round, kept or not.
+    running: HashSet<ProgramKey>,
 }
 
 struct Sum<'a> {
@@ -220,7 +220,6 @@ struct Sum<'a> {
     last_round: u64,
     earliest_start: Option<u64>,
     starts: HashSet<u64>,
-    still_runs: bool,
 }
 
 impl ProgramHistory {
@@ -236,10 +235,7 @@ impl ProgramHistory {
             let round = self.rounds.pop_back();
             self.release(round);
         }
-        self.running = programs
-            .iter()
-            .map(|(facts, _)| (facts.pid, facts.start_time))
-            .collect();
+        self.running = programs.iter().map(|(facts, _)| facts.key()).collect();
         let mut chosen = HashSet::new();
         for metric in UseMetric::ALL {
             let mut ranked: Vec<(usize, f32)> = programs
@@ -417,7 +413,6 @@ impl ProgramHistory {
                     last_round: round.at,
                     earliest_start: None,
                     starts: HashSet::new(),
-                    still_runs: false,
                 });
                 sum.facts = facts;
                 // Started after it was last seen: growth counts for the run that is on.
@@ -447,7 +442,6 @@ impl ProgramHistory {
                     sum.settled = Some((round.at, usage.memory));
                 }
                 sum.starts.insert(facts.start_time);
-                sum.still_runs |= self.running.contains(&(facts.pid, facts.start_time));
             }
         }
         let recorded_from = self.rounds.front().map_or(u64::MAX, |round| {
@@ -481,8 +475,9 @@ impl ProgramHistory {
                     cpu_mean: (sum.cpu_seconds / awake_seconds.max(1) as f64) as f32,
                     read: sum.read,
                     written: sum.written,
-                    memory: (sum.last_round == last_round || sum.still_runs)
-                        .then_some(sum.last_memory),
+                    memory: (sum.last_round == last_round
+                        || self.running.contains(&sum.facts.key()))
+                    .then_some(sum.last_memory),
                     growth,
                     growth_since,
                     runs: u32::try_from(sum.starts.len()).unwrap_or(u32::MAX),
@@ -833,6 +828,10 @@ mod tests {
         history.push(1_010, 10, vec![(facts("a", 1, 10), usage(1.0, 1024, 0))]);
         history.push(1_020, 10, vec![(facts("a", 1, 10), usage(0.0, 0, 0))]);
         assert_eq!(of(&history.totals(DAY), "a").memory, Some(1024));
+        history.push(1_030, 10, vec![(facts("a", 2, 20), usage(0.0, 0, 0))]);
+        assert_eq!(of(&history.totals(DAY), "a").memory, Some(1024));
+        history.push(1_040, 10, Vec::new());
+        assert_eq!(of(&history.totals(DAY), "a").memory, None);
     }
 
     #[test]

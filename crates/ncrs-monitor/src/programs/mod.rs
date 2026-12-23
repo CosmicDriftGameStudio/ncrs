@@ -10,7 +10,7 @@ use std::sync::{Arc, LazyLock};
 
 pub use services::ServiceNote;
 
-use crate::snapshot::{TaskRow, TaskStatus};
+use crate::snapshot::TaskRow;
 
 /// Also ends the walk through a parent chain that loops.
 const MAX_ANCESTORS: usize = 32;
@@ -134,7 +134,7 @@ impl<'a> Process<'a> {
     }
 
     fn is_zombie(&self) -> bool {
-        self.task.status == Some(TaskStatus::Zombie)
+        self.task.zombie
     }
 
     fn keeps_its_children_apart(&self) -> bool {
@@ -298,8 +298,16 @@ fn outermost_bundle(program: &Path) -> Option<String> {
     None
 }
 
+/// The path is the one the program was started by, and it can lead back out of a folder.
+fn leads_back_out(path: &Path) -> bool {
+    windows_text(path).split('/').any(|part| part == "..")
+}
+
 /// Where only the system, or an administrator, can put a program.
 fn is_in_system_folder(path: &Path, system_root: &str) -> bool {
+    if leads_back_out(path) {
+        return false;
+    }
     let is_unix_folder = [
         "/System",
         "/usr",
@@ -368,8 +376,7 @@ fn is_run_by_the_system(task: &TaskRow) -> bool {
 }
 
 fn is_macos_system_path(path: &Path, macos: bool) -> bool {
-    // The path is the one the program was started by, and it can lead back out of a folder.
-    if path.components().any(|part| part == Component::ParentDir) {
+    if leads_back_out(path) {
         return false;
     }
     // Only macOS keeps these to itself: elsewhere they hold the helpers that a
@@ -394,7 +401,9 @@ fn windows_text(path: &Path) -> String {
 
 fn is_windows_core(path: &Path, task: &TaskRow) -> bool {
     let core = format!("{}/system32/", windows_text(Path::new(system_root())));
-    windows_text(path).starts_with(&core) && is_windows_system_account(&task.user)
+    !leads_back_out(path)
+        && windows_text(path).starts_with(&core)
+        && is_windows_system_account(&task.user)
 }
 
 fn is_windows_system_account(user: &str) -> bool {

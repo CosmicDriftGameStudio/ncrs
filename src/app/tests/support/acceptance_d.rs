@@ -463,7 +463,7 @@ fn drive(
 const BOARD_NOW: u64 = 1_798_032_260;
 
 /// One process of the board's list: cpu, resident MB, pid, user, seconds of cpu time, status, command.
-type Process = (f32, u64, u32, &'static str, u64, char, &'static str);
+type Process = (f32, u64, u32, &'static str, u64, &'static str);
 
 const PROCESSES: [Process; 34] = [
     (
@@ -472,17 +472,15 @@ const PROCESSES: [Process; 34] = [
         81244,
         "marc",
         761,
-        'R',
         "/Users/marc/.cargo-target/ncrs/debug/ncrs",
     ),
-    (31.7, 590, 80412, "marc", 182, 'R', "rust-analyzer"),
+    (31.7, 590, 80412, "marc", 182, "rust-analyzer"),
     (
         22.4,
         3_100,
         1422,
         "marc",
         7_833,
-        'S',
         "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     ),
     (
@@ -491,98 +489,77 @@ const PROCESSES: [Process; 34] = [
         1519,
         "marc",
         2_900,
-        'S',
         "Google Chrome Helper (Renderer)",
     ),
-    (9.8, 410, 77310, "marc", 1_267, 'S', "claude"),
-    (
-        7.5,
-        190,
-        420,
-        "root",
-        4_360,
-        'S',
-        "/usr/libexec/WindowServer",
-    ),
+    (9.8, 410, 77310, "marc", 1_267, "claude"),
+    (7.5, 190, 420, "root", 4_360, "/usr/libexec/WindowServer"),
     (
         5.1,
         260,
         77311,
         "marc",
         594,
-        'S',
         "node /Users/marc/.bun/bin/lean-ctx",
     ),
-    (4.2, 120, 612, "_spotlight", 1_811, 'S', "mds_stores"),
-    (3.6, 64, 71, "root", 1_082, 'S', "kernel_task"),
+    (4.2, 120, 612, "_spotlight", 1_811, "mds_stores"),
+    (3.6, 64, 71, "root", 1_082, "kernel_task"),
     (
         2.9,
         1_100,
         2210,
         "marc",
         3_731,
-        'S',
         "/Applications/Mail.app/Contents/MacOS/Mail",
     ),
-    (2.4, 140, 80530, "marc", 44, 'S', "sccache"),
-    (1.8, 450, 1890, "marc", 862, 'S', "Terminal"),
-    (1.5, 58, 533, "root", 451, 'S', "/usr/libexec/logd"),
-    (1.2, 210, 1601, "marc", 669, 'S', "Finder"),
-    (1.0, 110, 1688, "marc", 340, 'S', "Dock"),
-    (0.9, 42, 455, "root", 258, 'S', "/usr/sbin/bluetoothd"),
-    (0.8, 280, 2304, "marc", 235, 'S', "Notes"),
-    (0.7, 36, 340, "root", 361, 'S', "/usr/libexec/coreduetd"),
-    (0.6, 98, 1720, "marc", 167, 'S', "ControlCenter"),
-    (0.5, 30, 388, "root", 192, 'S', "/usr/sbin/cfprefsd"),
-    (0.4, 18, 80611, "marc", 2, 'S', "zsh"),
-    (0.4, 390, 1980, "marc", 513, 'S', "Slack"),
+    (2.4, 140, 80530, "marc", 44, "sccache"),
+    (1.8, 450, 1890, "marc", 862, "Terminal"),
+    (1.5, 58, 533, "root", 451, "/usr/libexec/logd"),
+    (1.2, 210, 1601, "marc", 669, "Finder"),
+    (1.0, 110, 1688, "marc", 340, "Dock"),
+    (0.9, 42, 455, "root", 258, "/usr/sbin/bluetoothd"),
+    (0.8, 280, 2304, "marc", 235, "Notes"),
+    (0.7, 36, 340, "root", 361, "/usr/libexec/coreduetd"),
+    (0.6, 98, 1720, "marc", 167, "ControlCenter"),
+    (0.5, 30, 388, "root", 192, "/usr/sbin/cfprefsd"),
+    (0.4, 18, 80611, "marc", 2, "zsh"),
+    (0.4, 390, 1980, "marc", 513, "Slack"),
     (
         0.3,
         44,
         612,
         "root",
         129,
-        'S',
         "/System/Library/CoreServices/backupd",
     ),
-    (0.3, 22, 701, "root", 100, 'S', "/usr/libexec/trustd"),
-    (0.2, 14, 80612, "marc", 1, 'S', "git fsmonitor--daemon"),
-    (0.2, 40, 1544, "marc", 82, 'S', "Spotlight"),
-    (0.1, 12, 366, "root", 58, 'S', "/usr/sbin/distnoted"),
-    (0.1, 26, 1655, "marc", 49, 'S', "SystemUIServer"),
-    (0.1, 9, 412, "root", 31, 'S', "/usr/libexec/securityd"),
-    (0.0, 8, 1, "root", 200, 'S', "/sbin/launchd"),
-    (0.0, 34, 1702, "marc", 20, 'S', "TextInputMenuAgent"),
-    (0.0, 6, 399, "root", 12, 'S', "/usr/sbin/syslogd"),
-    (0.0, 5, 80700, "marc", 0, 'S', "ssh-agent"),
-    (0.0, 7, 421, "root", 9, 'S', "/usr/libexec/diskarbitrationd"),
+    (0.3, 22, 701, "root", 100, "/usr/libexec/trustd"),
+    (0.2, 14, 80612, "marc", 1, "git fsmonitor--daemon"),
+    (0.2, 40, 1544, "marc", 82, "Spotlight"),
+    (0.1, 12, 366, "root", 58, "/usr/sbin/distnoted"),
+    (0.1, 26, 1655, "marc", 49, "SystemUIServer"),
+    (0.1, 9, 412, "root", 31, "/usr/libexec/securityd"),
+    (0.0, 8, 1, "root", 200, "/sbin/launchd"),
+    (0.0, 34, 1702, "marc", 20, "TextInputMenuAgent"),
+    (0.0, 6, 399, "root", 12, "/usr/sbin/syslogd"),
+    (0.0, 5, 80700, "marc", 0, "ssh-agent"),
+    (0.0, 7, 421, "root", 9, "/usr/libexec/diskarbitrationd"),
 ];
 
 fn board_snapshot() -> ncrs_monitor::Snapshot {
-    use ncrs_monitor::{
-        CpuInfo, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, TaskStatus, Usage,
-    };
+    use ncrs_monitor::{CpuInfo, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, Usage};
     let tasks = PROCESSES
         .iter()
-        .map(
-            |&(cpu, megabytes, pid, user, seconds, status, command)| TaskRow {
-                pid,
-                start_time: BOARD_NOW - 3_600 - u64::from(pid % 1_000),
-                name: command.rsplit('/').next().unwrap_or(command).to_owned(),
-                user: user.to_owned(),
-                cpu: Some(cpu),
-                resident: megabytes * MB,
-                cpu_seconds: seconds,
-                status: Some(if status == 'R' {
-                    TaskStatus::Running
-                } else {
-                    TaskStatus::Sleeping
-                }),
-                command: command.to_owned(),
-                program: None,
-                ..TaskRow::default()
-            },
-        )
+        .map(|&(cpu, megabytes, pid, user, seconds, command)| TaskRow {
+            pid,
+            start_time: BOARD_NOW - 3_600 - u64::from(pid % 1_000),
+            name: command.rsplit('/').next().unwrap_or(command).to_owned(),
+            user: user.to_owned(),
+            cpu: Some(cpu),
+            resident: megabytes * MB,
+            cpu_seconds: seconds,
+            command: command.to_owned(),
+            program: None,
+            ..TaskRow::default()
+        })
         .collect();
     let network = |name: &str, received: u64, sent: u64| NetworkRow {
         name: name.to_owned(),

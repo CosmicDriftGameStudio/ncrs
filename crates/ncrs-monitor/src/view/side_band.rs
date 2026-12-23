@@ -28,7 +28,11 @@ const NO_DRIVE_BAR_BELOW: f32 = 520.0;
 /// Lower than this, the pressure graph goes.
 const SHORT_BELOW: f32 = 560.0;
 const GRAPH_MIN: f32 = 48.0;
+/// Memory, pressure, network, disk.
+const GRAPH_SHARES: [u16; 4] = [3, 1, 3, 4];
 const HEAD_HEIGHT: f32 = 24.0;
+/// The times below the pressure and a few steps above them.
+const PRESSURE_MIN: f32 = 30.0;
 const SCROLL_ID: &str = "monitor-side-graphs";
 
 struct Side<'a> {
@@ -198,23 +202,24 @@ impl<'a> Side<'a> {
     /// Each graph with its head, and its share of the height.
     fn graphs(&self) -> Vec<(Page<'a>, Page<'a>, u16)> {
         let head = &self.state.head;
+        let [memory, pressure_share, network, disk] = GRAPH_SHARES;
         let mut graphs = vec![(
             self.memory_head(),
             self.plot(&head.memory, Some(SortKey::Memory)),
-            3,
+            memory,
         )];
         if let Some((value, pressure)) = head.pressure.as_ref().filter(|_| !self.short) {
             graphs.push((
                 self.pressure_head(value),
                 self.plot(pressure, Some(SortKey::Memory)),
-                1,
+                pressure_share,
             ));
         }
-        graphs.push((self.network_head(), self.plot(&head.network, None), 3));
+        graphs.push((self.network_head(), self.plot(&head.network, None), network));
         graphs.push((
             self.disk_head(),
             self.drawn(&head.disk, Some(SortKey::Read), true),
-            4,
+            disk,
         ));
         graphs
     }
@@ -310,21 +315,34 @@ fn surface<'a>(content: Page<'a>, room: Size, ctx: ViewCtx<'a>) -> Page<'a> {
         .into()
 }
 
+/// What the side pane needs beside the graphs themselves.
+fn height_around(graphs: usize, drives: usize) -> f32 {
+    let heads = graphs as f32 * HEAD_HEIGHT;
+    let gaps = (2.0 * graphs as f32 - 1.0) * spacing::M;
+    let drive_list = if drives == 0 {
+        0.0
+    } else {
+        size::BUTTON + drives as f32 * (size::ROW + spacing::XS) + spacing::M
+    };
+    2.0 * spacing::PAGE_INSET + heads + gaps + drive_list
+}
+
+/// The pressure has the smallest share of the height; without room for it the memory says it.
+fn has_room_for_pressure(height: f32, drives: usize) -> bool {
+    let shares: u16 = GRAPH_SHARES.iter().sum();
+    let [_, pressure, ..] = GRAPH_SHARES;
+    let free = height - height_around(GRAPH_SHARES.len(), drives);
+    free * f32::from(pressure) / f32::from(shares) >= PRESSURE_MIN
+}
+
 pub fn side_band<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a> {
-    let side = side(state, ctx, room);
+    let mut side = side(state, ctx, room);
+    side.short |= !has_room_for_pressure(room.height, state.head.drives.len());
     let graphs = side.graphs();
     let drives = side.drives();
-    let count = graphs.len() as f32;
-    let drive_rows = state.head.drives.len() as f32;
-    let fixed = 2.0 * spacing::PAGE_INSET
-        + count * (HEAD_HEIGHT + spacing::M)
-        + if drives.is_some() {
-            size::BUTTON + drive_rows * (size::ROW + spacing::XS) + spacing::M
-        } else {
-            0.0
-        };
+    let fixed = height_around(graphs.len(), state.head.drives.len());
     // Too low even for the smallest graphs: they scroll, the drives stay.
-    let scrolls = (room.height - fixed) / count < GRAPH_MIN;
+    let scrolls = (room.height - fixed) / (graphs.len() as f32) < GRAPH_MIN;
     let mut stack = column![].spacing(spacing::M);
     for (head, plot, share) in graphs {
         let height = if scrolls {
@@ -379,4 +397,16 @@ pub fn store_body<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
         surface(disk_and_drives.into(), half, ctx),
     ]
     .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_pressure_leaves_a_pane_that_would_only_hold_its_times() {
+        assert!(has_room_for_pressure(780.0, 3));
+        assert!(!has_room_for_pressure(560.0, 5));
+        assert!(!has_room_for_pressure(560.0, 3));
+    }
 }

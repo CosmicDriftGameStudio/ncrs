@@ -16,7 +16,7 @@ use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{Point, Rectangle};
 #[cfg(all(unix, not(feature = "sandbox")))]
 use ncrs_monitor::ListKind;
-#[cfg(all(unix, not(feature = "sandbox")))]
+#[cfg(not(feature = "sandbox"))]
 use ncrs_monitor::RowKey;
 #[cfg(not(feature = "sandbox"))]
 use ncrs_monitor::FILTER_ID;
@@ -104,7 +104,7 @@ fn open_page(
     (dir, session)
 }
 
-#[cfg(all(unix, not(feature = "sandbox")))]
+#[cfg(not(feature = "sandbox"))]
 fn selected(monitor: &ncrs_monitor::State) -> Option<RowKey> {
     monitor.selected_row().map(|row| row.key.clone())
 }
@@ -534,19 +534,22 @@ fn tap_option<P: iced::Program<State = App, Message = Message> + 'static>(
 #[cfg(not(feature = "sandbox"))]
 #[test]
 fn an_option_tap_opens_the_menu_on_the_first_row_and_the_choice_is_copied() {
-    let (_dir, mut session) = open_page("monitor-tap");
+    let dir = scratch("monitor-tap");
+    let mut session = session_in(dir.path());
+    f12(&mut session);
+    session.app.show_tasks_for_test(vec![ncrs_monitor::TaskRow {
+        pid: 4_321,
+        name: "backup".to_owned(),
+        command: "backup --all".to_owned(),
+        ..ncrs_monitor::TaskRow::default()
+    }]);
+    session.settle();
     tap_option(&mut session);
     assert!(session.app.monitor_for_test().menu_is_open(), "no menu");
     assert!(
         !session.app.context_menu_is_open(),
         "the panel under the page opened a menu"
     );
-    let expected = session
-        .app
-        .monitor_for_test()
-        .selected_row()
-        .map(|row| row.command.clone())
-        .expect("the first row has the cursor");
     // Kill is the first entry; Copy command line is next.
     session.press(Key::Named(Named::ArrowDown));
     session.press(Key::Named(Named::Enter));
@@ -558,7 +561,7 @@ fn an_option_tap_opens_the_menu_on_the_first_row_and_the_choice_is_copied() {
             .content
             .clone()
             .unwrap_or_default(),
-        expected
+        "backup --all"
     );
 }
 

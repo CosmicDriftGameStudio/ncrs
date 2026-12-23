@@ -27,7 +27,7 @@ use ncrs_index::{
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget};
 use ncrs_monitor::{
     CpuInfo, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
-    TaskRow, TaskStatus, Usage,
+    TaskRow, Usage,
 };
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
@@ -392,11 +392,6 @@ fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskR
         cpu: Some(cpu),
         resident: megabytes << 20,
         cpu_seconds: 61 * u64::from(pid),
-        status: Some(if index < 3 {
-            TaskStatus::Running
-        } else {
-            TaskStatus::Sleeping
-        }),
         command: format!("/Applications/{name}.app/Contents/MacOS/{name}"),
         program: Some(PathBuf::from(format!("/Applications/{name}.app/Contents/MacOS")).join(name)),
         ..TaskRow::default()

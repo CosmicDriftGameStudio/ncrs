@@ -157,7 +157,9 @@ pub fn program_groups<'a>(
                     processes: program.map_or(1, |running| running.usage.processes),
                 };
                 let mut row = program_row(facts, usage, index.end_program(facts, program));
-                row.memory = sums_of.memory;
+                row.memory = program
+                    .map(|running| running.usage.memory)
+                    .or(sums_of.memory);
                 if let Some(running) = program {
                     row.command = running.facts.command.to_string();
                 }

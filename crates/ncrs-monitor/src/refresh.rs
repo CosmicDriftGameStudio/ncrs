@@ -42,7 +42,8 @@ pub fn refresh(state: &mut State, ctx: &Ctx, why: Why) {
         return;
     };
     let recording = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if recording.round > state.seen_round {
+    // The other reasons do not fill everything: a round taken there would never be shown.
+    if matches!(why, Why::Measured | Why::Looked) && recording.round > state.seen_round {
         state.take_measurement(&recording);
     } else if why == Why::Measured {
         return;

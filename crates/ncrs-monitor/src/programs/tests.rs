@@ -320,6 +320,7 @@ fn a_name_alone_makes_no_system_service() {
         of("/tmp/logd", "anna", Some("/tmp/logd")),
         of("/usr/local/bin/logd", "anna", Some("/usr/local/bin/logd")),
         of("logd", "anna", None),
+        of("/usr/../tmp/logd", "anna", Some("/usr/../tmp/logd")),
         windows("C:\\Users\\anna\\svchost.exe", "anna"),
         windows("C:\\Users\\anna\\windows\\svchost.exe", "anna"),
     ] {
@@ -340,7 +341,7 @@ fn a_name_alone_makes_no_system_service() {
 
 fn ended(pid: u32, parent: u32) -> TaskRow {
     TaskRow {
-        status: Some(TaskStatus::Zombie),
+        zombie: true,
         ..row(pid, parent, "<defunct>", "<defunct>")
     }
 }
@@ -432,6 +433,7 @@ fn only_the_windows_folder_of_this_computer_is_the_systems() {
     assert!(!inside("C:\\Windows\\System32\\svchost.exe"));
     assert!(!inside("C:\\Program Files\\Windows Defender\\MsMpEng.exe"));
     assert!(!inside("D:\\Windowsold\\svchost.exe"));
+    assert!(!inside("D:\\Windows\\System32\\..\\Temp\\svchost.exe"));
 }
 
 #[test]

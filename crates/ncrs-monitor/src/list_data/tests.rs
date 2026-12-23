@@ -8,7 +8,7 @@ use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
 use crate::program_history::UseMetric;
 use crate::programs::{Program, ProgramFacts, ProgramUse, ServiceNote};
 use crate::recorder::Recording;
-use crate::snapshot::{Snapshot, TaskRow, TaskStatus};
+use crate::snapshot::{Snapshot, TaskRow};
 use ncrs_ui_kit::history_graph::Column;
 
 const NOW: u64 = 100_000;
@@ -339,7 +339,7 @@ fn an_ended_process_cannot_be_ended() {
             parent: latest.tasks.first().map(|task| task.pid),
             name: "<defunct>".to_owned(),
             user: "anna".to_owned(),
-            status: Some(TaskStatus::Zombie),
+            zombie: true,
             ..TaskRow::default()
         });
     }

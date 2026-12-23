@@ -15,7 +15,7 @@ use sysinfo::{
 
 use crate::drives::{is_system_volume, DriveDepth, DriveProbe};
 use crate::snapshot::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, TaskStatus, Usage,
+    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, Usage,
 };
 use crate::units::rate_per_second;
 
@@ -313,7 +313,7 @@ impl Sampler {
                     }),
                     resident: used_so_far.resident,
                     cpu_seconds: now.cpu_millis.div_euclid(1000),
-                    status: task_status(process.status()),
+                    zombie: process.status() == ProcessStatus::Zombie,
                     command: if command.is_empty() {
                         name.clone()
                     } else {
@@ -375,18 +375,6 @@ fn told_figures(process: &sysinfo::Process) -> ProcessFigures {
         read: disk.total_read_bytes,
         written: disk.total_written_bytes,
     }
-}
-
-fn task_status(status: ProcessStatus) -> Option<TaskStatus> {
-    if cfg!(windows) {
-        return None;
-    }
-    Some(match status {
-        ProcessStatus::Run => TaskStatus::Running,
-        ProcessStatus::Sleep | ProcessStatus::Idle => TaskStatus::Sleeping,
-        ProcessStatus::Zombie => TaskStatus::Zombie,
-        _ => TaskStatus::Other,
-    })
 }
 
 fn load_average() -> Option<LoadInfo> {
@@ -546,7 +534,7 @@ fn ended_task(left: ncrs_os_probe::Unreaped, cpu: Option<f32>) -> TaskRow {
         cpu,
         resident: 0,
         cpu_seconds: 0,
-        status: Some(TaskStatus::Zombie),
+        zombie: true,
         command: left.name.clone(),
         program: None,
         parent: Some(left.parent),

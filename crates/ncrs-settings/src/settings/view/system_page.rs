@@ -1,7 +1,7 @@
 use super::*;
 use ncrs_config::system_monitor::{
-    DriveColumn, NetworkUnit, Playful, RecordHistory, RefreshEvery, StatusStyle, StatusValue,
-    SystemSettings, TaskSort, Visibility,
+    NetworkUnit, Playful, RecordHistory, RefreshEvery, StatusStyle, StatusValue, SystemSettings,
+    TaskSort, Visibility,
 };
 
 pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
@@ -55,14 +55,6 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             current.network_unit,
             |choice| view.own(unit_label(choice)),
             |choice| with(&|next| next.network_unit = choice),
-        )),
-        listed(view.choice_row(
-            Msg::SettingsRowSystemDriveColumn,
-            None,
-            DriveColumn::ALL,
-            current.drive_column,
-            |choice| view.own(drive_label(choice)),
-            |choice| with(&|next| next.drive_column = choice),
         )),
     ];
     rows.extend(
@@ -118,13 +110,6 @@ fn unit_label(unit: NetworkUnit) -> Msg {
     match unit {
         NetworkUnit::Bytes => Msg::SettingsSystemUnitBytes,
         NetworkUnit::Bits => Msg::SettingsSystemUnitBits,
-    }
-}
-
-fn drive_label(column: DriveColumn) -> Msg {
-    match column {
-        DriveColumn::Used => Msg::SettingsSystemDriveUsed,
-        DriveColumn::Free => Msg::SettingsSystemDriveFree,
     }
 }
 

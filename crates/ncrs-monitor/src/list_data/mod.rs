@@ -18,7 +18,7 @@ use crate::programs::{
     ServiceNote,
 };
 use crate::recorder::Recording;
-use crate::snapshot::{TaskRow, TaskStatus};
+use crate::snapshot::TaskRow;
 
 mod rows;
 
@@ -206,11 +206,7 @@ impl ListData {
                 .map(|percent| percent.round() as u32)
                 .filter(|&percent| percent >= UNLISTED_SHOWN_FROM),
             programs: recording.grouped.len(),
-            processes: index
-                .tasks
-                .iter()
-                .filter(|task| task.status != Some(TaskStatus::Zombie))
-                .count(),
+            processes: index.tasks.iter().filter(|task| !task.zombie).count(),
             now,
         }
     }
@@ -381,7 +377,10 @@ fn detail(
         user: (!row.about.is_system).then(|| row.user.clone()),
         command: row.command.replace(['\n', '\r'], " "),
         folder: row.folder.clone(),
-        parent: parent_of(recording, &index, row.pid),
+        // The id of an ended program may belong to another one by now.
+        parent: (row.end != Endable::Ended)
+            .then(|| parent_of(recording, &index, row.pid))
+            .flatten(),
         end: row.end.clone(),
         zombies_left: row.about.zombies_left,
         cpu_now,
@@ -442,7 +441,7 @@ impl<'a> Index<'a> {
         }
         // An ended process is no member, but its row still says whose it was.
         for (at, task) in tasks.iter().enumerate() {
-            if task.status != Some(TaskStatus::Zombie) {
+            if !task.zombie {
                 continue;
             }
             let parents = task
@@ -633,7 +632,7 @@ fn process_row(index: &Index<'_>, task: &TaskRow, program: Option<&Program>) -> 
             zombies_left: None,
         },
         own: task.pid == index.own_pid,
-        zombie: task.status == Some(TaskStatus::Zombie),
+        zombie: task.zombie,
         cpu: task.cpu.map(|cpu| cpu / index.cores),
         memory: Some(task.resident),
         read: task.read_per_second,
@@ -643,7 +642,7 @@ fn process_row(index: &Index<'_>, task: &TaskRow, program: Option<&Program>) -> 
         pid: task.pid,
         user: task.user.clone(),
         cpu_seconds: task.cpu_seconds,
-        end: if task.status == Some(TaskStatus::Zombie) {
+        end: if task.zombie {
             Endable::Ended
         } else {
             index.end_process(task, is_system)

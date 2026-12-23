@@ -33,7 +33,7 @@ pub(in crate::tests) fn build_of(ago: u64) -> Option<usize> {
 const ASLEEP: (u64, u64) = (51_000, 19_600);
 
 fn building(ago: u64) -> bool {
-    BUILDS.iter().any(|&(from, to)| ago <= from && ago >= to)
+    build_of(ago).is_some()
 }
 
 /// Name, processes, share of all cores, GiB, started seconds ago, where it lies.
@@ -210,8 +210,8 @@ fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
     }
     let shell_pid = shell.pid;
     tasks.push(shell);
-    let build = BUILDS.iter().find(|&&(from, to)| ago <= from && ago >= to);
-    if let Some(&(began, _)) = build.filter(|_| busy) {
+    let build = build_of(ago).map(|at| BUILDS[at]);
+    if let Some((began, _)) = build.filter(|_| busy) {
         let project = home().join("code/ncrs");
         let cargo = TaskRow {
             start_time: NOW - began,
@@ -540,7 +540,7 @@ fn now_matches_its_picture() {
     // The build has left 40 ended processes behind.
     tasks.extend((0..40).map(|left| TaskRow {
         parent: Some(5_000),
-        status: Some(TaskStatus::Zombie),
+        zombie: true,
         ..process(6_000 + left, "rustc", "/Users/anna/.rustup/bin", "anna")
     }));
     recording.grouped = group_programs(&tasks, CORES);

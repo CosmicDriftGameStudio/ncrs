@@ -16,7 +16,6 @@ pub struct Snapshot {
     pub networks: Vec<NetworkRow>,
     pub sensors: Vec<SensorRow>,
     pub tasks: Vec<TaskRow>,
-    /// Missing where the system does not tell what a task is doing.
     pub pressure: Option<Pressure>,
     pub gpu_percent: Option<f32>,
     pub disk: Option<DiskRate>,
@@ -116,14 +115,6 @@ pub struct SensorRow {
     pub celsius: f32,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TaskStatus {
-    Running,
-    Sleeping,
-    Zombie,
-    Other,
-}
-
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TaskRow {
     pub pid: u32,
@@ -136,7 +127,8 @@ pub struct TaskRow {
     pub cpu: Option<f32>,
     pub resident: u64,
     pub cpu_seconds: u64,
-    pub status: Option<TaskStatus>,
+    /// Ended, and the program that started it has not picked it up.
+    pub zombie: bool,
     pub command: String,
     pub program: Option<PathBuf>,
     pub parent: Option<u32>,
