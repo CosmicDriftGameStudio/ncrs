@@ -48,6 +48,9 @@ struct Counters {
     written: u64,
 }
 
+/// By id, start time and the path the process claims.
+type ClaimedPrograms = HashMap<(u32, u64, PathBuf), Option<PathBuf>>;
+
 #[derive(Debug, Clone, Copy)]
 struct LastLook {
     at: Instant,
@@ -61,6 +64,8 @@ pub struct Sampler {
     processes: System,
     counters: HashMap<(u32, u64), Counters>,
     figures: HashMap<u32, ProcessFigures>,
+    /// The kernel's answer for programs that claim to lie in a system folder.
+    claimed_programs: ClaimedPrograms,
     looks: u32,
     processes_looked_at: Option<LastLook>,
     /// The boot time `processes` counts start times from.
@@ -88,6 +93,7 @@ impl Sampler {
             processes,
             counters: HashMap::new(),
             figures: HashMap::new(),
+            claimed_programs: HashMap::new(),
             looks: 0,
             processes_looked_at: None,
             booted: System::boot_time().ok(),
@@ -256,6 +262,7 @@ impl Sampler {
             look.at.saturating_duration_since(last.at)
         });
         let mut counters = HashMap::with_capacity(self.processes.processes().len());
+        let mut claimed_programs = ClaimedPrograms::new();
         let mut tasks: Vec<TaskRow> = self
             .processes
             .processes()
@@ -321,7 +328,19 @@ impl Sampler {
                     } else {
                         command
                     },
-                    program: process.exe().map(std::path::Path::to_path_buf),
+                    program: process.exe().and_then(|claimed| {
+                        if !(cfg!(target_os = "macos") && claims_a_system_folder(claimed)) {
+                            return Some(claimed.to_path_buf());
+                        }
+                        let asked = (key.0, key.1, claimed.to_path_buf());
+                        let told = self
+                            .claimed_programs
+                            .get(&asked)
+                            .cloned()
+                            .unwrap_or_else(|| ncrs_os_probe::program_path(key.0));
+                        claimed_programs.insert(asked, told.clone());
+                        told
+                    }),
                     parent: used_so_far
                         .parent
                         .or_else(|| process.parent().map(Pid::as_u32)),
@@ -342,6 +361,7 @@ impl Sampler {
                 .map(|left| ended_task(left, idle)),
         );
         self.counters = counters;
+        self.claimed_programs = claimed_programs;
         self.figures = figures.unwrap_or_default();
         tasks
     }
@@ -364,6 +384,13 @@ impl Sampler {
             .filter(|pid| !now.contains_key(&pid.as_u32()));
         started.chain(ended).collect()
     }
+}
+
+fn claims_a_system_folder(path: &Path) -> bool {
+    let text = path.to_string_lossy().to_ascii_lowercase();
+    ["/system/", "/usr/", "/sbin/", "/library/apple/"]
+        .iter()
+        .any(|folder| text.starts_with(folder))
 }
 
 fn told_figures(process: &sysinfo::Process) -> ProcessFigures {
@@ -476,6 +503,11 @@ impl DriveProbe for SystemDrives {
             state.disks.iter().map(sysinfo::Disk::mount_point),
         );
         state.times.retain(|mount, _| state.counted.contains(mount));
+        // macOS hands the number of an ejected drive to the next one.
+        #[cfg(target_os = "macos")]
+        state
+            .nodes
+            .retain(|id, _| state.disks.iter().any(|disk| disk.id() == Some(*id)));
         // Volumes of one disk share its figures; it is asked once.
         let mut asked: HashMap<String, Option<DriveTime>> = HashMap::new();
         let elapsed = state.read_at.elapsed();
@@ -634,6 +666,37 @@ mod tests {
         child.kill().unwrap();
         child.wait().unwrap();
         assert!(sampler.tasks().iter().all(|task| task.pid != id));
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn a_program_started_through_a_path_below_system_is_no_part_of_the_system() {
+        let folder = tempfile::tempdir().unwrap();
+        let copy = folder.path().canonicalize().unwrap().join("nap");
+        std::fs::copy("/bin/sleep", &copy).unwrap();
+        // A copy of a system program is killed at once under its old signature.
+        let signed = std::process::Command::new("/usr/bin/codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&copy)
+            .output()
+            .unwrap();
+        assert!(signed.status.success(), "{signed:?}");
+        let through_system =
+            Path::new("/System/Volumes/Data").join(copy.strip_prefix("/").unwrap());
+        let mut child = std::process::Command::new(through_system)
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let mut sampler = Sampler::open().unwrap();
+        let mut program = || {
+            let tasks = sampler.tasks();
+            let found = tasks.into_iter().find(|task| task.pid == child.id())?;
+            found.program
+        };
+        let seen = (program(), program());
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert_eq!(seen, (Some(copy.clone()), Some(copy)));
     }
 
     #[cfg(all(target_os = "macos", not(feature = "sandbox")))]

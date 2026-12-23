@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_void};
 use std::fs;
 use std::mem::offset_of;
-use std::os::unix::ffi::OsStrExt as _;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -68,6 +68,21 @@ fn path_from(buffer: &[u8], offset: usize) -> Option<PathBuf> {
     let length = raw.iter().position(|byte| *byte == 0).unwrap_or(raw.len());
     let text = raw.get(..length).filter(|text| !text.is_empty())?;
     Some(PathBuf::from(std::ffi::OsStr::from_bytes(text)))
+}
+
+/// The file a process runs, as the kernel knows it. sysinfo reads the path from the process's own
+/// memory, which the process can rewrite.
+#[allow(unsafe_code)]
+pub fn program_path(pid: u32) -> Option<PathBuf> {
+    let id = c_int::try_from(pid).ok()?;
+    let mut buffer: Vec<u8> = vec![0; usize::try_from(libc::PROC_PIDPATHINFO_MAXSIZE).ok()?];
+    let size = u32::try_from(buffer.len()).ok()?;
+    // SAFETY: `buffer` is `size` writable bytes that outlive the call; the
+    // kernel writes at most `size` bytes and returns the length of the path.
+    let got = unsafe { libc::proc_pidpath(id, buffer.as_mut_ptr().cast::<c_void>(), size) };
+    let length = usize::try_from(got).ok().filter(|&written| written > 0)?;
+    buffer.truncate(length);
+    Some(PathBuf::from(std::ffi::OsString::from_vec(buffer)))
 }
 
 /// The parent of one process, also of another account's, whose full record

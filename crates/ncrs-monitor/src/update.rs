@@ -4,6 +4,7 @@ use iced::widget::operation;
 use iced::{Point, Task};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
+use ncrs_ui_kit::list_window::ListWindow;
 use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
 use ncrs_ui_kit::page::tab_stops::BarKey;
 
@@ -308,6 +309,7 @@ fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
         state.cursor_by = CursorBy::Nobody;
         state.cursor_index = 0;
         state.last_navigation = None;
+        state.window = ListWindow::default();
     }
     refresh(state, ctx, Why::Looked);
     (check_filter_focus(), None)
@@ -315,6 +317,10 @@ fn looked(state: &mut State, ctx: &Ctx) -> Outcome {
 
 fn show_kind(state: &mut State, kind: ListKind, ctx: &Ctx) -> Outcome {
     state.looking.kind = kind;
+    // Only the list of processes has a column for the CPU time.
+    if kind != ListKind::Processes && state.looking.sort == SortKey::CpuTime {
+        state.looking.sort = SortKey::Cpu;
+    }
     state.looking.opened.clear();
     state.looking.unfolded = None;
     state.restart_list();
@@ -542,10 +548,11 @@ fn page_message(state: &mut State, key: PageKey, ctx: &Ctx) -> Option<MonitorMes
         PageKey::Enter if state.filter_focused => Some(M::FilterDone),
         PageKey::Enter => Some(M::ToggleDetail),
         PageKey::Escape => Some(M::Escape),
-        PageKey::Find => Some(M::FocusFilter),
+        // The App Store build has no list and so no filter field to focus.
+        PageKey::Find if !SANDBOXED => Some(M::FocusFilter),
         PageKey::Menu => Some(M::OpenMenuAtCursor),
         PageKey::Space if state.looking.is_tree() => Some(M::ToggleGroup(None)),
-        PageKey::Space | PageKey::MarkAll | PageKey::NextStop { .. } => None,
+        PageKey::Find | PageKey::Space | PageKey::MarkAll | PageKey::NextStop { .. } => None,
     }
 }
 

@@ -30,7 +30,7 @@ impl HeadFacts {
         };
         // macOS mounts its own system volume, which holds "/", as read-only.
         (is_home || !drive.read_only)
-            && warns_for_drive(&settings, &drive.label(), is_home)
+            && warns_for_drive(&settings, &drive.name, is_home)
             && disk_hint(volume, self.drive_warn_from).is_some()
     }
 }
@@ -55,14 +55,14 @@ impl Sheet<'_> {
         };
         let drive_busy = self.busy_disk(self.now).and_then(|total| {
             let drive = drives.iter().max_by_key(|drive| rate_of(drive))?;
-            Some(self.drive_use(self.now, shown_name(&drive.label()), total))
+            Some(self.drive_use(self.now, shown_name(&drive.name), total))
         });
         let full_drive = drives
             .iter()
             .filter(|drive| facts.nearly_full(drive, drives))
             .max_by(|a, b| a.used_percent().total_cmp(&b.used_percent()))
             .map(|drive| FullDrive {
-                name: shown_name(&drive.label()),
+                name: shown_name(&drive.name),
                 free: drive.available,
             });
         let copy =
@@ -154,7 +154,7 @@ impl Sheet<'_> {
             )
         };
         DriveLine {
-            name: shown_name(&drive.label()),
+            name: shown_name(&drive.name),
             mount: drive.mount.clone(),
             fraction: percent / 100.0,
             level: meter_level_from(

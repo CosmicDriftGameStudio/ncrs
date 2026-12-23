@@ -38,7 +38,7 @@ pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
 #[cfg(windows)]
 pub use platform::volume_serial_of;
 #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
-pub use platform::{parent_pid, process_figures, unreaped};
+pub use platform::{parent_pid, process_figures, program_path, unreaped};
 pub use processes::running_processes;
 pub use usage::{file_usage, FileUsage};
 pub use volume::{largest_file, volume_space};
@@ -47,6 +47,13 @@ pub use volume::{largest_file, volume_space};
 /// processes, and the App Store build may not ask.
 #[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
 pub fn parent_pid(_pid: u32) -> Option<u32> {
+    None
+}
+
+/// Only on macOS can the path sysinfo tells be rewritten by the process, and
+/// the App Store build lists no processes.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn program_path(_pid: u32) -> Option<std::path::PathBuf> {
     None
 }
 
@@ -214,6 +221,13 @@ mod tests {
             parent_pid(std::process::id()),
             Some(std::os::unix::process::parent_id())
         );
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn the_own_program_is_the_one_the_standard_library_tells() {
+        let own = std::env::current_exe().unwrap().canonicalize().unwrap();
+        assert_eq!(program_path(std::process::id()), Some(own));
     }
 
     #[cfg(all(target_os = "macos", not(feature = "sandbox")))]

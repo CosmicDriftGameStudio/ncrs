@@ -233,6 +233,8 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
             None => filled(Msg::MonitorVerdictCpu, "{time}", &time, lang),
         })
     } else if let Some(copy) = &seen.copy {
+        named.clone_from(&copy.program);
+        sorts = &[SortKey::Read, SortKey::Written];
         Some(copying(copy, &mut parts, lang))
     } else if let Some(used) = &seen.drive_busy {
         if let Some(program) = &used.program {
@@ -528,8 +530,10 @@ mod tests {
             seen_copy.brake = Some(Brake::From);
             seen_copy.brake_is_external = true;
         }
+        let named = verdict(&VerdictInput::Now(seen), false, lang);
+        assert_eq!(named.program.as_deref(), Some("Finder"));
         assert_eq!(
-            sentence(&verdict(&VerdictInput::Now(seen), false, lang)),
+            sentence(&named),
             "Finder kopiert von Macintosh HD auf T7 Fotos: 90 MB/s. \
              Macintosh HD bremst: voll ausgelastet, T7 Fotos hat noch Luft. \
              Anderes Kabel oder anderer Anschluss kann helfen."

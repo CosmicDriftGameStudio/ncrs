@@ -160,6 +160,15 @@ pub fn fitting_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> E
 
 /// The first of `wordings` that fits, at the right; the longest comes first.
 pub fn first_fitting<'a, M: 'a>(wordings: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    first_fitting_at(wordings, size, color, iced::alignment::Horizontal::Right)
+}
+
+fn first_fitting_at<'a, M: 'a>(
+    wordings: Vec<String>,
+    size: f32,
+    color: Color,
+    side: iced::alignment::Horizontal,
+) -> Element<'a, M> {
     let line = iced::widget::responsive(move |bounds| {
         let shown = wordings
             .iter()
@@ -171,7 +180,7 @@ pub fn first_fitting<'a, M: 'a>(wordings: Vec<String>, size: f32, color: Color) 
             .color(color)
             .wrapping(Wrapping::None)
             .width(Length::Fill)
-            .align_x(iced::alignment::Horizontal::Right)
+            .align_x(side)
             .into()
     });
     container(line)
@@ -191,25 +200,12 @@ fn fitting<'a, M: 'a>(
     color: Color,
     side: iced::alignment::Horizontal,
 ) -> Element<'a, M> {
-    let line = iced::widget::responsive(move |bounds| {
-        let shown = (1..=parts.len())
-            .rev()
-            .filter_map(|count| parts.get(..count))
-            .map(|kept| kept.join(" \u{b7} "))
-            .find(|joined| crate::format::estimated_width(joined, size) <= bounds.width)
-            .unwrap_or_default();
-        text(shown)
-            .size(size)
-            .color(color)
-            .wrapping(Wrapping::None)
-            .width(Length::Fill)
-            .align_x(side)
-            .into()
-    });
-    container(line)
-        .width(Length::Fill)
-        .height(size * LINE_HEIGHT_FACTOR)
-        .into()
+    let wordings = (1..=parts.len())
+        .rev()
+        .filter_map(|count| parts.get(..count))
+        .map(|kept| kept.join(" \u{b7} "))
+        .collect();
+    first_fitting_at(wordings, size, color, side)
 }
 
 /// One part of a [`figure_line`].

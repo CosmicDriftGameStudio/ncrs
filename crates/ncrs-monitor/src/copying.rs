@@ -61,7 +61,7 @@ fn disks(rows: &[DriveRow]) -> BTreeMap<String, Disk> {
         let disk = disks.entry(key).or_default();
         let is_root = row.mount.as_os_str() == "/";
         if !row.is_system_volume && (disk.name.is_none() || is_root) {
-            disk.name = Some((row.label(), is_root));
+            disk.name = Some((row.name.clone(), is_root));
         }
         disk.read = disk.read.max(row.read_per_second.unwrap_or_default());
         disk.written = disk.written.max(row.written_per_second.unwrap_or_default());

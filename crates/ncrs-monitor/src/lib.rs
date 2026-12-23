@@ -17,6 +17,7 @@ mod list_data;
 mod message;
 mod page;
 mod panes;
+mod process_trails;
 mod program_history;
 mod programs;
 mod recorder;
@@ -42,7 +43,8 @@ pub use keys::{monitor_key, KeyFacts, MonitorKey};
 pub use message::MonitorMessage;
 pub use page::{ListKind, Looking, RowKey, SortKey, Span};
 pub use panes::{SavedPanes, Split};
-pub use program_history::{Growth, ProcessTrails, ProgramHistory, Totals, UseMetric};
+pub use process_trails::ProcessTrails;
+pub use program_history::{Growth, ProgramHistory, Totals, UseMetric};
 pub use programs::{group_programs, Program, ProgramFacts, ProgramUse, ServiceNote};
 pub use recorder::{Pace, Recorder, Recording};
 pub use snapshot::{

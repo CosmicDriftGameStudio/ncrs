@@ -534,3 +534,29 @@ fn what_is_written_about_as_fast_as_a_copy_is_the_copy() {
     assert!(named(50, Some(100)) && named(150, Some(100)));
     assert!(!named(49, Some(100)) && !named(151, Some(100)) && !named(100, None));
 }
+
+#[test]
+fn what_one_process_read_does_not_depend_on_the_width_of_its_graph() {
+    let mut recording = recording(&[fake("cogno", 1.0, MB)]);
+    let tasks = [TaskRow {
+        pid: 10,
+        start_time: OLD,
+        read_per_second: Some(10 * MB),
+        ..TaskRow::default()
+    }];
+    recording.trails.push(NOW - 20, &tasks, 1);
+    recording.trails.push(NOW - 10, &tasks, 1);
+    let day = Looking {
+        span: Span::Day,
+        ..looking(ListKind::Processes, SortKey::Cpu)
+    };
+    let mut list = ListData::collect(&recording, &day, "", NOW, Language::German);
+    let key = list.rows[0].key.clone();
+    let mut read = |columns| {
+        list.detail_of(&recording, &day, Some(&key), columns, NOW);
+        list.detail.as_ref().map(|detail| detail.read)
+    };
+    // The trail keeps KiB: 20 s at the rate as it is kept.
+    let kept = (10 * MB).div_ceil(1024) * 1024;
+    assert_eq!((read(40), read(100)), (Some(20 * kept), Some(20 * kept)));
+}

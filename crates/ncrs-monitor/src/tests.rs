@@ -183,6 +183,38 @@ fn a_click_and_the_space_bar_show_the_rest_of_a_group_and_fold_it_again() {
     assert_eq!(state.list.rows.len(), folded);
 }
 
+// The sandbox records no programs, so its sentence names none.
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn a_time_whose_sentence_names_nobody_shows_the_top_of_the_list() {
+    let mut state = page();
+    send(&mut state, MonitorMessage::SortBy(SortKey::Growth));
+    state.window.ensure_visible(30, 40, 5);
+    assert_ne!(state.window.offset(40, 5), 0);
+    send(&mut state, MonitorMessage::LookBack(-10));
+    assert_eq!(state.cursor_index, 0);
+    assert_eq!(state.window.offset(40, 5), 0);
+}
+
+#[test]
+fn leaving_the_processes_leaves_the_order_by_cpu_time() {
+    let mut state = page();
+    send(&mut state, MonitorMessage::SortBy(SortKey::CpuTime));
+    send(&mut state, MonitorMessage::SetKind(ListKind::Tree));
+    assert_eq!(state.looking.sort, SortKey::Cpu);
+}
+
+#[cfg(feature = "sandbox")]
+#[test]
+fn find_leaves_the_keys_with_the_list_where_there_is_no_filter() {
+    let mut state = page();
+    send(
+        &mut state,
+        MonitorMessage::Page(ncrs_ui_kit::page::keys::PageKey::Find),
+    );
+    assert_eq!(state.key_mode(), ncrs_ui_kit::page::keys::KeyMode::List);
+}
+
 #[test]
 fn another_order_view_or_filter_starts_at_the_top() {
     for message in [

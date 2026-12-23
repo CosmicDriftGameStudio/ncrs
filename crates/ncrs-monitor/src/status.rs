@@ -3,6 +3,7 @@
 use ncrs_config::system_monitor::{StatusStyle, StatusValue};
 use ncrs_ui_kit::history_graph::Column;
 
+use crate::recorder::traffic_of;
 use crate::snapshot::Snapshot;
 use crate::state::State;
 use crate::units::{short_rate, DASH};
@@ -45,14 +46,6 @@ fn plain(text: String) -> StatusPart {
 }
 
 fn network_text(snapshot: &Snapshot, bits: bool) -> String {
-    let sum = |rate: fn(&crate::snapshot::NetworkRow) -> Option<u64>| {
-        snapshot
-            .networks
-            .iter()
-            .filter(|network| !is_loopback(&network.name))
-            .filter_map(rate)
-            .reduce(u64::saturating_add)
-    };
     let part = |arrow: char, rate: Option<u64>| {
         format!(
             "{arrow}{}",
@@ -64,8 +57,14 @@ fn network_text(snapshot: &Snapshot, bits: bool) -> String {
     };
     format!(
         "{} {}",
-        part('\u{2193}', sum(|network| network.received_per_second)),
-        part('\u{2191}', sum(|network| network.transmitted_per_second)),
+        part(
+            '\u{2193}',
+            traffic_of(&snapshot.networks, |network| network.received_per_second)
+        ),
+        part(
+            '\u{2191}',
+            traffic_of(&snapshot.networks, |network| network.transmitted_per_second)
+        ),
     )
 }
 

@@ -1,5 +1,4 @@
-//! What the programs used over the last 24 hours, and the single processes
-//! while the page is open.
+//! What the programs used over the last 24 hours.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
@@ -8,11 +7,10 @@ use ncrs_ui_kit::history_graph::Column;
 
 use crate::history::{column_series, packed_kib, Window, KEPT_SECONDS};
 use crate::programs::{ProgramFacts, ProgramKey, ProgramUse};
-use crate::snapshot::TaskRow;
 
-const ROUND_SECONDS: u64 = 10;
+pub const ROUND_SECONDS: u64 = 10;
 /// Three rounds apart, nothing was measured in between.
-const GAP_SECONDS: u64 = 3 * ROUND_SECONDS;
+pub const GAP_SECONDS: u64 = 3 * ROUND_SECONDS;
 const KEPT_PER_METRIC: usize = 10;
 /// What a program takes while it gets going is no growth.
 const WARM_UP_SECONDS: u64 = 600;
@@ -21,13 +19,8 @@ const KEPT_COMMAND_BYTES: usize = 4 * 1024;
 /// Of a program that works in many folders: the most used are enough to know it again.
 const KEPT_FOLDERS: usize = 4;
 
-const TRAIL_POINTS: usize = 360;
-const TRAIL_GROWTH_END: usize = 256;
-const TRAIL_CPU_FROM: f32 = 0.1;
-const TRAIL_MEMORY_FROM: u64 = 50 * 1024 * 1024;
-
-const CPU_STEPS_PER_PERCENT: f32 = 100.0;
-const KIBIBYTE: u64 = 1024;
+pub const CPU_STEPS_PER_PERCENT: f32 = 100.0;
+pub const KIBIBYTE: u64 = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UseMetric {
@@ -40,7 +33,7 @@ pub enum UseMetric {
 impl UseMetric {
     const ALL: [Self; 4] = [Self::Cpu, Self::Memory, Self::Read, Self::Written];
 
-    fn of(self, usage: ProgramUse) -> f32 {
+    pub fn of(self, usage: ProgramUse) -> f32 {
         match self {
             Self::Cpu => usage.cpu,
             Self::Memory => usage.memory as f32,
@@ -504,161 +497,6 @@ impl ProgramHistory {
     }
 }
 
-/// Ten seconds of one process, packed like the rounds.
-#[derive(Debug, Clone, Copy)]
-struct Point {
-    at: u32,
-    cpu: u16,
-    readings: u16,
-    memory_kib: u32,
-    read_kib: u32,
-    written_kib: u32,
-}
-
-/// The history of single processes, only while the page is open.
-#[derive(Debug, Default)]
-pub struct ProcessTrails {
-    since: Option<u64>,
-    trails: HashMap<(u32, u64), VecDeque<Point>>,
-}
-
-impl ProcessTrails {
-    pub fn push(&mut self, at: u64, tasks: &[TaskRow], cores: usize) {
-        self.since = Some(self.since.map_or(at, |since| since.min(at)));
-        let present: HashSet<(u32, u64)> = tasks
-            .iter()
-            .map(|task| (task.pid, task.start_time))
-            .collect();
-        self.trails.retain(|key, _| present.contains(key));
-        for task in tasks {
-            let usage = ProgramUse {
-                cpu: task.cpu.unwrap_or(0.0) / cores.max(1) as f32,
-                memory: task.resident,
-                read: task.read_per_second.unwrap_or(0),
-                written: task.written_per_second.unwrap_or(0),
-                processes: 1,
-            };
-            let key = (task.pid, task.start_time);
-            let is_worth_a_trail = usage.cpu >= TRAIL_CPU_FROM
-                || usage.memory >= TRAIL_MEMORY_FROM
-                || usage.read > 0
-                || usage.written > 0;
-            if !is_worth_a_trail && !self.trails.contains_key(&key) {
-                continue;
-            }
-            let trail = self.trails.entry(key).or_default();
-            // The clock was set back: what lies ahead of it now never happened.
-            while trail.back().is_some_and(|point| u64::from(point.at) > at) {
-                trail.pop_back();
-            }
-            match trail.back_mut() {
-                Some(point) if at.saturating_sub(u64::from(point.at)) < ROUND_SECONDS => {
-                    point.add_reading(usage);
-                }
-                _ => {
-                    // Doubling past a full trail would hold 512 points.
-                    if trail.len() == TRAIL_GROWTH_END {
-                        trail.reserve_exact(TRAIL_POINTS + 1 - trail.len());
-                    }
-                    trail.push_back(Point::new(at, usage));
-                }
-            }
-            while trail.len() > TRAIL_POINTS {
-                trail.pop_front();
-            }
-        }
-    }
-
-    pub fn columns(
-        &self,
-        pid: u32,
-        start_time: u64,
-        metric: UseMetric,
-        window: Window,
-        count: usize,
-    ) -> Vec<Option<Column>> {
-        let points = self
-            .trails
-            .get(&(pid, start_time))
-            .into_iter()
-            .flatten()
-            .map(|point| (u64::from(point.at), metric.of(point.usage())));
-        column_series(points, window, count, GAP_SECONDS)
-    }
-
-    pub fn since(&self) -> Option<u64> {
-        self.since
-    }
-
-    pub fn clear(&mut self) {
-        self.since = None;
-        self.trails = HashMap::new();
-    }
-
-    #[cfg(test)]
-    fn kept_bytes(&self) -> usize {
-        self.trails.capacity() * size_of::<((u32, u64), VecDeque<Point>)>()
-            + self
-                .trails
-                .values()
-                .map(|trail| trail.capacity() * size_of::<Point>())
-                .sum::<usize>()
-    }
-}
-
-impl Point {
-    fn new(at: u64, usage: ProgramUse) -> Self {
-        let mut point = Self {
-            at: u32::try_from(at).unwrap_or(u32::MAX),
-            cpu: 0,
-            readings: 1,
-            memory_kib: 0,
-            read_kib: 0,
-            written_kib: 0,
-        };
-        point.put(usage);
-        point
-    }
-
-    fn put(&mut self, usage: ProgramUse) {
-        self.cpu = (usage.cpu.clamp(0.0, 100.0) * CPU_STEPS_PER_PERCENT).round() as u16;
-        self.memory_kib = packed_kib(usage.memory);
-        self.read_kib = packed_kib(usage.read);
-        self.written_kib = packed_kib(usage.written);
-    }
-
-    fn usage(self) -> ProgramUse {
-        ProgramUse {
-            cpu: f32::from(self.cpu) / CPU_STEPS_PER_PERCENT,
-            memory: u64::from(self.memory_kib) * KIBIBYTE,
-            read: u64::from(self.read_kib) * KIBIBYTE,
-            written: u64::from(self.written_kib) * KIBIBYTE,
-            processes: 1,
-        }
-    }
-
-    /// The running mean of the readings that fall into one point.
-    fn add_reading(&mut self, next: ProgramUse) {
-        let before = u64::from(self.readings);
-        self.readings = self.readings.saturating_add(1);
-        let count = u64::from(self.readings);
-        let mean = |old: u64, new: u64| {
-            old.saturating_mul(before)
-                .saturating_add(new)
-                .checked_div(count)
-                .unwrap_or(new)
-        };
-        let old = self.usage();
-        self.put(ProgramUse {
-            cpu: (old.cpu * before as f32 + next.cpu) / count as f32,
-            memory: mean(old.memory, next.memory),
-            read: mean(old.read, next.read),
-            written: mean(old.written, next.written),
-            processes: 1,
-        });
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -892,41 +730,6 @@ mod tests {
 
     /// Every process of a busy computer with a trail, the page open for more
     /// than an hour. Kept only while the page is open, on top of the day.
-    #[test]
-    fn the_trails_of_every_process_take_at_most_ten_megabytes() {
-        let tasks: Vec<TaskRow> = (0..1_350)
-            .map(|pid: u32| TaskRow {
-                pid,
-                resident: 1 << 30,
-                ..TaskRow::default()
-            })
-            .collect();
-        let mut trails = ProcessTrails::default();
-        let points: u64 = 400;
-        for number in 0..points {
-            trails.push(10 * number, &tasks, 12);
-        }
-        assert!(trails.trails.values().all(|trail| trail.len() == 360));
-        let bytes = trails.kept_bytes();
-        assert!(bytes <= 10_000_000, "{bytes} bytes");
-    }
-
-    #[test]
-    fn a_clock_set_back_does_not_freeze_the_trail_of_a_process() {
-        let tasks = [TaskRow {
-            pid: 7,
-            resident: 1 << 30,
-            ..TaskRow::default()
-        }];
-        let mut trails = ProcessTrails::default();
-        trails.push(1_000, &tasks, 1);
-        trails.push(500, &tasks, 1);
-        let window = Window { from: 490, to: 510 };
-        let columns = trails.columns(7, 0, UseMetric::Memory, window, 2);
-        assert!(columns.iter().any(Option::is_some), "{columns:?}");
-        assert_eq!(trails.since(), Some(500));
-    }
-
     #[test]
     fn a_new_folder_does_not_store_the_command_line_again() {
         let mut history = ProgramHistory::default();

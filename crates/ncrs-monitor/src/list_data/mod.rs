@@ -352,12 +352,7 @@ fn detail(
                     .columns(*pid, *start_time, metric, span, columns)
             };
             let used = curve(UseMetric::Cpu, window);
-            let column_seconds =
-                window.to.saturating_sub(window.from) as f32 / columns.max(1) as f32;
-            let total = |metric| {
-                let sum: f32 = curve(metric, window).iter().flatten().map(|c| c.mean).sum();
-                (sum * column_seconds) as u64
-            };
+            let total = |metric| recording.trails.total(*pid, *start_time, metric, window);
             let measured = used.iter().flatten().count().max(1) as f32;
             let mean = used.iter().flatten().map(|c| c.mean).sum::<f32>() / measured;
             (

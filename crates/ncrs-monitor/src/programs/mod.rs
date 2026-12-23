@@ -320,7 +320,8 @@ fn is_in_system_folder(path: &Path, system_root: &str) -> bool {
     .any(|folder| path.starts_with(folder));
     // Homebrew on an Intel Mac hands /usr/local to the user.
     if is_unix_folder {
-        return !path.starts_with("/usr/local");
+        // A Mac finds the folder also when it is written in other letters.
+        return !Path::new(&windows_text(path)).starts_with("/usr/local");
     }
     let text = windows_text(path);
     let root_text = windows_text(Path::new(system_root));

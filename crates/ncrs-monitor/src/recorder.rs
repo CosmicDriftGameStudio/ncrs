@@ -10,7 +10,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use crate::copying::ROUNDS;
 use crate::drives::{disk_rate, DriveDepth, DriveMeasurer, DriveProbe};
 use crate::history::{History, Sample};
-use crate::program_history::{ProcessTrails, ProgramHistory};
+use crate::process_trails::ProcessTrails;
+use crate::program_history::ProgramHistory;
 use crate::programs::{group_programs, Program, ProgramFacts, ProgramKey, ProgramUse};
 use crate::sampler::{Basics, Sampler};
 use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskRow};
@@ -74,6 +75,8 @@ pub struct Recording {
     pub drive_rounds: VecDeque<Vec<DriveRow>>,
     /// Counts every measurement.
     pub round: u64,
+    /// How often the page was closed; a drive run of an earlier opening is dropped.
+    pub closings: u64,
     pub failure: Option<String>,
 }
 
@@ -245,13 +248,13 @@ impl ProgramRound {
     }
 }
 
-/// What all interfaces but the loopback move together.
-fn traffic_of(networks: &[NetworkRow], rate: fn(&NetworkRow) -> Option<u64>) -> u64 {
+/// What all interfaces but the loopback move together; `None` where none was measured.
+pub fn traffic_of(networks: &[NetworkRow], rate: fn(&NetworkRow) -> Option<u64>) -> Option<u64> {
     networks
         .iter()
         .filter(|network| !is_loopback(&network.name))
         .filter_map(rate)
-        .fold(0, u64::saturating_add)
+        .reduce(u64::saturating_add)
 }
 
 fn share(sum: u64, over: u32) -> u64 {
@@ -270,6 +273,19 @@ struct Measurement {
 }
 
 impl Recording {
+    /// What a drive run measured that started after `closings` closings.
+    fn take_drives(&mut self, rows: Vec<DriveRow>, closings: u64) {
+        if rows.is_empty() || closings != self.closings {
+            return;
+        }
+        self.drive_rounds.push_back(rows.clone());
+        while self.drive_rounds.len() > ROUNDS {
+            self.drive_rounds.pop_front();
+        }
+        self.drives = rows;
+        self.round = self.round.saturating_add(1);
+    }
+
     fn take_measurement(&mut self, measured: Measurement, keep: Keep, open: bool) {
         let Measurement {
             at,
@@ -298,7 +314,9 @@ impl Recording {
             }
         }
         if let (true, Some(cpu)) = (keep != Keep::Nothing, basics.cpu.percent) {
-            let sum = |rate: fn(&NetworkRow) -> Option<u64>| traffic_of(&basics.networks, rate);
+            let sum = |rate: fn(&NetworkRow) -> Option<u64>| {
+                traffic_of(&basics.networks, rate).unwrap_or_default()
+            };
             let sample = Sample {
                 at,
                 cpu,
@@ -351,7 +369,9 @@ impl Recording {
     pub fn of(snapshot: Snapshot, drives: Vec<DriveRow>, at: u64) -> Self {
         let cpu = snapshot.cpu.as_ref();
         let grouped = group_programs(&snapshot.tasks, cpu.map_or(1, |seen| seen.cores));
-        let traffic = |rate: fn(&NetworkRow) -> Option<u64>| traffic_of(&snapshot.networks, rate);
+        let traffic = |rate: fn(&NetworkRow) -> Option<u64>| {
+            traffic_of(&snapshot.networks, rate).unwrap_or_default()
+        };
         let mut recording = Self::default();
         recording.history.push(
             Sample {
@@ -469,6 +489,7 @@ impl Worker {
             recording.trails.clear();
             recording.drives.clear();
             recording.drive_rounds.clear();
+            recording.closings = recording.closings.wrapping_add(1);
         }
         self.second_measurement_pending = pace.is_open() && !before.is_open();
         match pace {
@@ -477,6 +498,7 @@ impl Worker {
                     let mut recording = lock(&self.shared);
                     recording.latest = None;
                     recording.grouped.clear();
+                    recording.unlisted_cpu = None;
                 };
                 self.sampler = None;
                 self.round = ProgramRound::default();
@@ -574,6 +596,7 @@ impl Worker {
             DriveDepth::Io
         };
         let open = self.pace.is_open();
+        let closings = lock(&self.shared).closings;
         let shared = Arc::clone(&self.shared);
         let disk = Arc::clone(&self.disk);
         // Without a thread the run is dropped and the next step tries again.
@@ -583,14 +606,8 @@ impl Worker {
                 let mut rows = run.run(depth);
                 *lock(&disk) = disk_rate(&rows).map(|rate| (Instant::now(), rate));
                 rows.retain(|row| row.total > 0);
-                if open && !rows.is_empty() {
-                    let mut recording = lock(&shared);
-                    recording.drive_rounds.push_back(rows.clone());
-                    while recording.drive_rounds.len() > ROUNDS {
-                        recording.drive_rounds.pop_front();
-                    }
-                    recording.drives = rows;
-                    recording.round = recording.round.saturating_add(1);
+                if open {
+                    lock(&shared).take_drives(rows, closings);
                 }
             });
     }
@@ -770,5 +787,35 @@ mod tests {
         let _hanging = worker.drives.start();
         worker.measure_drives(false);
         assert!(lock(&shared).drive_rounds.is_empty());
+    }
+
+    #[test]
+    fn a_drive_run_from_before_the_page_was_closed_is_dropped() {
+        let shared = Arc::new(Mutex::new(Recording::default()));
+        let mut worker = Worker::new(Arc::clone(&shared), Arc::new(SystemDrives::default()));
+        worker.apply(Pace::Open(Duration::from_secs(2)), Keep::Day, None);
+        let started = lock(&shared).closings;
+        worker.apply(Pace::Off, Keep::Nothing, None);
+        worker.apply(Pace::Open(Duration::from_secs(2)), Keep::Day, None);
+        let mut recording = lock(&shared);
+        recording.take_drives(
+            vec![DriveRow {
+                name: "Old".to_owned(),
+                mount: "/".into(),
+                file_system: "apfs".to_owned(),
+                total: 100,
+                available: 50,
+                read_per_second: None,
+                written_per_second: None,
+                is_system_volume: false,
+                read_only: false,
+                removable: false,
+                device: "Old".to_owned(),
+                busy: None,
+            }],
+            started,
+        );
+        assert!(recording.drives.is_empty());
+        assert!(recording.drive_rounds.is_empty());
     }
 }

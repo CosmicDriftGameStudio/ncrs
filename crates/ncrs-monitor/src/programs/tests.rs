@@ -417,6 +417,14 @@ fn on_linux_a_name_alone_does_not_make_a_service() {
 }
 
 #[test]
+fn usr_local_is_the_users_however_it_is_written() {
+    let inside = |path: &str| is_in_system_folder(Path::new(path), "C:\\Windows");
+    assert!(inside("/usr/bin/true"));
+    assert!(!inside("/usr/local/bin/tool"));
+    assert!(!inside("/usr/LOCAL/bin/tool"));
+}
+
+#[test]
 fn only_the_windows_folder_of_this_computer_is_the_systems() {
     let inside = |path: &str| is_in_system_folder(Path::new(path), "D:\\Windows");
     assert!(inside("D:\\Windows\\System32\\svchost.exe"));

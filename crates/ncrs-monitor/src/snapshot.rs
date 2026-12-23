@@ -107,15 +107,6 @@ pub struct DriveBusy {
 }
 
 impl DriveRow {
-    /// The name, or the folder it is mounted on where it has none.
-    pub fn label(&self) -> String {
-        if self.name.is_empty() {
-            self.mount.display().to_string()
-        } else {
-            self.name.clone()
-        }
-    }
-
     pub fn used(&self) -> u64 {
         self.total.saturating_sub(self.available)
     }
