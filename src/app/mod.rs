@@ -305,9 +305,7 @@ pub struct App {
     /// How far the delete run of the tab has come, for the status bar.
     space_progress: Option<fs::transfer::Tick>,
     /// What the last delete of the Platz tab moved to the trash, for its undo.
-    last_own_trash: Vec<PathBuf>,
-    /// The journal batches of that delete, when the index was open: its undo.
-    last_own_batch: Vec<ncrs_index::BatchId>,
+    last_own_runs: Vec<crate::messages::SpaceTrashRun>,
     /// The number of the last delete of the Platz tab; only its answers belong to the undo.
     last_own_delete: u64,
     /// Trash runs of that delete that have not answered yet.

@@ -1,5 +1,5 @@
 use crate::app::*;
-use crate::messages::SpaceUndoFailure;
+use crate::messages::{SpaceTrashRun, SpaceUndo};
 use ncrs_config::panes::PaneKey;
 use ncrs_space_view::Action as Ask;
 
@@ -185,8 +185,7 @@ impl App {
     pub(in crate::app) fn begin_own_delete(&mut self, trash_runs: usize) {
         self.last_own_delete += 1;
         self.last_own_waiting = trash_runs;
-        self.last_own_trash.clear();
-        self.last_own_batch.clear();
+        self.last_own_runs.clear();
         self.job_error = None;
     }
 
@@ -291,8 +290,10 @@ impl App {
         if delete == self.last_own_delete {
             self.last_own_waiting = self.last_own_waiting.saturating_sub(1);
             if !emptied && !paths.is_empty() {
-                self.last_own_trash.extend_from_slice(&paths);
-                self.last_own_batch.extend(batch);
+                self.last_own_runs.push(SpaceTrashRun {
+                    paths: paths.clone(),
+                    batch,
+                });
             }
         }
         self.update_space(ncrs_space_view::Message::Decide(
@@ -311,8 +312,7 @@ impl App {
     }
 
     fn can_undo_trash(&self) -> bool {
-        self.last_own_waiting == 0
-            && (!self.last_own_trash.is_empty() || !self.last_own_batch.is_empty())
+        self.last_own_waiting == 0 && !self.last_own_runs.is_empty()
     }
 
     pub(in crate::app) fn undo_own_trash(&mut self) -> Task<Message> {
@@ -325,92 +325,44 @@ impl App {
         self.job_error = None;
         let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
-        let wanted = std::mem::take(&mut self.last_own_trash);
-        let expected = wanted.len();
-        let batches = std::mem::take(&mut self.last_own_batch);
+        let runs = std::mem::take(&mut self.last_own_runs);
         let access = self
             .hermes
             .filing
             .as_ref()
-            .filter(|_| !batches.is_empty())
+            .filter(|_| runs.iter().any(|run| run.batch.is_some()))
             .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
-        let unfinished = SpaceUndoFailure {
-            reason: String::new(),
-            paths: wanted.clone(),
-            batches: batches.clone(),
-        };
+        let untouched = runs.clone();
         Task::perform(
             async move {
-                tokio::task::spawn_blocking(move || match access {
-                    Some(sorting) => {
-                        let (mut undone, mut left) = (0, 0);
-                        let mut failure: Option<SpaceUndoFailure> = None;
-                        for batch in batches {
-                            match sorting.undo(batch) {
-                                Ok(report) => {
-                                    undone += report.undone;
-                                    left += report.left;
-                                }
-                                Err(reason) => failure
-                                    .get_or_insert_with(|| SpaceUndoFailure {
-                                        reason,
-                                        paths: Vec::new(),
-                                        batches: Vec::new(),
-                                    })
-                                    .batches
-                                    .push(batch),
-                            }
-                        }
-                        (undone, left, failure)
-                    }
-                    None => {
-                        match ncrs_filing::execute::restore_own_items(trash.as_ref(), &wanted) {
-                            Ok(back) => (back, wanted.len().saturating_sub(back), None),
-                            Err(reason) => (
-                                0,
-                                0,
-                                Some(SpaceUndoFailure {
-                                    reason,
-                                    paths: wanted,
-                                    batches,
-                                }),
-                            ),
-                        }
-                    }
+                tokio::task::spawn_blocking(move || {
+                    undo_trash_runs(runs, access.as_ref(), trash.as_ref())
                 })
                 .await
-                .unwrap_or_else(|failure| {
-                    let reason = failure.to_string();
-                    (
-                        0,
-                        0,
-                        Some(SpaceUndoFailure {
-                            reason,
-                            ..unfinished
-                        }),
-                    )
+                .unwrap_or_else(|failure| SpaceUndo {
+                    open: untouched,
+                    failure: Some(failure.to_string()),
+                    ..SpaceUndo::default()
                 })
             },
-            move |(undone, left, failure)| Message::SpaceUndone {
-                delete,
-                undone,
-                left: if undone == 0 && left == 0 && failure.is_none() {
-                    expected
-                } else {
-                    left
-                },
-                failure,
-            },
+            move |outcome| Message::SpaceUndone { delete, outcome },
         )
     }
 
     pub(in crate::app) fn space_undone(
         &mut self,
         delete: u64,
-        undone: usize,
-        left: usize,
-        failure: Option<SpaceUndoFailure>,
+        outcome: SpaceUndo,
     ) -> Task<Message> {
+        let SpaceUndo {
+            undone,
+            left,
+            open,
+            failure,
+        } = outcome;
+        if delete == self.last_own_delete {
+            self.last_own_runs.extend(open);
+        }
         let left_note = (left > 0).then(|| {
             let template = if left == 1 {
                 Msg::SpaceDecideUndoLeftOne
@@ -420,13 +372,9 @@ impl App {
             ncrs_i18n::fill_template(self.lang.text(template), &[("{count}", &left.to_string())])
         });
         let failed = failure.is_some();
-        let failure_note = failure.map(|undo| {
-            if delete == self.last_own_delete {
-                self.last_own_trash.extend(undo.paths);
-                self.last_own_batch.extend(undo.batches);
-            }
+        let failure_note = failure.map(|reason| {
             if undone == 0 {
-                return undo.reason;
+                return reason;
             }
             let template = if undone == 1 {
                 Msg::SpaceDecideUndoneOne
@@ -437,7 +385,7 @@ impl App {
                 self.lang.text(template),
                 &[("{count}", &undone.to_string())],
             );
-            format!("{back}. {}", undo.reason)
+            format!("{back}. {reason}")
         });
         let notes: Vec<String> = failure_note.into_iter().chain(left_note).collect();
         if !notes.is_empty() {
@@ -610,4 +558,48 @@ fn moves_the_cursor(message: &ncrs_space_view::Message) -> bool {
                     | Pane::RowPressed(_)
             )
     )
+}
+
+/// Undoes every run on its own, through the history where it has one, else by the places the
+/// files had.
+pub(in crate::app) fn undo_trash_runs(
+    runs: Vec<SpaceTrashRun>,
+    access: Option<&ncrs_filing::sorting::SortingAccess>,
+    trash: &dyn fs::Trash,
+) -> SpaceUndo {
+    let mut outcome = SpaceUndo::default();
+    for run in runs {
+        let answer = match access.zip(run.batch) {
+            Some((sorting, batch)) => sorting.undo(batch).map(|report| {
+                // The history knows of nothing to undo: the files are not back through this undo.
+                let is_unknown = report.undone == 0 && report.left == 0;
+                let left = if is_unknown {
+                    run.paths.len()
+                } else {
+                    report.left
+                };
+                (report.undone, left, (report.left > 0).then(|| run.clone()))
+            }),
+            None => ncrs_filing::execute::restore_own_items(trash, &run.paths).map(|stayed| {
+                let left = stayed.len();
+                let rest = (left > 0).then_some(SpaceTrashRun {
+                    paths: stayed,
+                    batch: run.batch,
+                });
+                (run.paths.len().saturating_sub(left), left, rest)
+            }),
+        };
+        match answer {
+            Ok((undone, left, rest)) => {
+                outcome.undone += undone;
+                outcome.left += left;
+                outcome.open.extend(rest);
+            }
+            Err(reason) => {
+                outcome.failure.get_or_insert(reason);
+                outcome.open.push(run);
+            }
+        }
+    }
+    outcome
 }

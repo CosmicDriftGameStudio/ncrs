@@ -41,7 +41,14 @@ async fn what_could_not_be_trashed_or_put_back_is_said_in_the_tab() {
     let trashing = app.job_error.clone().unwrap();
     assert!(tab_says(&app, &trashing), "{trashing}");
 
-    drop(app.space_undone(app.last_own_delete, 1, 3, None));
+    drop(app.space_undone(
+        app.last_own_delete,
+        crate::messages::SpaceUndo {
+            undone: 1,
+            left: 3,
+            ..Default::default()
+        },
+    ));
     let undoing = app.job_error.clone().unwrap();
     assert!(tab_says(&app, &undoing), "{undoing}");
 }
