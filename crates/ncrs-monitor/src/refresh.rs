@@ -218,6 +218,7 @@ impl State {
                 self.follow_selection(visible);
             }
         }
+        self.list.name_copy(self.head.copy_per_second);
         let first = self.window.offset(self.list.rows.len(), visible);
         let columns = list::trail_columns(areas.list().width, &self.looking);
         self.list.fill_trails(

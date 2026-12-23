@@ -1,12 +1,13 @@
 //! Measures on its own thread, also while the page is closed, so that what
 //! happened before it was opened can still be seen.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::copying::ROUNDS;
 use crate::drives::{disk_rate, DriveDepth, DriveMeasurer, DriveProbe};
 use crate::history::{History, Sample};
 use crate::program_history::{ProcessTrails, ProgramHistory};
@@ -69,6 +70,8 @@ pub struct Recording {
     /// that it does not flicker.
     pub unlisted_cpu: Option<f32>,
     pub drives: Vec<DriveRow>,
+    /// The last drive measurements, the latest last; only while the page is open.
+    pub drive_rounds: VecDeque<Vec<DriveRow>>,
     /// Counts every measurement.
     pub round: u64,
     pub failure: Option<String>,
@@ -465,6 +468,7 @@ impl Worker {
             let mut recording = lock(&self.shared);
             recording.trails.clear();
             recording.drives.clear();
+            recording.drive_rounds.clear();
         }
         self.second_measurement_pending = pace.is_open() && !before.is_open();
         match pace {
@@ -557,6 +561,8 @@ impl Worker {
     /// On a thread of its own: a drive that hangs stops only the drives.
     fn measure_drives(&mut self, with_sizes: bool) {
         let Some(run) = self.drives.start() else {
+            // What was copied before a drive hung says nothing about now.
+            lock(&self.shared).drive_rounds.clear();
             if with_sizes {
                 self.schedule.drive_sizes = None;
             }
@@ -579,6 +585,10 @@ impl Worker {
                 rows.retain(|row| row.total > 0);
                 if open && !rows.is_empty() {
                     let mut recording = lock(&shared);
+                    recording.drive_rounds.push_back(rows.clone());
+                    while recording.drive_rounds.len() > ROUNDS {
+                        recording.drive_rounds.pop_front();
+                    }
                     recording.drives = rows;
                     recording.round = recording.round.saturating_add(1);
                 }
@@ -750,5 +760,15 @@ mod tests {
     fn nothing_is_due_while_off() {
         let mut schedule = Schedule::default();
         assert_eq!(schedule.due(Pace::Off, Duration::ZERO), Due::default());
+    }
+
+    #[test]
+    fn a_drive_that_hangs_leaves_no_copy_standing() {
+        let shared = Arc::new(Mutex::new(Recording::default()));
+        let mut worker = Worker::new(Arc::clone(&shared), Arc::new(SystemDrives::default()));
+        lock(&shared).drive_rounds.push_back(Vec::new());
+        let _hanging = worker.drives.start();
+        worker.measure_drives(false);
+        assert!(lock(&shared).drive_rounds.is_empty());
     }
 }

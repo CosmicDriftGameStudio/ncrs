@@ -520,3 +520,17 @@ fn a_program_of_which_only_parts_of_the_system_are_own_cannot_be_ended() {
         assert_eq!(row(&list, "helper").end, Endable::System, "{kind:?}");
     }
 }
+
+#[test]
+fn what_is_written_about_as_fast_as_a_copy_is_the_copy() {
+    let named = |unlisted, copy| {
+        let mut list = ListData {
+            unlisted_written: Some(unlisted),
+            ..ListData::default()
+        };
+        list.name_copy(copy);
+        list.unlisted_is_copy
+    };
+    assert!(named(50, Some(100)) && named(150, Some(100)));
+    assert!(!named(49, Some(100)) && !named(151, Some(100)) && !named(100, None));
+}

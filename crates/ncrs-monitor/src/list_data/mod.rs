@@ -160,6 +160,8 @@ pub struct ListData {
     pub unlisted: Option<u32>,
     /// Bytes per second the drives write beyond what the programs do, where that is worth saying.
     pub unlisted_written: Option<u64>,
+    /// Those bytes are about as many as the recognised copy writes.
+    pub unlisted_is_copy: bool,
     pub now: u64,
 }
 
@@ -199,6 +201,7 @@ impl ListData {
         };
         Self {
             unlisted_written: unlisted_written(recording, looking),
+            unlisted_is_copy: false,
             rows,
             detail: None,
             unlisted: recording
@@ -209,6 +212,16 @@ impl ListData {
             processes: index.tasks.iter().filter(|task| !task.zombie).count(),
             now,
         }
+    }
+
+    pub fn name_copy(&mut self, per_second: Option<u64>) {
+        // Half to one and a half times the copy.
+        self.unlisted_is_copy =
+            per_second
+                .zip(self.unlisted_written)
+                .is_some_and(|(copy, unlisted)| {
+                    (copy..=copy.saturating_mul(3)).contains(&unlisted.saturating_mul(2))
+                });
     }
 
     /// Mini histories are costly, so only the rows in view get one.

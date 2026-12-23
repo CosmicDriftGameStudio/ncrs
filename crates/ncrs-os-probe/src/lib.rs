@@ -1,6 +1,6 @@
 //! Questions to the operating system that the "Platz schaffen" checks need:
 //! which processes run, whether one holds a folder open, and how much space a
-//! volume has. Unknown answers stay unknown; the caller decides what they mean.
+//! volume has, and how long a drive has been at work. Unknown answers stay unknown; the caller decides what they mean.
 
 #[cfg(any(target_os = "linux", windows))]
 use std::io;
@@ -27,11 +27,13 @@ mod platform;
 #[path = "other.rs"]
 mod platform;
 
+mod drive_time;
 mod machine;
 mod processes;
 mod usage;
 mod volume;
 
+pub use drive_time::{drive_time, DriveTime};
 pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
 #[cfg(windows)]
 pub use platform::volume_serial_of;

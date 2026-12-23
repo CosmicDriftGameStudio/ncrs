@@ -508,6 +508,7 @@ fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb
         is_system_volume: false,
         read_only: false,
         device: name.to_owned(),
+        busy: None,
     }
 }
 

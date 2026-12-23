@@ -7,15 +7,17 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ncrs_os_probe::{core_kinds, memory_pressure, CoreKinds, Pressure, ProcessFigures};
+use ncrs_os_probe::{
+    core_kinds, drive_time, memory_pressure, CoreKinds, DriveTime, Pressure, ProcessFigures,
+};
 use sysinfo::{
     Components, CpuRefreshKind, DiskRefreshKind, Disks, Gpus, MemoryRefreshKind, Networks, Pid,
     ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind, Users,
 };
 
-use crate::drives::{is_system_volume, DriveDepth, DriveProbe};
+use crate::drives::{disk_of, is_system_volume, DriveDepth, DriveProbe};
 use crate::snapshot::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, Usage,
+    CpuInfo, DriveBusy, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, Usage,
 };
 use crate::units::rate_per_second;
 
@@ -401,6 +403,8 @@ struct DriveState {
     read_at: Instant,
     /// The first counters of a drive are its whole life, not a rate.
     counted: HashSet<PathBuf>,
+    /// What each drive had been at work by the last measurement.
+    times: HashMap<PathBuf, DriveTime>,
     #[cfg(target_os = "macos")]
     nodes: HashMap<u64, String>,
 }
@@ -451,6 +455,7 @@ impl DriveProbe for SystemDrives {
                 disks,
                 read_at: Instant::now(),
                 counted: HashSet::new(),
+                times: HashMap::new(),
                 #[cfg(target_os = "macos")]
                 nodes: HashMap::new(),
             });
@@ -470,6 +475,9 @@ impl DriveProbe for SystemDrives {
             &mut state.counted,
             state.disks.iter().map(sysinfo::Disk::mount_point),
         );
+        state.times.retain(|mount, _| state.counted.contains(mount));
+        // Volumes of one disk share its figures; it is asked once.
+        let mut asked: HashMap<String, Option<DriveTime>> = HashMap::new();
         let elapsed = state.read_at.elapsed();
         state.read_at = Instant::now();
         let mut rows = Vec::new();
@@ -484,7 +492,21 @@ impl DriveProbe for SystemDrives {
             let device = DriveState::device(&mut state.nodes, disk);
             #[cfg(not(target_os = "macos"))]
             let device = disk.name().to_string_lossy().into_owned();
+            let now = disk_of(&device).and_then(|key| {
+                *asked
+                    .entry(key.to_owned())
+                    .or_insert_with(|| drive_time(&device))
+            });
+            let mount = disk.mount_point().to_path_buf();
+            let before = match now {
+                Some(times) => state.times.insert(mount, times),
+                None => state.times.remove(&mount),
+            };
+            let busy = before
+                .zip(now)
+                .and_then(|(earlier, later)| busy_between(earlier, later, elapsed));
             rows.push(DriveRow {
+                busy,
                 name: volume_name(disk),
                 read_only: disk.is_read_only(),
                 mount: disk.mount_point().to_path_buf(),
@@ -501,6 +523,16 @@ impl DriveProbe for SystemDrives {
         }
         rows
     }
+}
+
+/// `None` when a counter went back: the drive was mounted anew.
+fn busy_between(earlier: DriveTime, later: DriveTime, elapsed: Duration) -> Option<DriveBusy> {
+    let share = |spent: Duration| spent.as_secs_f32() / elapsed.as_secs_f32();
+    (!elapsed.is_zero()).then_some(())?;
+    Some(DriveBusy {
+        reading: share(later.reading.checked_sub(earlier.reading)?),
+        writing: share(later.writing.checked_sub(earlier.writing)?),
+    })
 }
 
 /// The name the Finder gives the volume.

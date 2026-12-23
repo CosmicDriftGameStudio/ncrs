@@ -52,6 +52,11 @@ const NOTE_WANTED: f32 = 180.0;
 const TRAIL_TITLED_FROM: f32 = 100.0;
 /// Below this width the filter field leaves the room to what the list leaves out.
 const WIDE_FILTER_BESIDE_UNLISTED_FROM: f32 = 1000.0;
+/// Below this two unnamed rests take both lines beside the switch, and the
+/// counts give way.
+const RESTS_BESIDE_COUNTS_FROM: f32 = 1100.0;
+/// The same for the longer pair that names the copy.
+const COPY_BESIDE_COUNTS_FROM: f32 = 1200.0;
 const CPU_WIDTH: f32 = 60.0;
 const MEMORY_WIDTH: f32 = 80.0;
 const READ_WIDTH: f32 = 76.0;
@@ -371,7 +376,7 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
         };
         // Both together do not fit on one line beside the switch and the
         // field, and a cut sentence says nothing.
-        match hint(looking, list, lang) {
+        match hint(looking, list, width, lang) {
             (first, Some(second)) => column![
                 line(first, font_size::SMALL),
                 line(second, font_size::SMALL)
@@ -393,7 +398,12 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
 }
 
 /// What stands beside the switch, and what the list leaves out, if anything.
-fn hint(looking: &Looking, list: &ListData, lang: Language) -> (String, Option<String>) {
+fn hint(
+    looking: &Looking,
+    list: &ListData,
+    width: f32,
+    lang: Language,
+) -> (String, Option<String>) {
     let msg = if looking.at.is_some() {
         if looking.kind == ListKind::Programs {
             Msg::MonitorListPast
@@ -416,38 +426,57 @@ fn hint(looking: &Looking, list: &ListData, lang: Language) -> (String, Option<S
                 ("{programs}", &list.programs.to_string()),
             ],
         );
-        return (counts, unlisted(list, lang));
+        return unlisted(counts, list, width, lang);
     };
     (lang.text(msg).to_owned(), None)
 }
 
-/// What no program in the list accounts for.
-fn unlisted(list: &ListData, lang: Language) -> Option<String> {
+/// The counts with what no program in the list accounts for.
+fn unlisted(
+    counts: String,
+    list: &ListData,
+    width: f32,
+    lang: Language,
+) -> (String, Option<String>) {
+    let note = |share: &str| {
+        let msg = if cfg!(target_os = "macos") {
+            Msg::MonitorUnlistedCpu
+        } else {
+            Msg::MonitorUnlistedCpuElsewhere
+        };
+        fill_template(lang.text(msg), &[("{percent}", share)])
+    };
     let cpu = list.unlisted.map(|percent| format!("{percent} %"));
-    let share = match list.unlisted_written {
-        None => cpu?,
-        Some(missing) => {
-            let rate = wording::rate(missing, false, lang);
-            let written =
-                fill_template(lang.text(Msg::MonitorUnlistedWritten), &[("{rate}", &rate)]);
-            match cpu {
-                Some(percent) => {
-                    let share = fill_template(
-                        lang.text(Msg::MonitorUnlistedShare),
-                        &[("{percent}", &percent)],
-                    );
-                    format!("{share}, {written}")
-                }
-                None => written,
-            }
-        }
+    let Some(missing) = list.unlisted_written else {
+        return (counts, cpu.map(|alone| note(&alone)));
     };
-    let msg = if cfg!(target_os = "macos") {
-        Msg::MonitorUnlistedCpu
+    let rate = wording::rate(missing, false, lang);
+    let template = |msg, value: &str| fill_template(lang.text(msg), &[("{rate}", value)]);
+    let written = if list.unlisted_is_copy {
+        template(Msg::MonitorUnlistedCopy, &rate)
     } else {
-        Msg::MonitorUnlistedCpuElsewhere
+        note(&template(Msg::MonitorUnlistedWritten, &rate))
     };
-    Some(fill_template(lang.text(msg), &[("{percent}", &share)]))
+    let Some(processor) = cpu else {
+        return (counts, Some(written));
+    };
+    let share = fill_template(
+        lang.text(Msg::MonitorUnlistedShare),
+        &[("{percent}", &processor)],
+    );
+    let beside_counts_from = if list.unlisted_is_copy {
+        COPY_BESIDE_COUNTS_FROM
+    } else {
+        RESTS_BESIDE_COUNTS_FROM
+    };
+    if width < beside_counts_from {
+        (note(&share), Some(written))
+    } else if list.unlisted_is_copy {
+        (counts, Some(format!("{} \u{b7} {written}", note(&share))))
+    } else {
+        let both = format!("{share}, {}", template(Msg::MonitorUnlistedWritten, &rate));
+        (counts, Some(note(&both)))
+    }
 }
 
 fn title(field: Field, looking: &Looking, width: f32, lang: Language) -> String {

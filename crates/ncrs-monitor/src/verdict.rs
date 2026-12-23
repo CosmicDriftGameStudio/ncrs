@@ -1,6 +1,7 @@
 //! The one sentence at the head of the page: whether there is something to
 //! do. Fixed rules, at most the most important statement plus a full disk.
 
+use crate::copying::{Brake, CopySeen};
 use crate::page::SortKey;
 use ncrs_i18n::{fill_template, Language, Msg};
 
@@ -68,6 +69,8 @@ pub struct NowSeen {
     /// The cores have much to do or something waits for them, short of an overload.
     pub working: bool,
     pub cpu_program: Option<Culprit>,
+    /// A copy from one drive to another.
+    pub copy: Option<CopySeen>,
     pub drive_busy: Option<DriveUse>,
     pub own_copy_rate: Option<u64>,
     pub full_drive: Option<FullDrive>,
@@ -149,6 +152,28 @@ fn transfer(used: &DriveUse, reads: Msg, writes: Msg, lang: Language) -> Verdict
     VerdictPart::Text(filled(msg, "{rate}", &rate, lang))
 }
 
+/// Which side holds a copy up is only added where it is clear.
+fn copying(copy: &CopySeen, parts: &mut Vec<VerdictPart>, lang: Language) -> String {
+    let brake = copy.brake.map(|brake| match brake {
+        Brake::From => filled(
+            Msg::MonitorVerdictCopyFromBrakes,
+            "{from}",
+            &copy.from,
+            lang,
+        ),
+        Brake::To => filled(Msg::MonitorVerdictCopyToBrakes, "{to}", &copy.to, lang),
+    });
+    parts.extend(brake.map(VerdictPart::Text));
+    fill_template(
+        lang.text(Msg::MonitorVerdictCopy),
+        &[
+            ("{from}", &copy.from),
+            ("{to}", &copy.to),
+            ("{rate}", &wording::rate(copy.per_second, false, lang)),
+        ],
+    )
+}
+
 fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
     let mut parts = Vec::new();
     let mut named = None;
@@ -203,6 +228,8 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
             ),
             None => filled(Msg::MonitorVerdictCpu, "{time}", &time, lang),
         })
+    } else if let Some(copy) = &seen.copy {
+        Some(copying(copy, &mut parts, lang))
     } else if let Some(used) = &seen.drive_busy {
         if let Some(program) = &used.program {
             named = Some(program.clone());
@@ -379,6 +406,7 @@ mod tests {
                 is_system: false,
                 cpu: 61.0,
             }),
+            copy: None,
             drive_busy: Some(DriveUse {
                 drive: "Macintosh HD".to_owned(),
                 program: Some("ccusage".to_owned()),
@@ -463,6 +491,32 @@ mod tests {
                 filled(Msg::MonitorVerdictCpu, "{time}", "6 min", lang),
             );
         }
+    }
+
+    #[test]
+    fn a_copy_comes_after_a_busy_cpu_and_before_a_busy_drive() {
+        let lang = Language::German;
+        let mut seen = NowSeen {
+            memory_short: None,
+            copy: Some(CopySeen {
+                from: "Macintosh HD".to_owned(),
+                to: "T7 Fotos".to_owned(),
+                per_second: 90_000_000,
+                brake: Some(Brake::To),
+            }),
+            ..everything()
+        };
+        let cpu_first = verdict(&VerdictInput::Now(seen.clone()), false, lang);
+        assert!(!sentence(&cpu_first).contains("T7 Fotos"));
+        seen.busy_for = None;
+        seen.full_drive = None;
+        let copy = verdict(&VerdictInput::Now(seen), false, lang);
+        assert_eq!(
+            sentence(&copy),
+            "Kopie von Macintosh HD auf T7 Fotos: 90 MB/s. \
+             T7 Fotos bremst: Schneller nimmt das Laufwerk die Daten nicht an."
+        );
+        assert_eq!(copy.tone, VerdictTone::Busy);
     }
 
     #[test]

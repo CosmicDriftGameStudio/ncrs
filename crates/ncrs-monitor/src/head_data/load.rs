@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn the_load_is_worded_against_the_cores() {
         let busy = load_text([68.0, 59.0, 29.0], 12, false, DE);
-        assert_eq!(busy.full, "Last 68 bei 12 Kernen");
+        assert_eq!(busy.full, "insgesamt 68 für 12 Kerne (Last)");
         assert_eq!(
             (
                 busy.waiting.as_str(),
@@ -193,12 +193,12 @@ mod tests {
         );
         assert_eq!(
             busy.means.as_deref(),
-            Some("Mittel 5 min 59 \u{b7} 15 min 29")
+            Some("Last im Mittel: 5 min 59 \u{b7} 15 min 29")
         );
         let calm = load_text([8.4, 7.0, 6.0], 12, true, DE);
         assert_eq!(
             (calm.waiting.as_str(), calm.queued),
-            ("niemand wartet", None)
+            ("keine Aufgabe wartet", None)
         );
         assert_eq!(calm.means, None);
         assert_eq!(

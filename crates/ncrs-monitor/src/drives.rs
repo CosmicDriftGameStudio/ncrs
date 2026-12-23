@@ -139,7 +139,7 @@ pub fn disk_rate(rows: &[DriveRow]) -> Option<DiskRate> {
 /// What has counters of its own: on macOS every volume reports those of its whole disk
 /// (`disk3s1s1` is on `disk3`), elsewhere each partition has its own. `None` for what is
 /// no device node.
-fn disk_of(device: &str) -> Option<&str> {
+pub fn disk_of(device: &str) -> Option<&str> {
     let node = device.strip_prefix("/dev/")?;
     let Some(volume) = node.strip_prefix("disk") else {
         return Some(node);
@@ -219,6 +219,7 @@ mod tests {
             is_system_volume: false,
             read_only: false,
             device: device.to_owned(),
+            busy: None,
         }
     }
 

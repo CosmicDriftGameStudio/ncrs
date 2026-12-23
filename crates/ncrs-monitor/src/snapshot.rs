@@ -80,7 +80,7 @@ pub struct NetworkRow {
     pub has_traffic: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DriveRow {
     pub name: String,
     pub mount: PathBuf,
@@ -93,9 +93,28 @@ pub struct DriveRow {
     /// A disk image or a locked volume: it is as full as it was made.
     pub read_only: bool,
     pub device: String,
+    /// `None` until measured twice, and where the system does not tell.
+    pub busy: Option<DriveBusy>,
+}
+
+/// Time the drive spent on requests per time passed since the last measurement;
+/// above 1 when requests ran side by side.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct DriveBusy {
+    pub reading: f32,
+    pub writing: f32,
 }
 
 impl DriveRow {
+    /// The name, or the folder it is mounted on where it has none.
+    pub fn label(&self) -> String {
+        if self.name.is_empty() {
+            self.mount.display().to_string()
+        } else {
+            self.name.clone()
+        }
+    }
+
     pub fn used(&self) -> u64 {
         self.total.saturating_sub(self.available)
     }

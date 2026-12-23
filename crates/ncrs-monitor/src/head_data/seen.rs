@@ -4,15 +4,8 @@ use ncrs_config::space::{warns_for_drive, SpaceSettings};
 use ncrs_os_probe::VolumeSpace;
 
 use super::*;
+use crate::copying::{copy_seen, CopySeen};
 use crate::space_hint::disk_hint;
-
-fn drive_name(drive: &DriveRow) -> String {
-    if drive.name.is_empty() {
-        drive.mount.display().to_string()
-    } else {
-        drive.name.clone()
-    }
-}
 
 impl HeadFacts {
     /// The rule of the status bar: only a drive the settings warn about, and
@@ -37,7 +30,7 @@ impl HeadFacts {
         };
         // macOS mounts its own system volume, which holds "/", as read-only.
         (is_home || !drive.read_only)
-            && warns_for_drive(&settings, &drive_name(drive), is_home)
+            && warns_for_drive(&settings, &drive.label(), is_home)
             && disk_hint(volume, self.drive_warn_from).is_some()
     }
 }
@@ -62,15 +55,23 @@ impl Sheet<'_> {
         };
         let drive_busy = self.busy_disk(self.now).and_then(|total| {
             let drive = drives.iter().max_by_key(|drive| rate_of(drive))?;
-            Some(self.drive_use(self.now, shown_name(&drive_name(drive)), total))
+            Some(self.drive_use(self.now, shown_name(&drive.label()), total))
         });
         let full_drive = drives
             .iter()
             .filter(|drive| facts.nearly_full(drive, drives))
             .max_by(|a, b| a.used_percent().total_cmp(&b.used_percent()))
             .map(|drive| FullDrive {
-                name: shown_name(&drive_name(drive)),
+                name: shown_name(&drive.label()),
                 free: drive.available,
+            });
+        let copy =
+            copy_seen(&self.recording.drive_rounds, facts.own_copy_rate.is_some()).map(|seen| {
+                CopySeen {
+                    from: shown_name(&seen.from),
+                    to: shown_name(&seen.to),
+                    ..seen
+                }
             });
         NowSeen {
             overbooked: sample
@@ -82,6 +83,7 @@ impl Sheet<'_> {
             cpu: sample.cpu,
             working: self.working(sample.load),
             cpu_program: self.cpu_culprit(self.now),
+            copy,
             drive_busy,
             own_copy_rate: facts.own_copy_rate,
             full_drive,
@@ -150,7 +152,7 @@ impl Sheet<'_> {
             )
         };
         DriveLine {
-            name: shown_name(&drive_name(drive)),
+            name: shown_name(&drive.label()),
             mount: drive.mount.clone(),
             fraction: percent / 100.0,
             level: meter_level_from(

@@ -267,6 +267,7 @@ pub fn drive(name: &str, mount: &str, total: u64, free: u64) -> DriveRow {
         is_system_volume: false,
         read_only: false,
         device: name.to_owned(),
+        busy: None,
     }
 }
 
@@ -430,6 +431,10 @@ pub fn recorded() -> Recording {
 }
 
 fn recorded_with(busy: impl Fn(u64) -> bool) -> Recording {
+    recorded_as(busy, |_, _| {})
+}
+
+fn recorded_as(busy: impl Fn(u64) -> bool, change: impl Fn(u64, &mut Sample)) -> Recording {
     let mut recording = Recording::of(snapshot(busy(0)), drives(busy(0)), NOW);
     recording.history = History::default();
     recording.programs = ProgramHistory::default();
@@ -439,7 +444,8 @@ fn recorded_with(busy: impl Fn(u64) -> bool) -> Recording {
         if ago < ASLEEP.0 && ago > ASLEEP.1 {
             continue;
         }
-        let seen = sample(ago, busy(ago), one_minute_load(ago, &busy));
+        let mut seen = sample(ago, busy(ago), one_minute_load(ago, &busy));
+        change(ago, &mut seen);
         let cores: Vec<f32> = (0..CORES)
             .map(|core| seen.cpu * if core < 4 { 1.0 } else { 0.8 })
             .collect();
@@ -555,6 +561,41 @@ fn now_matches_its_picture() {
 fn a_time_without_a_queue_matches_its_picture() {
     let state = opened_on(recorded_with(|_| false), DRAFT);
     matches_image(&state, DRAFT, "monitor-quiet");
+}
+
+/// A calm computer on which pictures go to a slow external drive for a minute.
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn a_copy_matches_its_picture() {
+    const RATE: u64 = 90 * MB;
+    let mut recording = recorded_as(
+        |_| false,
+        |ago, seen| {
+            if ago <= 60 {
+                (seen.read, seen.written) = (RATE, RATE);
+            }
+        },
+    );
+    let mut rows = drives(false);
+    for row in &mut rows {
+        let (read, written, reading, writing) = match row.name.as_str() {
+            "Macintosh HD" => (RATE, 0, 0.1, 0.0),
+            "T7 Fotos" => (0, RATE, 0.0, 0.9),
+            _ => continue,
+        };
+        row.read_per_second = Some(read);
+        row.written_per_second = Some(written);
+        row.busy = Some(DriveBusy { reading, writing });
+    }
+    recording.drive_rounds = std::iter::repeat_n(rows.clone(), crate::copying::ROUNDS).collect();
+    recording.drives = rows;
+    if let Some(latest) = &mut recording.latest {
+        latest.disk = Some(DiskRate {
+            read: RATE,
+            written: RATE,
+        });
+    }
+    matches_image(&opened_on(recording, DRAFT), DRAFT, "monitor-copy");
 }
 
 #[cfg(not(feature = "sandbox"))]

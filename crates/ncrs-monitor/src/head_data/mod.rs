@@ -129,6 +129,8 @@ pub struct DriveLine {
 
 #[derive(Debug, Clone, Default)]
 pub struct HeadData {
+    /// Bytes per second of the copy recognised now.
+    pub copy_per_second: Option<u64>,
     pub verdict: Verdict,
     pub cpu: Graph,
     pub cpu_value: String,
@@ -760,7 +762,12 @@ impl HeadData {
             .and_then(|snapshot| snapshot.memory)
             .map_or(0, |memory| memory.total);
 
+        let copy_per_second = match &input {
+            VerdictInput::Now(seen) => seen.copy.as_ref().map(|copy| copy.per_second),
+            _ => None,
+        };
         let mut data = Self {
+            copy_per_second,
             verdict: verdict(&input, facts.sandboxed, lang),
             cpu: sheet.cpu_graph(room.cpu),
             cpu_value: percent_or_dash(sample.map(|seen| seen.cpu)),

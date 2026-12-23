@@ -23,6 +23,11 @@ tempfile = "3.27"
 # Already in the lock through the intake crate.
 libc = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Already in the lock through sysinfo, with the same features it asks for.
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = ["std", "CFBase", "CFDictionary", "CFNumber", "CFString"] }
+objc2-io-kit = { version = "0.3.2", default-features = false, features = ["std", "libc"] }
+
 [target.'cfg(windows)'.dependencies]
 # Already in the lock through the credential store and the file watcher.
 windows-sys = { version = "0.61", default-features = false, features = ["Win32_Foundation", "Win32_System_RestartManager", "Win32_Storage_FileSystem"] }

@@ -4,6 +4,7 @@
 
 mod action;
 mod commands;
+mod copying;
 mod ctx;
 mod drives;
 mod ending;
@@ -45,8 +46,8 @@ pub use program_history::{Growth, ProcessTrails, ProgramHistory, Totals, UseMetr
 pub use programs::{group_programs, Program, ProgramFacts, ProgramUse, ServiceNote};
 pub use recorder::{Pace, Recorder, Recording};
 pub use snapshot::{
-    CpuInfo, DiskRate, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, Snapshot, TaskRow,
-    Usage,
+    CpuInfo, DiskRate, DriveBusy, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, Snapshot,
+    TaskRow, Usage,
 };
 pub use space_hint::{
     disk_hint, home_disk_hint, load_stamp, measure_home, save_stamp, stamp_file_beside, DiskHint,

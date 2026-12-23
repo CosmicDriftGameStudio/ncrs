@@ -15,7 +15,7 @@ All notable changes to this project are documented here. The format follows
 - Monitor: click a graph or press `←` and `→` to go back in time. Every value and the
   list then show that moment. `P` jumps to the peak before.
 - Monitor: one sentence at the top says what slows the computer down, since when, and
-  which program it is.
+  which program it is; while you copy, it says which drive holds the copy up.
 - Monitor: the list sums up the processes of a program. `G` switches to a tree and to
   all processes. It sorts by what a program uses, by the memory it gained and by what
   it reads and writes, and each row carries its own small graph.

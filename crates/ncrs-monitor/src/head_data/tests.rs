@@ -204,7 +204,7 @@ fn what_waits_for_a_core_hangs_under_the_cpu_graph() {
     assert_eq!((below.series.max, below.top.as_str()), (72.0, "72"));
     assert_eq!(
         busy.load.as_ref().and_then(|load| load.means.as_deref()),
-        Some("Mittel 5 min 59 \u{b7} 15 min 29")
+        Some("Last im Mittel: 5 min 59 \u{b7} 15 min 29")
     );
     assert!(below
         .series

@@ -22645,6 +22645,24 @@
       "de": "ist fast voll."
     },
     {
+      "key": "monitor.verdict_copy",
+      "context": "First words at the top while files are copied from one drive to another; {from} and {to} are drive names, {rate} is the speed, e.g. \"90 MB/s\"",
+      "en": "Copy from {from} to {to}: {rate}.",
+      "de": "Kopie von {from} auf {to}: {rate}."
+    },
+    {
+      "key": "monitor.verdict_copy_to_brakes",
+      "context": "Follows monitor.verdict_copy when the drive written to is what limits the speed; {to} is its name",
+      "en": "{to} is the brake: the drive takes the data no faster.",
+      "de": "{to} bremst: Schneller nimmt das Laufwerk die Daten nicht an."
+    },
+    {
+      "key": "monitor.verdict_copy_from_brakes",
+      "context": "Follows monitor.verdict_copy when the drive read from is what limits the speed; {from} is its name",
+      "en": "{from} is the brake: the drive gives the data no faster.",
+      "de": "{from} bremst: Schneller gibt das Laufwerk die Daten nicht her."
+    },
+    {
       "key": "monitor.verdict_copying",
       "context": "At the top while this app copies files; {rate} is its speed",
       "en": "ncrs is copying at {rate}.",
@@ -22784,9 +22802,9 @@
     },
     {
       "key": "monitor.load",
-      "context": "Right of the head of the CPU graph, dim, behind the text about waiting: the 1 minute load of the system and the number of processor cores",
-      "en": "Load {one} on {cores} cores",
-      "de": "Last {one} bei {cores} Kernen"
+      "context": "Right of the head of the CPU graph, dim, behind the text about waiting: the 1 minute load of the system, that is how many tasks run or wait in all, and the number of processor cores",
+      "en": "{one} in all for {cores} cores (load)",
+      "de": "insgesamt {one} für {cores} Kerne (Last)"
     },
     {
       "key": "monitor.load_waiting",
@@ -22803,14 +22821,14 @@
     {
       "key": "monitor.load_none",
       "context": "After the load when nothing waits for a processor core",
-      "en": "nothing waiting",
-      "de": "niemand wartet"
+      "en": "nothing is waiting",
+      "de": "keine Aufgabe wartet"
     },
     {
       "key": "monitor.load_means",
       "context": "Tooltip of the load: the 5 and 15 minute load averages",
-      "en": "Mean 5 min {five} · 15 min {fifteen}",
-      "de": "Mittel 5 min {five} · 15 min {fifteen}"
+      "en": "Average load: 5 min {five} · 15 min {fifteen}",
+      "de": "Last im Mittel: 5 min {five} · 15 min {fifteen}"
     },
     {
       "key": "monitor.waiting",
@@ -22983,20 +23001,26 @@
     {
       "key": "monitor.unlisted_cpu",
       "context": "Beside the number of processes, macOS only: share of the processor used by system processes the system gives no details of. Placeholder is like 21 %.",
-      "en": "another {percent}: system and short-lived ones",
-      "de": "weitere {percent}: System und Kurzläufer"
+      "en": "{percent} without a name: system or ended",
+      "de": "{percent} ohne Namen: System oder beendet"
     },
     {
       "key": "monitor.unlisted_cpu_elsewhere",
       "context": "Beside the number of processes on Linux and Windows: share of the processor no listed process accounts for. Placeholder is like 21 %.",
-      "en": "another {percent} not accounted for by any process",
-      "de": "weitere {percent} ohne zugehörigen Prozess"
+      "en": "{percent} without a name: not part of any listed process",
+      "de": "{percent} ohne Namen: gehört zu keinem Prozess der Liste"
     },
     {
       "key": "monitor.unlisted_share",
       "context": "Share of the processor inside monitor.unlisted_cpu, named when the written rate follows it. Placeholder is like 8 %.",
       "en": "{percent} CPU",
       "de": "{percent} CPU"
+    },
+    {
+      "key": "monitor.unlisted_copy",
+      "context": "Beside the number of processes while a copy between drives is recognised: the written rate no listed program accounts for matches the copy. {rate} is like 90 MB/s.",
+      "en": "{rate} writing: probably the copy",
+      "de": "{rate} Schreiben: wohl die Kopie"
     },
     {
       "key": "monitor.unlisted_written",

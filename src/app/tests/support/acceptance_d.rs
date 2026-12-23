@@ -456,6 +456,7 @@ fn drive(
         is_system_volume: false,
         read_only: false,
         device: name.to_owned(),
+        busy: None,
     }
 }
 
