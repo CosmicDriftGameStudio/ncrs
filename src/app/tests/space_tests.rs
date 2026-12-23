@@ -203,17 +203,72 @@ async fn own_files_go_to_the_trash_and_come_back_without_hermes() {
 
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
-    drop(app.space_trashed(run.gone.clone(), None, None, None, false));
-    assert_eq!(app.last_own_trash, paths);
-    drop(app.space_trashed(run.gone.clone(), None, None, None, true));
-    assert!(app.last_own_trash.is_empty(), "an emptied run has no undo");
     drop(app.space_trashed(run.gone, None, None, None, false));
+    assert_eq!(app.last_own_trash, paths);
 
     assert_eq!(
         ncrs_filing::execute::restore_own_items(&trash, &app.last_own_trash),
         Ok(2)
     );
     assert!(paths.iter().all(|path| path.exists()));
+}
+
+/// Trashes one file in each of two folders, as the two trash runs of one delete do.
+fn two_trash_runs(work: &Path, trash: &FolderTrash) -> [Vec<PathBuf>; 2] {
+    ["Downloads/a.txt", "code/b.txt"].map(|name| {
+        let path = work.join(name);
+        let folder = path.parent().unwrap().to_path_buf();
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(&path, "x").unwrap();
+        let items = [own_item(&path)];
+        ncrs_filing::execute::trash_own_items(None, "Cleared", &folder, &items, trash, false).gone
+    })
+}
+
+async fn run_undo(app: &mut App) {
+    use iced_test::futures::futures::StreamExt as _;
+    let mut stream = iced_test::runtime::task::into_stream(app.undo_own_trash()).unwrap();
+    while stream.next().await.is_some() {}
+}
+
+#[tokio::test]
+async fn one_undo_brings_back_both_folders_of_a_delete() {
+    let work = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let trash = Arc::new(FolderTrash {
+        folder: bin.path().to_path_buf(),
+        entries: std::sync::Mutex::default(),
+    });
+    let [first, second] = two_trash_runs(work.path(), &trash);
+    let both = [first.clone(), second.clone()].concat();
+    assert!(both.iter().all(|path| !path.exists()));
+    let mut app = App::with_fixed_panels();
+    app.trash = trash;
+
+    drop(app.space_trashed(first, None, None, None, false));
+    drop(app.space_trashed(second, None, None, None, false));
+    run_undo(&mut app).await;
+
+    assert!(both.iter().all(|path| path.exists()));
+}
+
+#[tokio::test]
+async fn an_empty_second_answer_keeps_the_first_run_undoable() {
+    let work = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let trash = Arc::new(FolderTrash {
+        folder: bin.path().to_path_buf(),
+        entries: std::sync::Mutex::default(),
+    });
+    let [first, _] = two_trash_runs(work.path(), &trash);
+    let mut app = App::with_fixed_panels();
+    app.trash = trash;
+
+    drop(app.space_trashed(first.clone(), None, None, None, false));
+    drop(app.space_trashed(Vec::new(), None, None, None, false));
+    run_undo(&mut app).await;
+
+    assert!(first.iter().all(|path| path.exists()));
 }
 
 #[tokio::test]
@@ -236,34 +291,31 @@ async fn a_folder_that_changed_inside_is_not_trashed_by_the_pane() {
 }
 
 #[tokio::test]
-async fn the_undo_stays_offered_with_the_pane_closed_until_it_is_used_or_the_run_emptied_the_trash()
-{
+async fn the_undo_stays_offered_until_it_is_used_and_an_emptied_run_offers_none() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
     assert!(!app.space_ctx().can_undo_trash);
     let paths = vec![PathBuf::from("/tmp/a.txt")];
-    drop(app.space_trashed(paths.clone(), None, None, None, false));
-    assert!(app.space_ctx().can_undo_trash);
     drop(app.space_trashed(paths.clone(), None, None, None, true));
     assert!(
         !app.space_ctx().can_undo_trash,
         "an emptied run has no undo"
     );
     drop(app.space_trashed(paths, None, None, None, false));
+    assert!(app.space_ctx().can_undo_trash);
     drop(app.undo_own_trash());
     assert!(!app.space_ctx().can_undo_trash);
 }
 
 #[tokio::test]
-async fn the_undo_command_takes_back_the_pane_run_only_where_a_decide_pane_is_shown() {
+async fn the_undo_command_takes_back_the_space_tabs_run_with_and_without_a_decide_pane() {
     let mut app = App::with_fixed_panels();
     drop(app.update(Message::OpenSpace));
+    assert!(!app.space_decide_open(), "nothing to take back");
     drop(app.space_trashed(vec![PathBuf::from("/tmp/a.txt")], None, None, None, false));
     drop(app.run_command(KeyAction::RestoreLastDeletion));
-    assert!(
-        !app.last_own_trash.is_empty(),
-        "no pane open: the command is the panel restore"
-    );
+    assert!(app.last_own_trash.is_empty(), "undone from the list");
+    drop(app.space_trashed(vec![PathBuf::from("/tmp/a.txt")], None, None, None, false));
     let run = app.space.as_ref().unwrap().scan_run();
     let download = ncrs_space::Entry {
         path: app.home.join("Downloads/Setup.dmg"),
@@ -358,4 +410,16 @@ async fn quit_stops_the_measure_of_the_space_tab() {
     drop(app.update(Message::Quit));
 
     assert!(stop.load(std::sync::atomic::Ordering::Relaxed));
+}
+
+#[tokio::test]
+async fn a_delete_in_the_space_tab_shows_the_license_notice_when_the_trial_is_over() {
+    let mut app = App::with_fixed_panels();
+    app.store.set_entitlement(ncrs_store::Entitlement::Expired);
+    drop(app.update(Message::OpenSpace));
+    assert!(!app.space_ctx().changes_allowed);
+
+    drop(app.run_space_action(ncrs_space_view::Action::RefusedLocked));
+
+    assert!(app.store.locked_dialog().is_some());
 }

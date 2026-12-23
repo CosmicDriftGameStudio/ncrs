@@ -136,6 +136,8 @@ pub struct ResultState {
     pub unknown: UnknownUse,
     pub free_before: u64,
     pub free_after: Option<u64>,
+    /// Every row of the safe group went, not only the ticked ones.
+    pub all_safe_gone: bool,
     /// This run as the log file has it, with the time of every row, once read.
     pub log_run: Option<LoggedRun>,
 }

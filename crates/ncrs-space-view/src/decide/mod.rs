@@ -129,7 +129,11 @@ pub enum DecideMessage {
     Undo,
     ToggleEmptyTrash,
     /// The app put these files in the trash.
-    Trashed(Vec<PathBuf>),
+    Trashed {
+        paths: Vec<PathBuf>,
+        /// The trash was emptied of them: the space is free now.
+        emptied: bool,
+    },
     /// The app brought the last trash run back: this many files.
     Undone(usize),
 }
@@ -150,7 +154,6 @@ pub struct DecideState {
     /// The row of the overview under the keys.
     pub side_cursor: PathBuf,
     pub empty_after: bool,
-    pub emptying: bool,
     /// A trash run is under way: a second press waits for its answer.
     pub trashing: bool,
     pub notice: Option<DecideNotice>,
@@ -171,7 +174,6 @@ impl DecideState {
             area: DecideArea::default(),
             bar_has_keys: false,
             empty_after: false,
-            emptying: false,
             trashing: false,
             notice: None,
         }

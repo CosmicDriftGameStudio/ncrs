@@ -304,10 +304,10 @@ pub struct App {
     space_last_scan: Option<Arc<ncrs_space::Scan>>,
     /// How far the delete run of the tab has come, for the status bar.
     space_progress: Option<fs::transfer::Tick>,
-    /// What the last trash run of the Platz tab moved, for its undo.
+    /// What the last delete of the Platz tab moved to the trash, for its undo.
     last_own_trash: Vec<PathBuf>,
-    /// The journal batch of that run, when the index was open: its undo.
-    last_own_batch: Option<ncrs_index::BatchId>,
+    /// The journal batches of that delete, when the index was open: its undo.
+    last_own_batch: Vec<ncrs_index::BatchId>,
     /// The drive is nearly full: the hint in the status bar.
     space_hint: Option<ncrs_monitor::DiskHint>,
     /// The drive of the home folder as last measured, whether or not it is nearly full.

@@ -305,6 +305,7 @@ fn the_words_of_a_skipped_row_are_read_back_into_a_skip() {
             started: now,
             finished: now,
             rows: Vec::new(),
+            branch_kept: Vec::new(),
         };
         log.rows.push(ncrs_space::LogRow {
             path: "/x".into(),
@@ -343,6 +344,7 @@ fn each_row_is_written_and_read_back_with_its_own_time() {
         started,
         finished: started + Duration::from_secs(40),
         rows: vec![row_at("/a", 5), row_at("/b", 31)],
+        branch_kept: Vec::new(),
     };
     append_log(dir.path(), &log).unwrap();
     let file = std::fs::read_dir(dir.path())

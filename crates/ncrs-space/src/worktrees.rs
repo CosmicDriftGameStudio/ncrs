@@ -376,7 +376,11 @@ pub fn remove_worktrees_reporting(
         if stop.load(Ordering::Relaxed) {
             break;
         }
-        let (outcome, use_checked) = remove_one(worktree, probes, unknown, in_use, stop);
+        let (went, use_checked) = remove_one(worktree, probes, unknown, in_use, stop);
+        if went.as_ref().is_ok_and(|removed| removed.branch_kept) {
+            log.branch_kept.push(worktree.path.clone());
+        }
+        let outcome = went.map(|removed| removed.freed);
         let row = LogRow {
             path: worktree.path.clone(),
             size: worktree.size.bytes,
@@ -399,7 +403,7 @@ fn remove_one(
     unknown: UnknownUse,
     in_use: InUsePolicy,
     stop: &Arc<AtomicBool>,
-) -> (Result<u64, Skip>, bool) {
+) -> (Result<Removed, Skip>, bool) {
     let checked = check_subject(
         &Subject {
             path: &worktree.path,
@@ -418,7 +422,13 @@ fn remove_one(
     }
 }
 
-fn remove_merged(worktree: &WorktreeSpace, stop: &Arc<AtomicBool>) -> Result<u64, Skip> {
+/// A worktree whose folder went.
+struct Removed {
+    freed: u64,
+    branch_kept: bool,
+}
+
+fn remove_merged(worktree: &WorktreeSpace, stop: &Arc<AtomicBool>) -> Result<Removed, Skip> {
     let still_merged = merged_in(&worktree.repo, stop)
         .into_iter()
         .find(|candidate| candidate.path == worktree.path)
@@ -433,6 +443,10 @@ fn remove_merged(worktree: &WorktreeSpace, stop: &Arc<AtomicBool>) -> Result<u64
             ..CleanupPlan::default()
         })
         .map_err(|error| Skip::Failed(error.to_string()))?;
+    let branch_kept = report
+        .rows
+        .iter()
+        .any(|row| matches!(row.target, CleanupTarget::Branch(_)) && row.result.is_err());
     let row = report
         .rows
         .into_iter()
@@ -440,7 +454,10 @@ fn remove_merged(worktree: &WorktreeSpace, stop: &Arc<AtomicBool>) -> Result<u64
         .ok_or_else(|| Skip::Failed("git reported nothing".to_owned()))?;
     row.result
         .map_err(|error| Skip::Failed(error.to_string()))?;
-    Ok(worktree.size.bytes)
+    Ok(Removed {
+        freed: worktree.size.bytes,
+        branch_kept,
+    })
 }
 
 fn merged_in(repo: &Path, stop: &Arc<AtomicBool>) -> Vec<ncrs_git::CleanupWorktree> {

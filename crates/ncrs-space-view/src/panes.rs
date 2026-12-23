@@ -312,7 +312,9 @@ pub fn takes_the_keys_back(message: &Message) -> bool {
             | Message::RunFinished(_)
             | Message::LogRead(_)
             | Message::Decide(
-                DecideMessage::Loaded { .. } | DecideMessage::Trashed(_) | DecideMessage::Undone(_)
+                DecideMessage::Loaded { .. }
+                    | DecideMessage::Trashed { .. }
+                    | DecideMessage::Undone(_)
             )
     )
 }
