@@ -350,3 +350,42 @@ fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
     assert_eq!(dialog(&state).phase, Phase::Deleting);
     assert_eq!(state.actions.busy, Some(Operation::Branch));
 }
+
+#[test]
+fn a_dialog_with_a_field_the_picker_and_a_commit_field_take_text_a_question_does_not() {
+    let nothing = KeyContext::default;
+    let dialog = KeyContext {
+        dialog_open: true,
+        ..nothing()
+    };
+    for open in [
+        dialog,
+        KeyContext {
+            filter_focused: true,
+            ..nothing()
+        },
+        KeyContext {
+            picker_open: true,
+            ..nothing()
+        },
+        KeyContext {
+            commit_field: true,
+            ..nothing()
+        },
+    ] {
+        assert!(open.takes_text(), "{open:?}");
+    }
+    for closed in [
+        nothing(),
+        KeyContext {
+            question_open: true,
+            ..dialog
+        },
+        KeyContext {
+            cleanup_open: true,
+            ..dialog
+        },
+    ] {
+        assert!(!closed.takes_text(), "{closed:?}");
+    }
+}

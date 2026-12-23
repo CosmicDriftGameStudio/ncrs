@@ -25,6 +25,8 @@ pub struct KeyContext {
     /// The clean-up dialog is open: it has its own keys.
     pub cleanup_open: bool,
     pub picker_open: bool,
+    /// The title or the text of the commit has the keyboard.
+    pub commit_field: bool,
     /// The menu behind Pull or Push is open: it takes the arrows, Enter and its letters.
     pub sync_menu_open: bool,
     pub area: Area,
@@ -39,6 +41,15 @@ impl KeyContext {
             || self.picker_open
             || self.sync_menu_open
             || self.filter_focused)
+    }
+
+    /// Whether a text field may have the keyboard. A question and the
+    /// clean-up have none; every other dialog has one.
+    pub const fn takes_text(&self) -> bool {
+        self.filter_focused
+            || self.picker_open
+            || self.commit_field
+            || (self.dialog_open && !self.question_open && !self.cleanup_open)
     }
 }
 

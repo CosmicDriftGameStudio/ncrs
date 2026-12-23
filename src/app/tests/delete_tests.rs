@@ -331,3 +331,16 @@ async fn a_delete_inside_an_archive_forgets_the_earlier_trash_batch() {
     let _confirm = app.update(Message::Ops(OpsMessage::DeleteConfirm));
     assert!(app.ops.last_deletion.is_empty());
 }
+
+#[tokio::test]
+async fn deleting_with_the_trash_open_does_not_touch_the_panel_behind_it() {
+    let mut app = App::with_fixed_trash();
+    // The cursor starts on `..`, which is never acted on.
+    app.panels.left.selected = 1;
+    assert!(app.trash_has_keys());
+    assert!(!app.active_panel().action_entries().is_empty());
+    for permanent in [false, true] {
+        drop(app.update(Message::Delete { permanent }));
+        assert!(app.ops.delete_dialog.is_none());
+    }
+}

@@ -42,8 +42,10 @@ impl App {
         };
         let availability = if self.overlay_is_open() {
             Availability::Blocked
-        } else if let Some(of_page) = self.key_page().and_then(|page| page.menu_availability()) {
-            of_page
+        } else if let Some(page) = self.key_page() {
+            page.menu_availability()
+        } else if self.trash_has_keys() {
+            Availability::PageKeys
         } else if self.text_field_has_keys() {
             Availability::EditingText(scope)
         } else {

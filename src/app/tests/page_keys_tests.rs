@@ -19,6 +19,7 @@ mod page_keys_fixtures;
 const TABLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/app/tests/page_keys.txt");
 const WRITE_VARIABLE: &str = "NCRS_WRITE_KEY_TABLE";
 const NOTHING: &str = "nothing";
+const SEVERAL: &str = " MESSAGES: ";
 const CAPTURED: &str = "captured: ";
 const MENU_ENABLES: &str = "Mac menu enables";
 const TEXT_FIELD: &str = "text field has the keys";
@@ -147,7 +148,7 @@ fn outcome(messages: &[Message]) -> String {
         [one] => format!("{one:?}"),
         several => {
             let listed: Vec<String> = several.iter().map(|one| format!("{one:?}")).collect();
-            format!("{} MESSAGES: {}", several.len(), listed.join(" AND "))
+            format!("{}{SEVERAL}{}", several.len(), listed.join(" AND "))
         }
     }
 }
@@ -250,6 +251,10 @@ async fn every_key_does_on_every_page_what_the_table_says() {
         std::fs::write(TABLE, &now).unwrap();
         panic!("wrote {TABLE}: read its diff, then run again without {WRITE_VARIABLE}");
     }
+    assert!(
+        !now.contains(SEVERAL),
+        "one press is one message, on every page"
+    );
     let recorded = std::fs::read_to_string(TABLE).unwrap();
     let changed = difference(&recorded, &now);
     assert!(

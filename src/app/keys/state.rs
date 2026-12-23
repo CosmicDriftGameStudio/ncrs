@@ -7,36 +7,7 @@ impl App {
     /// there is no cell — the subscription creates it.
     pub(in crate::app) fn publish_key_state(&mut self) {
         let state = self.prompt_key_state();
-        // An overlay answers Escape itself.
-        let search_open = self.search_has_keys() && !self.overlay_is_open();
-        let job_running = state.job_running;
-        let line_drag = self.line_drag_given_up();
-        let hermes_dialog = if state.top_modal() == Some(Modal::HermesDialog) {
-            state.hermes_dialog
-        } else {
-            HermesDialogKeys::Closed
-        };
-        let mut input = self.input.lock();
-        input.line_drag = line_drag;
-        input.path_editing = state.path_editing;
-        input.command_line = state.command_line;
-        input.search_open = search_open;
-        input.job_running = job_running;
-        input.quick_open = state.quick_open;
-        input.command_palette = state.command_palette;
-        input.key_bindings = self
-            .settings
-            .key_bindings
-            .as_ref()
-            .is_some_and(|shortcuts| !shortcuts.is_recording());
-        input.theme_fetch = state.theme_fetch;
-        input.transfer_dialog = state.transfer_dialog;
-        input.permissions_dialog = state.permissions_dialog;
-        input.batch_rename_dialog = state.batch_rename_dialog;
-        input.hermes_dialog = hermes_dialog;
-        input.page = state.page;
-        input.page_covered = self.blocking_overlay_is_open();
-        drop(input);
+        self.publish_input_state(&state, &mut self.input.lock());
         // `get` rather than `get_or_init`: the cell is created by the
         // subscription, and `update` must not create it — a cell nothing reads
         // would just be a value nobody sees. Before the first `subscription()`
@@ -48,6 +19,32 @@ impl App {
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner()) = state;
         }
+    }
+
+    fn publish_input_state(&self, state: &PromptKeyState, input: &mut InputState) {
+        let top = state.top_modal();
+        let on_top = |modal: Modal| top == Some(modal);
+        input.line_drag = self.line_drag_given_up();
+        input.path_editing = state.path_editing;
+        input.command_line = state.command_line;
+        // An overlay answers Escape itself, and a page hides the search.
+        input.search_open = state.search && state.page.is_none() && !self.overlay_is_open();
+        input.trash_open = state.trash;
+        input.job_running = state.job_running;
+        input.quick_open = on_top(Modal::QuickOpen);
+        input.command_palette = on_top(Modal::CommandPalette);
+        input.key_bindings = on_top(Modal::KeyBindings) && !state.key_bindings_recording;
+        input.theme_fetch = on_top(Modal::ThemeFetch);
+        input.transfer_dialog = on_top(Modal::TransferDialog);
+        input.permissions_dialog = on_top(Modal::Permissions);
+        input.batch_rename_dialog = on_top(Modal::BatchRename);
+        input.hermes_dialog = if on_top(Modal::HermesDialog) {
+            state.hermes_dialog
+        } else {
+            HermesDialogKeys::Closed
+        };
+        input.page = state.page;
+        input.page_covered = self.blocking_overlay_is_open() || state.header_menu;
     }
 
     /// What gives up the drag of a line between two areas or columns, whichever tab has one.
@@ -112,6 +109,17 @@ impl App {
 
     /// The state the key routing needs, cheap to clone.
     pub(in crate::app) fn prompt_key_state(&self) -> PromptKeyState {
+        let state = self.open_key_state();
+        let mut input = InputState::default();
+        self.publish_input_state(&state, &mut input);
+        PromptKeyState {
+            escape_answered: input.answers_an_ignored_escape(),
+            ..state
+        }
+    }
+
+    /// What is open and has the keys.
+    fn open_key_state(&self) -> PromptKeyState {
         let job_running = self.jobs.is_busy() || self.panels.folder_size_run.is_some();
         let config_error = self.config_error.is_some();
         let volume_menu = self.panels.volume_menu.is_some();

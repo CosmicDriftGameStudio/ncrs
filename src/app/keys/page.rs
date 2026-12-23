@@ -187,9 +187,9 @@ impl KeyPage {
     pub(in crate::app) fn tab_goes_through_the_widgets(&self) -> bool {
         match self {
             Self::Settings(_) => true,
-            Self::Monitor(facts) => !(facts.filter || facts.dialog || facts.menu),
-            Self::Repos { text, menu } => !(*text || *menu),
-            Self::Viewer { .. }
+            Self::Monitor(_)
+            | Self::Repos { .. }
+            | Self::Viewer { .. }
             | Self::Notes { .. }
             | Self::Git { .. }
             | Self::Space(_)
@@ -245,9 +245,8 @@ impl KeyPage {
     pub fn menu_key(&self) -> Option<Message> {
         match self {
             Self::Settings(facts) => facts.tags_menu_key.then_some(Message::OpenTagsRowMenu),
-            Self::Monitor(facts) => {
-                (!facts.filter).then_some(Message::Monitor(MonitorMessage::MenuKey))
-            }
+            Self::Monitor(facts) => (!(facts.filter || facts.dialog))
+                .then_some(Message::Monitor(MonitorMessage::MenuKey)),
             Self::Viewer { .. } | Self::Filing(_) => None,
             Self::Notes { mode, searching } => (*mode == ncrs_notes::KeyMode::Tree && !searching)
                 .then_some(Message::Notes(ncrs_notes::Message::OpenMenuKey)),
@@ -266,60 +265,35 @@ impl KeyPage {
         }
     }
 
-    /// Whether [`Self::menu_key`] counts also while a field or a search of the panels behind the
-    /// page is still open.
-    pub fn menu_key_ignores_the_panels(&self) -> bool {
-        match self {
-            Self::Settings(_) => true,
-            Self::Monitor(_)
-            | Self::Viewer { .. }
-            | Self::Notes { .. }
-            | Self::Git { .. }
-            | Self::Repos { .. }
-            | Self::Space(_)
-            | Self::Mail(_)
-            | Self::Filing(_) => false,
-        }
-    }
-
-    /// Whether the page keeps a tap of Option from the panels also under a dialog.
-    pub fn stops_the_tap_under_a_dialog(&self) -> bool {
-        match self {
-            Self::Monitor(_) | Self::Viewer { .. } => true,
-            Self::Settings(_)
-            | Self::Notes { .. }
-            | Self::Git { .. }
-            | Self::Repos { .. }
-            | Self::Space(_)
-            | Self::Mail(_)
-            | Self::Filing(_) => false,
-        }
-    }
-
-    /// A text field of the page may have the focus.
-    pub(in crate::app) fn takes_text(&self) -> bool {
+    /// A text field of the page may have the focus. Where this says no and a field took Escape
+    /// all the same, the field has given up the keyboard and the page does not answer the key.
+    pub fn takes_text(&self) -> bool {
         match self {
             Self::Settings(_) | Self::Notes { .. } => true,
             Self::Monitor(facts) => facts.filter,
             Self::Repos { text, .. } => *text,
             Self::Space(mode) => mode.filter_focused,
             Self::Filing(facts) => facts.renaming,
-            Self::Viewer { .. } | Self::Git { .. } | Self::Mail(_) => false,
+            Self::Git { context, .. } => context.takes_text(),
+            Self::Mail(mode) => mode.compose_open,
+            Self::Viewer { .. } => false,
         }
     }
 
-    /// What the menu bar enables on the page; `None` where it is the same as over the panels.
+    /// What the menu bar enables on the page: nothing that would act on the panels behind it.
     #[cfg(any(target_os = "macos", test))]
-    pub(in crate::app) fn menu_availability(&self) -> Option<Availability> {
+    pub(in crate::app) fn menu_availability(&self) -> Availability {
         match self {
-            Self::Mail(mode) if mode.compose_open => Some(Availability::Form),
-            Self::Mail(_) | Self::Settings(_) | Self::Notes { .. } => Some(Availability::PageKeys),
-            Self::Monitor(_)
+            Self::Mail(mode) if mode.compose_open => Availability::Form,
+            Self::Mail(_)
+            | Self::Settings(_)
+            | Self::Notes { .. }
+            | Self::Monitor(_)
             | Self::Viewer { .. }
             | Self::Git { .. }
             | Self::Repos { .. }
             | Self::Space(_)
-            | Self::Filing(_) => None,
+            | Self::Filing(_) => Availability::PageKeys,
         }
     }
 }
