@@ -337,32 +337,17 @@ nothing <- Option tap, Shift+Up, Shift+Down, PageUp, Shift+PageUp, PageDown, Shi
 text field has the keys <- true
 
 == settings, reports, a report is edited
-CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
-FilingStatus(OpenQuestion) <- Cmd+Shift+d
-HermesPage(SavedQueries) <- Cmd+Shift+a
-HermesPage(Sorting) <- Cmd+Shift+b
-KeyBindings(Open) <- Cmd+k
-Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
-Monitor(Toggle) <- F12, Shift+F12
-OpenRepos <- Cmd+Shift+k
-Quit <- F10, Cmd+q, Cmd+Shift+q
+Mac menu enables <- quit
 SavedQueries(EnterKey) <- Enter, Shift+Enter
 SavedQueries(Save) <- Cmd+Enter
 SavedQueries(SpaceKey) <- Space, Shift+Space
+SavedQueries(StepFocus { back: false }) <- Tab
+SavedQueries(StepFocus { back: true }) <- Shift+Tab
 SavedQueries(StepHit(-1)) <- Up, Shift+Up
 SavedQueries(StepHit(1)) <- Down, Shift+Down
-Settings(FocusKey(CoarseLeft)) <- Shift+Left
-Settings(FocusKey(CoarseRight)) <- Shift+Right
-Settings(FocusKey(Escape)) <- Escape, Shift+Escape
-Settings(FocusKey(Home)) <- Home
-Settings(FocusKey(Left)) <- Left
-Settings(FocusKey(Right)) <- Right
-Settings(SpaceListKey(Add)) <- Cmd+n
-Settings(SpaceListKey(Remove)) <- Backspace
-TabInPage { backward: false } <- Tab
-TabInPage { backward: true } <- Shift+Tab
-captured: Settings(FocusKey(Escape)) <- Escape, Shift+Escape
-nothing <- Option tap, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Shift+Home, End, Shift+End, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+Settings(Close) <- Escape, Shift+Escape
+captured: Settings(Close) <- Escape, Shift+Escape
+nothing <- Option tap, Left, Shift+Left, Right, Shift+Right, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F10, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+q, Cmd+Shift+q, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- true
 
 == monitor, list

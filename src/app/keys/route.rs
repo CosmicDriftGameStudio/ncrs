@@ -152,7 +152,7 @@ fn modal_key(
             // The list of commands and the other pages' keys reach past the box.
             _ => bound_message(&prompt.keymap, &key, key_modifiers, scope).filter(is_page_spanning),
         },
-        Modal::Prompt => prompt_key(prompt, &key),
+        Modal::Prompt => prompt_key(prompt, &key, key_modifiers),
     }
 }
 
@@ -498,7 +498,7 @@ pub fn route_key(prompt: &PromptKeyState, key: Key, modifiers: Modifiers) -> Opt
 }
 
 /// The create-directory prompt takes every key: it types the name.
-fn prompt_key(prompt: &PromptKeyState, key: &Key) -> Option<Message> {
+fn prompt_key(prompt: &PromptKeyState, key: &Key, modifiers: Modifiers) -> Option<Message> {
     if prompt.busy {
         return None;
     }
@@ -513,12 +513,12 @@ fn prompt_key(prompt: &PromptKeyState, key: &Key) -> Option<Message> {
         }
         // No filtering: a directory name may contain anything but a path
         // separator, and `Prompt::validate` reports the rest.
-        Key::Character(c) => {
+        Key::Character(c) if !is_not_typed_by_text_field(key, modifiers) => {
             name.push_str(c);
             Some(Message::Ops(OpsMessage::PromptInput(name)))
         }
         // iced delivers the space bar as a named key, not as a character.
-        Key::Named(Named::Space) => {
+        Key::Named(Named::Space) if !is_not_typed_by_text_field(key, modifiers) => {
             name.push(' ');
             Some(Message::Ops(OpsMessage::PromptInput(name)))
         }
