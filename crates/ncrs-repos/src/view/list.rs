@@ -9,7 +9,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::column_grip::ColumnGrips;
 use ncrs_ui_kit::format::{date_text, fit_end, local_time, DateFormat};
 use ncrs_ui_kit::git_state::outcome_mark_inked;
-use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::page_text::page_line;
@@ -25,7 +25,7 @@ use crate::ctx::ViewCtx;
 use crate::message::{Message, Ui};
 use crate::panes::{Area, Layout};
 use crate::resize::{pane_of, shown_widths};
-use crate::rows::{name_of, Group, GroupKey, RepoStop, Row, RowKind};
+use crate::rows::{self, name_of, Group, GroupKey, RepoStop, Row, RowKind};
 use crate::state::State;
 use crate::summary::Reading;
 
@@ -220,20 +220,6 @@ fn group_view<'a>(
     body.into()
 }
 
-fn all_checked(state: &State) -> Check {
-    let groups = state.open_groups();
-    let shown = groups.iter().flat_map(|group| &group.rows);
-    let marks: Vec<bool> = shown
-        .filter(|row| row.kind == RowKind::Repo)
-        .map(|row| state.is_marked(&row.path))
-        .collect();
-    match (marks.contains(&true), marks.contains(&false)) {
-        (false, _) => Check::Off,
-        (true, false) => Check::On,
-        (true, true) => Check::Mixed,
-    }
-}
-
 /// Why the list is empty, and what brings the repositories back.
 fn empty_text(state: &State, lang: Language) -> String {
     let has_repos = !state.store().repos.is_empty();
@@ -262,7 +248,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         columns(state, ctx),
         ctx.lang,
         ctx.palette,
-        all_checked(state),
+        state.page.list().check(&rows::stops(&state.open_groups())),
         Some(Message::Page(PageMessage::AllTicked)),
         cleanable_title,
         Some(ColumnGrips {
@@ -273,7 +259,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     ))
     .padding(Padding::from([0.0, spacing::PAGE_INSET]));
     let groups = state.groups();
-    let stops = state.stops();
+    let stops = rows::stops(&groups);
     let cursor = state
         .page
         .list()

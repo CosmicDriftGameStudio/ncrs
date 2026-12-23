@@ -28,6 +28,8 @@ All notable changes to this project are documented here. The format follows
   commit message.
 - While the trash hides the file pane, no command reaches the hidden file, neither from
   the function bar nor from the command list.
+- The path field, a rename and the command line close when another page comes to the
+  front, so the first `Esc` and the arrow keys work there at once.
 - Git clean-up: the number of server branches includes those of worktrees.
 - Repos clean-up: undo brings deleted branches back after you closed the result,
   as the page says. Closing it used to lose them.

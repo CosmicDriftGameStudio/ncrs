@@ -191,6 +191,7 @@ impl App {
         let queued = self.start_next_waiting_job();
         let compare = self.follow_compare();
         self.follow_opened_pages(was_open);
+        let released = self.leave_covered_bar_fields();
         let repos = if repos_were_shown {
             Task::none()
         } else {
@@ -207,7 +208,21 @@ impl App {
         self.publish_key_state();
         #[cfg(target_os = "macos")]
         native_menu::sync(self.lang, &self.keymap, self.menu_state());
-        Task::batch([task, queued, compare, repos])
+        released.chain(Task::batch([task, queued, compare, repos]))
+    }
+
+    /// A dialog or another page that comes up while a line is being typed gets the keys, not the
+    /// field.
+    fn leave_covered_bar_fields(&mut self) -> Task<Message> {
+        let is_typing = self.command_line.is_focused()
+            || self.panels.path_field.is_some()
+            || self.panels.renaming_side().is_some();
+        if is_typing && (self.overlay_is_open() || self.shown_tab != ShownTab::Panels) {
+            self.leave_bar_fields();
+            release_focus()
+        } else {
+            Task::none()
+        }
     }
 
     fn update_message(&mut self, message: Message) -> Task<Message> {
@@ -256,15 +271,6 @@ impl App {
                 self.schedule_session_save()
             },
         ]);
-        // A dialog that opens while a line is being typed gets the keys, not the field.
-        let is_typing = self.command_line.is_focused()
-            || self.panels.path_field.is_some()
-            || self.panels.renaming_side().is_some();
-        if is_typing && self.command_line_is_blocked() {
-            self.leave_bar_fields();
-            self.publish_key_state();
-            return Task::batch([task, release_focus()]);
-        }
         // The text field keeps typing into the query until it is told to let
         // go, so leaving the search's panel releases it.
         if had_search_keys && !self.search_has_keys() {
