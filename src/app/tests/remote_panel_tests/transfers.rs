@@ -187,10 +187,7 @@ async fn a_name_taken_on_the_server_asks_and_overwrite_replaces_it() {
 
     let task = app.start_transfer(TransferKind::Copy);
     run(&mut app, task).await;
-    assert!(
-        app.ops.pending_conflict.is_some(),
-        "the conflict dialog is asked"
-    );
+    assert!(app.ops.conflict.is_some(), "the conflict dialog is asked");
     assert_eq!(
         std::fs::read_to_string(fixture.server.local("/home/tester/same.txt")).unwrap(),
         "old"
@@ -198,9 +195,9 @@ async fn a_name_taken_on_the_server_asks_and_overwrite_replaces_it() {
 
     settle(
         &mut app,
-        Message::from(ncrs_ops::OpsMessage::TransferConflict(
-            ConflictChoice::ThisOverwrite,
-        )),
+        Message::from(ncrs_ops::OpsMessage::TransferConflict(Some(
+            fs::transfer::OnConflict::Overwrite,
+        ))),
     )
     .await;
 
@@ -208,7 +205,7 @@ async fn a_name_taken_on_the_server_asks_and_overwrite_replaces_it() {
         std::fs::read_to_string(fixture.server.local("/home/tester/same.txt")).unwrap(),
         "new"
     );
-    assert!(app.ops.pending_conflict.is_none());
+    assert!(app.ops.conflict.is_none());
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -248,6 +245,10 @@ fn move_to_or_from_a_server_is_refused_in_the_transfer_dialog() {
     );
 }
 
+fn copy_dialog(sources: Vec<PathBuf>, target: PathBuf) -> TransferDialog {
+    TransferDialog::new(Transfer::new(TransferKind::Copy, sources, target))
+}
+
 #[test]
 fn an_sftp_text_that_is_no_address_is_refused_and_never_looked_up_on_the_disk() {
     let local = vec![std::env::temp_dir().join("ncrs-never-read.txt")];
@@ -257,7 +258,7 @@ fn an_sftp_text_that_is_no_address_is_refused_and_never_looked_up_on_the_disk() 
         "sftp:// u@h/x",
         "sftp://",
     ] {
-        let mut dialog = TransferDialog::new(1, TransferKind::Copy, local.clone(), url("/"));
+        let mut dialog = copy_dialog(local.clone(), url("/"));
         dialog.type_target(typed.to_owned());
         assert!(dialog.involves_server(), "{typed}: nothing is counted");
         assert_eq!(
@@ -266,7 +267,7 @@ fn an_sftp_text_that_is_no_address_is_refused_and_never_looked_up_on_the_disk() 
             "{typed}"
         );
     }
-    let mut dialog = TransferDialog::new(1, TransferKind::Copy, local.clone(), url("/"));
+    let mut dialog = copy_dialog(local.clone(), url("/"));
     dialog.type_target("sftp://tester@test.invalid/srv".to_owned());
     assert_eq!(
         transfer_dialog::validate(TransferKind::Copy, &local, &dialog.target_path()),
@@ -293,7 +294,7 @@ async fn confirming_a_bad_address_shows_the_refusal_and_starts_nothing() {
     .await;
 
     let dialog = app.ops.transfer_dialog.as_ref().unwrap();
-    assert_eq!(dialog.refusal(), Some(transfer_dialog::Refusal::BadAddress));
+    assert_eq!(dialog.refusal, Some(transfer_dialog::Refusal::BadAddress));
     assert!(app.ops.transfer.is_none());
 }
 
@@ -321,9 +322,8 @@ fn a_server_target_is_not_looked_up_on_the_disk() {
 fn the_target_typed_in_the_dialog_is_read_as_an_address_over_a_server() {
     let source = vec![std::env::temp_dir().join("a.txt")];
     let over_server = |typed: &str| {
-        let mut dialog =
-            TransferDialog::new(1, TransferKind::Copy, source.clone(), url("/home/tester"))
-                .with_remote_home(Some(HOME.to_owned()));
+        let mut dialog = copy_dialog(source.clone(), url("/home/tester"));
+        dialog.remote_home = Some(HOME.to_owned());
         dialog.type_target(typed.to_owned());
         dialog.target_path()
     };
@@ -335,7 +335,7 @@ fn the_target_typed_in_the_dialog_is_read_as_an_address_over_a_server() {
         over_server("sftp://tester@test.invalid:2222/x"),
         PathBuf::from("sftp://tester@test.invalid:2222/x")
     );
-    let mut local = TransferDialog::new(1, TransferKind::Copy, source, std::env::temp_dir());
+    let mut local = copy_dialog(source, std::env::temp_dir());
     local.type_target("sftp://tester@test.invalid/srv".to_owned());
     assert_eq!(local.target_path(), url("/srv"));
     assert!(local.involves_server());
@@ -353,13 +353,9 @@ async fn nothing_is_counted_on_a_server_before_the_copy() {
     let reported = reports(&mut app, Message::Transfer(TransferKind::Copy)).await;
 
     assert!(
-        !reported.iter().any(|message| matches!(
-            message,
-            Message::Ops(OpsMessage::TransferDialog(
-                TransferDialogMessage::Scanned { .. }
-                    | TransferDialogMessage::ConflictsCounted { .. }
-            ))
-        )),
+        !reported
+            .iter()
+            .any(|message| matches!(message, Message::Ops(OpsMessage::Then(_)))),
         "{reported:?}"
     );
     assert!(app.ops.transfer_dialog.as_ref().unwrap().counts_unknown());
@@ -385,7 +381,7 @@ async fn confirming_a_move_from_a_server_shows_the_refusal_and_keeps_the_dialog(
 
     let dialog = app.ops.transfer_dialog.as_ref().unwrap();
     assert_eq!(
-        dialog.refusal(),
+        dialog.refusal,
         Some(transfer_dialog::Refusal::MoveFromServer)
     );
     assert!(app.ops.transfer.is_none());

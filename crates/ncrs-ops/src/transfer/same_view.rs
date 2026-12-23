@@ -5,7 +5,7 @@ use iced::widget::column;
 use iced::Element;
 
 use ncrs_core::DateFormat;
-use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::kit::{self, FactsCell, FactsColumn, FactsRow};
 use ncrs_ui_kit::palette::Palette;
@@ -28,78 +28,60 @@ pub fn mark_text(mark: Mark, lang: Language) -> &'static str {
     })
 }
 
+fn date_text(facts: Facts, lang: Language) -> String {
+    format::time_in(facts.modified, DateFormat::Iso, lang)
+}
+
 /// Size and date of one side.
-pub fn facts_text(side: Option<Facts>, lang: Language) -> String {
+fn facts_text(side: Option<Facts>, lang: Language) -> String {
     let Some(facts) = side else {
         return String::new();
     };
-    let date = format::time_in(facts.modified, DateFormat::Iso, lang);
+    let date = date_text(facts, lang);
     match facts.size {
-        Some(bytes) => format!("{} · {}", format::size_shown(bytes, lang), date),
+        Some(bytes) => format!("{} · {date}", format::size_shown(bytes, lang)),
         None => date,
     }
 }
 
-/// The mark a name carries, and the ink it is drawn in: only "newer in the
-/// target" has the accent, the rest is quiet.
-fn mark_cell(mark: Option<Mark>, lang: Language, palette: &Palette) -> FactsCell {
-    match mark {
-        Some(found) => FactsCell::colored(
-            mark_text(found, lang),
-            kit::mark_ink(found == Mark::TargetNewer, palette),
-        ),
-        None => FactsCell::plain(""),
-    }
-}
-
-/// "Folder · 61 files".
-fn folder_text(files: usize, lang: Language) -> String {
-    fill_template(
-        lang.text(Msg::TransferSameFolder),
-        &[("{files}", &files.to_string())],
-    )
-}
-
-/// What the folders that meet have in common, with the accent when the target
-/// holds newer files.
-fn overlap_cell(same: &SameName, lang: Language, palette: &Palette) -> FactsCell {
-    match &same.overlap {
-        Some(found) => FactsCell::colored(
-            fill_template(
-                lang.text(Msg::TransferSameFolderOverlap),
-                &[
-                    ("{both}", &found.both.to_string()),
-                    ("{newer}", &found.target_newer.to_string()),
-                ],
-            ),
-            kit::mark_ink(found.target_newer > 0, palette),
-        ),
-        None => FactsCell::colored(
-            lang.text(Msg::TransferSameFolderUnknown),
-            kit::mark_ink(false, palette),
-        ),
-    }
-}
-
 /// The cells "new", "in the target" and the mark of one name that is taken.
+/// Only "newer in the target" has the accent, the rest is quiet.
 fn compare_cells(same: &SameName, lang: Language, palette: &Palette) -> [FactsCell; 3] {
-    if same.is_folder_pair() {
-        let files_of =
-            |side: Option<usize>| side.map_or_else(String::new, |n| folder_text(n, lang));
+    let marked = |text: String, newer| FactsCell::colored(text, kit::mark_ink(newer, palette));
+    let plain = |text: String| FactsCell::plain(text);
+    if !same.is_folder_pair() {
+        let mark = same.mark().map_or_else(
+            || plain(String::new()),
+            |found| {
+                marked(
+                    mark_text(found, lang).to_owned(),
+                    found == Mark::TargetNewer,
+                )
+            },
+        );
         return [
-            FactsCell::plain(files_of(
-                same.overlap.as_ref().map(|found| found.source_files),
-            )),
-            FactsCell::plain(files_of(
-                same.overlap.as_ref().map(|found| found.target_files),
-            )),
-            overlap_cell(same, lang, palette),
+            plain(facts_text(same.source, lang)),
+            plain(facts_text(same.target, lang)),
+            mark,
         ];
     }
+    let Some(found) = &same.overlap else {
+        let unknown = lang.text(Msg::TransferSameFolderUnknown).to_owned();
+        return [
+            plain(String::new()),
+            plain(String::new()),
+            marked(unknown, false),
+        ];
+    };
+    let folder = |files| plain(lang.fill(Msg::TransferSameFolder, &[("files", &files)]));
+    let shared = lang.fill(
+        Msg::TransferSameFolderOverlap,
+        &[("both", &found.both), ("newer", &found.target_newer)],
+    );
     [
-        FactsCell::plain(facts_text(same.source, lang)),
-        FactsCell::plain(facts_text(same.target, lang)),
-        mark_cell(same.mark(), lang, palette),
+        folder(found.source_files),
+        folder(found.target_files),
+        marked(shared, found.target_newer > 0),
     ]
 }
 
@@ -110,49 +92,42 @@ pub fn list_rows(
     lang: Language,
     palette: &Palette,
 ) -> Vec<FactsRow> {
-    let same_of = |name: &str| dialog.same_names().iter().find(|same| same.name == name);
-    let (taken, free): (Vec<_>, Vec<_>) = dialog
-        .names()
-        .take(super::LISTED_NAMES)
-        .enumerate()
-        .partition(|(_, name)| same_of(name).is_some());
-    let last_taken = taken.len().saturating_sub(1);
-    let has_free = !free.is_empty();
-    let row_of = |index: usize, name: String, rule_below: bool| {
-        let facts = dialog.source_facts(index);
-        let size = facts
-            .and_then(|side| side.size)
-            .map(|bytes| format::size_shown(bytes, lang))
-            .unwrap_or_default();
-        let date = facts.map_or_else(String::new, |side| {
-            format::time_in(side.modified, DateFormat::Iso, lang)
-        });
-        let in_target = match same_of(&name) {
-            Some(same) if same.is_folder_pair() => overlap_cell(same, lang, palette),
-            Some(same) => {
-                let [_, there, mark] = compare_cells(same, lang, palette);
-                let joined = format!("{}  {}", there.text, mark.text);
-                FactsCell::colored(joined, mark.color.unwrap_or(palette.dim_text))
+    let (mut rows, mut free) = (Vec::new(), Vec::new());
+    let facts = dialog
+        .source_facts
+        .iter()
+        .copied()
+        .chain(std::iter::repeat(None));
+    for (name, source) in dialog.names().take(super::LISTED_NAMES).zip(facts) {
+        let same = dialog.same_names.iter().find(|same| same.name == name);
+        let in_target = same.map(|found| {
+            let [_, there, mark] = compare_cells(found, lang, palette);
+            if found.is_folder_pair() {
+                return mark;
             }
-            None => FactsCell::plain(""),
-        };
-        FactsRow {
+            let joined = format!("{}  {}", there.text, mark.text);
+            FactsCell::colored(joined, mark.color.unwrap_or(palette.dim_text))
+        });
+        let size = source.and_then(|side| side.size);
+        let row = FactsRow {
             cells: vec![
                 FactsCell::cut(format::shown_name(&name)),
-                FactsCell::plain(size),
-                FactsCell::plain(date),
-                in_target,
+                FactsCell::plain(size.map_or_else(String::new, |n| format::size_shown(n, lang))),
+                FactsCell::plain(source.map_or_else(String::new, |side| date_text(side, lang))),
+                in_target.unwrap_or_else(|| FactsCell::plain("")),
             ],
-            rule_below,
+            rule_below: false,
+        };
+        if same.is_some() {
+            rows.push(row);
+        } else {
+            free.push(row);
         }
-    };
-    let mut rows = Vec::new();
-    for (place, (index, name)) in taken.into_iter().enumerate() {
-        rows.push(row_of(index, name, place == last_taken && has_free));
     }
-    for (index, name) in free {
-        rows.push(row_of(index, name, false));
+    if let Some(last_taken) = rows.last_mut() {
+        last_taken.rule_below = !free.is_empty();
     }
+    rows.append(&mut free);
     rows
 }
 
@@ -161,21 +136,20 @@ fn older_replacements(found: &[SameName], lang: Language) -> (usize, Vec<String>
     let mut count = 0;
     let mut named = Vec::new();
     for same in found {
-        let newer = match (&same.overlap, same.is_folder_pair()) {
-            (Some(overlap), true) => overlap.target_newer,
-            (_, false) => usize::from(same.mark() == Some(Mark::TargetNewer)),
-            (None, true) => 0,
+        let is_folder = same.is_folder_pair();
+        let newer = if is_folder {
+            same.overlap
+                .as_ref()
+                .map_or(0, |inside| inside.target_newer)
+        } else {
+            usize::from(same.mark() == Some(Mark::TargetNewer))
         };
-        if newer == 0 {
-            continue;
-        }
         count += newer;
-        if named.len() < NAMED_FILES {
-            named.push(if same.is_folder_pair() {
-                fill_template(
-                    lang.text(Msg::TransferReplaceOlderIn),
-                    &[("{count}", &newer.to_string()), ("{folder}", &same.name)],
-                )
+        if newer > 0 && named.len() < NAMED_FILES {
+            named.push(if is_folder {
+                let values: [(&str, &dyn std::fmt::Display); 2] =
+                    [("count", &newer), ("folder", &same.name)];
+                lang.fill(Msg::TransferReplaceOlderIn, &values)
             } else {
                 same.name.clone()
             });
@@ -196,46 +170,31 @@ pub fn same_names_box<'a>(
         FactsColumn::left(lang.text(Msg::TransferColTarget), 4),
         FactsColumn::left("", 4),
     ];
-    let rows = found
-        .iter()
-        .take(SHOWN_ROWS)
-        .map(|same| {
-            let [new, there, mark] = compare_cells(same, lang, palette);
-            FactsRow {
-                cells: vec![FactsCell::cut(same.name.clone()), new, there, mark],
-                rule_below: false,
-            }
-        })
-        .collect();
-    let mut content = column![
-        kit::paragraph(heading, palette),
-        kit::facts_table(&columns, rows, palette)
-    ]
-    .spacing(spacing::XS);
+    let rows = found.iter().take(SHOWN_ROWS).map(|same| {
+        let [new, there, mark] = compare_cells(same, lang, palette);
+        FactsRow {
+            cells: vec![FactsCell::cut(same.name.clone()), new, there, mark],
+            rule_below: false,
+        }
+    });
     let left_out = found.len().saturating_sub(SHOWN_ROWS);
-    if left_out > 0 {
-        content = content.push(kit::dim_line(
-            fill_template(
-                lang.text(Msg::TransferSameMore),
-                &[("{count}", &left_out.to_string())],
-            ),
-            palette,
-        ));
-    }
+    let more = (left_out > 0).then(|| lang.fill(Msg::TransferSameMore, &[("count", &left_out)]));
     let (count, named) = older_replacements(found, lang);
-    if count > 0 {
-        let which = named.join(", ");
-        content = content.push(kit::warning_line(
-            fill_template(
-                lang.text(Msg::TransferReplaceOlder),
-                &[("{count}", &count.to_string()), ("{which}", &which)],
-            ),
-            palette,
-        ));
-    }
-    content = content.push(kit::dim_line(
+    let older = (count > 0).then(|| {
+        let values: [(&str, &dyn std::fmt::Display); 2] =
+            [("count", &count), ("which", &named.join(", "))];
+        kit::warning_line(lang.fill(Msg::TransferReplaceOlder, &values), palette)
+    });
+    let content = column![
+        kit::paragraph(heading, palette),
+        kit::facts_table(&columns, rows.collect(), palette)
+    ]
+    .push(more.map(|line| kit::dim_line(line, palette)))
+    .push(older)
+    .push(kit::dim_line(
         lang.text(Msg::TransferLegend).to_owned(),
         palette,
-    ));
+    ))
+    .spacing(spacing::XS);
     kit::note_box_of(content, palette)
 }

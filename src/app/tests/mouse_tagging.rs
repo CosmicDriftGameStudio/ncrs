@@ -92,9 +92,9 @@ async fn dragging_a_row_onto_the_other_panel_asks_the_copy_question() {
     feed(&mut app, left_released());
 
     let dialog = app.ops.transfer_dialog.as_ref().expect("the dialog opens");
-    assert_eq!(dialog.kind(), TransferKind::Copy);
+    assert_eq!(dialog.job.kind, TransferKind::Copy);
     assert_eq!(dialog.target_path(), PathBuf::from("/right"));
-    assert_eq!(dialog.sources(), [PathBuf::from("/left/f1.txt")]);
+    assert_eq!(dialog.job.sources, [PathBuf::from("/left/f1.txt")]);
 }
 
 #[tokio::test]
@@ -108,7 +108,7 @@ async fn the_move_modifier_at_the_drop_asks_the_move_question() {
     feed(&mut app, left_released());
 
     let dialog = app.ops.transfer_dialog.as_ref().expect("the dialog opens");
-    assert_eq!(dialog.kind(), TransferKind::Move);
+    assert_eq!(dialog.job.kind, TransferKind::Move);
 }
 
 #[test]
@@ -343,8 +343,8 @@ async fn a_command_press_on_a_tagged_row_keeps_it_tagged_when_it_turns_into_a_dr
     feed(&mut app, left_released());
 
     let dialog = app.ops.transfer_dialog.as_ref().expect("the dialog opens");
-    assert!(dialog.sources().contains(&PathBuf::from("/left/f1.txt")));
-    assert_eq!(dialog.sources().len(), 2);
+    assert!(dialog.job.sources.contains(&PathBuf::from("/left/f1.txt")));
+    assert_eq!(dialog.job.sources.len(), 2);
 }
 
 #[test]

@@ -1,8 +1,9 @@
 use super::*;
 use crate::fs::archive::fixtures::{write_archive, Item};
 use crate::fs::archive::locate_in_archive;
+use crate::fs::transfer::OnConflict;
 use crate::messages::OpsMessage;
-use crate::transfer_dialog::{Policy, TransferDialogMessage};
+use crate::transfer_dialog::TransferDialogMessage;
 use iced::keyboard::key::Named;
 
 /// The names directly inside `inner` of `archive`, sorted, with sizes.
@@ -122,7 +123,7 @@ fn a_name_in_the_way_stops_ask_and_overwrite_replaces_it() {
 
     session.press(Key::Named(Named::F5));
     session.send(Message::Ops(OpsMessage::TransferDialog(
-        TransferDialogMessage::SetPolicy(Policy::Overwrite),
+        TransferDialogMessage::SetPolicy(OnConflict::Overwrite),
     )));
     session.press(Key::Named(Named::Enter));
     assert_eq!(listed(&archive, ""), [("alpha.txt".to_string(), 3)]);

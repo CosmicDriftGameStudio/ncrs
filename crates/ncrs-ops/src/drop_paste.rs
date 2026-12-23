@@ -1,7 +1,7 @@
 //! Files that come from outside the panels: dropped from another app, or
 //! pasted from the clipboard. And the prompts that ask for a name.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use iced::Task;
@@ -48,11 +48,11 @@ impl Ops {
 
     /// A dialog is open, so nothing may start a transfer into the active
     /// panel. A running job is no reason: the transfer waits behind it.
-    pub fn transfer_into_panel_is_blocked(&self, transfer_dialog_open: bool) -> bool {
+    pub fn transfer_into_panel_is_blocked(&self) -> bool {
         self.prompt.is_some()
-            || self.conflict_is_open()
+            || self.conflict.is_some()
             || self.delete_dialog.is_some()
-            || transfer_dialog_open
+            || self.transfer_dialog.is_some()
     }
 
     /// Asks for the name of the file a pasted picture or text becomes in the
@@ -70,72 +70,60 @@ impl Ops {
         self.open_prompt(Prompt::paste(parent, name), side)
     }
 
-    /// What the progress mask shows: how far, counted in rows when there are
-    /// several (the tick only knows the row it is in) and in the tick's items
-    /// when a single entry, maybe a whole folder, is the transfer.
+    /// What the progress mask shows while it is up.
     pub fn progress_mask(&self) -> Option<Progress<'_>> {
         self.running_progress()
             .filter(|_| self.transfer_mask_visible)
     }
 
-    /// How far the running transfer is, with the mask up or not: the status
-    /// bar tells it when the mask is closed.
+    /// How far the running transfer is, with the mask up or not: the status bar
+    /// tells it when the mask is closed. Counted in rows when there are several
+    /// (the tick only knows the row it is in) and in the tick's items when a
+    /// single entry, maybe a whole folder, is the transfer.
     pub fn running_progress(&self) -> Option<Progress<'_>> {
-        let tick_counts = || {
-            self.transfer_tick
-                .as_ref()
-                .map_or((0, 0), |tick| (tick.done, tick.total))
+        let tick = &self.meter.tick;
+        let mut shown = Progress {
+            title: Msg::JobCopy,
+            abort_hint: Msg::TransferProgressHint,
+            target: Path::new(""),
+            done: tick.done,
+            total: tick.total,
+            bytes_total: None,
+            meter: &self.meter,
+            decisions: None,
         };
-        let (title, target, (done, total)) = if let Some(transfer) = self.transfer.as_ref() {
-            let counts = if transfer.sources.len() > 1 {
-                (self.transfer_rows_done, transfer.sources.len())
-            } else {
-                tick_counts()
-            };
-            let title = match transfer.kind {
-                TransferKind::Copy => Msg::JobCopy,
-                TransferKind::Move => Msg::JobMove,
-            };
-            (title, transfer.target.as_path(), counts)
+        let mut all_bytes = Some(tick.bytes_total);
+        if let Some(transfer) = self.transfer.as_ref() {
+            if transfer.kind == TransferKind::Move {
+                shown.title = Msg::JobMove;
+            }
+            shown.target = &transfer.target;
+            shown.decisions = Some(&transfer.decisions);
+            if transfer.sources.len() > 1 {
+                (shown.done, shown.total) = (transfer.rows_done, transfer.sources.len());
+                all_bytes = None;
+            }
+            all_bytes = transfer.scan.map(|scan| scan.bytes).or(all_bytes);
         } else {
             let write = self.archive_write.as_ref()?;
-            let (title, target) = match &write.what {
-                ArchiveWriteKind::Pack { folder, .. } => (Msg::JobPack, folder.as_path()),
-                ArchiveWriteKind::CopyIn => (Msg::JobCopy, write.archive.as_path()),
-                ArchiveWriteKind::ExtractHere { .. } => (Msg::JobExtract, write.archive.as_path()),
+            shown.target = &write.archive;
+            shown.abort_hint = Msg::TransferProgressHintArchive;
+            match &write.what {
+                ArchiveWriteKind::Pack { folder, .. } => {
+                    (shown.title, shown.target) = (Msg::JobPack, folder);
+                }
+                ArchiveWriteKind::CopyIn => {}
+                ArchiveWriteKind::ExtractHere { .. } => {
+                    shown.title = Msg::JobExtract;
+                    shown.abort_hint = Msg::TransferProgressHint;
+                }
                 ArchiveWriteKind::Delete => return None,
-            };
-            (title, target, tick_counts())
-        };
-        let one_archive = self
-            .archive_write
-            .as_ref()
-            .is_some_and(|write| !matches!(write.what, ArchiveWriteKind::ExtractHere { .. }));
-        Some(Progress {
-            title,
-            abort_hint: if one_archive {
-                Msg::TransferProgressHintArchive
-            } else {
-                Msg::TransferProgressHint
-            },
-            target,
-            done,
-            total,
-            bytes_done: self.transfer_bytes_done(),
-            bytes_total: self.transfer_bytes_total(),
-            bytes_per_second: self.transfer_pace.and_then(|pace| pace.bytes_per_second()),
-            seconds_left: self.transfer_bytes_total().and_then(|all_bytes| {
-                let pace = self.transfer_pace?;
-                pace.seconds_left(all_bytes.saturating_sub(self.transfer_bytes_done()))
-            }),
-            current: self
-                .transfer_tick
-                .as_ref()
-                .and_then(|tick| tick.current.as_ref())
-                .map(|(name, _)| name.as_str()),
-            left_out: self.transfer_tick.as_ref().map_or(0, |tick| tick.left_out),
-            decisions: &self.decisions,
-        })
+            }
+        }
+        shown.bytes_total = all_bytes
+            .filter(|total| *total > 0)
+            .map(|total| total.max(self.meter.bytes_done()));
+        Some(shown)
     }
 }
 
@@ -161,7 +149,7 @@ mod progress_tests {
             ..Ops::default()
         };
 
-        ops.note_tick(
+        ops.meter.note(
             &ncrs_fs::transfer::Tick {
                 done: 1,
                 total: 4,
@@ -178,7 +166,7 @@ mod progress_tests {
         assert_eq!(shown.title, Msg::JobPack);
         assert_eq!(shown.abort_hint, Msg::TransferProgressHintArchive);
         assert_eq!((shown.done, shown.total), (1, 4));
-        assert_eq!(shown.bytes_done, 50);
+        assert_eq!(shown.meter.bytes_done(), 50);
         assert_eq!(shown.bytes_total, Some(200));
         assert!(ops.progress_mask_is_open());
     }

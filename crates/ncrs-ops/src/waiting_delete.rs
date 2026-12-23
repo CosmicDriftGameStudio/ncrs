@@ -6,10 +6,9 @@ use std::path::{Path, PathBuf};
 use ncrs_i18n::{fill_template, Msg};
 
 use crate::action::Action;
-use crate::checked_flow::off_the_ui_thread;
+use crate::background::background;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{idle, start_delete, Outcome};
-use crate::message::OpsMessage;
 use crate::queue::view::names;
 use crate::source_identity::{QueuedIdentities, SourceIdentity};
 use crate::state::{Deletion, Ops};
@@ -28,14 +27,16 @@ pub fn start_queued_delete(
         archive,
         identities: QueuedIdentities::known(Vec::new()),
     });
-    let task = off_the_ui_thread(
+    let task = background(
+        "queued delete",
         move || {
             once_read(identities, sources.len(), |known| {
                 unchanged_sources(&sources, known)
             })
         },
-        none_unchanged,
-        |unchanged| OpsMessage::QueuedDeleteChecked { unchanged },
+        move |state, unchanged, ctx| {
+            queued_delete_checked(state, &unchanged.unwrap_or(none_unchanged), ctx)
+        },
     );
     (task, Vec::new())
 }

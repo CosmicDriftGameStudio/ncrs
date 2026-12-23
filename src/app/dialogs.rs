@@ -166,12 +166,8 @@ impl App {
             || self.grant_dialog
         {
             2
-        } else if self.ops.conflict_is_open() {
-            if self.ops.conflict_context.keep_both_name.is_some() {
-                4
-            } else {
-                3
-            }
+        } else if let Some(conflict) = self.ops.conflict.as_ref() {
+            conflict.answers().len()
         } else if self.ops.progress_mask_is_open() {
             2
         } else {
@@ -302,20 +298,15 @@ impl App {
                 self.update_grant(GrantMessage::Later)
             };
         }
-        if self.ops.conflict_is_open() {
-            let choice = choice_of_focus(
-                self.dialog_focus,
-                self.ops.conflict_context.keep_both_name.is_some(),
-            );
-            return self.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, choice, ctx));
+        if let Some(conflict) = self.ops.conflict.as_ref() {
+            let answer = conflict.answers().get(self.dialog_focus).copied().flatten();
+            return self.update_ops(OpsMessage::TransferConflict(answer));
         }
         if self.ops.progress_mask_is_open() {
             return if self.dialog_focus == transfer_ui::ABORT_FOCUS {
                 self.abort_job()
             } else {
-                self.update_ops(OpsMessage::TransferDialog(
-                    TransferDialogMessage::Background,
-                ))
+                self.update_ops(OpsMessage::ShowProgress(false))
             };
         }
         Task::none()
@@ -396,7 +387,7 @@ impl App {
 
     pub(in crate::app) fn dialog_apart_from_hermes_is_open(&self) -> bool {
         self.ops.prompt.is_some()
-            || self.ops.conflict_is_open()
+            || self.ops.conflict.is_some()
             || self.ops.transfer_dialog.is_some()
             || self.ops.delete_dialog.is_some()
             || self.ops.open_file_dialog.is_some()
@@ -569,17 +560,5 @@ impl App {
         if !self.launch_or_report(&command, name) {
             self.about = None;
         }
-    }
-}
-
-/// The answer Enter gives for the button that has the focus.
-pub(in crate::app) fn choice_of_focus(focus: usize, keep_both: bool) -> ConflictChoice {
-    match (focus, keep_both) {
-        (conflict::KEEP_FOCUS, _) => ConflictChoice::ThisKeep,
-        (conflict::KEEP_BOTH_FOCUS, true) => ConflictChoice::ThisKeepBoth,
-        (conflict::OVERWRITE_AFTER_BOTH_FOCUS, true) | (conflict::OVERWRITE_FOCUS, false) => {
-            ConflictChoice::ThisOverwrite
-        }
-        _ => ConflictChoice::Cancel,
     }
 }

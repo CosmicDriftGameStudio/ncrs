@@ -324,15 +324,12 @@ impl App {
             label: self.lang.text(running.kind.label()),
             done,
             total,
-            fraction: file_progress
-                .as_ref()
-                .map(ncrs_ops::transfer::view::fraction_done),
+            fraction: file_progress.as_ref().map(|shown| shown.fraction_done()),
             waiting: self.jobs.waiting() + self.ops.waiting.len(),
             // Escape belongs to the prompt while one is open, so the hint is
             // only true when nothing else is claiming the key.
-            abortable: self.ops.prompt.is_none() && !self.ops.conflict_is_open(),
-            detail: file_progress
-                .and_then(|shown| ncrs_ops::transfer::view::status_detail(&shown, self.lang)),
+            abortable: self.ops.prompt.is_none() && self.ops.conflict.is_none(),
+            detail: file_progress.and_then(|shown| shown.status_detail(self.lang)),
         })
     }
 
@@ -347,9 +344,7 @@ impl App {
         self.ops
             .running_progress()
             .is_some()
-            .then_some(Message::Ops(OpsMessage::TransferDialog(
-                TransferDialogMessage::ShowProgress,
-            )))
+            .then_some(Message::Ops(OpsMessage::ShowProgress(true)))
     }
 
     /// "Firma: Passwort abgelehnt": the first mail account that is out of

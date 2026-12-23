@@ -49,9 +49,7 @@ impl KeyActionMessage for KeyAction {
             Self::TagAll => Message::Panel(PanelMessage::TagAll),
             Self::ClearTags => Message::Panel(PanelMessage::ClearTags),
             Self::AbortJob => Message::Ops(OpsMessage::AbortJob),
-            Self::ShowProgress => Message::Ops(OpsMessage::TransferDialog(
-                TransferDialogMessage::ShowProgress,
-            )),
+            Self::ShowProgress => Message::Ops(OpsMessage::ShowProgress(true)),
             Self::ShowQueue => Message::Ops(OpsMessage::Queue(ncrs_ops::QueueMessage::Open)),
             Self::TransferNextPolicy => Message::Ops(OpsMessage::TransferDialog(
                 TransferDialogMessage::NextPolicy,

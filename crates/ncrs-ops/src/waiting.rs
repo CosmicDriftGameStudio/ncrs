@@ -4,46 +4,28 @@
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 
-use ncrs_core::{PanelSide, TransferKind};
+use ncrs_core::PanelSide;
 use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::action::Action;
 use crate::archive_flow::{run_pack, PackRequest};
-use crate::checked_flow::off_the_ui_thread;
+use crate::background::background;
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, idle, Outcome};
-use crate::message::OpsMessage;
 use crate::prompt::{PackTargetCheck, PromptProblem};
 use crate::prompt_view::problem_text;
 use crate::queue::view::names;
 use crate::source_identity::QueuedIdentities;
 use crate::state::{Deletion, Ops};
-use crate::transfer::space::validate_with_space;
 use crate::transfer::view::refusal_message;
-use crate::transfer::{Policy, Refusal};
-use crate::transfer_flow::{ask_held_conflict, start_checked, TransferFacts};
-use crate::transfer_open::unreachable_server_text;
-
-/// A copy or move that was confirmed while something else ran.
-#[derive(Debug)]
-pub struct QueuedTransfer {
-    pub kind: TransferKind,
-    pub sources: Vec<PathBuf>,
-    pub target: PathBuf,
-    pub policy: Policy,
-    /// The folder of each source, by position; empty when all go into `target`.
-    pub targets: Vec<PathBuf>,
-    pub facts: TransferFacts,
-    /// The panel the sources came from.
-    pub source_side: PanelSide,
-    /// The folder a pasted file was written to; it lives as long as the copy.
-    pub staging: Option<tempfile::TempDir>,
-}
+use crate::transfer::{Refusal, Transfer, TransferDialog};
+use crate::transfer_flow::{ask_held_conflict, run_transfer};
+use crate::transfer_open::{check_target, unreachable_server_text};
 
 /// Everything a job needs to start later.
 #[derive(Debug)]
 pub enum Waiting {
-    Transfer(QueuedTransfer),
+    Transfer(Transfer),
     Pack(PackRequest),
     Extract {
         archives: Vec<PathBuf>,
@@ -132,7 +114,7 @@ pub fn pause_queue_after_failure(ops: &mut Ops, lang: Language, mut outcome: Out
 /// conflict is open, the previous start is still being checked or the queue
 /// is held after a failure.
 pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
-    if ops.held_conflict.is_some() {
+    if ops.held_conflict {
         return ask_held_conflict(ops);
     }
     if ops.waiting.is_empty() {
@@ -143,7 +125,7 @@ pub fn start_next_waiting(ops: &mut Ops, ctx: &FlowCtx<'_>) -> Outcome {
         || ops.starting.is_some()
         || ops.quit_dialog
         || ops.is_running(ctx)
-        || ops.conflict_is_open()
+        || ops.conflict.is_some()
     {
         return idle();
     }
@@ -176,10 +158,13 @@ fn check_pack_before_start(ops: &mut Ops, request: PackRequest) -> Outcome {
         request.skip_space,
     );
     ops.starting = Some(Waiting::Pack(request));
-    let task = off_the_ui_thread(
+    let task = background(
+        "queued pack",
         move || check.run(),
-        Err(PromptProblem::ArchiveFolderMissing),
-        |result| OpsMessage::QueuedPackChecked { result },
+        |state, done, ctx| {
+            let result = done.unwrap_or(Err(PromptProblem::ArchiveFolderMissing));
+            queued_pack_checked(state, result, ctx)
+        },
     );
     (task, Vec::new())
 }
@@ -225,107 +210,67 @@ pub fn without_clear_status((task, mut asked): Outcome) -> Outcome {
 
 /// Checks target and space again, off the UI thread: the disk may have changed
 /// while the job waited. [`queued_checked`] starts it.
-fn check_before_start(ops: &mut Ops, item: QueuedTransfer) -> Outcome {
-    let again = QueuedTransfer {
-        sources: item.sources.clone(),
-        target: item.target.clone(),
-        targets: item.targets.clone(),
-        staging: None,
-        ..item
-    };
-    ops.starting = Some(Waiting::Transfer(item));
-    let check = off_the_ui_thread(
+fn check_before_start(ops: &mut Ops, job: Transfer) -> Outcome {
+    let again = job.clone();
+    ops.starting = Some(Waiting::Transfer(job));
+    let check = background(
+        "queued transfer",
         move || check_queued(&again),
-        Err(Refusal::Unreadable),
-        |result| OpsMessage::QueuedChecked { result },
+        |state, result, ctx| queued_checked(state, result.unwrap_or(Err(Refusal::Unreadable)), ctx),
     );
     (check, Vec::new())
 }
 
-fn check_queued(item: &QueuedTransfer) -> Result<PathBuf, Refusal> {
+fn check_queued(job: &Transfer) -> Result<PathBuf, Refusal> {
     // The rows of a sync go to many folders; like a sync that starts at once
     // they are not counted against one of them.
-    if !item.targets.is_empty() {
-        return Ok(item.target.clone());
+    if !job.targets.is_empty() {
+        return Ok(job.target.clone());
     }
-    validate_with_space(
-        item.kind,
-        &item.sources,
-        &item.target,
-        item.policy,
-        item.facts.scan,
-        item.facts.skip_space,
-        &AtomicBool::new(false),
-    )
+    check_target(job, &AtomicBool::new(false))
 }
 
 /// The recheck of the job at the front is back: start it, or say why not.
-pub fn queued_checked(
-    ops: &mut Ops,
-    result: Result<PathBuf, Refusal>,
-    ctx: &FlowCtx<'_>,
-) -> Outcome {
-    let Some(Waiting::Transfer(item)) = ops.starting.take() else {
+fn queued_checked(ops: &mut Ops, result: Result<PathBuf, Refusal>, ctx: &FlowCtx<'_>) -> Outcome {
+    let Some(Waiting::Transfer(job)) = ops.starting.take() else {
         return idle();
     };
     let target = match result {
         Ok(target) => target,
-        Err(refusal) => return refuse_queued(ops, item, refusal, ctx),
+        Err(refusal) => return refuse_queued(ops, job, refusal, ctx),
     };
     if let Some(unreachable) = unreachable_server_text(ctx.remote, &target, ctx.lang) {
-        return refused_by_name(ops, &item, &unreachable, ctx);
+        return refused_by_name(ops, &job, &unreachable, ctx);
     }
-    without_clear_status(start_checked(
-        ops,
-        QueuedTransfer { target, ..item },
-        false,
-        ctx,
-    ))
+    without_clear_status(run_transfer(ops, Transfer { target, ..job }, false, ctx))
 }
 
 /// The need is an estimate, so a job without room goes back to the copy dialog,
 /// which shows the numbers and offers to start anyway. With another dialog up,
 /// or for any other reason, the job is dropped and named.
-fn refuse_queued(
-    ops: &mut Ops,
-    item: QueuedTransfer,
-    refusal: Refusal,
-    ctx: &FlowCtx<'_>,
-) -> Outcome {
-    let another_paste_waits = item.staging.is_some() && ops.staged_paste.is_some();
+fn refuse_queued(ops: &mut Ops, job: Transfer, refusal: Refusal, ctx: &FlowCtx<'_>) -> Outcome {
+    let another_paste_waits = job.staging.is_some() && ops.staged_paste.is_some();
     let can_ask = matches!(refusal, Refusal::NoSpace { .. })
         && !ops.dialog_is_open()
-        && !ops.conflict_is_open()
+        && ops.conflict.is_none()
         && !another_paste_waits;
     if !can_ask {
-        return refused_by_name(ops, &item, &refusal_message(refusal, ctx.lang), ctx);
-    }
-    if item.staging.is_some() {
-        ops.staged_paste = item.staging;
+        return refused_by_name(ops, &job, &refusal_message(refusal, ctx.lang), ctx);
     }
     ops.queue_mask = None;
-    let opened = ops
-        .show_transfer_dialog(item.kind, item.sources, item.target, (None, None))
-        .map(OpsMessage::TransferDialog);
-    if let Some(dialog) = ops.transfer_dialog.as_mut() {
-        // The policy first: setting it forgets a "not enough space".
-        dialog.set_policy(item.policy);
-        dialog.refuse(refusal);
-    }
+    let opened = ops.show_transfer_dialog(TransferDialog {
+        refusal: Some(refusal),
+        ..TransferDialog::new(Transfer { scan: None, ..job })
+    });
     pause_queue_after_failure(ops, ctx.lang, (opened, Vec::new()))
 }
 
 /// Several jobs may have waited, so the error says which one did not start.
-fn refused_by_name(
-    ops: &mut Ops,
-    item: &QueuedTransfer,
-    reason: &str,
-    ctx: &FlowCtx<'_>,
-) -> Outcome {
+fn refused_by_name(ops: &mut Ops, job: &Transfer, reason: &str, ctx: &FlowCtx<'_>) -> Outcome {
     let error = actions(vec![Action::ShowError(format!(
         "{} \u{2192} {}: {reason}",
-        names(&item.sources, ctx.lang),
-        item.target.display()
+        names(&job.sources, ctx.lang),
+        job.target.display()
     ))]);
     pause_queue_after_failure(ops, ctx.lang, error)
 }
@@ -338,19 +283,15 @@ mod tests {
     use crate::source_identity::SourceIdentity;
     use crate::state::{ArchiveWrite, ArchiveWriteKind};
     use crate::test_support::with_ctx;
+    use crate::transfer_flow::start_transfer;
     use crate::waiting_delete::{once_read, queued_delete_checked, unchanged_sources};
+    use ncrs_core::TransferKind;
+    use ncrs_fs::transfer::OnConflict;
+    use std::sync::Arc;
 
     fn queued_copy(from: &std::path::Path, to: &std::path::Path) -> Waiting {
-        Waiting::Transfer(QueuedTransfer {
-            kind: TransferKind::Copy,
-            sources: vec![from.to_owned()],
-            target: to.to_owned(),
-            policy: Policy::Ask,
-            targets: Vec::new(),
-            facts: TransferFacts::default(),
-            source_side: PanelSide::Left,
-            staging: None,
-        })
+        let sources = vec![from.to_owned()];
+        Waiting::Transfer(Transfer::new(TransferKind::Copy, sources, to.to_owned()))
     }
 
     fn running_archive_write() -> Option<ArchiveWrite> {
@@ -396,34 +337,29 @@ mod tests {
 
     #[test]
     fn a_conflict_is_asked_only_once_the_other_dialog_is_closed() {
-        let transfer = crate::state::Transfer {
-            kind: TransferKind::Copy,
-            sources: vec![PathBuf::from("/a/x.txt")],
-            target: PathBuf::from("/b"),
-            names: Vec::new(),
-            targets: Vec::new(),
-        };
+        let sources = vec![PathBuf::from("/a/x.txt")];
+        let transfer = Transfer::new(TransferKind::Copy, sources, PathBuf::from("/b"));
         let mut ops = Ops {
-            transfer: Some(transfer.clone()),
-            held_conflict: Some(crate::state::PendingConflict { transfer, index: 0 }),
+            transfer: Some(transfer),
+            held_conflict: true,
             quit_dialog: true,
             ..Ops::default()
         };
         let (_task, asked) = with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx));
         assert!(asked.is_empty(), "the focus of the open dialog stays");
-        assert!(!ops.conflict_is_open());
+        assert!(!ops.conflict.is_some());
         assert!(ops.has_work_left());
 
         ops.quit_dialog = false;
         drop(with_ctx(false, |ctx| start_next_waiting(&mut ops, ctx)));
-        assert!(ops.conflict_is_open());
-        assert!(ops.held_conflict.is_none());
+        assert!(ops.conflict.is_some());
+        assert!(!ops.held_conflict);
     }
 
     #[test]
     fn an_open_conflict_holds_the_queue() {
         let mut ops = Ops {
-            restore_conflict: Some(0),
+            conflict: Some(crate::conflict::Conflict::default()),
             ..Ops::default()
         };
         ops.waiting
@@ -473,9 +409,9 @@ mod tests {
             panic!("a copy");
         };
         let mut ops = Ops {
-            starting: Some(Waiting::Transfer(QueuedTransfer {
-                staging: Some(staging),
-                policy: Policy::Overwrite,
+            starting: Some(Waiting::Transfer(Transfer {
+                staging: Some(Arc::new(staging)),
+                on_conflict: OnConflict::Overwrite,
                 ..copy
             })),
             ..Ops::default()
@@ -485,10 +421,10 @@ mod tests {
 
         assert!(asked.is_empty());
         let dialog = ops.transfer_dialog.as_ref().unwrap();
-        assert_eq!(dialog.refusal(), Some(refusal));
+        assert_eq!(dialog.refusal, Some(refusal));
         assert_eq!(
-            dialog.policy(),
-            Policy::Overwrite,
+            dialog.job.on_conflict,
+            OnConflict::Overwrite,
             "the chosen answer to same names stays"
         );
         assert_eq!(dialog.target_path(), to.path());
@@ -554,39 +490,27 @@ mod tests {
             archive_write: running_archive_write(),
             ..Ops::default()
         };
-        let facts = TransferFacts {
+        let from = tempfile::tempdir().unwrap();
+        let to = tempfile::tempdir().unwrap();
+        let file = from.path().join("a.txt");
+        std::fs::write(&file, "a").unwrap();
+        let copy = Transfer {
             skip_space: true,
             // More than any disk has, so the check would refuse.
             scan: Some(crate::transfer::Scan {
                 bytes: u64::MAX,
                 ..crate::transfer::Scan::default()
             }),
-            ..TransferFacts::default()
+            ..Transfer::new(TransferKind::Copy, vec![file], to.path().to_owned())
         };
-        let from = tempfile::tempdir().unwrap();
-        let to = tempfile::tempdir().unwrap();
-        let file = from.path().join("a.txt");
-        std::fs::write(&file, "a").unwrap();
-        drop(with_ctx(false, |ctx| {
-            crate::transfer_flow::start_validated_transfer_with(
-                &mut ops,
-                TransferKind::Copy,
-                (vec![file], to.path().to_owned()),
-                Policy::Ask,
-                facts,
-                ctx,
-            )
-        }));
+        drop(with_ctx(false, |ctx| start_transfer(&mut ops, copy, ctx)));
         let Some(Waiting::Transfer(waiting)) = ops.waiting.pop_front() else {
             panic!("the copy waits");
         };
 
         check_queued(&waiting).unwrap();
-        let unconfirmed = QueuedTransfer {
-            facts: TransferFacts {
-                skip_space: false,
-                ..facts
-            },
+        let unconfirmed = Transfer {
+            skip_space: false,
             ..waiting
         };
         assert!(matches!(
@@ -932,16 +856,12 @@ mod tests {
             staged_paste: Some(staging),
             ..Ops::default()
         };
-        drop(with_ctx(false, |ctx| {
-            crate::transfer_flow::start_validated_transfer(
-                &mut ops,
-                TransferKind::Copy,
-                vec![staged.join("pasted.txt")],
-                PathBuf::from("/b"),
-                Policy::Ask,
-                ctx,
-            )
-        }));
+        let sources = vec![staged.join("pasted.txt")];
+        let copy = Transfer {
+            staging: ops.take_staging_of(&sources).map(Arc::new),
+            ..Transfer::new(TransferKind::Copy, sources, PathBuf::from("/b"))
+        };
+        drop(with_ctx(false, |ctx| start_transfer(&mut ops, copy, ctx)));
         assert_eq!(ops.waiting.len(), 1);
         assert!(staged.exists());
         // A second paste staging in between must not drop it.

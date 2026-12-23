@@ -1,4 +1,5 @@
 use crate::app::*;
+use crate::fs::transfer::OnConflict;
 use crate::fs::FileEntry;
 use std::ffi::OsString;
 
@@ -42,16 +43,11 @@ fn press(app: &App, key: Key, modifiers: Modifiers) -> Option<Message> {
 fn enter_presses_the_focused_button_and_escape_keeps() {
     let (mut app, _scratch) = app_with_conflict();
     // The conflict is pending, so the keys answer it rather than the panels.
-    app.ops.pending_conflict = Some(PendingConflict {
-        transfer: Transfer {
-            kind: TransferKind::Copy,
-            sources: vec![PathBuf::from("/left/a.txt")],
-            target: PathBuf::from("/right"),
-            names: Vec::new(),
-            targets: Vec::new(),
-        },
-        index: 0,
-    });
+    app.ask_about_for_test(Transfer::new(
+        TransferKind::Copy,
+        vec![PathBuf::from("/left/a.txt")],
+        PathBuf::from("/right"),
+    ));
 
     assert_eq!(
         press(&app, Key::Named(Named::Enter), Modifiers::default()),
@@ -60,9 +56,9 @@ fn enter_presses_the_focused_button_and_escape_keeps() {
     );
     assert_eq!(
         press(&app, Key::Named(Named::Escape), Modifiers::default()),
-        Some(Message::from(ncrs_ops::OpsMessage::TransferConflict(
-            ConflictChoice::ThisKeep
-        ))),
+        Some(Message::from(ncrs_ops::OpsMessage::TransferConflict(Some(
+            OnConflict::Skip
+        )))),
         "Escape does not answer the question"
     );
 }
@@ -71,16 +67,19 @@ fn enter_presses_the_focused_button_and_escape_keeps() {
 /// overwrite; the focused button decides what Enter answers.
 #[test]
 fn enter_on_the_focused_keep_button_keeps() {
-    use crate::app::dialogs::choice_of_focus;
+    use ncrs_ops::conflict::KEEP_FOCUS;
 
-    assert_eq!(
-        choice_of_focus(ncrs_ops::conflict::KEEP_FOCUS, false),
-        ConflictChoice::ThisKeep
-    );
-    assert_ne!(
-        choice_of_focus(ncrs_ops::conflict::KEEP_FOCUS, false),
-        ConflictChoice::ThisOverwrite
-    );
+    assert_eq!(answer_of(KEEP_FOCUS, false), Some(OnConflict::Skip));
+    assert_ne!(answer_of(KEEP_FOCUS, false), Some(OnConflict::Overwrite));
+}
+
+/// What Enter answers on the button at `focus`.
+fn answer_of(focus: usize, with_keep_both: bool) -> Option<OnConflict> {
+    let conflict = ncrs_ops::conflict::Conflict {
+        keep_both_name: with_keep_both.then(|| "a (2).txt".to_owned()),
+        ..Default::default()
+    };
+    conflict.answers()[focus]
 }
 
 /// With the dialog up, Escape must not stop the job instead: the app is
@@ -89,16 +88,11 @@ fn enter_on_the_focused_keep_button_keeps() {
 async fn escape_does_not_stop_the_job_while_the_dialog_is_up() {
     let (mut app, _scratch) = app_with_conflict();
     let _started = app.start_transfer(TransferKind::Copy);
-    app.ops.pending_conflict = Some(PendingConflict {
-        transfer: Transfer {
-            kind: TransferKind::Copy,
-            sources: vec![PathBuf::from("/left/a.txt")],
-            target: PathBuf::from("/right"),
-            names: Vec::new(),
-            targets: Vec::new(),
-        },
-        index: 0,
-    });
+    app.ask_about_for_test(Transfer::new(
+        TransferKind::Copy,
+        vec![PathBuf::from("/left/a.txt")],
+        PathBuf::from("/right"),
+    ));
 
     let message = press(&app, Key::Named(Named::Escape), Modifiers::default());
     assert!(
@@ -113,22 +107,14 @@ async fn escape_does_not_stop_the_job_while_the_dialog_is_up() {
 #[test]
 fn ctrl_c_cancels_the_operation_on_a_mac_and_does_nothing_elsewhere() {
     let (mut app, _scratch) = app_with_conflict();
-    app.ops.pending_conflict = Some(PendingConflict {
-        transfer: Transfer {
-            kind: TransferKind::Copy,
-            sources: vec![PathBuf::from("/left/a.txt")],
-            target: PathBuf::from("/right"),
-            names: Vec::new(),
-            targets: Vec::new(),
-        },
-        index: 0,
-    });
+    app.ask_about_for_test(Transfer::new(
+        TransferKind::Copy,
+        vec![PathBuf::from("/left/a.txt")],
+        PathBuf::from("/right"),
+    ));
 
-    let expected = cfg!(target_os = "macos").then(|| {
-        Message::from(ncrs_ops::OpsMessage::TransferConflict(
-            ConflictChoice::Cancel,
-        ))
-    });
+    let expected = cfg!(target_os = "macos")
+        .then(|| Message::from(ncrs_ops::OpsMessage::TransferConflict(None)));
     assert_eq!(
         press(&app, Key::Character("c".into()), Modifiers::CTRL),
         expected,
@@ -154,18 +140,14 @@ fn without_a_dialog_the_keys_are_unchanged() {
 
 #[test]
 fn the_focus_of_the_four_buttons_gives_the_answer_beside_it() {
-    use crate::app::dialogs::choice_of_focus;
     use ncrs_ops::conflict::{KEEP_BOTH_FOCUS, OVERWRITE_AFTER_BOTH_FOCUS, OVERWRITE_FOCUS};
+    assert_eq!(answer_of(KEEP_BOTH_FOCUS, true), Some(OnConflict::KeepBoth));
     assert_eq!(
-        choice_of_focus(KEEP_BOTH_FOCUS, true),
-        ConflictChoice::ThisKeepBoth
+        answer_of(OVERWRITE_AFTER_BOTH_FOCUS, true),
+        Some(OnConflict::Overwrite)
     );
     assert_eq!(
-        choice_of_focus(OVERWRITE_AFTER_BOTH_FOCUS, true),
-        ConflictChoice::ThisOverwrite
-    );
-    assert_eq!(
-        choice_of_focus(OVERWRITE_FOCUS, false),
-        ConflictChoice::ThisOverwrite
+        answer_of(OVERWRITE_FOCUS, false),
+        Some(OnConflict::Overwrite)
     );
 }

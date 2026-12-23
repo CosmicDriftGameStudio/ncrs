@@ -386,13 +386,17 @@ impl PackTargetCheck {
         if self.skip_space {
             return Ok(());
         }
+        let written = crate::transfer::Transfer {
+            sources: self.sources.clone(),
+            ..crate::transfer::Transfer::default()
+        };
         crate::transfer::space::check_space(
-            ncrs_core::TransferKind::Copy,
-            &self.sources,
+            &written,
             &target_folder,
-            crate::transfer::Policy::Ask,
-            None,
+            // What is packed is smaller than the files, by how much nobody knows.
+            &|_| None,
             free,
+            &|sources| crate::transfer::scan(sources, &std::sync::atomic::AtomicBool::new(false)),
         )
         .map_err(|refusal| match refusal {
             crate::transfer::Refusal::NoSpace {

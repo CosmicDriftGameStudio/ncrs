@@ -240,7 +240,7 @@ fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>
         .find(|closed| regex_fault(closed).is_none());
     if let Some(closed) = closed.filter(|_| fault.cause == RegexCause::UnclosedGroup) {
         let text = Msg::ConditionEditorRegexCloseGroupPreview;
-        preview.push(lang.fill(text, &[("{value}", &closed)]));
+        preview.push(lang.fill(text, &[("value", &closed)]));
         let close = lang.text(Msg::ConditionEditorRegexCloseGroup).to_owned();
         fixes.push((close, ConditionEdit::Value(at, closed).into()));
     }
@@ -248,17 +248,17 @@ fn regex_block(at: usize, value: &str, ui: Ui<'_>) -> Option<ErrorBlock<Message>
     let kind = lang.text(condition_kind_name(as_text));
     preview.push(lang.fill(
         Msg::ConditionEditorRegexAsTextPreview,
-        &[("{kind}", &kind), ("{value}", &value.trim())],
+        &[("kind", &kind), ("value", &value.trim())],
     ));
     fixes.push((
         lang.text(Msg::ConditionEditorRegexAsText).to_owned(),
         ConditionEdit::Kind(at, as_text).into(),
     ));
-    let cause = lang.fill(cause, &[("{at}", &(fault.column + 1))]);
+    let cause = lang.fill(cause, &[("at", &(fault.column + 1))]);
     Some(ErrorBlock {
         text: lang.fill(
             Msg::ConditionEditorProblemRegexCause,
-            &[("{cause}", &cause)],
+            &[("cause", &cause)],
         ),
         fixes,
         preview: Some(preview.join(" ")),

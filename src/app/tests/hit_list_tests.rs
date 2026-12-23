@@ -376,12 +376,9 @@ async fn equal_names_from_several_folders_are_numbered_in_the_transfer() {
     let sources = hits.files.clone();
     let target_path = target.path().to_path_buf();
     drop(hits.app.with_ops(|ops, ctx| {
-        ncrs_ops::begin_transfer(
+        ncrs_ops::start_transfer(
             ops,
-            TransferKind::Copy,
-            sources,
-            target_path,
-            Policy::Ask,
+            Transfer::new(TransferKind::Copy, sources, target_path),
             ctx,
         )
     }));
@@ -389,7 +386,7 @@ async fn equal_names_from_several_folders_are_numbered_in_the_transfer() {
     assert_eq!(transfer.name_in_target(0), None);
     assert_eq!(
         transfer.name_in_target(1),
-        Some(OsString::from("same (2).txt"))
+        Some(std::ffi::OsStr::new("same (2).txt"))
     );
 }
 
@@ -405,12 +402,9 @@ async fn f5_on_two_tagged_results_with_equal_names_numbers_the_second() {
     let target = tempfile::tempdir().unwrap();
     let target_path = target.path().to_path_buf();
     drop(hits.app.with_ops(|ops, ctx| {
-        ncrs_ops::begin_transfer(
+        ncrs_ops::start_transfer(
             ops,
-            TransferKind::Copy,
-            sources,
-            target_path,
-            Policy::Ask,
+            Transfer::new(TransferKind::Copy, sources, target_path),
             ctx,
         )
     }));
@@ -418,7 +412,7 @@ async fn f5_on_two_tagged_results_with_equal_names_numbers_the_second() {
     assert_eq!(transfer.name_in_target(0), None);
     assert_eq!(
         transfer.name_in_target(1),
-        Some(OsString::from("same (2).txt"))
+        Some(std::ffi::OsStr::new("same (2).txt"))
     );
 }
 
@@ -432,12 +426,9 @@ fn numbered_names_cannot_go_into_an_archive() {
     fs::archive::pack(&[first], &archive, &mut progress).unwrap();
     let sources = hits.files.clone();
     drop(hits.app.with_ops(|ops, ctx| {
-        ncrs_ops::start_validated_transfer(
+        ncrs_ops::start_transfer(
             ops,
-            TransferKind::Copy,
-            sources,
-            archive,
-            Policy::Ask,
+            Transfer::new(TransferKind::Copy, sources, archive),
             ctx,
         )
     }));

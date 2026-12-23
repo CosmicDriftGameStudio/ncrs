@@ -155,7 +155,7 @@ async fn a_name_with_a_separator_is_refused_and_nothing_is_written() {
     deliver(&mut case.app, Message::Ops(OpsMessage::PromptSubmit)).await;
 
     assert!(case.app.ops.prompt.as_ref().unwrap().error().is_some());
-    assert!(case.app.ops.paste_staging.is_none());
+    assert!(case.app.ops.staged_paste.is_none());
     assert_eq!(std::fs::read_dir(&case.target).unwrap().count(), 0);
 }
 
@@ -186,10 +186,7 @@ async fn a_taken_name_in_the_panel_asks_what_to_do() {
 
     deliver(&mut case.app, Message::Ops(OpsMessage::PromptSubmit)).await;
 
-    assert!(
-        case.app.ops.pending_conflict.is_some(),
-        "no conflict dialog"
-    );
+    assert!(case.app.ops.conflict.is_some(), "no conflict dialog");
 }
 
 #[tokio::test]
@@ -227,18 +224,20 @@ async fn an_empty_clipboard_says_so() {
 async fn a_paste_during_a_running_transfer_asks_for_its_name_and_leaves_the_transfer() {
     let mut case = pasting();
     case.app.read_clipboard = || Task::done(pasted_text());
-    let running = Transfer {
-        kind: TransferKind::Move,
-        sources: vec![PathBuf::from("/busy")],
-        target: PathBuf::from("/elsewhere"),
-        names: Vec::new(),
-        targets: Vec::new(),
-    };
-    case.app.ops.transfer = Some(running.clone());
+    let running = Transfer::new(
+        TransferKind::Move,
+        vec![PathBuf::from("/busy")],
+        PathBuf::from("/elsewhere"),
+    );
+    let before = format!("{running:?}");
+    case.app.ops.transfer = Some(running);
 
     deliver(&mut case.app, Message::Paste).await;
 
-    assert_eq!(case.app.ops.transfer.as_ref(), Some(&running));
+    assert_eq!(
+        format!("{:?}", case.app.ops.transfer.as_ref().unwrap()),
+        before
+    );
     assert!(case.app.ops.prompt.is_some());
 }
 

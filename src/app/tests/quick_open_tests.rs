@@ -123,23 +123,17 @@ fn enter_without_a_hit_does_nothing() {
 fn a_conflict_closes_it() {
     let mut app = App::with_fixed_panels();
     app.open_quick_open_for_test(&["a.txt"], "a");
-    let transfer = Transfer {
-        kind: TransferKind::Copy,
-        sources: vec![PathBuf::from("/left/a.txt")],
-        target: PathBuf::from("/right"),
-        names: Vec::new(),
-        targets: Vec::new(),
-    };
-    app.ops.transfer = Some(transfer);
-    drop(
-        app.update(Message::from(ncrs_ops::OpsMessage::TransferRowDone {
-            skipped: Vec::new(),
-            result: Err(RowFailure::Conflict("exists".to_string())),
-            index: 0,
-            generation: app.ops.generation,
-        })),
+    let transfer = Transfer::new(
+        TransferKind::Copy,
+        vec![PathBuf::from("/left/a.txt")],
+        PathBuf::from("/right"),
     );
-    assert!(app.ops.pending_conflict.is_some());
+    app.ops.transfer = Some(transfer);
+    drop(app.finish_row_for_test(
+        app.ops.generation,
+        Err(RowFailure::Conflict("exists".to_string())),
+    ));
+    assert!(app.ops.conflict.is_some());
     assert!(app.quick_open_for_test().is_none());
 }
 

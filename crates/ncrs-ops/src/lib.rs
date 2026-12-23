@@ -5,6 +5,7 @@ pub mod abort;
 pub mod action;
 pub mod archive_flow;
 mod archive_writes;
+pub mod background;
 pub mod batch_rename;
 pub mod checked_flow;
 pub mod clipboard_flow;
@@ -51,12 +52,11 @@ mod waiting_extract;
 
 pub use abort::abort_running;
 pub use action::{
-    Action, JobBuilder, ProgressJobBuilder, StartJob, StartProgressJob, TransferAction,
-    TrashAction, ViewOrigin,
+    Action, JobBuilder, ProgressJobBuilder, StartJob, StartProgressJob, TrashAction, ViewOrigin,
 };
 pub use archive_flow::{
-    abort_archive_write, archive_written, begin_copy_into_archive, start_archive_delete,
-    start_extract_here, start_pack, PackRequest,
+    abort_archive_write, archive_written, start_archive_delete, start_extract_here, start_pack,
+    PackRequest,
 };
 pub use batch_rename::flow::{
     abort_batch_rename, open_batch_rename, update_batch_rename, BatchRenameRequest,
@@ -73,14 +73,11 @@ pub use delete_flow::{
     DeleteRequest, Outcome,
 };
 pub use entry::update;
-pub use message::{
-    ConflictChoice, OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage,
-};
+pub use message::{OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage};
 pub use open_file::{confirm_open_file, open_open_file_dialog};
 pub use open_flow::{
-    confirm_transfer, copy_external_files, open_pack_prompt, open_transfer_dialog, paste_content,
-    start_prompt_job, suggested_archive_name, update_transfer_dialog_flow, HitListFacts,
-    PanelFacts, SelectionFacts,
+    copy_external_files, open_pack_prompt, open_transfer_dialog, paste_content, start_prompt_job,
+    suggested_archive_name, HitListFacts, PanelFacts, SelectionFacts,
 };
 pub use permissions::{targets_of, PermissionTarget, PermissionsDialog};
 pub use permissions_flow::{
@@ -93,18 +90,14 @@ pub use restore_flow::{
     restore_row_done, resume_restore, start_restore,
 };
 pub use row_failure::RowFailure;
-pub use state::{
-    ArchiveWrite, ArchiveWriteKind, BatchRun, Deletion, Extracting, Ops, PendingConflict,
-    Restoration, Transfer,
-};
-pub use transfer::{Policy, Refusal, Scan, TransferDialog};
+pub use state::{ArchiveWrite, ArchiveWriteKind, BatchRun, Deletion, Extracting, Ops, Restoration};
+pub use transfer::{Refusal, Scan, Transfer, TransferDialog};
 pub use transfer_flow::{
-    answer_conflict, begin_transfer, child_path, end_transfer, refusal_text, start_rows_transfer,
-    start_validated_transfer, start_validated_transfer_with, transfer_row_done, TransferFacts,
+    answer_conflict, child_path, end_transfer, row_done, start_rows_transfer, start_transfer,
 };
-pub use transfer_open::{conflicts_task, scan_task, unreachable_server_text, ValidTransfer};
+pub use transfer_open::{unreachable_server_text, update_transfer_dialog};
 pub use trash::TrashView;
 pub use trash_flow::{menu_row as trash_menu_row, update_trash_flow};
-pub use update::{update_transfer_dialog, update_trash};
+pub use update::update_trash;
 pub use view_copy_flow::{end_extraction, start_view_copy, view_extracted};
 pub use waiting::{enqueue, start_next_waiting, Waiting};

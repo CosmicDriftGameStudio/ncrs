@@ -134,17 +134,12 @@ async fn after_action_the_file_is_already_there_when_the_attachment_is_copied() 
     use super::support::acceptance_c::{file_mail_app, RIGHT_FOLDER};
     let mut app = file_mail_app();
     downloads_and_a_file_of_the_same_name(&mut app);
-    app.ops.pending_conflict = Some(ncrs_ops::PendingConflict {
-        transfer: Transfer {
-            kind: TransferKind::Copy,
-            sources: vec![std::path::PathBuf::from(
-                "/home/test/Downloads/Abschlag_2026-12.pdf",
-            )],
-            target: std::path::PathBuf::from(RIGHT_FOLDER),
-            names: Vec::new(),
-            targets: Vec::new(),
-        },
-        index: 0,
-    });
+    app.ask_about_for_test(Transfer::new(
+        TransferKind::Copy,
+        vec![std::path::PathBuf::from(
+            "/home/test/Downloads/Abschlag_2026-12.pdf",
+        )],
+        std::path::PathBuf::from(RIGHT_FOLDER),
+    ));
     matches_board_snapshot(&app, "acceptance_c_after_action_exists");
 }

@@ -10,21 +10,6 @@ use tokio::sync::mpsc::UnboundedSender;
 
 use crate::message::OpsMessage;
 
-/// What the copy and move dialog asks of the app.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TransferAction {
-    /// The typed target changed: count its taken names again.
-    CountConflicts,
-    /// The dialog was closed without a transfer: give the keyboard focus back.
-    Closed,
-    /// Enter: check the target and start the transfer.
-    Confirm,
-    /// Close the progress mask; the job goes on.
-    HideProgress,
-    /// Open the progress mask again if a job runs.
-    ShowProgress,
-}
-
 /// What the trash view asks of the app.
 #[derive(Debug, Clone, PartialEq)]
 pub enum TrashAction {

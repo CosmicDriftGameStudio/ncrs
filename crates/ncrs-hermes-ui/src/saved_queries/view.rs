@@ -38,7 +38,7 @@ pub fn groups<'a>(page: &SavedQueries, ui: Ui<'_>) -> Vec<Group<'a, Message>> {
             Some(criteria_text(&query.spec, &page.kinds.catalog, lang)),
             page.hit_counts.get(&query.id).map(|&hits| {
                 let text = lang.one_or(hits, Msg::SavedQueriesHitsOne, Msg::SavedQueriesHitsOther);
-                lang.fill(text, &[("{count}", &format::grouped(hits as u64, lang))])
+                lang.fill(text, &[("count", &format::grouped(hits as u64, lang))])
             }),
             vec![
                 button(Msg::HermesPagesChange, Message::Edit(index)),
@@ -53,10 +53,10 @@ pub fn groups<'a>(page: &SavedQueries, ui: Ui<'_>) -> Vec<Group<'a, Message>> {
         Some(done) => Some(lang.fill(
             Msg::SavedQueriesExportedNote,
             &[
-                ("{copied}", &done.copied),
-                ("{existing}", &done.skipped_existing),
-                ("{missing}", &done.skipped_missing),
-                ("{csv}", &file_name(&done.csv_path)),
+                ("copied", &done.copied),
+                ("existing", &done.skipped_existing),
+                ("missing", &done.skipped_missing),
+                ("csv", &file_name(&done.csv_path)),
             ],
         )),
         None if !rows.is_empty() => None,
@@ -82,7 +82,7 @@ fn problem_text(page: &SavedQueries, lang: Language) -> Option<String> {
     Some(match page.shown.problem.as_ref()? {
         Problem::NameMissing => lang.text(Msg::SavedQueriesProblemName).to_owned(),
         Problem::Failed(detail) => {
-            lang.fill(Msg::SavedQueriesProblemFailed, &[("{detail}", detail)])
+            lang.fill(Msg::SavedQueriesProblemFailed, &[("detail", detail)])
         }
     })
 }
@@ -138,7 +138,7 @@ pub fn dialog<'a>(page: &SavedQueries, cx: &ViewCtx<'_>) -> Option<Element<'a, M
             let name = page.selected().map_or("", |query| query.name.as_str());
             let question = ui
                 .lang
-                .fill(Msg::SavedQueriesDeleteQuestion, &[("{name}", &name)]);
+                .fill(Msg::SavedQueriesDeleteQuestion, &[("name", &name)]);
             let delete = (!page.busy).then_some(Message::ConfirmDelete);
             (
                 Msg::SavedQueriesDeleteConfirm,
@@ -216,9 +216,9 @@ fn export_form<'a>(page: &SavedQueries, folder: &Path, ui: Ui<'_>) -> Element<'a
         ui.lang.fill(
             Msg::SavedQueriesExportCountOf,
             &[
-                ("{copies}", &copies),
-                ("{hits}", &hits),
-                ("{missing}", &missing),
+                ("copies", &copies),
+                ("hits", &hits),
+                ("missing", &missing),
             ],
         )
     };
@@ -320,7 +320,7 @@ fn result_rows<'a>(hits: &[QueryHit], ui: Ui<'_>) -> Vec<Element<'a, Message>> {
         let count = page_kit::count_with_note(
             missing.to_string(),
             ui.palette.error,
-            lang.fill(why, &[("{gone}", &gone), ("{away}", &away)]),
+            lang.fill(why, &[("gone", &gone), ("away", &away)]),
             lang.text(Msg::SavedQueriesStillCounted).to_owned(),
             ui.palette,
         );
@@ -366,7 +366,7 @@ fn hit_rows<'a>(page: &SavedQueries, home: &Path, ui: Ui<'_>) -> Vec<Element<'a,
         .collect();
     let left_out = page.listable().skip(VISIBLE_HITS).count();
     if left_out > 0 {
-        let more = lang.fill(Msg::SavedQueriesHitsMore, &[("{count}", &left_out)]);
+        let more = lang.fill(Msg::SavedQueriesHitsMore, &[("count", &left_out)]);
         rows.push(page_kit::hint(more, ui.palette));
     }
     rows
@@ -400,11 +400,11 @@ fn missing_place(hit: &QueryHit, home: &Path, lang: Language) -> (String, String
         if hit.is_on_absent_drive() {
             return folder;
         }
-        lang.fill(Msg::SavedQueriesHitLastPlace, &[("{folder}", &folder)])
+        lang.fill(Msg::SavedQueriesHitLastPlace, &[("folder", &folder)])
     });
     let seen = hit.missing_since.map(|since| {
         let day = format::iso_day_in(&since.date_naive().to_string(), lang);
-        lang.fill(Msg::SavedQueriesHitLastSeen, &[("{date}", &day)])
+        lang.fill(Msg::SavedQueriesHitLastSeen, &[("date", &day)])
     });
     (place.unwrap_or_default(), seen.unwrap_or_default())
 }
@@ -419,7 +419,7 @@ fn absent_drive_row<'a>(hits: &[QueryHit], ui: Ui<'_>) -> Option<Element<'a, Mes
     let drive = folders.by_ref().filter(is_name).nth(1);
     let drive = drive.map_or("".into(), |part| part.as_os_str().to_string_lossy());
     let text = Msg::SavedQueriesDriveStillCounts;
-    let sentence = ui.lang.fill(text, &[("{drive}", &drive)]);
+    let sentence = ui.lang.fill(text, &[("drive", &drive)]);
     Some(page_kit::hint(sentence, ui.palette))
 }
 
@@ -435,11 +435,11 @@ fn remove_missing_box<'a>(page: &SavedQueries, ui: Ui<'_>) -> Element<'a, Messag
         Msg::SavedQueriesGoneBoxTitleOne,
         Msg::SavedQueriesGoneBoxTitle,
     );
-    let title = lang.fill(lang.one_or(gone, one, other), &[("{count}", &gone)]);
+    let title = lang.fill(lang.one_or(gone, one, other), &[("count", &gone)]);
     let has_keys = page.shown.focus == EditFocus::Check;
     let pointer = if has_keys { "\u{25b8} " } else { "" };
     let counted = page.counted_gone().len();
-    let remove = lang.fill(Msg::SavedQueriesRemoveMissing, &[("{count}", &counted)]);
+    let remove = lang.fill(Msg::SavedQueriesRemoveMissing, &[("count", &counted)]);
     let tick_box = kit::labelled_checkbox(
         Check::from(page.shown.remove_missing),
         Some(Message::ToggleRemoveMissing),

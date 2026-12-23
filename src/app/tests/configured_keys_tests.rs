@@ -122,9 +122,7 @@ fn the_configured_abort_key_cancels_a_conflict() {
     };
     assert_eq!(
         route_key(&state, character("k"), Modifiers::CTRL),
-        Some(Message::from(ncrs_ops::OpsMessage::TransferConflict(
-            ConflictChoice::Cancel
-        )))
+        Some(Message::from(ncrs_ops::OpsMessage::TransferConflict(None)))
     );
     assert_eq!(route_key(&state, character("c"), Modifiers::CTRL), None);
 }
