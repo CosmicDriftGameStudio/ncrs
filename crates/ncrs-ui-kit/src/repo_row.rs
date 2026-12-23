@@ -432,7 +432,7 @@ pub fn repo_row<'a, M: Clone + 'a>(
                 font_size::SMALL,
             );
             let whole = shown == tag.name;
-            let chip = label_on_row(palette, item.cursor, item.checked, own, |ink| {
+            let chip = label_on_row(palette, item.cursor, item.checked, own, 0.0, |ink| {
                 container(text(shown).size(font_size::SMALL).wrapping(Wrapping::None))
                     .padding([0.0, spacing::XS])
                     .style(git::state_label(ink))
@@ -467,6 +467,7 @@ pub fn repo_row<'a, M: Clone + 'a>(
                 item.cursor,
                 item.checked,
                 own,
+                0.0,
                 |ink| standing_chip_within(standing, lang, ink, on_press.clone(), wanted, palette),
             ));
             room -= wanted + spacing::XS;
@@ -519,16 +520,19 @@ pub fn repo_row<'a, M: Clone + 'a>(
 }
 
 /// A label in a row of repositories, drawn in the ink it gets: on a marked row one that says
-/// something keeps its `own` color; a calm one, and all of the cursor row, take the ink of the row.
+/// something keeps its `own` color, on a ground `inset` wider at both ends; a calm one, and all of
+/// the cursor row, take the ink of the row.
 pub fn label_on_row<'a, M: 'a>(
     palette: &Palette,
     cursor: bool,
     marked: bool,
     own: Color,
+    inset: f32,
     draw: impl FnOnce(Color) -> Element<'a, M>,
 ) -> Element<'a, M> {
     if marked && !cursor && own != palette.dim_text {
         return container(draw(own))
+            .padding([0.0, inset])
             .style(git::label_ground(palette))
             .into();
     }

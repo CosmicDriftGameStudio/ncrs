@@ -104,11 +104,8 @@ fn result_cell<'a>(
         is_cursor,
         is_marked,
         own,
-        |ink| {
-            container(outcome_mark_inked(kind, ctx.lang, ink))
-                .padding([0.0, spacing::XS])
-                .into()
-        },
+        spacing::XS,
+        |ink| outcome_mark_inked(kind, ctx.lang, ink),
     ))
 }
 
