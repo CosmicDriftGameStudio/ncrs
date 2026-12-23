@@ -5,7 +5,7 @@ use iced::widget::{column, container, row, Space};
 use iced::{Length, Padding, Size};
 
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::drive_bar_line::{drive_line, DriveListLine};
+use ncrs_ui_kit::drive_bar_line::{drive_line, DriveBar, DriveListLine};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::meter::MeterLevel;
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
@@ -22,6 +22,9 @@ use crate::state::State;
 
 /// Narrower than this, the extra figures go and drives name one direction.
 const NARROW_BELOW: f32 = 480.0;
+/// Below these widths a drive row has no room for its rate beside a long, then beside any bar.
+const SHORT_DRIVE_BAR_BELOW: f32 = 620.0;
+const NO_DRIVE_BAR_BELOW: f32 = 520.0;
 /// Lower than this, the pressure graph goes.
 const SHORT_BELOW: f32 = 560.0;
 const GRAPH_MIN: f32 = 48.0;
@@ -33,6 +36,7 @@ struct Side<'a> {
     ctx: ViewCtx<'a>,
     narrow: bool,
     short: bool,
+    drive_bar: DriveBar,
 }
 
 impl<'a> Side<'a> {
@@ -195,10 +199,11 @@ impl<'a> Side<'a> {
     }
 
     fn drive(&self, position: usize, drive: &DriveLine) -> Page<'a> {
-        let transfer = if self.narrow {
-            &drive.transfer_short
+        // Beside a busy drive whose rate finds no room, "idle" alone would read as the odd one out.
+        let (transfer, transfer_short) = if self.narrow && drive.idle {
+            (String::new(), String::new())
         } else {
-            &drive.transfer
+            (drive.transfer.clone(), drive.transfer_short.clone())
         };
         drive_line(
             DriveListLine {
@@ -207,10 +212,11 @@ impl<'a> Side<'a> {
                 level: drive.level,
                 percent: drive.percent.clone(),
                 free: drive.free.clone(),
-                transfer: transfer.clone(),
+                transfer,
+                transfer_short,
                 idle: drive.idle,
                 on_cursor: self.state.drive_focus == Some(position),
-                narrow: self.narrow,
+                bar: self.drive_bar,
                 on_press: MonitorMessage::OpenDrive(drive.mount.clone()),
             },
             self.ctx.palette,
@@ -258,6 +264,11 @@ fn side<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Side<'a> {
         ctx,
         narrow: room.width < NARROW_BELOW,
         short: room.height < SHORT_BELOW,
+        drive_bar: match room.width {
+            width if width < NO_DRIVE_BAR_BELOW => DriveBar::Hidden,
+            width if width < SHORT_DRIVE_BAR_BELOW => DriveBar::Short,
+            _ => DriveBar::Long,
+        },
     }
 }
 

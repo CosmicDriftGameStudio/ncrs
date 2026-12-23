@@ -202,9 +202,9 @@ pub fn system_settings(settings: &SystemSettings) -> [Setting; 9] {
             ),
         ),
         setting("status_style", settings.status_style.name().into()),
-        setting("idle_interfaces", settings.idle_interfaces.name().into()),
         setting("system_volumes", settings.system_volumes.name().into()),
         setting("record_history", settings.record_history.name().into()),
+        setting("playful", settings.playful.name().into()),
     ]
 }
 

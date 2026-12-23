@@ -3,6 +3,7 @@
 //! knows where the numbers come from.
 
 mod action;
+mod commands;
 mod ctx;
 mod drives;
 mod ending;
@@ -31,6 +32,7 @@ mod view;
 mod wording;
 
 pub use action::Action;
+pub use commands::{commands, message_of_command};
 pub use ctx::{Ctx, ViewCtx};
 pub use drives::{DriveDepth, DriveProbe};
 pub use ending::{EndFailure, EndForce, Ended};

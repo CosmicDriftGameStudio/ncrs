@@ -1,6 +1,9 @@
 use ncrs_config::system_monitor::{StatusValue, SystemSettings};
 use ncrs_monitor::MonitorMessage;
 
+use ncrs_ops::transfer::pace::Pace;
+
+use super::about_tests::{app_with_launcher, calls};
 use super::settings_pages_tests::settle;
 use crate::app::*;
 use crate::config::from_text;
@@ -122,4 +125,40 @@ async fn the_filing_status_the_rules_and_the_saved_queries_open_from_the_page() 
         assert!(!app.monitor_shown(), "{letter}");
         assert_eq!(app.open_hermes_page(), Some(page), "{letter}");
     }
+}
+
+#[test]
+fn the_store_button_opens_the_systems_own_monitor() {
+    let (mut app, launcher) = app_with_launcher(|| None);
+    drop(app.update(toggle()));
+    drop(app.update(Message::Monitor(MonitorMessage::OpenActivityMonitor)));
+    let launched = format!("{:?}", calls(&launcher));
+    assert!(launched.contains("Activity Monitor.app"), "{launched}");
+}
+
+#[test]
+fn the_page_learns_how_fast_ncrs_itself_copies() {
+    let mut app = App::with_fixed_panels();
+    assert_eq!(app.monitor_ctx().own_copy_rate, None);
+    let now = std::time::Instant::now();
+    let mut pace = Pace::start(now - std::time::Duration::from_secs(5));
+    pace.observe(500_000_000, now);
+    app.ops.transfer_pace = Some(pace);
+    assert_eq!(app.monitor_ctx().own_copy_rate, Some(100_000_000));
+}
+
+#[test]
+fn the_command_list_offers_the_keys_of_the_page() {
+    let mut app = App::with_fixed_panels();
+    drop(app.update(toggle()));
+    let labels: Vec<String> = app
+        .command_palette_git_commands()
+        .into_iter()
+        .map(|entry| entry.label)
+        .collect();
+    assert_eq!(
+        labels.len(),
+        ncrs_monitor::commands(app.lang).len(),
+        "{labels:?}"
+    );
 }

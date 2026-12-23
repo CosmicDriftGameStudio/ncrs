@@ -11761,12 +11761,6 @@
       "de": "Statusleiste zeigt"
     },
     {
-      "key": "settings.row_system_idle_interfaces",
-      "context": "Label of the row that sets whether network interfaces without traffic are listed on the Monitor page, on the settings tab.",
-      "en": "Network interfaces without traffic",
-      "de": "Netzwerkschnittstellen ohne Verkehr"
-    },
-    {
       "key": "settings.row_system_system_volumes",
       "context": "Label of the row that sets whether system volumes are listed among the drives on the Monitor page, on the settings tab.",
       "en": "System volumes",
@@ -11875,18 +11869,6 @@
       "de": "MONITOR"
     },
     {
-      "key": "monitor.measuring",
-      "context": "Shown on the Monitor page until the first measurement of the computer has arrived.",
-      "en": "Measuring…",
-      "de": "Wird gemessen…"
-    },
-    {
-      "key": "monitor.uptime",
-      "context": "Header of the Monitor page: how long the computer has been running. {time} is a duration such as 3d 4h.",
-      "en": "Uptime {time}",
-      "de": "Laufzeit {time}"
-    },
-    {
       "key": "monitor.uptime_days",
       "context": "Duration since boot on the Monitor page, one day or more. {days} and {hours} are whole numbers; d and T are the abbreviations of day.",
       "en": "{days} d {hours} h",
@@ -11905,58 +11887,16 @@
       "de": "CPU"
     },
     {
-      "key": "monitor.meter_memory",
-      "context": "Title of the main memory meter at the top of the Monitor page.",
-      "en": "Memory",
-      "de": "Speicher"
-    },
-    {
       "key": "monitor.meter_swap",
       "context": "Title of the swap meter at the top of the Monitor page; swap is memory spilled to disk.",
       "en": "Swap",
       "de": "Swap"
     },
     {
-      "key": "monitor.meter_load",
-      "context": "Title of the load average meter on the Monitor page. Not shown on Windows.",
-      "en": "Load",
-      "de": "Last"
-    },
-    {
-      "key": "monitor.detail_cpu",
-      "context": "Line under the processor meter. {brand} is the processor model, {cores} the number of cores.",
-      "en": "{brand} · {cores} cores",
-      "de": "{brand} · {cores} Kerne"
-    },
-    {
-      "key": "monitor.detail_memory",
-      "context": "Line under the memory meter. Placeholders are sizes such as 8.2G.",
-      "en": "{used} of {total} · {free} free",
-      "de": "{used} von {total} · {free} frei"
-    },
-    {
-      "key": "monitor.detail_swap",
-      "context": "Line under the swap meter. Placeholders are sizes such as 1.5G.",
-      "en": "{used} of {total} · {free} free",
-      "de": "{used} von {total} · {free} frei"
-    },
-    {
-      "key": "monitor.detail_load",
-      "context": "Line under the load meter: the load average over one, five and fifteen minutes.",
-      "en": "1 min {one} · 5 min {five} · 15 min {fifteen}",
-      "de": "1 Min {one} · 5 Min {five} · 15 Min {fifteen}"
-    },
-    {
       "key": "monitor.network",
       "context": "Heading of the network block on the Monitor page, which lists the network interfaces.",
       "en": "Network",
       "de": "Netzwerk"
-    },
-    {
-      "key": "monitor.network_interface",
-      "context": "Column title in the network block of the Monitor page: the name of the interface.",
-      "en": "Interface",
-      "de": "Schnittstelle"
     },
     {
       "key": "monitor.network_received",
@@ -11977,52 +11917,10 @@
       "de": "Laufwerke"
     },
     {
-      "key": "monitor.drive_used",
-      "context": "Column title in the drives block of the Monitor page: space in use.",
-      "en": "Used",
-      "de": "Belegt"
-    },
-    {
       "key": "monitor.drive_free",
       "context": "Column title in the drives block of the Monitor page: space still free.",
       "en": "Free",
       "de": "Frei"
-    },
-    {
-      "key": "monitor.drive_total",
-      "context": "Column title in the drives block of the Monitor page: size of the volume.",
-      "en": "Total",
-      "de": "Gesamt"
-    },
-    {
-      "key": "monitor.drive_read",
-      "context": "Column title in the drives block of the Monitor page: data read per second.",
-      "en": "Read/s",
-      "de": "Lesen/s"
-    },
-    {
-      "key": "monitor.drive_written",
-      "context": "Column title in the drives block of the Monitor page: data written per second.",
-      "en": "Write/s",
-      "de": "Schreiben/s"
-    },
-    {
-      "key": "monitor.sensors",
-      "context": "Heading of the block on the Monitor page that lists temperature sensors.",
-      "en": "Sensors",
-      "de": "Sensoren"
-    },
-    {
-      "key": "monitor.tasks",
-      "context": "Heading of the task list on the Monitor page, which lists running programs.",
-      "en": "Tasks",
-      "de": "Prozesse"
-    },
-    {
-      "key": "monitor.tasks_summary",
-      "context": "Line next to the task list heading. {running}, {sleeping} and {other} are counts; {sort} is the name of the column the list is sorted by.",
-      "en": "{total} · {running} running · {sleeping} sleeping · {other} other · sorted by {sort}",
-      "de": "{total} · {running} aktiv · {sleeping} schlafend · {other} andere · sortiert nach {sort}"
     },
     {
       "key": "monitor.filter_placeholder",
@@ -12061,64 +11959,16 @@
       "de": "Benutzer"
     },
     {
-      "key": "monitor.col_time",
-      "context": "Column title of the task list on the Monitor page: processor time the task has used.",
-      "en": "Time",
-      "de": "Zeit"
-    },
-    {
       "key": "monitor.col_status",
       "context": "Column title of the task list on the Monitor page: one letter for running or sleeping.",
       "en": "S",
       "de": "S"
     },
     {
-      "key": "monitor.col_command",
-      "context": "Column title of the task list on the Monitor page: the command line of the task.",
-      "en": "Command",
-      "de": "Befehl"
-    },
-    {
-      "key": "monitor.menu_kill",
-      "context": "Context menu entry of a task on the Monitor page: ends the task after a confirmation.",
-      "en": "Kill…",
-      "de": "Beenden…"
-    },
-    {
-      "key": "monitor.menu_copy_command",
-      "context": "Context menu entry of a task on the Monitor page: copies its command line to the clipboard.",
-      "en": "Copy command line",
-      "de": "Befehlszeile kopieren"
-    },
-    {
-      "key": "monitor.menu_go_to_folder",
-      "context": "Context menu entry of a task on the Monitor page: shows the folder of its program in the active panel.",
-      "en": "Go to folder",
-      "de": "Zum Ordner"
-    },
-    {
-      "key": "monitor.kill_title",
-      "context": "Title of the confirmation dialog for ending a task on the Monitor page.",
-      "en": "Kill task",
-      "de": "Prozess beenden"
-    },
-    {
       "key": "monitor.kill_subject",
       "context": "Line in the kill dialog naming the task. {name} is the program, {pid} its process number.",
       "en": "{name} (PID {pid})",
       "de": "{name} (PID {pid})"
-    },
-    {
-      "key": "monitor.kill_warning",
-      "context": "Warning in the kill dialog: the task ends at once and unsaved work in it is lost.",
-      "en": "The task ends at once. Unsaved work in it is lost.",
-      "de": "Der Prozess wird sofort beendet. Nicht gespeicherte Arbeit darin geht verloren."
-    },
-    {
-      "key": "monitor.kill_confirm",
-      "context": "Button of the kill dialog that ends the task.",
-      "en": "Kill",
-      "de": "Beenden"
     },
     {
       "key": "monitor.hint_key_drive",
@@ -12139,18 +11989,6 @@
       "de": "Platz schaffen"
     },
     {
-      "key": "monitor.hint_key_group",
-      "context": "After the key g in the status bar of the System page: groups the processes by program.",
-      "en": "group by program",
-      "de": "nach Programm gruppieren"
-    },
-    {
-      "key": "monitor.hint_key_ungroup",
-      "context": "After the key g in the status bar of the System page: shows every process again.",
-      "en": "show all processes",
-      "de": "alle Prozesse zeigen"
-    },
-    {
       "key": "monitor.hint_refresh",
       "context": "Right side of the status bar of the Monitor page: how often it measures. {seconds} is a number.",
       "en": "Every {seconds} s",
@@ -12167,12 +12005,6 @@
       "context": "Error in the status bar of the Monitor page: the task has ended or the number belongs to another task now. {name} is the program.",
       "en": "{name} is gone or has changed, nothing was killed",
       "de": "{name} ist beendet oder ein anderer Prozess, nichts wurde beendet"
-    },
-    {
-      "key": "monitor.failure_kill_not_killed",
-      "context": "Error in the status bar of the Monitor page: the system did not let the task end. {name} is the program.",
-      "en": "{name} could not be killed",
-      "de": "{name} konnte nicht beendet werden"
     },
     {
       "key": "monitor.failure_measure",
@@ -22285,18 +22117,6 @@
       "de": "Platz schaffen…"
     },
     {
-      "key": "monitor.space_note",
-      "context": "Note under the drives in the System monitor. {percent} is the warning level from the settings.",
-      "en": "From {percent} % full the row turns orange; \"Free up space…\" measures first and deletes nothing without your OK.",
-      "de": "Ab {percent} % belegt wird die Zeile orange; „Platz schaffen…“ misst erst und löscht nichts ohne dein OK."
-    },
-    {
-      "key": "monitor.space_used_of",
-      "context": "Line in the drive row of the System monitor. {used} and {total} are sizes, {free} the free space.",
-      "en": "{used} of {total} · {free} free",
-      "de": "{used} von {total} · {free} frei"
-    },
-    {
       "key": "monitor.space_percent",
       "context": "Share of the drive that is used, in the drive row of the System monitor. {percent} is a number.",
       "en": "{percent} %",
@@ -22999,12 +22819,6 @@
       "de": "beendet, nicht aufgeräumt"
     },
     {
-      "key": "monitor.not_responding",
-      "context": "Beside a program on Windows whose window no longer answers",
-      "en": "not responding",
-      "de": "reagiert nicht"
-    },
-    {
       "key": "monitor.detail_since",
       "context": "Under the list: when the chosen program started",
       "en": "running since {since}",
@@ -23225,18 +23039,6 @@
       "context": "Status bar, after D: sorts by read, pressed again by written",
       "en": "Reads/writes",
       "de": "Liest/Schreibt"
-    },
-    {
-      "key": "monitor.hint_key_since",
-      "context": "Status bar, after S: sorts by start, the oldest first",
-      "en": "since",
-      "de": "seit"
-    },
-    {
-      "key": "monitor.hint_key_sort",
-      "context": "Status bar of a small window, after C M D S",
-      "en": "sort",
-      "de": "sortieren"
     },
     {
       "key": "monitor.hint_key_kind",
@@ -28385,6 +28187,108 @@
       "context": "Command that opens the dialog with the running file job and the jobs that wait behind it.",
       "en": "Show queue",
       "de": "Warteschlange zeigen"
+    },
+    {
+      "key": "monitor.command.back",
+      "context": "Command list, offered while the Monitor page is shown: moves the time shown one step into the past.",
+      "en": "Monitor: Back in time",
+      "de": "Monitor: Zurück in der Zeit"
+    },
+    {
+      "key": "monitor.command.forward",
+      "context": "Command list, offered while the Monitor page is shown: moves the time shown one step towards now.",
+      "en": "Monitor: Forward in time",
+      "de": "Monitor: Vorwärts in der Zeit"
+    },
+    {
+      "key": "monitor.command.peak",
+      "context": "Command list, offered while the Monitor page is shown: jumps to the last moment of high load.",
+      "en": "Monitor: Previous peak",
+      "de": "Monitor: Vorherige Spitze"
+    },
+    {
+      "key": "monitor.command.closer",
+      "context": "Command list, offered while the Monitor page is shown: the graphs cover less time.",
+      "en": "Monitor: Shorter time span",
+      "de": "Monitor: Kürzerer Zeitraum"
+    },
+    {
+      "key": "monitor.command.wider",
+      "context": "Command list, offered while the Monitor page is shown: the graphs cover more time.",
+      "en": "Monitor: Longer time span",
+      "de": "Monitor: Längerer Zeitraum"
+    },
+    {
+      "key": "monitor.command.cpu",
+      "context": "Command list, offered while the Monitor page is shown: orders the programs by CPU use.",
+      "en": "Monitor: Sort by CPU",
+      "de": "Monitor: Nach CPU sortieren"
+    },
+    {
+      "key": "monitor.command.memory",
+      "context": "Command list, offered while the Monitor page is shown: orders by memory, pressed again by how much it grew.",
+      "en": "Monitor: Sort by memory or growth",
+      "de": "Monitor: Nach Speicher oder Zuwachs sortieren"
+    },
+    {
+      "key": "monitor.command.disk",
+      "context": "Command list, offered while the Monitor page is shown: orders by what was read, pressed again by what was written.",
+      "en": "Monitor: Sort by reads or writes",
+      "de": "Monitor: Nach Gelesen oder Geschrieben sortieren"
+    },
+    {
+      "key": "monitor.command.since",
+      "context": "Command list, offered while the Monitor page is shown: orders by how long the programs have been running.",
+      "en": "Monitor: Sort by start time",
+      "de": "Monitor: Nach Startzeit sortieren"
+    },
+    {
+      "key": "monitor.command.cpu_time",
+      "context": "Command list, offered while the Monitor page is shown: orders all processes by the processor time they used up.",
+      "en": "Monitor: Sort by CPU time",
+      "de": "Monitor: Nach CPU-Zeit sortieren"
+    },
+    {
+      "key": "monitor.command.kind",
+      "context": "Command list, offered while the Monitor page is shown: switches to the next kind of list.",
+      "en": "Monitor: Programs, tree or all processes",
+      "de": "Monitor: Programme, Baum oder alle Prozesse"
+    },
+    {
+      "key": "monitor.command.details",
+      "context": "Command list, offered while the Monitor page is shown: opens or closes the area under the list.",
+      "en": "Monitor: Show or hide details",
+      "de": "Monitor: Einzelheiten ein- oder ausblenden"
+    },
+    {
+      "key": "monitor.command.folder",
+      "context": "Command list, offered while the Monitor page is shown: shows the folder of the chosen program in the file panel.",
+      "en": "Monitor: Go to folder",
+      "de": "Monitor: Zum Ordner"
+    },
+    {
+      "key": "monitor.command.copy",
+      "context": "Command list, offered while the Monitor page is shown: copies the command line of the chosen program.",
+      "en": "Monitor: Copy command",
+      "de": "Monitor: Befehl kopieren"
+    },
+    {
+      "key": "monitor.command.end",
+      "context": "Command list, offered while the Monitor page is shown: asks first, then ends the chosen program.",
+      "en": "Monitor: End program…",
+      "de": "Monitor: Programm beenden…"
+    },
+    {
+      "key": "monitor.command.filter",
+      "context": "Command list, offered while the Monitor page is shown: puts the cursor into the filter field.",
+      "en": "Monitor: Filter the list",
+      "de": "Monitor: Liste filtern"
+    },
+    {
+      "key": "monitor.command.next_area",
+      "context": "Command list, offered while the Monitor page is shown: moves the keys from the list to the drives and pane handles.",
+      "en": "Monitor: Next area",
+      "de": "Monitor: Nächster Bereich"
     }
   ]
 }

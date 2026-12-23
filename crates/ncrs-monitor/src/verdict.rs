@@ -174,7 +174,8 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
             parts.push(VerdictPart::OpenActivityMonitor);
         }
         let time = wording::duration(busy_for, lang);
-        Some(match seen.overbooked {
+        // The App Store sentence is longer by its button; the factor would push its end off the line.
+        Some(match seen.overbooked.filter(|_| !sandboxed) {
             Some(times) => fill_template(
                 lang.text(Msg::MonitorVerdictCpuOverbooked),
                 &[("{time}", &time), ("{n}", &times.to_string())],

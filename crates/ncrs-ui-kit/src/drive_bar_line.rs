@@ -5,7 +5,7 @@ use iced::{alignment, Color, Element, Length};
 
 use crate::kit::list_row;
 use crate::meter::MeterLevel;
-use crate::page_text::{bold_line, ellipsis_line, fitting_line, page_line, CutAt};
+use crate::page_text::{bold_line, ellipsis_line, first_fitting, page_line, CutAt};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 
@@ -13,6 +13,7 @@ const BAR_WIDTH: f32 = 120.0;
 /// The bar in a narrow pane: the text keeps its room.
 const BAR_WIDTH_SHORT: f32 = 64.0;
 const BAR_HEIGHT: f32 = 6.0;
+const NAME_WIDTH_TIGHT: f32 = 100.0;
 const NAME_WIDTH: f32 = 130.0;
 const PERCENT_WIDTH: f32 = 40.0;
 const PORTIONS: u16 = 100;
@@ -43,6 +44,15 @@ fn bar<'a, M: 'a>(fraction: f32, level: MeterLevel, palette: &Palette) -> Row<'a
     strip
 }
 
+/// How much room a drive's row has: the bar gives way first, the percentage says the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DriveBar {
+    Long,
+    Short,
+    /// No bar and a tighter name, so that the rate of a busy drive still fits.
+    Hidden,
+}
+
 /// A drive as one row of a list: name, bar, percentage, what is free and the rate at the right.
 #[derive(Debug, Clone)]
 pub struct DriveListLine<M> {
@@ -53,11 +63,12 @@ pub struct DriveListLine<M> {
     pub percent: String,
     pub free: String,
     pub transfer: String,
+    /// What is said instead where `transfer` does not fit.
+    pub transfer_short: String,
     /// Nothing moves: the rate is drawn faint.
     pub idle: bool,
     pub on_cursor: bool,
-    /// A narrow column: a shorter bar and no rate.
-    pub narrow: bool,
+    pub bar: DriveBar,
     pub on_press: M,
 }
 
@@ -69,45 +80,46 @@ pub fn drive_line<'a, M: Clone + 'a>(line: DriveListLine<M>, palette: &Palette) 
             plain
         }
     };
-    let bar_width = if line.narrow {
-        BAR_WIDTH_SHORT
-    } else {
-        BAR_WIDTH
+    let (name_width, bar_width) = match line.bar {
+        DriveBar::Long => (NAME_WIDTH, Some(BAR_WIDTH)),
+        DriveBar::Short => (NAME_WIDTH, Some(BAR_WIDTH_SHORT)),
+        DriveBar::Hidden => (NAME_WIDTH_TIGHT, None),
     };
     let percent_ink = match line.level {
         MeterLevel::Normal => palette.text,
         level @ (MeterLevel::Warning | MeterLevel::Critical) => fill_color(level, palette),
     };
-    let mut cells = row![
-        container(ellipsis_line(
-            line.name,
-            font_size::BODY,
-            crate::APP_FONT,
-            ink(palette.text),
-            CutAt::End,
-        ))
-        .width(NAME_WIDTH),
-        container(bar(line.fraction, line.level, palette)).width(bar_width),
-        container(bold_line(line.percent, font_size::BODY, ink(percent_ink)))
-            .align_right(PERCENT_WIDTH),
-        page_line(line.free, font_size::BODY, ink(palette.dim_text)),
-    ]
-    .spacing(spacing::M)
-    .height(size::ROW)
-    .align_y(alignment::Vertical::Center);
-    // A narrow column has no room for the rate; the disk graph's head says it already.
-    if !line.narrow {
-        let transfer_ink = if line.idle {
-            palette.dim_text
-        } else {
-            palette.text
-        };
-        cells = cells.push(fitting_line(
-            vec![line.transfer],
-            font_size::BODY,
-            ink(transfer_ink),
-        ));
-    }
+    let transfer_ink = if line.idle {
+        palette.dim_text
+    } else {
+        palette.text
+    };
+    let name = container(ellipsis_line(
+        line.name,
+        font_size::BODY,
+        crate::APP_FONT,
+        ink(palette.text),
+        CutAt::End,
+    ))
+    .width(name_width);
+    let strip =
+        bar_width.map(|width| container(bar(line.fraction, line.level, palette)).width(width));
+    let cells = row![name]
+        .push(strip)
+        .extend([
+            container(bold_line(line.percent, font_size::BODY, ink(percent_ink)))
+                .align_right(PERCENT_WIDTH)
+                .into(),
+            page_line(line.free, font_size::BODY, ink(palette.dim_text)),
+            first_fitting(
+                vec![line.transfer, line.transfer_short],
+                font_size::BODY,
+                ink(transfer_ink),
+            ),
+        ])
+        .spacing(spacing::M)
+        .height(size::ROW)
+        .align_y(alignment::Vertical::Center);
     list_row(
         cells.into(),
         line.on_press,

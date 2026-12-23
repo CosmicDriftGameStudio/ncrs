@@ -100,10 +100,14 @@ fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>, tall: bool) -> Page<'a> {
     let reading = head.load.as_ref();
     let parts = match reading {
         Some(load) if tall => vec![
-            (load.full.clone(), false),
-            (load.waiting.clone(), load.queued),
+            (load.full.clone(), None),
+            (
+                load.waiting.clone(),
+                load.queued
+                    .map(|(heat, waiting)| heat.color(waiting, palette)),
+            ),
         ],
-        Some(load) => vec![(load.short.clone(), false)],
+        Some(load) => vec![(load.short.clone(), None)],
         None => Vec::new(),
     };
     let headed = line.push(figure_line(

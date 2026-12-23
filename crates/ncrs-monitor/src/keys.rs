@@ -150,6 +150,17 @@ fn cursor_key(key: &Key, facts: KeyFacts) -> Option<MonitorMessage> {
     }
 }
 
+pub const COPY_KEY: &str = if cfg!(target_os = "macos") {
+    "⌘C"
+} else {
+    "Ctrl+C"
+};
+pub const FIND_KEY: &str = if cfg!(target_os = "macos") {
+    "⌘F"
+} else {
+    "Ctrl+F"
+};
+
 /// How far Shift+arrow goes back, in single steps.
 const LONG_STEP: isize = 10;
 

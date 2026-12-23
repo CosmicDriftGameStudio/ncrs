@@ -13,6 +13,7 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::ending::{EndFailure, Ended};
+use crate::keys::COPY_KEY;
 use crate::layout::{Areas, DETAIL_LINE, SANDBOXED, VERDICT_HEIGHT};
 use crate::list_data::Endable;
 use crate::message::MonitorMessage;
@@ -37,12 +38,6 @@ const RIGHT_ROOM: f32 = 80.0;
 const WARNING_ROOM: f32 = 220.0;
 /// Box, gaps and padding of one key hint beside its two texts.
 const HINT_CHROME: f32 = 32.0;
-
-const COPY_KEY: &str = if cfg!(target_os = "macos") {
-    "⌘C"
-} else {
-    "Ctrl+C"
-};
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessage> {
     let areas = Areas::of(state, ctx.window_size, ctx.panes);

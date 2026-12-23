@@ -1,6 +1,6 @@
 use super::*;
 use ncrs_config::system_monitor::{
-    DriveColumn, NetworkUnit, RecordHistory, RefreshEvery, StatusStyle, StatusValue,
+    DriveColumn, NetworkUnit, Playful, RecordHistory, RefreshEvery, StatusStyle, StatusValue,
     SystemSettings, TaskSort, Visibility,
 };
 
@@ -92,7 +92,18 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         lang,
     )
     .keyed(RowKey::Press(change(record_change)));
-    let mut rows = vec![record, refresh, sort, unit, drive];
+    let plays = current.playful == Playful::On;
+    let play_change = SettingChange::System(with(&|s| {
+        s.playful = if plays { Playful::Off } else { Playful::On };
+    }));
+    let playful = simple_row(
+        Msg::MonitorPlayful,
+        Some(Msg::MonitorPlayfulNote),
+        switch(plays, play_change.clone(), view),
+        lang,
+    )
+    .keyed(RowKey::Press(change(play_change)));
+    let mut rows = vec![record, playful, refresh, sort, unit, drive];
     rows.extend(
         StatusValue::ALL
             .iter()
@@ -117,19 +128,6 @@ pub fn system_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
             .map(|&style| (style_label(style), with(&|s| s.status_style = style)))
             .collect::<Vec<_>>(),
         |a, b| a.status_style == b.status_style,
-    ));
-    rows.push(choice_row(
-        Msg::SettingsRowSystemIdleInterfaces,
-        &Visibility::ALL
-            .iter()
-            .map(|&shown| {
-                (
-                    visibility_label(shown),
-                    with(&|s| s.idle_interfaces = shown),
-                )
-            })
-            .collect::<Vec<_>>(),
-        |a, b| a.idle_interfaces == b.idle_interfaces,
     ));
     rows.push(choice_row(
         Msg::SettingsRowSystemSystemVolumes,

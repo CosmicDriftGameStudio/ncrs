@@ -15,6 +15,15 @@ impl App {
 
     /// The Git actions, while a Git tab is shown that offers them.
     pub(in crate::app) fn command_palette_git_commands(&self) -> Vec<GitCommandEntry> {
+        if self.monitor_shown() {
+            return ncrs_monitor::commands(self.lang)
+                .into_iter()
+                .map(|(label, shortcut)| GitCommandEntry {
+                    label,
+                    shortcut: Some(shortcut),
+                })
+                .collect();
+        }
         if self.mail_shown() {
             return ncrs_mail_view::commands(self.lang, &self.mail_keys)
                 .into_iter()
@@ -167,6 +176,12 @@ impl App {
             // up.
             Some(CommandPaletteAction::Run(command)) => task.chain(self.run_command(command)),
             Some(CommandPaletteAction::RunGit(place)) => {
+                if self.monitor_shown() {
+                    return match ncrs_monitor::message_of_command(place) {
+                        Some(monitor_message) => task.chain(self.update_monitor(monitor_message)),
+                        None => task,
+                    };
+                }
                 if self.mail_shown() {
                     return match ncrs_mail_view::message_of_command(place) {
                         Some(mail_message) => task.chain(self.update_mail(mail_message)),

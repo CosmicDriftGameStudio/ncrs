@@ -1,7 +1,7 @@
 //! The load of the system held against the number of cores: what waits for one.
 
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::history_graph::{Below, PeakName};
+use ncrs_ui_kit::history_graph::{Below, Heat, PeakName};
 
 use super::{busiest, column_middle, cpu_of, percent_scale, share_of, trimmed, Graph, Sheet};
 use crate::history::Metric;
@@ -9,14 +9,28 @@ use crate::units::percent_or_dash;
 
 /// From this many times the cores the page calls the computer overbooked.
 const OVERBOOKED_FROM: f32 = 1.5;
+/// Loads, in times the cores, between which what waits turns from orange to red.
+const WARM_FROM: f32 = 2.0;
+const HOT_FROM: f32 = 8.0;
+
+/// The color of what waits, by the load it stands for: the cores are busy before anything waits.
+fn heat_of(cores: u16) -> Heat {
+    let offset = f32::from(cores.max(1));
+    Heat {
+        offset,
+        from: offset * WARM_FROM,
+        to: offset * HOT_FROM,
+    }
+}
 
 /// The load in the head of the CPU graph.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LoadText {
     pub full: String,
     /// What follows `full`: how many wait, or that nobody does.
     pub waiting: String,
-    pub queued: bool,
+    /// How many wait and the colors they are read on; none while nobody does.
+    pub queued: Option<(Heat, f32)>,
     /// For a graph too low for the strip of what waits.
     pub short: String,
     /// The 5 and 15 minute means; none while looking back.
@@ -42,15 +56,20 @@ pub fn waiting_words(waiting: f32, lang: Language) -> Option<String> {
     })
 }
 
-/// The foot of the strip of what waits: the cores, doubled until `most` fits. None where nobody
-/// waited.
+/// The foot of the strip of what waits: the first of the cores times 1, 1.5, 2, 3, 4, 6, 8, …
+/// that holds `most`. None where nobody waited.
 pub fn waiting_scale(most: f32, cores: u16) -> Option<f32> {
     (most >= 1.0).then(|| {
         let mut foot = f32::from(cores.max(1));
-        while foot < most {
+        loop {
+            if foot >= most {
+                break foot;
+            }
+            if foot * 1.5 >= most {
+                break foot * 1.5;
+            }
             foot *= 2.0;
         }
-        foot
     })
 }
 
@@ -78,7 +97,9 @@ pub fn load_text(load: [f32; 3], cores: u16, past: bool, lang: Language) -> Load
             lang.text(Msg::MonitorLoad),
             &[("{one}", &shown), ("{cores}", &cores.to_string())],
         ),
-        queued: waiting.is_some(),
+        queued: waiting
+            .is_some()
+            .then(|| (heat_of(cores), one - f32::from(cores))),
         waiting: waiting.unwrap_or_else(|| lang.text(Msg::MonitorLoadNone).to_owned()),
         short,
         means: (!past).then(|| {
@@ -128,13 +149,15 @@ impl Sheet<'_> {
                 series,
                 title: self.lang.text(Msg::MonitorWaiting).to_owned(),
                 top: format!("{foot:.0}"),
+                heat: Some(heat_of(cores)),
             })
         });
         graph.scale = Some(percent_scale());
         graph.ticks = self.ticks(frame.window, frame.width);
         graph.busy = (0..frame.count)
             .map(|column| {
-                let at = column_middle(frame.window, frame.count, column);
+                // The window ends past the present so that it moves by whole columns.
+                let at = column_middle(frame.window, frame.count, column).min(self.now);
                 self.busy
                     .iter()
                     .any(|span| (span.from..=span.to).contains(&at))
@@ -169,8 +192,11 @@ mod tests {
         let busy = load_text([68.0, 59.0, 29.0], 12, false, DE);
         assert_eq!(busy.full, "Last 68 bei 12 Kernen, ");
         assert_eq!(
-            (busy.waiting.as_str(), busy.queued),
-            ("etwa 56 warten", true)
+            (
+                busy.waiting.as_str(),
+                busy.queued.map(|(_, waiting)| waiting)
+            ),
+            ("etwa 56 warten", Some(56.0))
         );
         assert_eq!(busy.short, "Last 68, 6-fach");
         assert_eq!(
@@ -180,7 +206,7 @@ mod tests {
         let calm = load_text([8.4, 7.0, 6.0], 12, true, DE);
         assert_eq!(
             (calm.waiting.as_str(), calm.queued),
-            ("niemand wartet", false)
+            ("niemand wartet", None)
         );
         assert_eq!(calm.short, "Last 8,4");
         assert_eq!(calm.means, None);
@@ -199,7 +225,10 @@ mod tests {
     fn the_strip_ends_at_the_cores_doubled() {
         assert_eq!(waiting_scale(0.9, 12), None);
         assert_eq!(waiting_scale(1.0, 12), Some(12.0));
-        assert_eq!(waiting_scale(13.0, 12), Some(24.0));
-        assert_eq!(waiting_scale(56.0, 12), Some(96.0));
+        for (most, foot) in [(13.0, 18.0), (19.0, 24.0), (25.0, 36.0), (37.0, 48.0)] {
+            assert_eq!(waiting_scale(most, 12), Some(foot));
+        }
+        assert_eq!(waiting_scale(56.0, 12), Some(72.0));
+        assert_eq!(waiting_scale(73.0, 12), Some(96.0));
     }
 }

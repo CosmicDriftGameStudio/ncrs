@@ -10,13 +10,16 @@ use ncrs_ui_kit::history_graph::{
     self, history_graph, Column, Cursor, HistoryGraph, Scale, Series,
 };
 use ncrs_ui_kit::kit::{self, Tone};
-use ncrs_ui_kit::page_text::{bold_line, ellipsis_line, page_line, page_wrapped, CutAt};
+use ncrs_ui_kit::page_text::{
+    bold_line, ellipsis_line, page_line, page_wrapped, parts_line, CutAt,
+};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use super::list::zombies_text;
 use super::Page;
 use crate::ctx::ViewCtx;
+use crate::keys::COPY_KEY;
 use crate::list_data::{Detail, Endable, Life};
 use crate::message::MonitorMessage;
 use crate::page::{Looking, SortKey, Span};
@@ -35,11 +38,6 @@ const CURVE_PORTION: u16 = 2;
 
 const END_KEY: &str = "K";
 const FOLDER_KEY: &str = "O";
-const COPY_KEY: &str = if cfg!(target_os = "macos") {
-    "⌘C"
-} else {
-    "Ctrl+C"
-};
 
 /// Columns of each detail curve in a block this wide.
 pub fn curve_columns(width: f32) -> usize {
@@ -142,7 +140,7 @@ fn actions<'a>(detail: &Detail, lang: Language, palette: &Palette) -> Page<'a> {
 }
 
 /// `running since 14:25 · 14 processes · user anna`.
-fn about(detail: &Detail, now: u64, lang: Language) -> String {
+fn about(detail: &Detail, now: u64, lang: Language) -> Vec<String> {
     let life = match detail.life {
         Life::Running { since } => fill_template(
             lang.text(Msg::MonitorDetailSince),
@@ -176,7 +174,7 @@ fn about(detail: &Detail, now: u64, lang: Language) -> String {
             &[("{user}", user)],
         ));
     }
-    parts.join(" · ")
+    parts
 }
 
 /// The folder and what started it, or why it cannot be ended.
@@ -259,7 +257,7 @@ fn facts<'a>(
     let mut lines = column![
         row![
             bold_line(detail.name.clone(), font_size::TITLE, palette.text),
-            line(about(detail, now, lang), palette.dim_text),
+            parts_line(about(detail, now, lang), font_size::BODY, palette.dim_text),
         ]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center),

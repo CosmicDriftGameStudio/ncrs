@@ -40,7 +40,11 @@ impl WalkClock {
         if self.walk.is_none() && self.section != Some(section) {
             if let Some(who) = walk_due(now, since_open) {
                 self.section = Some(section);
-                self.walk = Some(Walk { who, since: at });
+                self.walk = Some(Walk {
+                    who,
+                    since: at,
+                    held: None,
+                });
             }
         }
         self.walk

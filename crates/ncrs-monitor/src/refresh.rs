@@ -4,7 +4,7 @@
 use std::sync::PoisonError;
 use std::time::Duration;
 
-use ncrs_config::system_monitor::{NetworkUnit, StatusStyle, Visibility};
+use ncrs_config::system_monitor::{NetworkUnit, Playful, StatusStyle, Visibility};
 use ncrs_ui_kit::history_graph::Column;
 use ncrs_ui_kit::mini_history::columns_in;
 
@@ -163,7 +163,7 @@ impl State {
                 bits: self.settings.network_unit == NetworkUnit::Bits,
                 show_system_volumes: self.settings.system_volumes == Visibility::Show,
                 sandboxed: SANDBOXED,
-                playful: true,
+                playful: self.settings.playful == Playful::On,
             };
             self.head = HeadData::collect(
                 recording,
@@ -177,7 +177,10 @@ impl State {
                 let since_open = self
                     .opened_at
                     .map_or(0, |at| ctx.now.saturating_duration_since(at).as_secs());
-                self.head.cpu.walk = self.walk_clock.tick(now, since_open, ctx.now);
+                self.head.cpu.walk = self
+                    .walk_clock
+                    .tick(now, since_open, ctx.now)
+                    .filter(|_| facts.playful);
             }
         }
         if why == Why::Measured

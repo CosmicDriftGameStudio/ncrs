@@ -175,7 +175,11 @@ impl ListData {
             rows,
             detail: None,
             programs: recording.grouped.len(),
-            processes: index.tasks.len(),
+            processes: index
+                .tasks
+                .iter()
+                .filter(|task| task.status != Some(TaskStatus::Zombie))
+                .count(),
             now,
         }
     }

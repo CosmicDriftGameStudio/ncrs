@@ -1,0 +1,59 @@
+//! The keys of the page as entries of the command list.
+
+use ncrs_i18n::{Language, Msg};
+
+use crate::keys::{COPY_KEY, FIND_KEY};
+use crate::layout::SANDBOXED;
+use crate::message::MonitorMessage;
+use crate::page::SortKey;
+
+/// The App Store build shows no programs: only the keys for time are left to it.
+fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorMessage)> {
+    use MonitorMessage as M;
+    let time = [
+        (Msg::MonitorCommandBack, "\u{2190}", M::LookBack(-1)),
+        (Msg::MonitorCommandForward, "\u{2192}", M::LookBack(1)),
+        (Msg::MonitorCommandPeak, "P", M::PreviousPeak),
+        (Msg::MonitorCommandCloser, "+", M::CloserSpan),
+        (Msg::MonitorCommandWider, "\u{2212}", M::WiderSpan),
+    ];
+    let programs = [
+        (Msg::MonitorCommandCpu, "C", M::SortBy(SortKey::Cpu)),
+        (Msg::MonitorCommandMemory, "M", M::NextMemorySort),
+        (Msg::MonitorCommandDisk, "D", M::NextDiskSort),
+        (Msg::MonitorCommandSince, "S", M::SortBy(SortKey::Age)),
+        (Msg::MonitorCommandCpuTime, "T", M::SortBy(SortKey::CpuTime)),
+        (Msg::MonitorCommandKind, "G", M::NextKind),
+        (Msg::MonitorCommandDetails, "\u{21b5}", M::ToggleDetail),
+        (Msg::MonitorCommandFolder, "O", M::GoToSelectedFolder),
+        (Msg::MonitorCommandCopy, COPY_KEY, M::CopySelectedCommand),
+        (Msg::MonitorCommandEnd, "K", M::AskEnd),
+        (Msg::MonitorCommandFilter, FIND_KEY, M::FocusFilter),
+        (Msg::MonitorCommandNextArea, "Tab", M::NextStop),
+    ];
+    time.into_iter()
+        .chain(programs.into_iter().filter(move |_| !sandboxed))
+}
+
+/// Label and key of each entry. The place in the list is what comes back to
+/// [`message_of_command`].
+pub fn commands(lang: Language) -> Vec<(String, String)> {
+    offered(SANDBOXED)
+        .map(|(label, key, _)| (lang.text(label).to_owned(), key.to_owned()))
+        .collect()
+}
+
+pub fn message_of_command(place: usize) -> Option<MonitorMessage> {
+    offered(SANDBOXED).nth(place).map(|(_, _, message)| message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_store_build_offers_only_the_keys_for_time() {
+        assert_eq!(offered(true).count(), 5);
+        assert!(offered(false).any(|(_, key, _)| key == "K"));
+    }
+}

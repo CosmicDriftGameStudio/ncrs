@@ -146,7 +146,7 @@ pub fn process(pid: u32, name: &str, folder: &str, user: &str) -> TaskRow {
 }
 
 /// The processes `ago` seconds before now.
-fn processes(ago: u64) -> Vec<TaskRow> {
+fn processes(ago: u64, busy: bool) -> Vec<TaskRow> {
     let mut tasks = Vec::new();
     let mut pid = 600;
     for (name, count, share, gib, started, folder) in PROGRAMS {
@@ -178,10 +178,18 @@ fn processes(ago: u64) -> Vec<TaskRow> {
         )
     };
     tasks.push(own);
-    if let Some(&(began, _)) = BUILDS.iter().find(|&&(from, to)| ago <= from && ago >= to) {
+    let build = BUILDS.iter().find(|&&(from, to)| ago <= from && ago >= to);
+    if let Some(&(began, _)) = build.filter(|_| busy) {
         let project = home().join("code/ncrs");
+        let terminal = tasks.iter().find(|task| task.name == "Terminal");
+        let shell = TaskRow {
+            start_time: NOW - 93_000,
+            parent: terminal.map(|task| task.pid),
+            ..process(4_990, "zsh", "/bin", "anna")
+        };
         let cargo = TaskRow {
             start_time: NOW - began,
+            parent: Some(shell.pid),
             cpu: Some(1.3 * CORES as f32),
             resident: (0.4 * GIB) as u64,
             read_per_second: Some(21 * MB),
@@ -190,6 +198,7 @@ fn processes(ago: u64) -> Vec<TaskRow> {
             folder: Some(project.clone()),
             ..process(5_000, "cargo", "/Users/anna/.cargo/bin", "anna")
         };
+        tasks.push(shell);
         for child in 0..13 {
             tasks.push(TaskRow {
                 start_time: NOW - began + 2,
@@ -219,11 +228,21 @@ pub fn drive(name: &str, mount: &str, total: u64, free: u64) -> DriveRow {
     }
 }
 
-fn drives() -> Vec<DriveRow> {
+/// What is read and written now.
+fn disk_rate(busy: bool) -> (u64, u64) {
+    if busy {
+        (21 * MB, 186 * MB)
+    } else {
+        (MB, 2 * MB)
+    }
+}
+
+fn drives(busy: bool) -> Vec<DriveRow> {
     const GB: u64 = 1_000 * MB;
     let mut system = drive("Macintosh HD", "/", 994 * GB, 47 * GB);
-    system.read_per_second = Some(51 * MB);
-    system.written_per_second = Some(227 * MB);
+    let (read, written) = disk_rate(busy);
+    system.read_per_second = Some(read);
+    system.written_per_second = Some(written);
     vec![
         system,
         drive("T7 Fotos", "/Volumes/T7 Fotos", 2_000 * GB, 758 * GB),
@@ -231,7 +250,36 @@ fn drives() -> Vec<DriveRow> {
     ]
 }
 
-fn sample(ago: u64, busy: bool) -> Sample {
+/// The 1 minute mean as the system would tell it: it climbs for about a minute once a stretch
+/// begins, moves while it lasts and falls off after it.
+fn one_minute_load(ago: u64, busy: &impl Fn(u64) -> bool) -> f32 {
+    const CALM: f32 = 8.4;
+    let latest = BUILDS
+        .iter()
+        .find(|&&(from, to)| from >= ago && busy(to))
+        .copied();
+    let Some((from, to)) = latest else {
+        return CALM;
+    };
+    // 68 now, between 35 and 90 before; the earliest build swamped the computer.
+    let at_work = |then: u64| {
+        if from == BUILDS[3].0 {
+            140.0
+        } else {
+            62.5 + 27.5 * (then as f32 / 47.0 + f32::asin(0.2)).sin()
+        }
+    };
+    let climbed = |seconds: u64, towards: f32| {
+        CALM + (towards - CALM) * (1.0 - (-(seconds as f32) / 25.0).exp())
+    };
+    if ago >= to {
+        climbed(from - ago, at_work(ago))
+    } else {
+        CALM + (climbed(from - to, at_work(to)) - CALM) * (-((to - ago) as f32) / 90.0).exp()
+    }
+}
+
+fn sample(ago: u64, busy: bool, one: f32) -> Sample {
     let wave =
         |period: u64| ((ago.checked_div(period).unwrap_or(0) * 7_919 + 5) % 11) as f32 / 11.0;
     let burst = (120..230).contains(&ago);
@@ -268,14 +316,15 @@ fn sample(ago: u64, busy: bool) -> Sample {
         gpu: Some(14.0 + 14.0 * wave(20)),
         hottest: Some(if busy { 76.0 } else { 54.0 }),
         load: Some(if busy {
-            [68.0, 59.0, 29.0]
+            [one, 59.0, 29.0]
         } else {
-            [8.4, 7.1, 6.0]
+            [one, 7.1, 6.0]
         }),
     }
 }
 
-fn snapshot() -> Snapshot {
+fn snapshot(busy: bool) -> Snapshot {
+    let (percent, floor) = if busy { (87.0, 84.0) } else { (20.0, 15.0) };
     let network = |name: &str, received, sent| NetworkRow {
         name: name.to_owned(),
         received_per_second: Some(received),
@@ -298,9 +347,9 @@ fn snapshot() -> Snapshot {
         cpu: Some(CpuInfo {
             brand: "Apple M4 Pro".to_owned(),
             cores: CORES,
-            percent: Some(87.0),
+            percent: Some(percent),
             per_core: (0..CORES)
-                .map(|core| 84.0 + (core % 3) as f32 * 5.0)
+                .map(|core| floor + (core % 3) as f32 * 5.0)
                 .collect(),
             kinds: Some(CoreKinds {
                 efficient: 4,
@@ -320,15 +369,15 @@ fn snapshot() -> Snapshot {
             label: "CPU die".to_owned(),
             celsius: 76.0,
         }],
-        tasks: processes(0),
+        tasks: processes(0, busy),
         pressure: Some(Pressure {
             percent: 38.0,
             raised: false,
         }),
         gpu_percent: Some(24.0),
         disk: Some(DiskRate {
-            read: 51 * MB,
-            written: 227 * MB,
+            read: disk_rate(busy).0,
+            written: disk_rate(busy).1,
         }),
         ..Snapshot::default()
     }
@@ -340,7 +389,7 @@ pub fn recorded() -> Recording {
 }
 
 fn recorded_with(busy: impl Fn(u64) -> bool) -> Recording {
-    let mut recording = Recording::of(snapshot(), drives(), NOW);
+    let mut recording = Recording::of(snapshot(busy(0)), drives(busy(0)), NOW);
     recording.history = History::default();
     recording.programs = ProgramHistory::default();
     let mut rounds = std::collections::HashMap::new();
@@ -349,15 +398,16 @@ fn recorded_with(busy: impl Fn(u64) -> bool) -> Recording {
         if ago < ASLEEP.0 && ago > ASLEEP.1 {
             continue;
         }
+        let seen = sample(ago, busy(ago), one_minute_load(ago, &busy));
         let cores: Vec<f32> = (0..CORES)
-            .map(|core| sample(ago, busy(ago)).cpu * if core < 4 { 1.0 } else { 0.8 })
+            .map(|core| seen.cpu * if core < 4 { 1.0 } else { 0.8 })
             .collect();
-        recording.history.push(sample(ago, busy(ago)), &cores);
+        recording.history.push(seen, &cores);
         // The programs only change when a build starts or ends, or node has grown.
         let (tasks, programs) = rounds
-            .entry((building(ago), ago.min(9_900).checked_div(600)))
+            .entry((busy(ago), ago.min(9_900).checked_div(600)))
             .or_insert_with(|| {
-                let tasks = processes(ago);
+                let tasks = processes(ago, busy(ago));
                 let programs: Vec<_> = group_programs(&tasks, CORES)
                     .into_iter()
                     .map(|program| (program.facts, program.usage))
@@ -444,7 +494,7 @@ fn send(state: &mut State, message: MonitorMessage) {
 #[test]
 fn now_matches_its_picture() {
     let mut recording = recorded();
-    let mut tasks = processes(0);
+    let mut tasks = processes(0, true);
     // The build has left 40 ended processes behind.
     tasks.extend((0..40).map(|left| TaskRow {
         parent: Some(5_000),
@@ -494,14 +544,11 @@ fn looking_back_matches_its_picture() {
 fn the_tree_matches_its_picture() {
     let mut state = opened(DRAFT);
     send(&mut state, MonitorMessage::SetKind(ListKind::Tree));
-    let elapsed = ncrs_ui_kit::pixel_words::STEP * 150 + std::time::Duration::from_millis(60);
-    state.head.cpu.walk =
-        Instant::now()
-            .checked_sub(elapsed)
-            .map(|since| ncrs_ui_kit::pixel_words::Walk {
-                who: ncrs_ui_kit::pixel_words::Walker::Cat,
-                since,
-            });
+    state.head.cpu.walk = Some(ncrs_ui_kit::pixel_words::Walk {
+        who: ncrs_ui_kit::pixel_words::Walker::Cat,
+        since: Instant::now(),
+        held: Some(ncrs_ui_kit::pixel_words::STEP * 150),
+    });
     matches_image(&state, DRAFT, "monitor-tree");
 }
 

@@ -1,3 +1,4 @@
+use super::below::{box_color, exact_level};
 use super::*;
 
 fn column(mean: f32, peak: f32) -> Option<Column> {
@@ -81,4 +82,43 @@ fn a_grid_line_never_lies_in_a_step_gap() {
         let y = clear_of_stripes(height / 2.0, 0.0, height);
         assert!((y - first_stripe(height)).rem_euclid(LEVEL_STEP) >= 0.5);
     }
+}
+
+#[test]
+fn what_hangs_below_tells_values_apart_that_share_a_box() {
+    let height = crate::theme::size::GRAPH_BELOW;
+    assert_eq!(level(58.0, 72.0, height), level(60.0, 72.0, height));
+    assert!(exact_level(58.0, 72.0, height) < exact_level(60.0, 72.0, height));
+    assert_eq!(exact_level(72.0, 72.0, height), height);
+    assert_eq!(exact_level(0.1, 72.0, height), 1.0);
+    assert_eq!(exact_level(0.0, 72.0, height), 0.0);
+}
+
+#[test]
+fn the_color_below_follows_the_value_and_not_the_scale() {
+    let palette = Palette::default();
+    let heat = Heat {
+        offset: 12.0,
+        from: 24.0,
+        to: 96.0,
+    };
+    assert_eq!(heat.color(12.0, &palette), git::orange());
+    assert_eq!(heat.color(84.0, &palette), palette.error);
+    assert_eq!(heat.color(200.0, &palette), palette.error);
+    let between = heat.color(48.0, &palette);
+    assert!(between != git::orange() && between != palette.error);
+
+    let scaled = |max| Below {
+        series: Series {
+            max,
+            ..Series::default()
+        },
+        heat: Some(heat),
+        ..Below::default()
+    };
+    let height = crate::theme::size::GRAPH_BELOW;
+    assert_eq!(
+        box_color(&scaled(72.0), 5.0, height, &palette),
+        box_color(&scaled(144.0), 2.0, height, &palette)
+    );
 }

@@ -16,6 +16,7 @@ use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use super::Page;
 use crate::ctx::ViewCtx;
+use crate::keys::FIND_KEY;
 use crate::list_data::{Depth, ListData, ListRow};
 use crate::message::MonitorMessage;
 use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
@@ -258,14 +259,9 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
         .iter()
         .position(|(_, kind)| *kind == looking.kind)
         .unwrap_or_default();
-    let find_key = if cfg!(target_os = "macos") {
-        "⌘F"
-    } else {
-        "Ctrl+F"
-    };
     let placeholder = fill_template(
         lang.text(Msg::MonitorFilterPlaceholder),
-        &[("{key}", find_key)],
+        &[("{key}", FIND_KEY)],
     );
     let narrow = width < NARROW;
     let filter = container(kit::text_field(
@@ -391,6 +387,7 @@ fn note(item: &ListRow, lang: Language) -> String {
         Some(service) => parts.push(lang.text(service.text()).to_owned()),
         None => parts.extend(about.detail.clone()),
     }
+    parts.extend(about.zombies_left.map(|left| zombies_text(left, lang)));
     if let Some((first, rest)) = about.folders.split_first() {
         let home = std::env::home_dir().unwrap_or_default();
         let folder = home_relative(first, &home);
@@ -407,7 +404,6 @@ fn note(item: &ListRow, lang: Language) -> String {
         parts.push(format!("{count} × {name}"));
     }
     parts.extend(about.program.clone());
-    parts.extend(about.zombies_left.map(|left| zombies_text(left, lang)));
     parts.join(" · ")
 }
 

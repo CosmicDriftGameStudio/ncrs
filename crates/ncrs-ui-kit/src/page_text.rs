@@ -154,12 +154,16 @@ pub fn ellipsis_line<'a, M: 'a>(
 /// As many of the leading `parts` as fit whole, at the right of the width left over: half a
 /// figure would read as another number.
 pub fn fitting_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    fitting(parts, size, color, iced::alignment::Horizontal::Right)
+}
+
+/// The first of `wordings` that fits, at the right; the longest comes first.
+pub fn first_fitting<'a, M: 'a>(wordings: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
     let line = iced::widget::responsive(move |bounds| {
-        let shown = (1..=parts.len())
-            .rev()
-            .filter_map(|count| parts.get(..count))
-            .map(|kept| kept.join(" \u{b7} "))
-            .find(|joined| crate::format::estimated_width(joined, size) <= bounds.width)
+        let shown = wordings
+            .iter()
+            .find(|wording| crate::format::estimated_width(wording, size) <= bounds.width)
+            .cloned()
             .unwrap_or_default();
         text(shown)
             .size(size)
@@ -175,11 +179,43 @@ pub fn fitting_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> E
         .into()
 }
 
+/// As [`fitting_line`], read from the left: a part that does not fit goes as a whole.
+pub fn parts_line<'a, M: 'a>(parts: Vec<String>, size: f32, color: Color) -> Element<'a, M> {
+    fitting(parts, size, color, iced::alignment::Horizontal::Left)
+}
+
+fn fitting<'a, M: 'a>(
+    parts: Vec<String>,
+    size: f32,
+    color: Color,
+    side: iced::alignment::Horizontal,
+) -> Element<'a, M> {
+    let line = iced::widget::responsive(move |bounds| {
+        let shown = (1..=parts.len())
+            .rev()
+            .filter_map(|count| parts.get(..count))
+            .map(|kept| kept.join(" \u{b7} "))
+            .find(|joined| crate::format::estimated_width(joined, size) <= bounds.width)
+            .unwrap_or_default();
+        text(shown)
+            .size(size)
+            .color(color)
+            .wrapping(Wrapping::None)
+            .width(Length::Fill)
+            .align_x(side)
+            .into()
+    });
+    container(line)
+        .width(Length::Fill)
+        .height(size * LINE_HEIGHT_FACTOR)
+        .into()
+}
+
 /// `lead`, then `parts` as one text at the right of the width left over. Nothing is cut: `lead`
 /// goes first, then the parts. A part marked `true` stands out in orange; `tip` explains the parts.
 pub fn figure_line<'a, M: 'a>(
     lead: Option<String>,
-    parts: Vec<(String, bool)>,
+    parts: Vec<(String, Option<Color>)>,
     tip: Option<String>,
     size: f32,
     palette: &Palette,
@@ -209,14 +245,9 @@ pub fn figure_line<'a, M: 'a>(
             shown = shown.push(dim(opened, colors.dim_text));
         }
         if !said.is_empty() && fits(&said) {
-            let figures = row(parts.iter().map(|(part, warns)| {
-                let color = if *warns {
-                    theme::git::orange()
-                } else {
-                    colors.dim_text
-                };
-                dim(part.clone(), color).into()
-            }));
+            let figures = row(parts
+                .iter()
+                .map(|(part, warns)| dim(part.clone(), warns.unwrap_or(colors.dim_text)).into()));
             shown = match &tip {
                 Some(explained) => shown.push(crate::kit::tooltip(
                     figures,

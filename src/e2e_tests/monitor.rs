@@ -4,7 +4,6 @@
 #[cfg(all(unix, not(feature = "sandbox")))]
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-#[cfg(all(unix, not(feature = "sandbox")))]
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{key::Named, Key, Modifiers};
@@ -13,7 +12,9 @@ use iced_test::core::widget::{Id, Operation};
 use iced_test::core::{Point, Rectangle};
 #[cfg(all(unix, not(feature = "sandbox")))]
 use ncrs_monitor::ListKind;
-use ncrs_monitor::{MonitorMessage, RowKey, SortKey, FILTER_ID};
+#[cfg(all(unix, not(feature = "sandbox")))]
+use ncrs_monitor::RowKey;
+use ncrs_monitor::{MonitorMessage, SortKey, FILTER_ID};
 
 use super::*;
 
@@ -85,6 +86,7 @@ fn open_page(
     (dir, session)
 }
 
+#[cfg(all(unix, not(feature = "sandbox")))]
 fn selected(monitor: &ncrs_monitor::State) -> Option<RowKey> {
     monitor.selected_row().map(|row| row.key.clone())
 }

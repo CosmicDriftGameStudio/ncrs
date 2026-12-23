@@ -122,18 +122,22 @@ fn a_hole_is_sleep_and_the_time_before_was_not_recorded() {
     );
 }
 
+fn loaded_snapshot() -> Option<Snapshot> {
+    Some(Snapshot {
+        cpu: Some(CpuInfo {
+            brand: String::new(),
+            cores: 12,
+            percent: None,
+            per_core: Vec::new(),
+            kinds: None,
+        }),
+        ..Snapshot::default()
+    })
+}
+
 fn loaded(load: Option<[f32; 3]>) -> HeadData {
     let mut recording = Recording {
-        latest: Some(Snapshot {
-            cpu: Some(CpuInfo {
-                brand: String::new(),
-                cores: 12,
-                percent: None,
-                per_core: Vec::new(),
-                kinds: None,
-            }),
-            ..Snapshot::default()
-        }),
+        latest: loaded_snapshot(),
         ..Recording::default()
     };
     for at in (NOW - 600..=NOW).step_by(2) {
@@ -151,7 +155,11 @@ fn loaded(load: Option<[f32; 3]>) -> HeadData {
 fn what_waits_for_a_core_hangs_under_the_cpu_graph() {
     let busy = loaded(Some([68.0, 59.0, 29.0]));
     let below = busy.cpu.below.expect("56 wait");
-    assert_eq!((below.series.max, below.top.as_str()), (96.0, "96"));
+    assert_eq!((below.series.max, below.top.as_str()), (72.0, "72"));
+    assert_eq!(
+        busy.load.as_ref().and_then(|load| load.means.as_deref()),
+        Some("Mittel 5 min 59 \u{b7} 15 min 29")
+    );
     assert!(below
         .series
         .columns
@@ -163,10 +171,10 @@ fn what_waits_for_a_core_hangs_under_the_cpu_graph() {
         .hover
         .last()
         .is_some_and(|tip| tip.ends_with(", etwa 56 warten")));
-    assert!(busy.load.is_some_and(|load| load.queued));
+    assert!(busy.load.is_some_and(|load| load.queued.is_some()));
     let calm = loaded(Some([12.0, 12.0, 12.0]));
     assert!(calm.cpu.below.is_none());
-    assert!(calm.load.is_some_and(|load| !load.queued));
+    assert!(calm.load.is_some_and(|load| load.queued.is_none()));
 }
 
 #[test]
@@ -174,4 +182,34 @@ fn a_system_without_a_load_says_nothing_about_waiting() {
     let none = loaded(None);
     assert!(none.load.is_none());
     assert!(none.cpu.below.is_none());
+}
+
+#[test]
+fn a_load_that_moves_hangs_columns_of_different_depth() {
+    let mut recording = Recording {
+        latest: loaded_snapshot(),
+        ..Recording::default()
+    };
+    for at in (NOW - 600..=NOW).step_by(2) {
+        let one = if at < NOW - 300 { 30.0 } else { 60.0 };
+        let sample = Sample {
+            at,
+            load: Some([one, one, one]),
+            ..Sample::default()
+        };
+        recording.history.push(sample, &[]);
+    }
+    let below = collected(&recording, Span::TenMinutes, NOW)
+        .cpu
+        .below
+        .expect("they wait");
+    let depths: Vec<f32> = below
+        .series
+        .columns
+        .iter()
+        .flatten()
+        .map(|column| column.mean)
+        .collect();
+    assert_eq!(depths.first(), Some(&18.0));
+    assert_eq!(depths.last(), Some(&48.0));
 }

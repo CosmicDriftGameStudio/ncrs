@@ -104,6 +104,17 @@ fn said<'a, M: Clone + 'a>(
                 continue;
             }
         };
+        // A sentence that opens with a name is kept or dropped as a whole, never cut after it.
+        let opens = spans.last().is_none_or(|said| said.text.ends_with('.'));
+        if let (LinePart::Strong(_), true, Some(LinePart::Plain(rest))) =
+            (part, opens, parts.get(position + 1))
+        {
+            let sentence = rest.split_inclusive(". ").next().unwrap_or_default();
+            let whole = format!(" {text} {}", sentence.trim_end());
+            if estimated_width(&whole, font_size::BODY) > left {
+                break;
+            }
+        }
         let spaced = format!(" {text}");
         let needed = estimated_width(&spaced, font_size::BODY);
         let kept = if position + 1 < parts.len() {

@@ -153,6 +153,9 @@ impl Walker {
 pub struct Walk {
     pub who: Walker,
     pub since: Instant,
+    /// Where the figure stands, when it is not the clock that says so: a picture of it must not
+    /// depend on how long it takes to draw.
+    pub held: Option<Duration>,
 }
 
 /// The filled boxes of a figure `elapsed` after it set out, as (column from the left, step from

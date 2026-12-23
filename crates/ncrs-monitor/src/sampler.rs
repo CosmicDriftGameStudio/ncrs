@@ -449,6 +449,11 @@ mod tests {
         assert!(tasks.iter().all(|task| task.cpu.is_some()));
         assert!(basics.memory.total > 0);
         assert_eq!(basics.memory.free, basics.memory.total - basics.memory.used);
-        assert!(tasks.iter().any(|task| task.pid == std::process::id()));
+        // The App Store sandbox lists no processes, not even the own one.
+        if cfg!(feature = "sandbox") {
+            assert!(tasks.is_empty(), "{tasks:?}");
+        } else {
+            assert!(tasks.iter().any(|task| task.pid == std::process::id()));
+        }
     }
 }

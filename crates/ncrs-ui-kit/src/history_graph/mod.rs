@@ -5,6 +5,8 @@
 //! Two canvases lie on each other: the lower one holds everything that only changes with the data
 //! and is cached, the upper one the times, the cursor and the tooltip.
 
+mod below;
+
 use std::cell::RefCell;
 use std::fmt;
 
@@ -13,6 +15,8 @@ use iced::widget::{stack, text::Alignment};
 use iced::{
     alignment, mouse, window, Color, Element, Length, Point, Rectangle, Renderer, Size, Theme,
 };
+
+pub use below::{Below, Heat};
 
 use crate::graph_names::{place_names, text_width};
 use crate::palette::Palette;
@@ -97,17 +101,6 @@ pub struct Tick {
 pub struct Cursor {
     pub at: f32,
     pub text: String,
-}
-
-/// What hangs under the zero line on a scale of its own, [`size::GRAPH_BELOW`] high.
-#[derive(Debug, Clone, PartialEq, Default)]
-pub struct Below {
-    /// Its `max` is the foot of the strip.
-    pub series: Series,
-    /// Beside the strip, in its color.
-    pub title: String,
-    /// The text of `max`.
-    pub top: String,
 }
 
 /// Everything a graph shows. All texts arrive finished.
@@ -235,6 +228,16 @@ struct Batches {
 }
 
 fn column_rects(columns: &[Option<Column>], busy: &[bool], max: f32, plot: Plot) -> Batches {
+    column_rects_by(columns, busy, max, plot, level)
+}
+
+fn column_rects_by(
+    columns: &[Option<Column>],
+    busy: &[bool],
+    max: f32,
+    plot: Plot,
+    level_of: fn(f32, f32, f32) -> f32,
+) -> Batches {
     let mut batches = Batches::default();
     let count = columns.len();
     for (index, column) in columns.iter().enumerate() {
@@ -243,8 +246,8 @@ fn column_rects(columns: &[Option<Column>], busy: &[bool], max: f32, plot: Plot)
         if x < plot.left {
             continue;
         }
-        let mean = level(measured.mean, max, plot.height);
-        let peak = level(measured.peak, max, plot.height);
+        let mean = level_of(measured.mean, max, plot.height);
+        let peak = level_of(measured.peak, max, plot.height);
         let rect = |from: f32, to: f32| {
             let y = if plot.upward {
                 plot.top + plot.height - to
@@ -438,41 +441,6 @@ impl BaseData {
         if let Some(below) = &self.below {
             self.draw_below(frame, below, width, rows);
         }
-    }
-
-    fn draw_below(&self, frame: &mut Frame, below: &Below, width: f32, rows: Rows) {
-        let plot = Plot {
-            left: self.gutter(),
-            right: width,
-            top: rows.bottom(),
-            height: rows.below,
-            upward: false,
-        };
-        let batches = column_rects(&below.series.columns, &[], below.series.max, plot);
-        let color = git::orange();
-        frame.fill(
-            &path_of(&batches.calm_faint),
-            color.scale_alpha(graph::PEAK_ALPHA),
-        );
-        frame.fill(&path_of(&batches.calm), color);
-        self.stripes(frame, width, rows.bottom(), rows.below, LEVEL_STEP - 1.0);
-        if self.scale.is_none() {
-            return;
-        }
-        let mut side = |content: &str, y: f32, ink: Color| {
-            frame.fill_text(label(
-                content.to_owned(),
-                Point::new(SCALE_GUTTER - SCALE_TEXT_GAP, y),
-                ink,
-                Alignment::Right,
-            ));
-        };
-        side(&below.title, rows.bottom() + rows.below / 2.0, color);
-        side(
-            &below.top,
-            rows.end() - font_size::SMALL / 2.0,
-            graph::label_ink(&self.palette, self.background),
-        );
     }
 
     fn draw_mirrored(&self, frame: &mut Frame, down: &Series, width: f32, rows: Rows) {
@@ -714,7 +682,12 @@ impl<M> OverlayProgram<'_, M> {
             upward: true,
         };
         let (cells, filled) = filled_boxes(&series.columns, series.max, plot);
-        let boxes = walker_boxes(walk.who, walk.since.elapsed(), cells, filled)?;
+        let boxes = walker_boxes(
+            walk.who,
+            walk.held.unwrap_or_else(|| walk.since.elapsed()),
+            cells,
+            filled,
+        )?;
         Some(
             boxes
                 .into_iter()
