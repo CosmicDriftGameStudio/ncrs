@@ -73,6 +73,46 @@ async fn a_worktree_deleted_in_the_git_tab_leaves_the_list_of_the_closed_tab() {
 }
 
 #[tokio::test]
+async fn a_worktree_deleted_by_a_closed_space_tab_leaves_the_list() {
+    let config = tempfile::tempdir().unwrap();
+    let mut app = App::with_fixed_panels();
+    app.config_path = Some(config.path().join("config.toml"));
+    let file = app.repos_file().unwrap();
+    let [gone, kept] = ["feature-wt", "other-wt"].map(|name| config.path().join(name));
+    ncrs_repos::Store::learn_in(&file, gone.clone());
+    ncrs_repos::Store::learn_in(&file, kept.clone());
+    let row = |path: &std::path::Path, outcome| ncrs_space::LogRow {
+        path: path.to_path_buf(),
+        size: 1,
+        outcome,
+        last_used: None,
+        use_checked: true,
+        at: std::time::SystemTime::UNIX_EPOCH,
+    };
+    let log = ncrs_space::RunLog {
+        started: std::time::SystemTime::UNIX_EPOCH,
+        finished: std::time::SystemTime::UNIX_EPOCH,
+        rows: vec![
+            row(&gone, Ok(1)),
+            row(&kept, Err(ncrs_space::Skip::Changed)),
+            row(&config.path().join("cache"), Ok(1)),
+        ],
+    };
+    assert!(app.space.is_none());
+    drop(app.update_space(ncrs_space_view::Message::RunFinished(
+        ncrs_space_view::Finished {
+            run: 1,
+            log: std::sync::Arc::new(log),
+            free_after: None,
+            log_error: None,
+        },
+    )));
+    let store = ncrs_repos::Store::read(&file).unwrap();
+    assert!(!store.contains(&gone));
+    assert!(store.contains(&kept));
+}
+
+#[tokio::test]
 async fn the_search_of_the_settings_does_not_stop_the_one_of_the_opened_tab() {
     let mut app = App::with_fixed_panels();
     app.repos_settings.sources = vec![app.home.join("code")];

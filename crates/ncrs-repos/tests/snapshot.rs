@@ -305,6 +305,10 @@ mod ui_tests {
         let mut full = crowded();
         assert!(shows_text(&full.state, "favorite on/off"));
         assert!(!shows_text(&full.state, "next area"));
+        assert!(shows_text(&full.state, "open"));
+        full.press("home");
+        assert!(full.state.cursor().is_none(), "on the head of a group");
+        assert!(!shows_text(&full.state, "open"));
         full.page(PageMessage::Typed("wetter".to_owned()));
         full.press("enter");
         assert!(shows_text(&full.state, "search"));

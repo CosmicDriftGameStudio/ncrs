@@ -65,12 +65,17 @@ impl<T: 'static> Operation<T> for Measure {
 
     fn finish(&self) -> Outcome<T> {
         let delta = match (self.viewport, self.row_bounds) {
-            (Some((viewport, content, translation)), Some(row)) => scroll_delta(
-                translation.y,
-                viewport.height,
-                row.y - content.y,
-                row.height,
-            ),
+            // Another list on the page may have the marked row.
+            (Some((viewport, content, translation)), Some(row))
+                if content.contains(row.center()) =>
+            {
+                scroll_delta(
+                    translation.y,
+                    viewport.height,
+                    row.y - content.y,
+                    row.height,
+                )
+            }
             _ => 0.0,
         };
         if delta == 0.0 {
@@ -185,12 +190,17 @@ mod tests {
     #[test]
     fn the_scroll_is_part_of_the_measuring() {
         let window = Rectangle::with_size(iced::Size::new(300.0, 400.0));
-        let outcome_for = |row_top: f32| -> Outcome<()> {
+        let content = Rectangle {
+            height: 900.0,
+            ..window
+        };
+        let outcome_for = |row_left: f32, row_top: f32| -> Outcome<()> {
             Measure {
                 scroll: Id::new("page"),
                 row: Id::new("row"),
-                viewport: Some((window, window, Vector::ZERO)),
+                viewport: Some((window, content, Vector::ZERO)),
                 row_bounds: Some(Rectangle {
+                    x: row_left,
                     y: row_top,
                     height: 40.0,
                     ..window
@@ -198,8 +208,10 @@ mod tests {
             }
             .finish()
         };
-        assert!(matches!(outcome_for(200.0), Outcome::None));
-        assert!(matches!(outcome_for(500.0), Outcome::Chain(_)));
+        assert!(matches!(outcome_for(0.0, 200.0), Outcome::None));
+        assert!(matches!(outcome_for(0.0, 500.0), Outcome::Chain(_)));
+        let beside = outcome_for(400.0, 500.0);
+        assert!(matches!(beside, Outcome::None), "a row of another list");
     }
 
     #[test]

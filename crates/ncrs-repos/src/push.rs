@@ -9,9 +9,7 @@ use std::sync::Arc;
 
 use ncrs_git::{ActionError, Git, RepoSummary};
 
-use crate::bulk::{
-    error_line, plan_for, BulkAction, Executed, Facts, Outcome, Plan, Ran, SkipReason,
-};
+use crate::bulk::{plan_for, BulkAction, Executed, Facts, Outcome, Plan, Ran, SkipReason};
 use crate::summary;
 
 /// What git's answer to a push makes of the row: no login is its own result,
@@ -22,7 +20,7 @@ fn outcome_of_push_error(error: &ActionError) -> Outcome {
             remote: remote.clone(),
         },
         other => Outcome::Failed {
-            last_line: error_line(other),
+            last_line: other.line(),
         },
     }
 }
@@ -51,7 +49,7 @@ pub fn execute(
         Err(error) => {
             let ran = vec![Ran {
                 command,
-                result: error_line(&error),
+                result: error.line(),
             }];
             return ended(outcome_of_push_error(&error), ran, None);
         }
@@ -67,7 +65,7 @@ pub fn execute(
             },
             "ok".to_owned(),
         ),
-        Err(error) => (outcome_of_push_error(&error), error_line(&error)),
+        Err(error) => (outcome_of_push_error(&error), error.line()),
     };
     let ran = vec![Ran { command, result }];
     ended(outcome, ran, Some(summary::read(path, stop)))

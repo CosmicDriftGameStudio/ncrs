@@ -13,7 +13,6 @@ use ncrs_git::{
     UndoRecord,
 };
 
-use crate::bulk::error_line;
 use crate::cleanup::{CleanupDone, Scan};
 use crate::message::{Done, Message};
 
@@ -46,10 +45,10 @@ pub fn cleanable(path: PathBuf, stop: Arc<AtomicBool>) -> Task<Message> {
 
 fn scan_blocking(path: &Path, stop: &Arc<AtomicBool>) -> Result<Scan, String> {
     let git = Git::open_unattended(path)
-        .map_err(|error| error_line(&error))?
+        .map_err(|error| error.line())?
         .with_timeout(CLEANUP_FETCH_TIMEOUT);
     let tips_before = remote_tips(path, stop).unwrap_or_default();
-    let fetch_error = git.fetch(None).err().map(|error| error_line(&error));
+    let fetch_error = git.fetch(None).err().map(|error| error.line());
     let overview = refs(path, stop).map_err(|error| error.to_string())?;
     let remote =
         remote_state(path, fetch_error.is_none(), stop).map_err(|error| error.to_string())?;
@@ -89,7 +88,7 @@ fn delete_blocking(path: &Path, plan: &CleanupPlan) -> Result<CleanupReport, Str
     };
     let mut report = Git::open(path)
         .and_then(|git| git.clean_up(&local))
-        .map_err(|error| error_line(&error))?;
+        .map_err(|error| error.line())?;
     if plan.delete_remote {
         let unattended = Git::open_unattended(path);
         plan.delete_remote_branches(&mut report, |branch| {
@@ -128,7 +127,7 @@ pub fn undo(generation: u64, records: Vec<(PathBuf, UndoRecord)>) -> Task<Messag
                     .map(|(path, record)| {
                         let result = Git::open(&path)
                             .and_then(|git| git.undo(&record))
-                            .map_err(|error| error_line(&error));
+                            .map_err(|error| error.line());
                         (path, result)
                     })
                     .collect::<Vec<_>>()

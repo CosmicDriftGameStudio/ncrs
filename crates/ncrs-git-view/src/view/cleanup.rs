@@ -85,7 +85,7 @@ fn outcome(dialog: &CleanupDialog, pick: &Pick, ctx: ViewCtx<'_>) -> Option<RowO
     let failed = |says: Msg, reason: &ActionError| {
         RowOutcome::Failed(fill_template(
             ctx.lang.text(says),
-            &[("{reason}", &reason.to_string())],
+            &[("{reason}", &reason.line())],
         ))
     };
     Some(match dialog.result_of(pick)? {

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::time::Duration;
 
 use crate::cli::Git;
 use crate::refname::plain_ref;
@@ -11,6 +12,9 @@ use crate::undo::{RecreatedBranch, UndoAction, UndoRecord, UndoSummary};
 use crate::{ActionError, GitError};
 
 /// Why a branch may go.
+/// Long enough for a `pre-push` hook that runs tests.
+const REMOTE_DELETE_TIMEOUT: Duration = Duration::from_secs(300);
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CleanupReason {
     /// Everything on it is in the default branch.
@@ -129,7 +133,7 @@ impl CleanupPlan {
     }
 
     /// Those of [`Self::remote_branches`] whose local branch went in `report`: one that stayed
-    /// keeps its own.
+    /// keeps its own. A remote that does not answer is not asked again for the next branch.
     pub fn delete_remote_branches(
         &self,
         report: &mut CleanupReport,
@@ -139,12 +143,18 @@ impl CleanupPlan {
             .remote_branches()
             .filter(|branch| report.has_deleted_branch(branch.local))
             .collect();
-        report
-            .rows
-            .extend(went.into_iter().map(|branch| CleanupRow {
+        let mut silent: BTreeMap<&str, ActionError> = BTreeMap::new();
+        for branch in went {
+            let known = silent.get(branch.remote).cloned();
+            let result = known.map_or_else(|| delete(branch), Err);
+            if let Err(error @ ActionError::NetworkFailed { .. }) = &result {
+                silent.insert(branch.remote, error.clone());
+            }
+            report.rows.push(CleanupRow {
                 target: CleanupTarget::RemoteBranch(format!("{}/{}", branch.remote, branch.name)),
-                result: delete(branch),
-            }));
+                result,
+            });
+        }
     }
 }
 
@@ -551,8 +561,10 @@ impl Git {
             action: UndoAction::RecreateBranches(deleted),
         });
         let mut report = CleanupReport { rows, undo };
+        // The caller waits for the result, so it has to come.
+        let limited = self.clone().with_timeout(REMOTE_DELETE_TIMEOUT);
         plan.delete_remote_branches(&mut report, |branch| {
-            self.delete_remote_branch(branch.remote, branch.name, Some(branch.tip))
+            limited.delete_remote_branch(branch.remote, branch.name, Some(branch.tip))
         });
         Ok(report)
     }
@@ -650,6 +662,29 @@ mod tests {
             ..plan
         };
         assert_eq!(local_only.remote_branches().count(), 0);
+    }
+
+    #[test]
+    fn a_remote_that_does_not_answer_is_asked_once() {
+        let plan = CleanupPlan {
+            branches: vec![branch("one"), branch("two")],
+            worktrees: Vec::new(),
+            delete_remote: true,
+        };
+        let mut report = CleanupReport {
+            rows: vec![row("one", Ok(())), row("two", Ok(()))],
+            undo: None,
+        };
+        let asked = std::cell::Cell::new(0);
+        plan.delete_remote_branches(&mut report, |_| {
+            asked.set(asked.get() + 1);
+            Err(ActionError::NetworkFailed {
+                git_output: "Operation timed out".to_owned(),
+            })
+        });
+        assert_eq!(asked.get(), 1);
+        let left = report.rows.iter().filter(|row| row.result.is_err());
+        assert_eq!(left.count(), 2);
     }
 
     #[test]
