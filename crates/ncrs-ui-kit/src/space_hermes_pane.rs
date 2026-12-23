@@ -21,13 +21,7 @@ pub struct SpaceHermesPane<'a, M> {
     pub answer: Vec<Element<'a, M>>,
 }
 
-impl<M> std::fmt::Debug for SpaceHermesPane<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SpaceHermesPane")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(SpaceHermesPane<'a, M>, title);
 
 /// The pane, as wide as the side panes of the tab.
 pub fn space_hermes_pane<'a, M: Clone + 'a>(

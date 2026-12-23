@@ -62,10 +62,7 @@ pub fn remove_model_dialog<'a>(
         ),
     ])
     .on_close(SettingsMessage::CancelRemoveModel)
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+    .hints(KeyHints { tab: false })
     .into_element()
 }
 

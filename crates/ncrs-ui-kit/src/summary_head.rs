@@ -10,6 +10,7 @@ use crate::palette::Palette;
 use crate::theme::{font_size, size, spacing};
 
 /// A job that goes on: the bar and what it is on now.
+#[derive(Debug)]
 pub struct SummaryProgress {
     /// `0.0` to `1.0`.
     pub fraction: f32,
@@ -56,18 +57,4 @@ pub fn summary_head<'a, M: Clone + 'a>(
     .into()
 }
 
-impl std::fmt::Debug for SummaryProgress {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SummaryProgress")
-            .field("fraction", &self.fraction)
-            .finish_non_exhaustive()
-    }
-}
-
-impl<M> std::fmt::Debug for SummaryHead<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SummaryHead")
-            .field("figure", &self.figure)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(SummaryHead<'a, M>, figure);

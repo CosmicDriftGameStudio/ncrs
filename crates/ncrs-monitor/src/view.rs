@@ -811,10 +811,7 @@ pub fn dialog_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mo
         )
         .buttons(vec![cancel, confirm])
         .on_close(MonitorMessage::CancelKill)
-        .hints(KeyHints {
-            enter: true,
-            tab: true,
-        })
+        .hints(KeyHints { tab: true })
         .into_element(),
     )
 }

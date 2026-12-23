@@ -62,10 +62,7 @@ pub fn view<'a>(
         ),
     ])
     .on_close(OpsMessage::QuitCancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .tab_between_buttons()
     .into_element()
 }

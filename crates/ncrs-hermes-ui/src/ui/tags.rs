@@ -11,7 +11,7 @@ use ncrs_filing::tags_work::spec_without_tag;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{KindCatalog, RuleId, RuleSpec};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
@@ -379,20 +379,12 @@ pub fn dialog<'a>(
     };
     Some(
         Frame::new(lang.text(title), body, size, window, lang, palette)
-            .buttons(vec![
-                kit::button(
-                    lang.text(Msg::DialogCancel),
-                    Some(send(TagsMessage::CancelStep)),
-                    Tone::Secondary,
-                    palette,
-                ),
-                kit::button(lang.text(confirm_label), Some(confirm), tone, palette),
-            ])
-            .on_close(send(TagsMessage::CancelStep))
-            .hints(KeyHints {
-                enter: false,
-                tab: false,
-            })
+            .ask(
+                Msg::DialogCancel,
+                send(TagsMessage::CancelStep),
+                (lang.text(confirm_label), Some(confirm), tone),
+                EnterKey::None,
+            )
             .into_element(),
     )
 }

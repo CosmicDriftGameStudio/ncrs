@@ -174,18 +174,6 @@ pub fn mail_confirm_dialog<'a, M: Clone + 'a>(
         .into()
 }
 
-impl<M> std::fmt::Debug for MailConfirmRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailConfirmRow")
-            .field("label", &self.label)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailConfirmRow<'a, M>, label);
 
-impl<M> std::fmt::Debug for MailConfirm<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailConfirm")
-            .field("title", &self.title)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailConfirm<'a, M>, title);

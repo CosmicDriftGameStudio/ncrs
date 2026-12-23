@@ -7,6 +7,7 @@ use rusqlite::params;
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::timestamp_from_column;
+use crate::rows::Rows as _;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MailLearningStats {
@@ -47,7 +48,7 @@ impl Index {
 
     /// One entry per account Hermes looked at, by account name.
     pub fn mail_learning_stats(&self) -> Result<Vec<MailLearningStats>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT l.account, l.since, l.fresh,
                 (SELECT COUNT(*) FROM mail_rule_suggestion s WHERE s.account = l.account),
                 (SELECT COUNT(*) FROM mail_rule_suggestion s
@@ -59,35 +60,20 @@ impl Index {
                     JOIN rule_mail m ON m.rule_id = s.rule_id
                     WHERE s.account = l.account AND s.state = 'taken' AND m.stage = 'automatic')
              FROM mail_learning l ORDER BY l.account",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, i64>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, i64>(5)?,
-                    row.get::<_, i64>(6)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(
-                |(account, since, fresh, decided, taken, with_ok, automatic)| {
-                    Ok(MailLearningStats {
-                        account,
-                        since: timestamp_from_column("mail_learning.since", since)?,
-                        proposals: count_of(decided + fresh),
-                        taken: count_of(taken),
-                        with_ok: count_of(with_ok),
-                        automatic: count_of(automatic),
-                        fresh: count_of(fresh),
-                    })
-                },
-            )
-            .collect()
+            [],
+            |row| {
+                let count = |index: usize| row.get::<_, i64>(index);
+                Ok::<_, IndexError>(MailLearningStats {
+                    account: row.get(0)?,
+                    since: timestamp_from_column("mail_learning.since", row.get(1)?)?,
+                    proposals: count_of(count(3)? + count(2)?),
+                    taken: count_of(count(4)?),
+                    with_ok: count_of(count(5)?),
+                    automatic: count_of(count(6)?),
+                    fresh: count_of(count(2)?),
+                })
+            },
+        )
     }
 }
 

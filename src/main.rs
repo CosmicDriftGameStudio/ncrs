@@ -26,6 +26,7 @@ mod screenshot_tests;
 mod screenshot_words;
 #[cfg(all(test, feature = "media-tools"))]
 mod shot_file;
+mod tab_keys;
 #[cfg(all(test, feature = "media-tools"))]
 mod trailer;
 #[cfg(all(test, feature = "media-tools"))]
@@ -56,11 +57,7 @@ pub use ncrs_hermes_ui::{
 };
 pub use ncrs_i18n as i18n;
 pub use ncrs_jobs as jobs;
-mod git_keys;
 mod keymap;
-mod mail_keys;
-mod repos_keys;
-mod space_keys;
 pub use ncrs_ui_kit::list_window;
 #[cfg(any(target_os = "macos", test))]
 mod menu;

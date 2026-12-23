@@ -403,22 +403,6 @@ impl App {
             .map_or_else(|| "/".to_owned(), |drive| drive.name.clone())
     }
 
-    pub(in crate::app) fn apply_space_keys(&mut self, overrides: &ncrs_config::keymap::TabKeys) {
-        match crate::space_keys::resolve(overrides, &self.keymap, cfg!(target_os = "macos")) {
-            Ok(keys) => self.space_keys = Arc::new(keys),
-            Err(problem) => {
-                self.space_keys = Arc::default();
-                self.report(ConfigProblem::Invalid(
-                    ncrs_config::config::ConfigError::Invalid {
-                        path: self.config_path.clone().unwrap_or_default(),
-                        line: problem.line,
-                        reason: problem.reason,
-                    },
-                ));
-            }
-        }
-    }
-
     /// What the System page needs of the Platz settings: the threshold, the home folder
     /// and the key that opens the tab.
     pub(in crate::app) fn refresh_space_facts(&mut self) {

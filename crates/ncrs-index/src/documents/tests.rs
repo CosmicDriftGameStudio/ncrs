@@ -670,6 +670,7 @@ fn deleting_a_document_removes_its_field_origins() {
 fn a_path_that_is_not_utf8_is_refused() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt as _;
+    use std::path::PathBuf;
 
     let (_dir, index) = encrypted_index();
     let mut document = new_document(1);

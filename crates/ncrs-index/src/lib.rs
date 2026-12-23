@@ -1,6 +1,8 @@
 //! Encrypted workspace index: a SQLCipher database whose key lives in the
 //! operating system's credential store.
 
+#[macro_use]
+mod rows;
 mod backup;
 mod condition_store;
 mod documents;

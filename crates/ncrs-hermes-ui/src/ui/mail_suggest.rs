@@ -135,10 +135,7 @@ pub fn dialog<'a>(
     let main = frame
         .buttons(buttons)
         .on_close(send(SuggestMessage::Close))
-        .hints(KeyHints {
-            enter: true,
-            tab: false,
-        })
+        .hints(KeyHints { tab: false })
         .page_hints(if state.mail_tab == MailTab::New {
             NEW_TAB_HINTS
         } else {

@@ -14,7 +14,7 @@ use ncrs_intake::{
     FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS,
 };
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, GAP_S, GAP_XS};
 use ncrs_ui_kit::kit::{self, ErrorBlock, PatternField, Tone};
 use ncrs_ui_kit::ui::Ui;
@@ -129,25 +129,16 @@ fn delete_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::RulesCancel),
-            Some(send(RulesMessage::CancelDelete)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::RulesCancel,
+        send(RulesMessage::CancelDelete),
+        (
             lang.text(Msg::RulesDeleteConfirm),
             Some(send(RulesMessage::ConfirmDelete)),
             Tone::Danger,
-            palette,
         ),
-    ])
-    .on_close(send(RulesMessage::CancelDelete))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }
 
@@ -241,10 +232,7 @@ fn form_dialog<'a>(
                 .collect(),
         )
         .on_close(send_form(RuleFormMessage::Cancel))
-        .hints(KeyHints {
-            enter: false,
-            tab: false,
-        })
+        .hints(KeyHints { tab: false })
         .into_element()
 }
 
@@ -508,25 +496,16 @@ fn automatic_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::RulesCancel),
-            Some(send_form(RuleFormMessage::CancelAutomatic)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+    .ask(
+        Msg::RulesCancel,
+        send_form(RuleFormMessage::CancelAutomatic),
+        (
             lang.text(Msg::RulesAutomaticConfirmAnyway),
             Some(send_form(RuleFormMessage::ConfirmAutomatic)),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(send_form(RuleFormMessage::CancelAutomatic))
-    .hints(KeyHints {
-        enter: false,
-        tab: false,
-    })
+        EnterKey::None,
+    )
     .into_element()
 }
 

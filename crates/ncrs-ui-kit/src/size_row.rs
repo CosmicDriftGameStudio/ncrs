@@ -30,6 +30,7 @@ const BAR_HEIGHT: f32 = 8.0;
 /// How many stripes a full bar of the gone look has.
 const HATCH_STRIPES: u16 = 12;
 
+#[derive(Debug)]
 pub struct SizeRow<M> {
     /// `None` for a row that cannot be ticked.
     pub check: Option<Check>,
@@ -45,14 +46,6 @@ pub struct SizeRow<M> {
     pub cursor: bool,
     pub on_press: Option<M>,
     pub on_toggle: Option<M>,
-}
-
-impl<M> std::fmt::Debug for SizeRow<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SizeRow")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
-    }
 }
 
 fn filled_portions(fraction: f32) -> u16 {
@@ -142,6 +135,7 @@ impl CheckTone {
 
 /// What a row can have beyond [`SizeRow`]: the check column, a branch chip, the look of
 /// what is gone, and a button at the end.
+#[derive(Debug)]
 pub struct SizeRowExt<M> {
     /// The row has its own check cell, empty without `check`.
     pub check_column: bool,
@@ -649,14 +643,6 @@ pub fn result_row_header<'a, M: 'a>(header: ResultRowHeader, palette: &Palette) 
         theme::horizontal_rule(palette.border_inactive),
     ]
     .into()
-}
-
-impl<M> std::fmt::Debug for SizeRowExt<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SizeRowExt")
-            .field("gone", &self.gone)
-            .finish_non_exhaustive()
-    }
 }
 
 /// The mark of an outcome: a bare glyph in the result layout (the board's ✓ and pause), an icon

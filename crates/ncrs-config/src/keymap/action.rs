@@ -1,9 +1,17 @@
 use super::*;
+use crate::commands::{
+    Command, CommandGroup, MenuPlace,
+    Submenu::{Favourites, HermesReview, HermesSetup, Places},
+};
+use ncrs_i18n::FuturamaName;
 
-/// Defines `KeyAction` and its config names from one list, so a name cannot be
-/// spelt differently in the enum and in the parser.
+/// Defines `KeyAction` from one row per action: its config name, where it
+/// works, its command (`[]` for cursor and tag movement, which is not something
+/// to look up by name; else group, place in the menu and text) and its built-in
+/// keys, in the order that decides which one a label shows. The sections of a
+/// menu are in the order the menu shows them.
 macro_rules! key_actions {
-    ($($variant:ident => $name:literal),+ $(,)?) => {
+    ($($variant:ident, $name:literal, $reach:ident, $command:tt, [$($key:literal),*];)+) => {
         /// Something a key can do. The name is what `[keys]` calls it.
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum KeyAction {
@@ -26,124 +34,221 @@ macro_rules! key_actions {
                     _ => None,
                 }
             }
+
+            fn reach(self) -> Reach {
+                match self {
+                    $(Self::$variant => Reach::$reach),+
+                }
+            }
+
+            pub(in crate::keymap) fn default_keys(self) -> &'static [&'static str] {
+                match self {
+                    $(Self::$variant => &[$($key),*]),+
+                }
+            }
+
+            pub fn command(self) -> Option<Command> {
+                match self {
+                    $(Self::$variant => key_actions!(@command self, $command)),+
+                }
+            }
         }
+    };
+    (@command $action:expr, []) => {
+        None
+    };
+    (@command $action:expr, [$group:ident, $menu:expr, $label:ident $(, $themed:ident)?]) => {
+        Some(Command {
+            action: $action,
+            group: CommandGroup::$group,
+            label: Msg::$label,
+            theme_name: key_actions!(@theme $label $($themed)?),
+            menu: $menu,
+        })
+    };
+    (@theme $label:ident) => {
+        None
+    };
+    (@theme $label:ident themed) => {
+        Some(FuturamaName::$label)
     };
 }
 
+/// Short for the rows below.
+const fn at(section: u8) -> MenuPlace {
+    MenuPlace::section(section)
+}
+
 key_actions! {
-    Quit => "quit",
-    GoUp => "go_up",
-    Open => "open",
-    SwitchPanel => "switch_panel",
-    NextTab => "next_tab",
-    PreviousTab => "previous_tab",
-    ActivateLeftPanel => "activate_left_panel",
-    ActivateRightPanel => "activate_right_panel",
-    SwitchLanguage => "switch_language",
-    ToggleTag => "toggle_tag",
-    TagDown => "tag_down",
-    TagUp => "tag_up",
-    TagAll => "tag_all",
-    ClearTags => "clear_tags",
-    AbortJob => "abort_job",
-    ShowProgress => "show_progress",
-    ShowQueue => "show_queue",
-    TransferNextPolicy => "transfer_next_policy",
-    TransferToggleLists => "transfer_toggle_lists",
-    CopyPath => "copy_path",
-    CopyName => "copy_name",
-    CopyFiles => "copy_files",
-    Paste => "paste",
-    View => "view",
-    Edit => "edit",
-    OpenTerminal => "open_terminal",
-    Copy => "copy",
-    Move => "move",
-    Rename => "rename",
-    Delete => "delete",
-    DeletePermanently => "delete_permanently",
-    Trash => "trash",
-    RestoreLastDeletion => "restore_last_deletion",
-    UndoRename => "undo_rename",
-    CompareFolders => "compare_folders",
-    OpenTrashInFinder => "open_trash_in_finder",
-    Mkdir => "mkdir",
-    NewFile => "new_file",
-    Pack => "pack",
-    ExtractHere => "extract_here",
-    Permissions => "permissions",
-    DriveMenuLeft => "drive_menu_left",
-    DriveMenuRight => "drive_menu_right",
-    HistoryBack => "history_back",
-    HistoryForward => "history_forward",
-    AddFavourite => "add_favourite",
-    RemoveFavourite => "remove_favourite",
-    Favourites => "favourites",
-    OpenFavourite1 => "open_favourite_1",
-    OpenFavourite2 => "open_favourite_2",
-    OpenFavourite3 => "open_favourite_3",
-    OpenFavourite4 => "open_favourite_4",
-    OpenFavourite5 => "open_favourite_5",
-    OpenFavourite6 => "open_favourite_6",
-    OpenFavourite7 => "open_favourite_7",
-    OpenFavourite8 => "open_favourite_8",
-    OpenFavourite9 => "open_favourite_9",
-    TagByPattern => "tag_by_pattern",
-    UntagByPattern => "untag_by_pattern",
-    GoToPath => "go_to_path",
-    SortByName => "sort_by_name",
-    SortByModified => "sort_by_modified",
-    SortBySize => "sort_by_size",
-    ComputeFolderSizes => "compute_folder_sizes",
-    ContextMenu => "context_menu",
-    CursorUp => "cursor_up",
-    CursorDown => "cursor_down",
-    PageUp => "page_up",
-    PageDown => "page_down",
-    First => "first",
-    Last => "last",
-    Search => "search",
-    QuickOpen => "quick_open",
-    CommandLine => "command_line",
-    CommandPalette => "command_palette",
-    FilingStatus => "filing_status",
-    Rules => "rules",
-    HermesProcessAgain => "hermes_process_again",
-    HermesFileOnce => "hermes_file_once",
-    WatchSource => "watch_source",
-    AddTarget => "add_target",
-    HermesExclude => "hermes_exclude",
-    HermesInspect => "hermes_inspect",
-    SavedQueries => "saved_queries",
-    Notes => "notes",
-    NoteOnFile => "note_on_file",
-    SendByMail => "send_by_mail",
-    GitView => "git_view",
-    GitFileHistory => "git_file_history",
-    GitFileBlame => "git_file_blame",
-    Repos => "repos",
-    Space => "space",
-    Mail => "mail",
-    SearchDocuments => "search_documents",
-    FetchTheme => "fetch_theme",
-    Settings => "settings",
-    SystemMonitor => "system_monitor",
-    KeyBindings => "key_bindings",
-    About => "about",
-    DownloadOcrModels => "download_ocr_models",
-    DownloadAiModel => "download_ai_model",
-    GrantFolderAccess => "grant_folder_access",
-    OpenPrivacySettings => "open_privacy_settings",
-    ConnectServer => "connect_server",
-    DisconnectServer => "disconnect_server",
-    SearchCase => "search_case",
-    SearchWholeWord => "search_whole_word",
-    SearchRegex => "search_regex",
-    SearchMoreFilters => "search_more_filters",
-    OpenHitsLeft => "open_hits_left",
-    OpenHitsRight => "open_hits_right",
-    FileListTagsToggle => "file_list_tags_toggle",
-    FileListTagsChoose => "file_list_tags_choose",
+    // Not a bare Q: that letter belongs to type-ahead. F10 is the classic
+    // dual-panel convention.
+    Quit, "quit", Both, [File, at(5), ActionQuit], ["primary+q", "f10"];
+    GoUp, "go_up", PanelOnly, [Go, at(0), ActionGoUp], ["backspace"];
+    Open, "open", PanelOnly, [File, at(0), ActionOpen], ["enter"];
+    SwitchPanel, "switch_panel", Both, [Go, at(0), ActionSwitchPanel], ["tab"];
+    // Tab (and Shift+Tab, which falls back to it) stays inside the shown
+    // tab; Ctrl+Tab walks the open tabs: panels, then the pages. Ctrl, not
+    // Cmd: Cmd+Tab is the application switcher on a Mac.
+    NextTab, "next_tab", Both, [Go, at(1), ActionNextTab], ["ctrl+tab"];
+    PreviousTab, "previous_tab", Both, [Go, at(1), ActionPreviousTab], ["ctrl+shift+tab"];
+    // The arrows pick a panel when the panels have the keys; the text
+    // fields keep them for the caret.
+    ActivateLeftPanel, "activate_left_panel", PanelOnly, [Go, at(1), ActionActivateLeftPanel], ["left"];
+    ActivateRightPanel, "activate_right_panel", PanelOnly, [Go, at(1), ActionActivateRightPanel], ["right"];
+    SwitchLanguage, "switch_language", Both, [View, at(2), ActionSwitchLanguage], ["f9"];
+    ToggleTag, "toggle_tag", Both, [Edit, at(0), ActionToggleTag, themed], ["insert", "space"];
+    TagDown, "tag_down", Both, [], ["shift+down"];
+    TagUp, "tag_up", Both, [], ["shift+up"];
+    TagAll, "tag_all", Both, [Edit, at(0), ActionTagAll, themed], ["*", "primary+a"];
+    ClearTags, "clear_tags", Both, [Edit, at(0), ActionClearTags, themed], ["ctrl+*"];
+    AbortJob, "abort_job", Both, [File, at(4), ActionAbortJob], [];
+    ShowProgress, "show_progress", PanelOnly, [File, at(4), ActionShowProgress], [];
+    // J for jobs. Cmd+Shift+J belongs to the Git and Repos tabs.
+    ShowQueue, "show_queue", PanelOnly, [File, at(4).dialog(), ActionShowQueue], ["primary+alt+j"];
+    // In the copy dialog, the conflict question and the progress mask.
+    TransferNextPolicy, "transfer_next_policy", PanelOnly, [File, at(4), ActionTransferNextPolicy], ["alt+p"];
+    TransferToggleLists, "transfer_toggle_lists", PanelOnly, [File, at(4), ActionTransferToggleLists], ["alt+l"];
+    // Option+Cmd+C on a Mac, Ctrl+Alt+C elsewhere.
+    CopyPath, "copy_path", PanelOnly, [Edit, at(1), ActionCopyPath], ["primary+alt+c"];
+    // Ctrl+Cmd+C on a Mac, Ctrl+Shift+C elsewhere (below).
+    CopyName, "copy_name", PanelOnly, [Edit, at(1), ActionCopyName], [];
+    // Cmd+C on a Mac, Ctrl+C elsewhere, as in the Finder and Explorer. A
+    // Mac keeps Ctrl+C for stopping a job (`abort_job`); elsewhere Escape
+    // stops it where free, else the cancel button in the progress line.
+    CopyFiles, "copy_files", PanelOnly, [Edit, at(1), ActionCopyFiles], ["primary+c"];
+    // The files, picture or text of the system clipboard go into the active
+    // panel.
+    Paste, "paste", PanelOnly, [Edit, at(1), ActionPaste], ["primary+v"];
+    View, "view", Both, [File, at(0), ActionView], ["f3"];
+    Edit, "edit", Both, [File, at(0), ActionEdit], ["f4"];
+    // Cmd+Option+T (Ctrl+Alt+T elsewhere, the usual "open a terminal" key
+    // of Linux desktops). Not advertised: the header has no room.
+    OpenTerminal, "open_terminal", PanelOnly, [File, at(0), ActionOpenTerminal], ["primary+alt+t"];
+    Copy, "copy", Both, [File, at(1), ActionCopy], ["f5"];
+    Move, "move", Both, [File, at(1), ActionMove], ["f6"];
+    Rename, "rename", PanelOnly, [File, at(1).dialog(), ActionRename], ["shift+f6"];
+    Delete, "delete", Both, [File, at(3), ActionDelete, themed], ["f8"];
+    // Not advertised: the header has no room, and a key that deletes for
+    // good should be found in the help, not stumbled over.
+    DeletePermanently, "delete_permanently", Both, [File, at(3), ActionDeletePermanently], ["shift+f8"];
+    Trash, "trash", PanelOnly, [File, at(3), ActionTrash, themed], [];
+    // Puts back what F8 just moved to the trash, as the Finder and Explorer
+    // undo a delete.
+    RestoreLastDeletion, "restore_last_deletion", PanelOnly, [Edit, at(2), ActionRestoreLastDeletion, themed], ["primary+z"];
+    UndoRename, "undo_rename", PanelOnly, [Edit, at(2), ActionUndoRename], [];
+    CompareFolders, "compare_folders", PanelOnly, [View, at(1).dialog(), ActionCompareFolders], [];
+    OpenTrashInFinder, "open_trash_in_finder", PanelOnly, [File, at(3), ActionOpenTrashInFinder], [];
+    Mkdir, "mkdir", PanelOnly, [File, at(1).dialog(), ActionMkdir], ["f7"];
+    // The classic Shift+F4: edit a new file.
+    NewFile, "new_file", PanelOnly, [File, at(1).dialog(), ActionNewFile], ["shift+f4"];
+    // Alt+F5 packs into an archive, as in classic dual-panel file managers.
+    Pack, "pack", PanelOnly, [File, at(2).dialog(), ActionPack, themed], ["alt+f5"];
+    ExtractHere, "extract_here", PanelOnly, [File, at(2), ActionExtractHere], [];
+    // Not bare Alt+R: that is the regex toggle of the search.
+    Permissions, "permissions", PanelOnly, [File, at(2).dialog(), ActionPermissions], ["primary+alt+r"];
+    // Alt (Option on macOS) with F1 or F2 picks the drive of the left or
+    // right panel, as in classic dual-panel file managers. Not advertised:
+    // the bar shows bare keys only.
+    DriveMenuLeft, "drive_menu_left", PanelOnly, [Go, at(3).within(Places), ActionDriveMenuLeft, themed], ["alt+f1"];
+    DriveMenuRight, "drive_menu_right", PanelOnly, [Go, at(3).within(Places), ActionDriveMenuRight, themed], ["alt+f2"];
+    // Alt+Left and Alt+Right walk the panel's folders back and forward, as
+    // in a browser.
+    HistoryBack, "history_back", PanelOnly, [Go, at(0), ActionHistoryBack], ["alt+left"];
+    HistoryForward, "history_forward", PanelOnly, [Go, at(0), ActionHistoryForward], ["alt+right"];
+    // Bookmarks the folder, as in a browser.
+    AddFavourite, "add_favourite", PanelOnly, [Go, at(3).within(Favourites), ActionAddFavourite], ["primary+d"];
+    RemoveFavourite, "remove_favourite", PanelOnly, [Go, at(3).within(Favourites), ActionRemoveFavourite], [];
+    Favourites, "favourites", PanelOnly, [Go, at(3).dialog().within(Favourites), ActionFavourites], [];
+    OpenFavourite1, "open_favourite_1", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite1], ["primary+1"];
+    OpenFavourite2, "open_favourite_2", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite2], ["primary+2"];
+    OpenFavourite3, "open_favourite_3", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite3], ["primary+3"];
+    OpenFavourite4, "open_favourite_4", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite4], ["primary+4"];
+    OpenFavourite5, "open_favourite_5", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite5], ["primary+5"];
+    OpenFavourite6, "open_favourite_6", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite6], ["primary+6"];
+    OpenFavourite7, "open_favourite_7", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite7], ["primary+7"];
+    OpenFavourite8, "open_favourite_8", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite8], ["primary+8"];
+    OpenFavourite9, "open_favourite_9", PanelOnly, [Go, at(3).within(Favourites), ActionOpenFavourite9], ["primary+9"];
+    // Total Commander's numpad keys; the dialog starts with `*.*`.
+    TagByPattern, "tag_by_pattern", PanelOnly, [Edit, at(0).dialog(), ActionTagByPattern], ["plus"];
+    UntagByPattern, "untag_by_pattern", PanelOnly, [Edit, at(0).dialog(), ActionUntagByPattern], ["-"];
+    GoToPath, "go_to_path", PanelOnly, [Go, at(0), ActionGoToPath], ["primary+g"];
+    // The sort keys differ per platform (`sort_binding`).
+    SortByName, "sort_by_name", PanelOnly, [View, at(0), ActionSortByName], [];
+    SortByModified, "sort_by_modified", PanelOnly, [View, at(0), ActionSortByModified], [];
+    SortBySize, "sort_by_size", PanelOnly, [View, at(0), ActionSortBySize], [];
+    ComputeFolderSizes, "compute_folder_sizes", PanelOnly, [View, at(0), ActionComputeFolderSizes], [];
+    // Shift+F10 is the context menu key on Windows and Linux. Registered so
+    // the exact chord wins over the fall-back to bare F10, which quits. The
+    // menu key of a PC keyboard does what Shift+F10 does.
+    ContextMenu, "context_menu", PanelOnly, [Edit, at(2), ActionContextMenu], ["shift+f10", "contextmenu"];
+    CursorUp, "cursor_up", PanelOnly, [], ["up"];
+    CursorDown, "cursor_down", PanelOnly, [], ["down"];
+    // Cmd+Up/Down page on a Mac, where there is no PageUp key; `primary` is
+    // Ctrl elsewhere.
+    PageUp, "page_up", PanelOnly, [], ["pageup", "primary+up"];
+    PageDown, "page_down", PanelOnly, [], ["pagedown", "primary+down"];
+    First, "first", PanelOnly, [], ["home"];
+    Last, "last", PanelOnly, [], ["end"];
+    // Alt+F7 is the classic file search key; Cmd+Shift+F (Ctrl+Shift+F
+    // elsewhere) is VS Code's search in files.
+    Search, "search", Both, [Search, at(0), ActionSearch, themed], ["alt+f7", "primary+shift+f"];
+    // VS Code's Go to File.
+    QuickOpen, "quick_open", PanelOnly, [Go, at(2), ActionQuickOpen, themed], ["primary+p"];
+    CommandLine, "command_line", PanelOnly, [Go, at(2), ActionCommandLine], ["shift+f2"];
+    // VS Code's Command Palette; F1 opens it there too.
+    CommandPalette, "command_palette", Both, [Help, at(1).dialog(), ActionCommandPalette, themed], ["primary+shift+p", "f1"];
+    FilingStatus, "filing_status", PanelOnly, [Hermes, at(1).within(HermesReview), ActionFilingStatus, themed], ["primary+shift+d"];
+    // B for bureaucratic regulations.
+    Rules, "rules", PanelOnly, [Hermes, at(1), ActionRules, themed], ["primary+shift+b"];
+    // H for Hermes.
+    HermesProcessAgain, "hermes_process_again", PanelOnly, [Hermes, at(0), ActionHermesProcessAgain], ["primary+shift+h"];
+    HermesFileOnce, "hermes_file_once", PanelOnly, [Hermes, at(0), ActionHermesFileOnce], [];
+    WatchSource, "watch_source", PanelOnly, [Hermes, at(0), ActionWatchSource], [];
+    AddTarget, "add_target", PanelOnly, [Hermes, at(0), ActionAddTarget], [];
+    HermesExclude, "hermes_exclude", PanelOnly, [Hermes, at(0), ActionHermesExclude], [];
+    HermesInspect, "hermes_inspect", PanelOnly, [Hermes, at(1).within(HermesReview), ActionHermesInspect], [];
+    // A for abfragen.
+    SavedQueries, "saved_queries", PanelOnly, [Hermes, at(1).within(HermesReview), ActionSavedQueries, themed], ["primary+shift+a"];
+    Notes, "notes", PanelOnly, [Go, at(2), ActionNotes], [];
+    // N for note.
+    NoteOnFile, "note_on_file", PanelOnly, [File, at(2), ActionNoteOnFile], ["primary+shift+n"];
+    // M for mail.
+    SendByMail, "send_by_mail", PanelOnly, [File, at(1).dialog(), ActionSendByMail], ["primary+shift+m"];
+    // G for Git.
+    GitView, "git_view", PanelOnly, [File, at(2), ActionGitView], ["primary+shift+g"];
+    // The history and the blame of the file under the cursor; the Git tab
+    // has the same keys for the file it shows.
+    GitFileHistory, "git_file_history", PanelOnly, [File, at(2), ActionGitFileHistory], ["primary+y"];
+    GitFileBlame, "git_file_blame", PanelOnly, [File, at(2), ActionGitFileBlame], ["primary+i"];
+    // K for the keep of projects.
+    Repos, "repos", PanelOnly, [Go, at(2), ActionRepos], ["primary+shift+k"];
+    // P for the place that is freed.
+    Space, "space", PanelOnly, [Go, at(2), ActionSpace], ["primary+alt+p"];
+    Mail, "mail", PanelOnly, [Go, at(2), ActionMail], ["primary+alt+m"];
+    SearchDocuments, "search_documents", PanelOnly, [Hermes, at(0), ActionSearchDocuments, themed], [];
+    FetchTheme, "fetch_theme", PanelOnly, [View, at(2).dialog(), ActionFetchTheme], [];
+    // The usual key for preferences.
+    Settings, "settings", PanelOnly, [View, at(3), ActionSettings], ["primary+,"];
+    SystemMonitor, "system_monitor", Both, [View, at(3), ActionSystemMonitor], ["f12"];
+    // K for keys.
+    KeyBindings, "key_bindings", PanelOnly, [View, at(3).dialog(), ActionKeyBindings], ["primary+k"];
+    About, "about", PanelOnly, [Help, at(0), ActionAbout, themed], [];
+    DownloadOcrModels, "download_ocr_models", PanelOnly, [Hermes, at(1).dialog().within(HermesSetup), ActionDownloadOcrModels], [];
+    DownloadAiModel, "download_ai_model", PanelOnly, [Hermes, at(1).dialog().within(HermesSetup), ActionDownloadAiModel, themed], [];
+    GrantFolderAccess, "grant_folder_access", PanelOnly, [File, at(4).dialog(), ActionGrantFolderAccess], [];
+    OpenPrivacySettings, "open_privacy_settings", PanelOnly, [File, at(4), ActionOpenPrivacySettings], [];
+    ConnectServer, "connect_server", PanelOnly, [Go, at(3).dialog().within(Places), ActionConnectServer, themed], [];
+    DisconnectServer, "disconnect_server", PanelOnly, [Go, at(3).within(Places), ActionDisconnectServer, themed], [];
+    // The toggles of the search fields, as in VS Code. On a Mac Option types
+    // other characters, so these are only found through the physical key.
+    SearchCase, "search_case", SearchOnly, [Search, at(1).toggle(), ActionSearchCase], ["alt+c"];
+    SearchWholeWord, "search_whole_word", SearchOnly, [Search, at(1).toggle(), ActionSearchWholeWord], ["alt+w"];
+    SearchRegex, "search_regex", SearchOnly, [Search, at(1).toggle(), ActionSearchRegex], ["alt+r"];
+    SearchMoreFilters, "search_more_filters", SearchOnly, [Search, at(1).toggle(), ActionSearchMoreFilters], ["alt+f"];
+    OpenHitsLeft, "open_hits_left", SearchOnly, [Search, at(2), ActionOpenHitsLeft], [];
+    OpenHitsRight, "open_hits_right", SearchOnly, [Search, at(2), ActionOpenHitsRight], [];
+    FileListTagsToggle, "file_list_tags_toggle", PanelOnly, [View, at(1).toggle(), ActionFileListTagsToggle], [];
+    FileListTagsChoose, "file_list_tags_choose", PanelOnly, [View, at(1).dialog(), ActionFileListTagsChoose], [];
 }
 
 /// An area of the window with its own keys: the panels, or the search view
@@ -185,129 +290,12 @@ pub fn is_fixed_in_search(binding: &Binding) -> bool {
 }
 
 impl KeyAction {
-    /// Whether the action can be triggered in `scope`. No catch-all arm: a new
-    /// action has to say where it works.
+    /// Whether the action can be triggered in `scope`.
     pub fn works_in(self, scope: KeyScope) -> bool {
-        let reach = match self {
-            Self::SearchCase
-            | Self::SearchWholeWord
-            | Self::SearchRegex
-            | Self::SearchMoreFilters
-            | Self::OpenHitsLeft
-            | Self::OpenHitsRight => Reach::SearchOnly,
-            Self::Quit
-            | Self::Search
-            | Self::CommandPalette
-            | Self::View
-            | Self::Edit
-            | Self::Copy
-            | Self::Move
-            | Self::Delete
-            | Self::DeletePermanently
-            | Self::AbortJob
-            | Self::SwitchLanguage
-            | Self::SystemMonitor
-            | Self::SwitchPanel
-            | Self::NextTab
-            | Self::PreviousTab
-            | Self::ToggleTag
-            | Self::TagDown
-            | Self::TagUp
-            | Self::TagAll
-            | Self::ClearTags => Reach::Both,
-            Self::GoUp
-            | Self::Open
-            | Self::ShowProgress
-            | Self::ShowQueue
-            | Self::TransferNextPolicy
-            | Self::TransferToggleLists
-            | Self::OpenTerminal
-            | Self::CopyPath
-            | Self::CopyName
-            | Self::CopyFiles
-            | Self::Trash
-            | Self::RestoreLastDeletion
-            | Self::UndoRename
-            | Self::CompareFolders
-            | Self::OpenTrashInFinder
-            | Self::Paste
-            | Self::Mkdir
-            | Self::NewFile
-            | Self::Rename
-            | Self::Pack
-            | Self::ExtractHere
-            | Self::Permissions
-            | Self::QuickOpen
-            | Self::CommandLine
-            | Self::FilingStatus
-            | Self::Rules
-            | Self::HermesProcessAgain
-            | Self::HermesFileOnce
-            | Self::WatchSource
-            | Self::AddTarget
-            | Self::HermesExclude
-            | Self::HermesInspect
-            | Self::SavedQueries
-            | Self::Notes
-            | Self::NoteOnFile
-            | Self::SendByMail
-            | Self::SearchDocuments
-            | Self::GitView
-            | Self::GitFileHistory
-            | Self::GitFileBlame
-            | Self::Repos
-            | Self::Space
-            | Self::Mail
-            | Self::FileListTagsToggle
-            | Self::FileListTagsChoose
-            | Self::FetchTheme
-            | Self::Settings
-            | Self::KeyBindings
-            | Self::About
-            | Self::DownloadOcrModels
-            | Self::DownloadAiModel
-            | Self::GrantFolderAccess
-            | Self::OpenPrivacySettings
-            | Self::ConnectServer
-            | Self::DisconnectServer
-            | Self::DriveMenuLeft
-            | Self::DriveMenuRight
-            | Self::HistoryBack
-            | Self::HistoryForward
-            | Self::AddFavourite
-            | Self::RemoveFavourite
-            | Self::Favourites
-            | Self::OpenFavourite1
-            | Self::OpenFavourite2
-            | Self::OpenFavourite3
-            | Self::OpenFavourite4
-            | Self::OpenFavourite5
-            | Self::OpenFavourite6
-            | Self::OpenFavourite7
-            | Self::OpenFavourite8
-            | Self::OpenFavourite9
-            | Self::TagByPattern
-            | Self::UntagByPattern
-            | Self::GoToPath
-            | Self::SortByName
-            | Self::SortByModified
-            | Self::SortBySize
-            | Self::ComputeFolderSizes
-            | Self::ContextMenu
-            | Self::ActivateLeftPanel
-            | Self::ActivateRightPanel
-            | Self::CursorUp
-            | Self::CursorDown
-            | Self::PageUp
-            | Self::PageDown
-            | Self::First
-            | Self::Last => Reach::PanelOnly,
-        };
-        match (reach, scope) {
-            (Reach::Both, _)
-            | (Reach::PanelOnly, KeyScope::Panel)
-            | (Reach::SearchOnly, KeyScope::Search) => true,
-            (Reach::PanelOnly, KeyScope::Search) | (Reach::SearchOnly, KeyScope::Panel) => false,
+        match self.reach() {
+            Reach::Both => true,
+            Reach::PanelOnly => scope == KeyScope::Panel,
+            Reach::SearchOnly => scope == KeyScope::Search,
         }
     }
 

@@ -195,7 +195,6 @@ pub fn view<'a>(
     .buttons(buttons)
     // Enter presses the focused button, which starts on Cancel.
     .hints(KeyHints {
-        enter: false,
         tab: !card.is_downloading(),
     });
     // While the download runs only its own button ends it; Esc and the cross would do nothing.
@@ -343,10 +342,7 @@ fn installed_view<'a>(
     .buttons(buttons)
     .on_close(AiModelMessage::Close)
     .page_hints(details_key_hint(card.details_are_open()))
-    .hints(KeyHints {
-        enter: false,
-        tab: true,
-    })
+    .hints(KeyHints { tab: true })
     .into_element()
 }
 
@@ -420,7 +416,6 @@ pub fn done_card<'a>(
     .buttons(buttons)
     .on_close(AiModelMessage::Close)
     .hints(KeyHints {
-        enter: false,
         tab: has_second_button,
     })
     .into_element()

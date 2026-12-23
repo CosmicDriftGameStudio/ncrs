@@ -4,11 +4,12 @@
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf, MAIN_SEPARATOR};
 
-use rusqlite::{params, Connection, OptionalExtension as _};
+use rusqlite::{params, Connection};
 
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::{tag_name, DocumentStatus, FileStamp, ReviewReason, StatusCounts};
+use crate::rows::{path_column, Rows as _};
 
 /// The stored state of one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,14 +143,11 @@ impl Index {
         current: FileStamp,
     ) -> Result<bool, IndexError> {
         let key = stored(path);
-        let stored_stamp = self
-            .connection()
-            .query_row(
-                "SELECT auto_size, auto_mtime FROM excluded_path WHERE path = ?1",
-                [utf8(&key)?],
-                |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?)),
-            )
-            .optional()?;
+        let stored_stamp = self.connection().first(
+            "SELECT auto_size, auto_mtime FROM excluded_path WHERE path = ?1",
+            [utf8(&key)?],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )?;
         let Some((size, mtime)) = stored_stamp else {
             return Ok(false);
         };
@@ -184,13 +182,11 @@ impl Index {
     pub fn is_excluded(&self, path: &Path) -> Result<bool, IndexError> {
         let key = stored(path);
         let connection = self.connection();
-        let exact = connection
-            .query_row(
-                "SELECT 1 FROM excluded_path WHERE path = ?1",
-                [utf8(&key)?],
-                |_| Ok(()),
-            )
-            .optional()?;
+        let exact = connection.first(
+            "SELECT 1 FROM excluded_path WHERE path = ?1",
+            [utf8(&key)?],
+            |_| Ok::<_, rusqlite::Error>(()),
+        )?;
         if exact.is_some() {
             return Ok(true);
         }
@@ -200,35 +196,30 @@ impl Index {
     /// The excluded paths strictly below `directory`, sorted.
     pub fn excluded_paths_under(&self, directory: &Path) -> Result<Vec<PathBuf>, IndexError> {
         let range = SubtreeRange::of(directory)?;
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT path FROM excluded_path WHERE path >= ?1 AND path < ?2 ORDER BY path",
-        )?;
-        let found = statement
-            .query_map([&range.from, &range.until], |row| {
-                row.get::<_, String>(0).map(PathBuf::from)
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(found)
+            [&range.from, &range.until],
+            |row| path_column(row, "path"),
+        )
     }
 
     /// Every excluded path, whatever way it was excluded (file menu, read errors page or
     /// automatic), sorted.
     pub fn all_excluded_paths(&self) -> Result<Vec<PathBuf>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT path FROM excluded_path ORDER BY path")?;
-        let found = statement
-            .query_map([], |row| row.get::<_, String>(0).map(PathBuf::from))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(found)
+        self.connection()
+            .list("SELECT path FROM excluded_path ORDER BY path", [], |row| {
+                path_column(row, "path")
+            })
     }
 
     /// The documents, not missing, that lie directly in `directory`, with the
     /// reason of their open review and their tags. Sorted by path.
     pub fn document_states_in(&self, directory: &Path) -> Result<Vec<PathState>, IndexError> {
         let range = SubtreeRange::of(directory)?;
-        let mut statement = self.connection().prepare(&format!(
-            "SELECT d.path, d.status, r.reason, r.field,
+        let mut own = self.own_tags_in(&range)?;
+        self.connection().list(
+            &format!(
+                "SELECT d.path, d.status, r.reason, r.field,
                     k.name, d.recipient, s.name, substr(d.document_date, 1, 4)
              FROM document d
              LEFT JOIN sender s ON s.id = d.sender_id
@@ -237,57 +228,40 @@ impl Index {
              WHERE d.missing_since IS NULL AND d.path >= ?1 AND d.path < ?2
                AND {}
              ORDER BY d.path",
-            is_direct_sql("d.path")
-        ))?;
-        let rows = statement
-            .query_map(
-                params![
-                    range.from,
-                    range.until,
-                    range.prefix_chars,
-                    u32::from(MAIN_SEPARATOR)
-                ],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                        row.get::<_, Option<String>>(3)?,
-                        [
-                            row.get::<_, Option<String>>(4)?,
-                            row.get::<_, Option<String>>(5)?,
-                            row.get::<_, Option<String>>(6)?,
-                            row.get::<_, Option<String>>(7)?,
-                        ],
-                    ))
-                },
-            )?
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut own = self.own_tags_in(&range)?;
-        rows.into_iter()
-            .map(
-                |(path, status, reason, field, [kind, recipient, sender, year])| {
-                    let spelled = |name: Option<String>| {
-                        name.map(|text| tag_name(&text))
-                            .filter(|tag| !tag.is_empty())
-                    };
-                    Ok(PathState {
-                        tags: FileTags {
-                            kind: spelled(kind),
-                            recipient: spelled(recipient),
-                            sender: spelled(sender),
-                            year: spelled(year),
-                            own: own.remove(&path).unwrap_or_default(),
-                        },
-                        path: PathBuf::from(path),
-                        status: DocumentStatus::parse(&status)?,
-                        review: reason
-                            .map(|named| ReviewReason::parse(&named, field.as_deref()))
-                            .transpose()?,
-                    })
-                },
-            )
-            .collect()
+                is_direct_sql("d.path")
+            ),
+            params![
+                range.from,
+                range.until,
+                range.prefix_chars,
+                u32::from(MAIN_SEPARATOR)
+            ],
+            |row| {
+                let spelled = |index: usize| -> rusqlite::Result<Option<String>> {
+                    Ok(row
+                        .get::<_, Option<String>>(index)?
+                        .map(|text| tag_name(&text))
+                        .filter(|tag| !tag.is_empty()))
+                };
+                let path: String = row.get(0)?;
+                let reason: Option<String> = row.get(2)?;
+                let field: Option<String> = row.get(3)?;
+                Ok::<_, IndexError>(PathState {
+                    tags: FileTags {
+                        kind: spelled(4)?,
+                        recipient: spelled(5)?,
+                        sender: spelled(6)?,
+                        year: spelled(7)?,
+                        own: own.remove(&path).unwrap_or_default(),
+                    },
+                    path: PathBuf::from(path),
+                    status: row.get(1)?,
+                    review: reason
+                        .map(|named| ReviewReason::parse(&named, field.as_deref()))
+                        .transpose()?,
+                })
+            },
+        )
     }
 
     /// The tags the user set, by path, for the documents directly in the

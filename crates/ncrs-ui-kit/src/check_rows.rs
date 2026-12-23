@@ -70,6 +70,7 @@ pub enum RowOutcome {
 }
 
 /// One entry of the list.
+#[derive(Debug)]
 pub struct CheckRow<M> {
     pub check: Check,
     pub name: String,
@@ -86,14 +87,6 @@ pub struct CheckRow<M> {
     /// A click on the row ticks or unticks it.
     pub on_toggle: Option<M>,
     pub outcome: Option<RowOutcome>,
-}
-
-impl<M> std::fmt::Debug for CheckRow<M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CheckRow")
-            .field("name", &self.name)
-            .finish_non_exhaustive()
-    }
 }
 
 /// The head of a group of entries.

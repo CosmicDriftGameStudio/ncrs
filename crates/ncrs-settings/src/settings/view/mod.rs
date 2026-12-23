@@ -14,6 +14,7 @@ mod look_page;
 mod notes_page;
 mod page;
 mod preview;
+mod rows;
 mod space_page;
 mod status_bar;
 mod system_page;
@@ -34,6 +35,7 @@ use look_page::{look_groups, look_pinned, missing_theme_roles};
 use notes_page::notes_groups;
 pub use page::focus_facts;
 use page::*;
+use rows::{listed, untitled};
 use space_page::space_groups;
 pub use space_page::{space_list_target, space_without, ListTarget};
 pub use status_bar::status_bar;
@@ -350,10 +352,6 @@ fn dropdown_key(
         choices: items.iter().map(|item| item.message.clone()).collect(),
         selected,
     }
-}
-
-fn switch<'a>(on: bool, setting: SettingChange, view: &SettingsView<'_>) -> Element<'a, Message> {
-    ncrs_ui_kit::setting_rows::switch(on, change(setting), view.lang, view.palette)
 }
 
 fn groups_of<'a>(feature: SettingsFeature, view: &SettingsView<'a>) -> Vec<Group<'a>> {

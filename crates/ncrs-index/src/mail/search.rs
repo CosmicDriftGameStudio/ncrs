@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use rusqlite::params_from_iter;
 use rusqlite::types::Value;
+use rusqlite::{params_from_iter, Row};
 
 use super::types::{MailHit, MailQuery, MailRecognised};
 use crate::documents::match_query;
@@ -10,55 +10,31 @@ use crate::index::Index;
 use crate::model::{
     currency_from_column, date_from_column, timestamp_from_column, Amount, DocumentId,
 };
+use crate::rows::{first_column, Rows as _};
 
-struct HitRow {
-    id: i64,
-    account: String,
-    folder: Option<String>,
-    sender: String,
-    subject: String,
-    sent_at: Option<i64>,
-    gone_since: Option<i64>,
-    size: Option<i64>,
-}
-
-impl HitRow {
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            account: row.get(1)?,
-            folder: row.get(2)?,
-            sender: row.get(3)?,
-            subject: row.get(4)?,
-            sent_at: row.get(5)?,
-            gone_since: row.get(6)?,
-            size: row.get(7)?,
-        })
-    }
-
-    fn into_hit(self) -> Result<MailHit, IndexError> {
-        Ok(MailHit {
-            id: DocumentId::new(self.id),
-            account: self.account,
-            folder: self.folder.unwrap_or_default(),
-            sender: self.sender,
-            subject: self.subject,
-            sent_at: self
-                .sent_at
-                .map(|seconds| timestamp_from_column("mail_header.sent_at", seconds))
-                .transpose()?,
-            gone_since: self
-                .gone_since
-                .map(|seconds| timestamp_from_column("mail_header.gone_since", seconds))
-                .transpose()?,
-            snippet: None,
-            size: self.size.and_then(|bytes| u64::try_from(bytes).ok()),
-            tags: Vec::new(),
-            attachment_names: Vec::new(),
-            filed_to: None,
-            recognised: None,
-        })
-    }
+fn read_hit(row: &Row<'_>) -> Result<MailHit, IndexError> {
+    let time = |index: usize, column: &'static str| -> Result<_, IndexError> {
+        row.get::<_, Option<i64>>(index)?
+            .map(|seconds| timestamp_from_column(column, seconds))
+            .transpose()
+    };
+    Ok(MailHit {
+        id: row.get(0)?,
+        account: row.get(1)?,
+        folder: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+        sender: row.get(3)?,
+        subject: row.get(4)?,
+        sent_at: time(5, "mail_header.sent_at")?,
+        gone_since: time(6, "mail_header.gone_since")?,
+        snippet: None,
+        size: row
+            .get::<_, Option<i64>>(7)?
+            .and_then(|bytes| u64::try_from(bytes).ok()),
+        tags: Vec::new(),
+        attachment_names: Vec::new(),
+        filed_to: None,
+        recognised: None,
+    })
 }
 
 impl Index {
@@ -110,14 +86,9 @@ impl Index {
              LIMIT ?",
             conditions.join(" AND ")
         );
-        let mut statement = self.connection().prepare(&sql)?;
-        let rows = statement
-            .query_map(params_from_iter(folder_values), HitRow::read)?
-            .collect::<Result<Vec<_>, _>>()?;
-        let mut hits = rows
-            .into_iter()
-            .map(HitRow::into_hit)
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut hits: Vec<MailHit> =
+            self.connection()
+                .list(&sql, params_from_iter(folder_values), read_hit)?;
         let ids: Vec<DocumentId> = hits.iter().map(|hit| hit.id).collect();
         let mut snippets: std::collections::HashMap<DocumentId, String> =
             self.text_snippets(&ids, &query.text)?.into_iter().collect();
@@ -131,7 +102,7 @@ impl Index {
 
     /// The tags of the attachments, set by Hermes first, then by the user.
     fn attachment_tags(&self, mail: DocumentId) -> Result<Vec<String>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT t.name
              FROM mail_attachment a
              JOIN document_tag dt ON dt.document_id = a.attachment_document_id
@@ -139,11 +110,9 @@ impl Index {
              WHERE a.mail_document_id = ?1
              GROUP BY t.name
              ORDER BY MAX(dt.automatic) DESC, t.name",
-        )?;
-        let names = statement
-            .query_map([mail.get()], |row| row.get::<_, String>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(names)
+            [mail.get()],
+            first_column::<String>,
+        )
     }
 
     /// Fills the attachment names, where they were filed to and what Hermes

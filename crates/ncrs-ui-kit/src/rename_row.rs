@@ -32,11 +32,7 @@ pub struct RenameRow<'a, M> {
     pub on_submit: M,
 }
 
-impl<M> std::fmt::Debug for RenameRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("RenameRow").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(RenameRow<'a, M>);
 
 /// The row of the cursor entry while it is renamed.
 pub fn rename_row<'a, M: Clone + 'a>(

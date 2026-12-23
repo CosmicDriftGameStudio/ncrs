@@ -94,10 +94,4 @@ pub fn drive_bar_line<'a, M: 'a>(line: DriveBarLine<'a, M>, palette: &Palette) -
     strip.push(action).into()
 }
 
-impl<M> std::fmt::Debug for DriveBarLine<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("DriveBarLine")
-            .field("value", &self.value)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(DriveBarLine<'a, M>, value);

@@ -1,12 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::params;
 
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::journal::{BatchKind, Transfer};
 use crate::model::FileStamp;
+use crate::rows::{first_column, Rows as _};
 
 fn utf8(path: &Path) -> Result<&str, IndexError> {
     path.to_str()
@@ -62,14 +63,11 @@ impl Index {
     /// Whether the folder of `source` was on a volume of its own when its
     /// files were taken stock of; `None` when that is not known.
     pub fn source_backlog_volume(&self, source: &Path) -> Result<Option<bool>, IndexError> {
-        let found = self
-            .connection()
-            .query_row(
-                "SELECT own_volume FROM source_watch WHERE source = ?1",
-                [utf8(source)?],
-                |row| row.get::<_, Option<bool>>(0),
-            )
-            .optional()?;
+        let found = self.connection().first(
+            "SELECT own_volume FROM source_watch WHERE source = ?1",
+            [utf8(source)?],
+            first_column::<Option<bool>>,
+        )?;
         Ok(found.flatten())
     }
 

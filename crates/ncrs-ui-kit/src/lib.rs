@@ -98,6 +98,7 @@ pub mod markdown_view;
 pub mod meter;
 pub mod nav_list;
 pub mod numbered_hint;
+mod opaque_debug;
 pub mod open_list;
 pub mod page;
 pub mod page_scroll;

@@ -158,11 +158,7 @@ pub struct CommitRow<'a, M> {
     pub on_press: M,
 }
 
-impl<M> std::fmt::Debug for CommitRow<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("CommitRow").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(CommitRow<'a, M>);
 
 /// The titles above the commit columns; `graph_width` is the width of the graph cells.
 /// With `grips` the gap before each column after the message holds a line that

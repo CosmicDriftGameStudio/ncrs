@@ -69,11 +69,7 @@ pub struct HitCard<'a, M> {
     pub height: f32,
 }
 
-impl<M> std::fmt::Debug for HitCard<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("HitCard").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(HitCard<'a, M>);
 
 /// The colour of the dim text of a row: the text colour of the selection on the cursor row and
 /// on a marked row.

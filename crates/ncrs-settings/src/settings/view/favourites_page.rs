@@ -15,11 +15,7 @@ fn edit(favourites_edit: FavouritesEdit) -> Message {
 pub fn favourites_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
     vec![
-        Group {
-            intro: None,
-            title: lang.text(Msg::SettingsFavouritesBarTitle).to_owned(),
-            rows: vec![bar_row(view)],
-        },
+        view.group(Msg::SettingsFavouritesBarTitle, vec![bar_row(view)]),
         Group {
             intro: Some(folders_intro(view)),
             title: lang.text(Msg::SettingsFavouritesFoldersTitle).to_owned(),
@@ -38,16 +34,15 @@ fn bar_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         ),
         None => lang.text(Msg::SettingsFavouritesBarSwitchNote).to_owned(),
     };
-    let toggle = change(SettingChange::FavouritesBar(!shown));
-    let mut row = SettingRow::text(
-        lang.text(Msg::SettingsFavouritesBarSwitch).to_owned(),
-        Some(note),
-        switch(shown, SettingChange::FavouritesBar(!shown), view),
-    );
-    row.in_command_list = true;
-    row.control_width = None;
+    let mut row = listed(view.switch_row(
+        Msg::SettingsFavouritesBarSwitch,
+        None,
+        shown,
+        change(SettingChange::FavouritesBar(!shown)),
+    ));
+    row.description = Some(note);
     row.config_key = Some(FAVOURITES_BAR_KEY.to_owned());
-    row.keyed(RowKey::Press(toggle))
+    row
 }
 
 fn folders_intro(view: &SettingsView<'_>) -> String {

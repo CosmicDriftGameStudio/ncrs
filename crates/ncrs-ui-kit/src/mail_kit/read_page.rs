@@ -67,13 +67,7 @@ pub struct MailReadHead<'a, 'f, M> {
     pub actions: Vec<Element<'a, M>>,
 }
 
-impl<M> std::fmt::Debug for MailReadHead<'_, '_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailReadHead")
-            .field("subject", &self.subject)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailReadHead<'a, 'f, M>, subject);
 
 /// The title with the buttons at its right, below it the facts in two columns.
 pub fn mail_read_head<'a, M: Clone + 'a>(
@@ -363,27 +357,11 @@ pub fn mail_earlier_table<'a, M: Clone + 'a>(
     column![head, column(lines)].into()
 }
 
-impl<M> std::fmt::Debug for MailStateBand<'_, '_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailStateBand")
-            .field("word", &self.word)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailStateBand<'a, 'f, M>, word);
 
-impl<M> std::fmt::Debug for MailAttachmentLine<'_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailAttachmentLine").finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailAttachmentLine<'a, M>);
 
-impl<M> std::fmt::Debug for MailEarlierRow<'_, '_, M> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("MailEarlierRow")
-            .field("subject", &self.subject)
-            .finish_non_exhaustive()
-    }
-}
+crate::opaque_debug!(MailEarlierRow<'a, 'f, M>, subject);
 
 #[cfg(test)]
 mod tests {

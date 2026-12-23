@@ -2,40 +2,23 @@
 //! whether that waits for the user's OK, and how often the user confirmed the
 //! plan of the rule without changing it. Rules never delete mail.
 
-use rusqlite::{params, Connection, OptionalExtension as _};
+use rusqlite::{params, Connection};
 
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::{corrupt, RuleId};
+use crate::rows::{first_column, Rows as _};
 
 /// Unchanged OKs after which Hermes offers to let the rule run by itself.
 pub const UNCHANGED_OKS_FOR_AUTOMATIC: u32 = 3;
 
-const STAGE_WITH_OK: &str = "with_ok";
-const STAGE_AUTOMATIC: &str = "automatic";
-
-/// Whether a plan of the rule waits for the user's OK.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub enum RuleStage {
-    #[default]
-    WithOk,
-    Automatic,
-}
-
-impl RuleStage {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::WithOk => STAGE_WITH_OK,
-            Self::Automatic => STAGE_AUTOMATIC,
-        }
-    }
-
-    fn parse(text: &str) -> Result<Self, IndexError> {
-        match text {
-            STAGE_WITH_OK => Ok(Self::WithOk),
-            STAGE_AUTOMATIC => Ok(Self::Automatic),
-            other => Err(corrupt("rule_mail.stage", other)),
-        }
+stored_word! {
+    /// Whether a plan of the rule waits for the user's OK.
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub enum RuleStage in "rule_mail.stage" {
+        #[default]
+        WithOk => "with_ok",
+        Automatic => "automatic",
     }
 }
 
@@ -49,34 +32,33 @@ pub struct RuleMail {
 }
 
 fn require_rule(conn: &Connection, id: RuleId) -> Result<(), IndexError> {
-    let found: Option<i64> = conn
-        .query_row("SELECT id FROM rule WHERE id = ?1", [id.get()], |row| {
-            row.get(0)
-        })
-        .optional()?;
-    found.map(|_| ()).ok_or(IndexError::RuleNotFound(id))
+    conn.first(
+        "SELECT id FROM rule WHERE id = ?1",
+        [id.get()],
+        first_column::<i64>,
+    )?
+    .map(|_| ())
+    .ok_or(IndexError::RuleNotFound(id))
 }
 
 impl Index {
     /// The defaults when the rule has no mail part yet.
     pub fn rule_mail(&self, id: RuleId) -> Result<RuleMail, IndexError> {
-        let row: Option<(Option<String>, String, i64)> = self
-            .connection()
-            .query_row(
-                "SELECT move_to_folder, stage, unchanged_oks FROM rule_mail WHERE rule_id = ?1",
-                [id.get()],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
-            )
-            .optional()?;
-        let Some((move_to_folder, stage, unchanged)) = row else {
-            return Ok(RuleMail::default());
-        };
-        Ok(RuleMail {
-            move_to_folder,
-            stage: RuleStage::parse(&stage)?,
-            unchanged_oks: u32::try_from(unchanged)
-                .map_err(|_negative| corrupt("rule_mail.unchanged_oks", &unchanged.to_string()))?,
-        })
+        let mail = self.connection().first(
+            "SELECT move_to_folder, stage, unchanged_oks FROM rule_mail WHERE rule_id = ?1",
+            [id.get()],
+            |row| {
+                let unchanged: i64 = row.get(2)?;
+                Ok::<_, IndexError>(RuleMail {
+                    move_to_folder: row.get(0)?,
+                    stage: row.get(1)?,
+                    unchanged_oks: u32::try_from(unchanged).map_err(|_negative| {
+                        corrupt("rule_mail.unchanged_oks", &unchanged.to_string())
+                    })?,
+                })
+            },
+        )?;
+        Ok(mail.unwrap_or_default())
     }
 
     /// `None` or an empty name leaves the mail where it is.
@@ -108,7 +90,7 @@ impl Index {
                      WHEN stage = excluded.stage THEN automatic_since
                      ELSE excluded.automatic_since
                  END",
-            params![id.get(), stage.as_str(), STAGE_WITH_OK],
+            params![id.get(), stage, RuleStage::WithOk],
         )?;
         Ok(())
     }
@@ -116,14 +98,11 @@ impl Index {
     /// When (unix seconds) the rule last switched to running by itself; `None` while it waits
     /// for OK, and for a rule that was automatic before this was kept.
     pub fn rule_automatic_since(&self, id: RuleId) -> Result<Option<i64>, IndexError> {
-        let since: Option<Option<i64>> = self
-            .connection()
-            .query_row(
-                "SELECT automatic_since FROM rule_mail WHERE rule_id = ?1",
-                [id.get()],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let since = self.connection().first(
+            "SELECT automatic_since FROM rule_mail WHERE rule_id = ?1",
+            [id.get()],
+            first_column::<Option<i64>>,
+        )?;
         Ok(since.flatten())
     }
 

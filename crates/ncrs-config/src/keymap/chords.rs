@@ -228,6 +228,34 @@ pub fn function_key_number(key: &Key) -> Option<usize> {
 /// and the ones before it are modifiers. `primary` is Cmd on a Mac and Ctrl
 /// elsewhere. A literal plus is written `plus`.
 pub fn parse_chord(text: &str) -> Result<Binding, String> {
+    parse_chord_on(text, cfg!(target_os = "macos"))
+}
+
+/// `parse_chord` for one platform: a built-in key is read for all of them.
+pub(in crate::keymap) fn parse_chord_on(text: &str, mac: bool) -> Result<Binding, String> {
+    let binding = read_chord(text, mac)?;
+    if let Key::Character(character) = &binding.key {
+        let is_letter = character.chars().all(char::is_alphabetic);
+        if binding.modifiers.shift() && !is_letter {
+            return Err(
+                "shift changes the character; write the character it types, e.g. \"*\"".to_owned(),
+            );
+        }
+        let types_a_name = character.chars().all(char::is_alphanumeric);
+        if types_a_name
+            && !binding
+                .modifiers
+                .intersects(Modifiers::CTRL | Modifiers::ALT | Modifiers::LOGO)
+        {
+            return Err("letters and digits need ctrl, alt or cmd: without them they jump to a file name (type-ahead)".to_owned());
+        }
+    }
+    Ok(binding)
+}
+
+/// The key `text` names, also one a config may not set: the built-in keys of a
+/// tab take bare letters, where nothing is typed.
+pub(in crate::keymap) fn read_chord(text: &str, mac: bool) -> Result<Binding, String> {
     if text.is_empty() {
         return Err("a key is empty".to_owned());
     }
@@ -236,7 +264,8 @@ pub fn parse_chord(text: &str) -> Result<Binding, String> {
     let mut modifiers = Modifiers::default();
     for part in parts {
         let modifier = match part.to_lowercase().as_str() {
-            "primary" => Modifiers::COMMAND,
+            "primary" if mac => Modifiers::LOGO,
+            "primary" => Modifiers::CTRL,
             "ctrl" | "control" => Modifiers::CTRL,
             "alt" | "option" => Modifiers::ALT,
             "shift" => Modifiers::SHIFT,
@@ -250,19 +279,6 @@ pub fn parse_chord(text: &str) -> Result<Binding, String> {
     }
     let key = parse_key_name(key_part)
         .ok_or_else(|| format!("unknown key {key_part:?} in {text:?}"))??;
-    if let Key::Character(character) = &key {
-        let is_letter = character.chars().all(char::is_alphabetic);
-        if modifiers.shift() && !is_letter {
-            return Err(
-                "shift changes the character; write the character it types, e.g. \"*\"".to_owned(),
-            );
-        }
-        let types_a_name = character.chars().all(char::is_alphanumeric);
-        if types_a_name && !modifiers.intersects(Modifiers::CTRL | Modifiers::ALT | Modifiers::LOGO)
-        {
-            return Err("letters and digits need ctrl, alt or cmd: without them they jump to a file name (type-ahead)".to_owned());
-        }
-    }
     Ok(Binding::with_modifiers(key, modifiers))
 }
 

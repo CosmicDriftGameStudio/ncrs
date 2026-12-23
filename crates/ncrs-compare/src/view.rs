@@ -8,7 +8,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::compare_bar::{compare_bar, Tally};
 use ncrs_ui_kit::compare_cell::{mark_color, mark_message};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{content_chars, DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{content_chars, DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{self, dim, error_line, paragraph, Check, Columns, ListView, Tone};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
@@ -128,25 +128,16 @@ fn start_dialog<'a>(
         lang,
         palette,
     )
-    .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(Message::Cancel),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
+    .ask(
+        Msg::DialogCancel,
+        Message::Cancel,
+        (
             lang.text(Msg::CompareStart),
             Some(Message::Confirm),
             Tone::Primary,
-            palette,
         ),
-    ])
-    .on_close(Message::Cancel)
-    .hints(KeyHints {
-        enter: true,
-        tab: false,
-    })
+        EnterKey::Cap,
+    )
     .into_element()
 }
 
@@ -337,25 +328,12 @@ fn sync_dialog<'a>(
     );
     Some(
         Frame::new(title, body, DialogSize::Large, window, lang, palette)
-            .buttons(vec![
-                kit::button(
-                    lang.text(Msg::DialogCancel),
-                    Some(Message::Cancel),
-                    Tone::Secondary,
-                    palette,
-                ),
-                kit::enter_button(
-                    &label,
-                    (!nothing_to_do).then_some(Message::Confirm),
-                    tone,
-                    palette,
-                ),
-            ])
-            .on_close(Message::Cancel)
-            .hints(KeyHints {
-                enter: true,
-                tab: false,
-            })
+            .ask(
+                Msg::DialogCancel,
+                Message::Cancel,
+                (&label, (!nothing_to_do).then_some(Message::Confirm), tone),
+                EnterKey::Cap,
+            )
             .into_element(),
     )
 }

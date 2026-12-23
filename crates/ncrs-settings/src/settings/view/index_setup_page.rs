@@ -3,7 +3,7 @@
 
 use super::index_page::{
     filing_of, folder_is_disconnected, folder_name, load_row, ocr_section_rows, own_detail_row,
-    remove_folder_button, scope_row, titled,
+    remove_folder_button, scope_row,
 };
 use super::*;
 use crate::folders::AddAs;
@@ -228,11 +228,7 @@ fn more_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
             )
         });
     }
-    Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    }
+    untitled(rows)
 }
 
 pub fn setup_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
@@ -248,32 +244,19 @@ pub fn setup_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     }];
     groups.push(more_group(view));
     if view.state.index_more_open {
-        groups.push(titled(
-            Msg::SettingsIndexSectionRead,
-            None,
-            vec![scope_row(view)],
-            view,
-        ));
-        groups.push(titled(
-            Msg::SettingsIndexSectionOcr,
-            None,
-            ocr_section_rows(view),
-            view,
-        ));
-        groups.push(titled(
-            Msg::SettingsIndexSectionOwn,
-            Some(Msg::SettingsGroupOwnDetailsIntro),
-            [OwnDetail::Names, OwnDetail::Ibans, OwnDetail::TaxIds]
-                .into_iter()
-                .map(|detail| own_detail_row(detail, view))
-                .collect(),
-            view,
-        ));
+        groups.push(view.group(Msg::SettingsIndexSectionRead, vec![scope_row(view)]));
+        groups.push(view.group(Msg::SettingsIndexSectionOcr, ocr_section_rows(view)));
         groups.push(Group {
-            intro: None,
-            title: String::new(),
-            rows: vec![load_row(view)],
+            intro: Some(view.own(Msg::SettingsGroupOwnDetailsIntro)),
+            ..view.group(
+                Msg::SettingsIndexSectionOwn,
+                [OwnDetail::Names, OwnDetail::Ibans, OwnDetail::TaxIds]
+                    .into_iter()
+                    .map(|detail| own_detail_row(detail, view))
+                    .collect(),
+            )
         });
+        groups.push(untitled(vec![load_row(view)]));
     }
     groups
 }
