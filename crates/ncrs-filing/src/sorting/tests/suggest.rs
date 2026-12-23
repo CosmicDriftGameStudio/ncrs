@@ -275,5 +275,5 @@ fn a_file_the_index_does_not_know_is_not_read() {
 
     let outcome = suggest_rule_for(&setup.access, None, &source, &path, None);
 
-    assert_eq!(outcome.unwrap_err(), SuggestError::NotKnown);
+    assert_eq!(outcome.unwrap_err(), SortError::NotKnown);
 }

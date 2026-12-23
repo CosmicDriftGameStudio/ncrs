@@ -1,7 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
-use iced::Task;
 use ncrs_config::config::Filing;
 use ncrs_filing::sorting::{forget_backlog, run_watched, SortingAccess, WatchedFiles};
 use ncrs_fs::transfer::Progress;
@@ -14,6 +12,7 @@ use crate::action::{Action, StartProgressJob};
 use crate::ctx::Ctx;
 use crate::message::Message;
 use crate::state::Hermes;
+use crate::update::blocking;
 use crate::watching::{SourceRun, WatchedRoots};
 
 /// Files the watched sources from what the pipeline finished since the last
@@ -37,11 +36,7 @@ pub fn run_watching(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action
     if ctx.jobs_busy || job_is_starting {
         return;
     }
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return;
     };
     let busy_source = ctx.filing_tab_source.map(Path::to_path_buf);
@@ -66,8 +61,8 @@ pub fn run_watching(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action
             total: None,
         },
         build: Box::new(move |progress_tx| {
-            Task::perform(
-                tokio::task::spawn_blocking(move || {
+            blocking(
+                move || {
                     let mut progress = ncrs_fs::transfer::Reporting::new(&progress_tx);
                     Ok::<_, String>(file_watched(
                         &access,
@@ -76,10 +71,8 @@ pub fn run_watching(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action
                         &template,
                         &mut progress,
                     ))
-                }),
-                |joined| {
-                    Message::ContinuousFiled(joined.unwrap_or_else(|join| Err(join.to_string())))
                 },
+                |joined| Message::ContinuousFiled(joined),
             )
         }),
     }));
@@ -141,11 +134,12 @@ fn file_watched<P: Progress>(
             } else {
                 Ok(())
             };
+            let result = stock.and_then(|()| {
+                run_watched(access, source, files, busy_source, &run_name, progress)
+            });
             SourceRun {
                 source: source.path.clone(),
-                result: stock.and_then(|()| {
-                    run_watched(access, source, files, busy_source, &run_name, progress)
-                }),
+                result: result.map_err(String::from),
             }
         })
         .collect()

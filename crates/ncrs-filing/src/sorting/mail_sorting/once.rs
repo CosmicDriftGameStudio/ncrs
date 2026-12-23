@@ -7,25 +7,19 @@ use ncrs_fs::transfer::Counting;
 use ncrs_index::{DocumentId, TargetId};
 use ncrs_intake::{sanitise_value, MailSortSource};
 
-use super::planned_file::written_place;
+use super::plan::written_place;
 use super::{
     plan_mail, run_mail, MailOutcome, MailRunAttachment, MailRunEntry, MailRunRequest, MailServer,
     NameAnswer,
 };
 use crate::sorting::access::SortingAccess;
-use crate::sorting::plan_run::RowState;
+use crate::sorting::error::SortError;
 use crate::sorting::run::RunPlace;
-
-/// Why a mail was not filed by hand.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FileOnceError {
-    /// The mail is not in the folder any more, or changed since it was looked at.
-    NotFound,
-    Failed(String),
-}
+use crate::sorting::RowState;
 
 /// The attachments of `mail`, which lies in `folder` of `account`, filed into `subfolder` of `target` (the target itself when it is empty) by their
 /// own names; the mail goes to `move_after` afterwards when that is set. The files as they lie now.
+/// `NotKnown` when the mail is not in the folder any more, or changed since it was looked at.
 pub fn file_mail_once(
     access: &SortingAccess,
     server: &dyn MailServer,
@@ -33,9 +27,9 @@ pub fn file_mail_once(
     (target, subfolder): (&TargetId, &Path),
     move_after: Option<String>,
     run_name: String,
-) -> Result<Vec<PathBuf>, FileOnceError> {
+) -> Result<Vec<PathBuf>, SortError> {
     if !stays_below_target(subfolder) {
-        return Err(FileOnceError::Failed(format!(
+        return Err(SortError::Failed(format!(
             "the subfolder {} is not below the target",
             subfolder.display()
         )));
@@ -48,35 +42,30 @@ pub fn file_mail_once(
         targets: vec![target.clone()],
         watch: false,
     };
-    let plan = plan_mail(access, &source).map_err(|err| FileOnceError::Failed(err.to_string()))?;
-    let row = plan
-        .rows
-        .iter()
+    let plan = plan_mail(access, &source)?;
+    let mut rows = plan.rows.into_iter();
+    let row = rows
         .find(|row| row.mail == mail)
-        .ok_or(FileOnceError::NotFound)?;
+        .ok_or(SortError::NotKnown)?;
     let mut taken_names: HashSet<String> = HashSet::new();
     let mut attachments = Vec::new();
-    for attachment in row
-        .attachments
-        .iter()
-        .filter(|attachment| !matches!(attachment.state, RowState::AlreadyThere { .. }))
-    {
-        let relative = written_place(attachment).map_or_else(
+    for attachment in &row.attachments {
+        if matches!(attachment.state, RowState::AlreadyThere { .. }) {
+            continue;
+        }
+        let relative = written_place(&attachment.state).map_or_else(
             || PathBuf::from(attachment_file_name(&attachment.file_name)),
-            |(_, relative)| relative.to_path_buf(),
+            |place| place.relative.clone(),
         );
-        let placed = distinct_path(&mut taken_names, subfolder.join(relative));
+        let place = RunPlace {
+            target: target.clone(),
+            relative: distinct_path(&mut taken_names, subfolder.join(relative)),
+            rule: None,
+        };
         attachments.push(MailRunAttachment {
-            document: attachment.document,
-            part: attachment.part.clone(),
-            hash: attachment.hash,
-            places: vec![RunPlace {
-                target: target.clone(),
-                relative: placed,
-                rule: None,
-            }],
             // A file of the target that holds the name already stays; the attachment lies beside it.
             on_taken: Some(NameAnswer::Suffix),
+            ..MailRunAttachment::new(attachment, place)
         });
     }
     let request = MailRunRequest {
@@ -85,31 +74,24 @@ pub fn file_mail_once(
         automatic: false,
         entries: vec![MailRunEntry {
             mail,
-            place: row.place.clone(),
+            place: row.place,
             rule: None,
             changed: true,
             attachments,
             move_to_folder: move_after,
         }],
     };
-    let report = run_mail(access, server, &request, &mut Counting)
-        .map_err(|err| FileOnceError::Failed(err.to_string()))?;
-    match report
-        .entries
-        .into_iter()
-        .next()
-        .map(|(_, outcome)| outcome)
-    {
+    let report = run_mail(access, server, &request, &mut Counting)?;
+    let outcome = report.entries.into_iter().next();
+    match outcome.map(|(_, outcome)| outcome) {
         Some(MailOutcome::Filed { placed, .. }) => Ok(placed),
-        Some(MailOutcome::MoveFailed(reason)) => Err(FileOnceError::Failed(reason)),
-        Some(MailOutcome::ServerFailed(err)) => Err(FileOnceError::Failed(err.to_string())),
-        Some(MailOutcome::Incomplete(outcome)) => {
-            Err(FileOnceError::Failed(format!("{outcome:?}")))
-        }
+        Some(MailOutcome::MoveFailed(reason)) => Err(SortError::Failed(reason)),
+        Some(MailOutcome::ServerFailed(err)) => Err(err.into()),
+        Some(MailOutcome::Incomplete(outcome)) => Err(SortError::Failed(format!("{outcome:?}"))),
         Some(
             MailOutcome::MovedAway | MailOutcome::GoneOnServer | MailOutcome::AttachmentChanged,
         )
-        | None => Err(FileOnceError::NotFound),
+        | None => Err(SortError::NotKnown),
     }
 }
 

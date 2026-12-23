@@ -1,5 +1,5 @@
 /// One place of a mail on a server. A mail with several labels has several.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct MailPlace {
     pub account: String,
     pub folder: String,

@@ -200,11 +200,7 @@ impl App {
         }
         let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
-        let access = self
-            .hermes
-            .filing
-            .as_ref()
-            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        let access = self.hermes.sorting_access(&self.trash);
         let changed_reason = self.lang.text(Msg::SpaceDecideChanged).to_owned();
         let run_name = self.lang.text(Msg::SpaceDecideTrashRunName).to_owned();
         Task::perform(
@@ -326,12 +322,9 @@ impl App {
         let delete = self.last_own_delete;
         let trash = Arc::clone(&self.trash);
         let runs = std::mem::take(&mut self.last_own_runs);
-        let access = self
-            .hermes
-            .filing
-            .as_ref()
-            .filter(|_| runs.iter().any(|run| run.batch.is_some()))
-            .and_then(|module| module.sorting_access(Arc::clone(&self.trash)));
+        let access = (runs.iter().any(|run| run.batch.is_some()))
+            .then(|| self.hermes.sorting_access(&self.trash))
+            .flatten();
         let untouched = runs.clone();
         Task::perform(
             async move {

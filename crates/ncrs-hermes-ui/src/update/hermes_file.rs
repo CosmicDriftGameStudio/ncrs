@@ -16,6 +16,7 @@ use crate::message::{HermesColumnMessage, HermesFileMessage, HermesPage, Message
 use crate::source_dialog::SourceDialogKind;
 use crate::state::{ConfirmAgain, ConfirmAgainKind, Hermes};
 use crate::ui::filing_setup as filing_setup_ui;
+use crate::update::blocking;
 
 fn file_name_or_path(path: &Path) -> String {
     path.file_name().map_or_else(
@@ -80,13 +81,9 @@ pub fn process_again(
         ));
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || finder.find(&paths)),
-        |joined| {
-            Message::HermesFile(HermesFileMessage::ProcessAgainFound(
-                joined.unwrap_or_else(|err| Err(err.to_string())),
-            ))
-        },
+    blocking(
+        move || finder.find(&paths),
+        |joined| Message::HermesFile(HermesFileMessage::ProcessAgainFound(joined)),
     )
 }
 
@@ -308,12 +305,12 @@ pub fn exclude_from_hermes(
         return Task::none();
     };
     let excluded = paths.clone();
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.exclude(&paths)),
-        move |joined| {
+    blocking(
+        move || access.exclude(&paths),
+        move |result| {
             Message::HermesColumn(HermesColumnMessage::Excluded {
                 paths: excluded.clone(),
-                result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                result,
             })
         },
     )
@@ -335,12 +332,12 @@ pub fn toggle_hermes_exclusion(
         return Task::none();
     };
     let included = path.clone();
-    Task::perform(
-        tokio::task::spawn_blocking(move || access.include(&path)),
-        move |joined| {
+    blocking(
+        move || access.include(&path),
+        move |result| {
             Message::HermesFile(HermesFileMessage::Included {
                 path: included.clone(),
-                result: joined.unwrap_or_else(|err| Err(err.to_string())),
+                result,
             })
         },
     )

@@ -7,9 +7,9 @@ use ncrs_intake::{hash_path, MailSortSource};
 
 use super::*;
 use crate::sorting::mail_sorting::{
-    automatic_entries, plan_mail, run_mail, undo_mail_item, undo_mail_run, AttachmentRow,
-    MailOutcome, MailPlan, MailPlanRow, MailRunAttachment, MailRunEntry, MailRunRequest,
-    MailServer, MailServerError, NameAnswer,
+    automatic_entries, plan_mail, run_mail, undo_mail_run, AttachmentRow, MailOutcome, MailPlan,
+    MailPlanRow, MailRunAttachment, MailRunEntry, MailRunRequest, MailServer, MailServerError,
+    NameAnswer,
 };
 mod automatic;
 mod conflict;
@@ -487,7 +487,7 @@ fn a_mail_without_a_rule_is_filed_once_to_a_chosen_target_and_undone() {
         server.moves(),
         [(mail_place("INBOX", 1), "Filed".to_owned())]
     );
-    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap(), None).unwrap();
     assert!(!placed.exists(), "the undo takes the file back: {undone:?}");
 }
 
@@ -528,7 +528,7 @@ fn filing_a_mail_that_is_not_in_the_folder_says_so() {
         None,
         "by hand".to_owned(),
     );
-    assert_eq!(missing, Err(crate::sorting::FileOnceError::NotFound));
+    assert_eq!(missing, Err(crate::sorting::SortError::NotKnown));
 }
 
 #[test]
@@ -625,7 +625,7 @@ fn an_undo_takes_the_file_away_and_moves_the_mail_back() {
     let report = run_plan(&setup, &server, &request_of_plan(&plan, &[], false));
     assert!(setup.path("T1/Invoices/A1.txt").exists());
 
-    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    let undone = undo_mail_run(&setup.access, &server, report.run.unwrap(), None).unwrap();
 
     assert_eq!((undone.files.undone, undone.files.left), (1, 0));
     assert_eq!(undone.mails_moved_back, 1);
@@ -646,7 +646,7 @@ fn an_undo_takes_the_file_away_and_moves_the_mail_back() {
         assert!(index.mails_in(ACCOUNT, "Filed").unwrap().is_empty());
     });
     // A second undo has nothing left to move.
-    let again = undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    let again = undo_mail_run(&setup.access, &server, report.run.unwrap(), None).unwrap();
     assert_eq!(again.mails_moved_back, 0);
 }
 
@@ -676,7 +676,7 @@ fn undoing_one_mail_moves_only_that_mail_back_and_leaves_the_run_open() {
     assert!(setup.path("T1/Invoices/A1.txt").exists());
     assert!(setup.path("T1/Invoices/A2.txt").exists());
 
-    let undone = undo_mail_item(&setup.access, &server, run, first).unwrap();
+    let undone = undo_mail_run(&setup.access, &server, run, Some(first)).unwrap();
 
     assert_eq!((undone.files.undone, undone.files.left), (1, 0));
     assert_eq!(undone.mails_moved_back, 1);
@@ -720,7 +720,7 @@ fn a_mail_without_a_file_to_file_is_only_moved_and_moved_back() {
         );
         assert_eq!(index.mail_run_rules(run).unwrap(), [rule]);
     });
-    let undone = undo_mail_run(&setup.access, &server, run).unwrap();
+    let undone = undo_mail_run(&setup.access, &server, run, None).unwrap();
     assert_eq!(undone.mails_moved_back, 1);
 }
 
@@ -770,7 +770,7 @@ fn the_preview_names_the_file_the_run_writes_and_a_file_that_lies_there_already(
         &[("inv.txt", "Ref A1 pay")],
     );
     let plan = plan_of(&setup, &mail_source("INBOX", &["t1"]));
-    let previewed = crate::sorting::planned_files(&setup.access, row_of(&plan, mail));
+    let previewed = crate::sorting::planned_files(&setup.access, &row_of(&plan, mail).attachments);
     assert_eq!(
         previewed
             .iter()
@@ -789,7 +789,7 @@ fn the_preview_names_the_file_the_run_writes_and_a_file_that_lies_there_already(
     );
 
     let again = plan_of(&setup, &mail_source("INBOX", &["t1"]));
-    let kept = crate::sorting::planned_files(&setup.access, row_of(&again, mail));
+    let kept = crate::sorting::planned_files(&setup.access, &row_of(&again, mail).attachments);
     assert_eq!(
         kept.iter()
             .map(|file| file.already_there)
@@ -821,7 +821,8 @@ fn filing_a_mail_by_hand_into_a_subfolder_puts_the_attachment_there() {
 
 #[test]
 fn the_dry_run_of_a_rule_lists_its_mails_and_files_and_counts_what_the_old_one_took() {
-    use crate::sorting::{try_mail_rule, MailCandidate};
+    use crate::rules_work::RuleTry;
+    use crate::sorting::try_mail_rule;
     use ncrs_index::{Condition, RuleConditions, RuleSpec};
 
     let setup = Setup::new();
@@ -852,8 +853,7 @@ fn the_dry_run_of_a_rule_lists_its_mails_and_files_and_counts_what_the_old_one_t
             )
         }
     };
-    let candidate = MailCandidate {
-        target: id("t1"),
+    let candidate = RuleTry {
         replaces: None,
         spec: spec(Some("Termin")),
     };
@@ -862,6 +862,7 @@ fn the_dry_run_of_a_rule_lists_its_mails_and_files_and_counts_what_the_old_one_t
         &setup.access,
         &[mail_source("INBOX", &["t1"])],
         ACCOUNT,
+        &id("t1"),
         &candidate,
         &spec(None),
     )
@@ -876,7 +877,8 @@ fn the_dry_run_of_a_rule_lists_its_mails_and_files_and_counts_what_the_old_one_t
 
 #[test]
 fn the_dry_run_counts_the_mails_whose_files_lie_in_the_target_already() {
-    use crate::sorting::{try_mail_rule, MailCandidate};
+    use crate::rules_work::RuleTry;
+    use crate::sorting::try_mail_rule;
     use ncrs_index::{Condition, RuleConditions, RuleSpec};
 
     let setup = Setup::new();
@@ -909,8 +911,7 @@ fn the_dry_run_counts_the_mails_whose_files_lie_in_the_target_already() {
             )
         }
     };
-    let candidate = MailCandidate {
-        target: id("t1"),
+    let candidate = RuleTry {
         replaces: None,
         spec: spec(Some("Termin")),
     };
@@ -919,6 +920,7 @@ fn the_dry_run_counts_the_mails_whose_files_lie_in_the_target_already() {
         &setup.access,
         &[mail_source("INBOX", &["t1"])],
         ACCOUNT,
+        &id("t1"),
         &candidate,
         &spec(None),
     )

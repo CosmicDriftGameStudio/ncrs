@@ -20,7 +20,7 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message as PageMessage;
 use crate::state::Hermes;
-use crate::update::{in_background, Outcome};
+use crate::update::{blocking, Outcome};
 
 pub use view::{dialog, groups};
 
@@ -538,7 +538,7 @@ impl Asker {
         work: impl FnOnce() -> Result<Answer, String> + Send + 'static,
     ) -> Task<Message> {
         let generation = self.generation;
-        in_background(work, move |answer| Message::Done { generation, answer })
+        blocking(work, move |answer| Message::Done { generation, answer })
     }
 
     /// Without an index the page says so and nothing runs.

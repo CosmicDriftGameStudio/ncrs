@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use ncrs_config::config::Filing;
 use ncrs_filing::filing::{FilingModule, Phase};
+use ncrs_filing::sorting::SortingAccess;
 use ncrs_index::KeyStore;
 
 use crate::activity_page::ActivityPage;
@@ -143,6 +144,11 @@ impl std::fmt::Debug for KeyStoreHandle {
 }
 
 impl Hermes {
+    /// `None` while there is no filing module or its index is not open.
+    pub fn sorting_access(&self, trash: &Arc<dyn ncrs_fs::Trash>) -> Option<SortingAccess> {
+        self.filing.as_ref()?.sorting_access(Arc::clone(trash))
+    }
+
     /// Whether the postponed question is to be asked now: once per run, however often the
     /// pipeline starts.
     pub fn textless_question_due(&mut self) -> bool {

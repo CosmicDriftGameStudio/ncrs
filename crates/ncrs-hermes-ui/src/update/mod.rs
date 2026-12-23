@@ -55,13 +55,19 @@ pub use self::targets::open_dialog_then_suggest as open_target_dialog;
 
 pub type Outcome = (Task<Message>, Vec<Action>);
 
-/// Runs `work` on a thread that may block; `wrap` makes a message of what it came to.
-pub fn in_background<T: Send + 'static, M: Send + 'static>(
-    work: impl FnOnce() -> Result<T, String> + Send + 'static,
-    wrap: impl FnOnce(Result<T, String>) -> M + Send + 'static,
-) -> Task<M> {
+/// Runs `work` off the UI thread; that it broke off is an error like its own.
+pub fn blocking<T, E, M>(
+    work: impl FnOnce() -> Result<T, E> + Send + 'static,
+    answer: impl FnOnce(Result<T, String>) -> M + Send + 'static,
+) -> Task<M>
+where
+    T: Send + 'static,
+    E: Send + 'static,
+    M: Send + 'static,
+    String: From<E>,
+{
     Task::perform(tokio::task::spawn_blocking(work), |joined| {
-        wrap(joined.unwrap_or_else(|join| Err(join.to_string())))
+        answer(joined.map_or_else(|join| Err(join.to_string()), |done| Ok(done?)))
     })
 }
 

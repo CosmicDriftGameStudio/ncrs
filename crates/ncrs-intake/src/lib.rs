@@ -83,8 +83,8 @@ pub use scan::{
 };
 pub use sender_detection::{detect_sender, DetectedSender, OwnIdentifiers, SenderSource};
 pub use sorting::{
-    decide, decide_mail, file_name_with_extension, Decision, LocationTransfer, MailSortSource,
-    OnNoText, OnSeveralTargets, Place, SortSource, SortTarget, Subject, TargetRules, TextState,
+    decide, file_name_with_extension, rule_of_mail, LocationTransfer, MailSortSource, OnNoText,
+    OnSeveralTargets, Place, ReadProblem, RowState, SortSource, SortTarget, Subject, TakenBy,
     Words,
 };
 pub use stability::{StabilityTracker, STABLE_AFTER};

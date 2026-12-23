@@ -7,39 +7,8 @@
 
 use std::path::PathBuf;
 
+use ncrs_ai::{AiError, ChatModel};
 use ncrs_index::{DocumentFields, RuleSpec, TargetId};
-
-/// Why there is no suggestion.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SuggestError {
-    Index(String),
-    Stopped,
-    /// The target is not configured any more.
-    NoTarget,
-    /// The source files into no target that exists.
-    NoSource,
-    /// The index does not know the file; suggestions never read a file.
-    NotKnown,
-    NoText,
-    /// Nothing the file shows could be written into a path.
-    NoPattern,
-}
-
-impl std::fmt::Display for SuggestError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Index(detail) => f.write_str(detail),
-            Self::Stopped => f.write_str("stopped"),
-            Self::NoTarget => f.write_str("the target does not exist"),
-            Self::NoSource => f.write_str("the source has no target"),
-            Self::NotKnown => f.write_str("the index does not know the file"),
-            Self::NoText => f.write_str("the file has no text"),
-            Self::NoPattern => f.write_str("no path can be written from the file"),
-        }
-    }
-}
-
-impl std::error::Error for SuggestError {}
 
 /// What the model did for a result.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,11 +21,41 @@ pub enum ModelNote {
     Failed(String),
 }
 
+/// The model of one look at the documents, asked until it fails once.
+pub struct Asked<'a> {
+    pub model: Option<&'a dyn ChatModel>,
+    pub note: ModelNote,
+}
+
+impl<'a> Asked<'a> {
+    pub fn new(model: Option<&'a dyn ChatModel>) -> Self {
+        Self {
+            model,
+            note: ModelNote::NotAvailable,
+        }
+    }
+
+    pub fn ask<T>(
+        &mut self,
+        question: impl FnOnce(&dyn ChatModel) -> Result<Option<T>, AiError>,
+    ) -> Option<T> {
+        let answer = question(self.model?);
+        self.note = match &answer {
+            Ok(_) => ModelNote::Used,
+            Err(error) => ModelNote::Failed(error.to_string()),
+        };
+        if answer.is_err() {
+            self.model = None;
+        }
+        answer.ok().flatten()
+    }
+}
+
 /// One proposed rule. Not stored anywhere.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Suggested {
     pub name: String,
-    /// Unconfirmed, as `adopt` stores it before it confirms it.
+    /// Unconfirmed; `adopt` confirms.
     pub spec: RuleSpec,
     /// A path the rule gives one of the documents it is for.
     pub example: Option<String>,

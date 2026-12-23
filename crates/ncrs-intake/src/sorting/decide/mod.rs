@@ -9,49 +9,32 @@ use ncrs_index::{
     SenderAliases, TargetId,
 };
 
-use super::model::{SortSource, SortTarget};
+use super::model::SortTarget;
 use crate::archive_profile::iso_date_in_file_stem;
 use crate::conditions::SearchText;
 use crate::date_detection::detect_letter_date;
 use crate::filing_plan::{conditions_hold, filled_fields, render_strict, PlanInput, Unrenderable};
 
-/// What is known about the text of a file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TextState<'a> {
-    /// Not read yet: wait, never read this as "no text".
-    NotRead,
-    /// Read, and there is none.
-    Empty,
-    Text(&'a str),
-}
-
 /// The words the conditions and the pattern use.
-#[derive(Debug, Clone, Copy)]
-pub struct Words<'a> {
-    pub kinds: &'a Kinds,
-    pub sender_aliases: &'a SenderAliases,
+#[derive(Debug, Clone)]
+pub struct Words {
+    pub kinds: Kinds,
+    pub sender_aliases: SenderAliases,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Subject<'a> {
     /// Below the root of the source, as a folder condition sees it.
     pub relative: &'a Path,
-    /// Without the dot, as the file has it.
-    pub extension: Option<&'a str>,
-    pub text: TextState<'a>,
+    /// `None` while it is not read: wait, never take this for "no text".
+    pub text: Option<&'a str>,
     pub fields: &'a DocumentFields,
     pub origins: &'a FieldOrigins,
-    /// Fields the user set by hand; a rule does not overwrite them.
-    pub manual: &'a [Field],
     /// Every place the same content is known at.
     pub known_at: &'a [PathBuf],
-}
-
-/// The enabled, confirmed rules of one target, in the order they apply.
-#[derive(Debug, Clone, Copy)]
-pub struct TargetRules<'a> {
-    pub target: &'a SortTarget,
-    pub rules: &'a [Rule],
+    /// For an attachment: the mail conditions see it, and the folder and
+    /// read-folder conditions, which belong to files, see nothing.
+    pub mail: Option<&'a MailFacts>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,13 +46,37 @@ pub struct Place {
     pub fields: DocumentFields,
 }
 
+/// Why a file was not read; it is never taken for a file without text.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Decision {
-    File(Place),
+pub enum ReadProblem {
+    /// The index does not know the file, or not its text.
+    Unknown,
+    StillWriting,
+    /// No file the text can be read of.
+    Unsupported,
+    LibraryMissing,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TakenBy {
+    OnDisk,
+    /// By another file of the same plan.
+    InPlan,
+}
+
+/// Where a file goes, or why it stays. `decide` gives all but `NameTaken` and
+/// `SetAside`, which take a look at the disk and the index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowState {
+    Place(Place),
     Several(Vec<Place>),
+    NameTaken {
+        place: Place,
+        by: TakenBy,
+    },
     NoRule,
     NoText,
-    NotRead,
     /// The rule fits, but a value its pattern needs is missing, or is one a
     /// model gave and the pattern may not use there.
     MissingValue {
@@ -87,13 +94,10 @@ pub enum Decision {
         target: TargetId,
         path: PathBuf,
     },
-}
-
-enum PerTarget {
-    NoRule,
-    There(TargetId, PathBuf),
-    Place(Place),
-    Failed(Decision),
+    NotRead(ReadProblem),
+    /// Only in plans of the watched sources: the user left it, took its run
+    /// back, or it was copied from here.
+    SetAside,
 }
 
 /// Order: not read, no text, then per target of the source the first rule that
@@ -101,102 +105,105 @@ enum PerTarget {
 /// there"; otherwise the pattern is filled completely. Any rule that fits but
 /// cannot be filled decides the whole file, so it never goes quietly to the
 /// other target.
-pub fn decide(
+pub fn decide<'t>(
     subject: &Subject<'_>,
-    source: &SortSource,
-    targets: &[TargetRules<'_>],
-    words: &Words<'_>,
-) -> Decision {
-    decide_with_mail(subject, source, targets, words, None)
-}
-
-/// `decide` for an attachment or the text of a mail: the mail conditions see
-/// `mail`, and the folder and read-folder conditions, which belong to files,
-/// see nothing.
-pub fn decide_mail(
-    subject: &Subject<'_>,
-    source: &SortSource,
-    targets: &[TargetRules<'_>],
-    words: &Words<'_>,
-    mail: &MailFacts,
-) -> Decision {
-    decide_with_mail(subject, source, targets, words, Some(mail))
-}
-
-fn decide_with_mail(
-    subject: &Subject<'_>,
-    source: &SortSource,
-    targets: &[TargetRules<'_>],
-    words: &Words<'_>,
-    mail: Option<&MailFacts>,
-) -> Decision {
+    source: &Path,
+    wanted: &[TargetId],
+    targets: impl IntoIterator<Item = (&'t SortTarget, &'t [Rule])>,
+    words: &Words,
+) -> RowState {
     let text = match subject.text {
-        TextState::NotRead => return Decision::NotRead,
-        TextState::Empty => return Decision::NoText,
-        TextState::Text(text) => text,
+        None => return RowState::NotRead(ReadProblem::Unknown),
+        Some(text) if text.trim().is_empty() => return RowState::NoText,
+        Some(text) => text,
     };
     let search = SearchText::new(text);
     let seen_by_conditions = without_model_values(subject.fields, subject.origins);
+    let manual = subject.origins.manual_fields();
     let condition_input = PlanInput {
         text,
         fields: &seen_by_conditions,
-        path: mail.is_none().then_some(subject.relative),
-        location: mail.is_none().then_some(source.path.as_path()),
-        mail,
-        sender_aliases: words.sender_aliases,
-        manual_fields: subject.manual,
-        kinds: words.kinds,
+        path: subject.mail.is_none().then_some(subject.relative),
+        location: subject.mail.is_none().then_some(source),
+        mail: subject.mail,
+        sender_aliases: &words.sender_aliases,
+        manual_fields: &manual,
+        kinds: &words.kinds,
     };
     let fill_input = PlanInput {
         fields: subject.fields,
         ..condition_input
     };
     let mut places = Vec::new();
-    let mut there = Vec::new();
-    for entry in targets
-        .iter()
-        .filter(|entry| source.targets.contains(&entry.target.id))
-    {
-        match decide_target(subject, entry, &search, &condition_input, &fill_input) {
-            PerTarget::NoRule => {}
-            PerTarget::There(target, path) => there.push((target, path)),
-            PerTarget::Place(place) => places.push(place),
-            PerTarget::Failed(decision) => return decision,
+    let mut there = None;
+    for (target, rules) in targets {
+        let Some(rule) = wanted
+            .contains(&target.id)
+            .then(|| first_that_fits(rules, &condition_input, &search))
+            .flatten()
+        else {
+            continue;
+        };
+        let mut known = subject.known_at.iter();
+        if let Some(path) = known.find(|path| path.starts_with(&target.path)) {
+            there.get_or_insert_with(|| RowState::AlreadyThere {
+                target: target.id.clone(),
+                path: path.clone(),
+            });
+            continue;
+        }
+        match fill(subject, target, rule, &fill_input) {
+            Ok(place) => places.push(place),
+            Err(unfilled) => return unfilled,
         }
     }
     match places.len() {
-        0 => match there.into_iter().next() {
-            Some((target, path)) => Decision::AlreadyThere { target, path },
-            None => Decision::NoRule,
-        },
-        1 => places.pop().map_or(Decision::NoRule, Decision::File),
-        _ => Decision::Several(places),
+        0 => there.unwrap_or(RowState::NoRule),
+        1 => RowState::Place(places.remove(0)),
+        _ => RowState::Several(places),
     }
 }
 
-fn decide_target(
-    subject: &Subject<'_>,
-    entry: &TargetRules<'_>,
+fn first_that_fits<'r>(
+    rules: &'r [Rule],
+    input: &PlanInput<'_>,
     search: &SearchText,
-    condition_input: &PlanInput<'_>,
-    fill_input: &PlanInput<'_>,
-) -> PerTarget {
-    let Some(rule) = entry.rules.iter().find(|rule| {
+) -> Option<&'r Rule> {
+    rules.iter().find(|rule| {
         rule.spec.enabled
             && rule.spec.confirmed
-            && conditions_hold(&rule.spec.conditions, condition_input, search)
-    }) else {
-        return PerTarget::NoRule;
+            && conditions_hold(&rule.spec.conditions, input, search)
+    })
+}
+
+/// The first rule that takes a mail by its facts and its own text, which has
+/// no place on disk.
+pub fn rule_of_mail<'r>(
+    rules: &'r [Rule],
+    mail: &MailFacts,
+    text: &str,
+    words: &Words,
+) -> Option<&'r Rule> {
+    let input = PlanInput {
+        text,
+        fields: &DocumentFields::default(),
+        path: None,
+        location: None,
+        mail: Some(mail),
+        sender_aliases: &words.sender_aliases,
+        manual_fields: &[],
+        kinds: &words.kinds,
     };
-    let target = &entry.target.id;
-    if let Some(path) = subject
-        .known_at
-        .iter()
-        .find(|path| path.starts_with(&entry.target.path))
-    {
-        return PerTarget::There(target.clone(), path.clone());
-    }
-    let mut fields = filled_fields(&rule.spec, fill_input);
+    first_that_fits(rules, &input, &SearchText::new(text))
+}
+
+fn fill(
+    subject: &Subject<'_>,
+    target: &SortTarget,
+    rule: &Rule,
+    input: &PlanInput<'_>,
+) -> Result<Place, RowState> {
+    let mut fields = filled_fields(&rule.spec, input);
     let stem = subject.relative.file_stem().and_then(|stem| stem.to_str());
     let mut model_fields = model_fields(subject, &fields);
     // The date in the name, else the one the detector finds in the text: both
@@ -206,7 +213,7 @@ fn decide_target(
     let own_date = (model_fields.contains(&Field::Date) || fields.date.is_none())
         .then(|| {
             stem.and_then(iso_date_in_file_stem)
-                .or_else(|| detect_letter_date(condition_input.text))
+                .or_else(|| detect_letter_date(input.text))
         })
         .flatten();
     if let Some(date) = own_date {
@@ -217,29 +224,28 @@ fn decide_target(
     clear_fields(&mut usable, |field| {
         model_fields.contains(&field) && is_unsure(subject.origins, field)
     });
-    match render_strict(
+    let rendered = render_strict(
         &rule.spec.filing_pattern,
         &usable,
         &model_fields,
-        fill_input.kinds,
-        subject.extension,
+        input.kinds,
+        subject.relative.extension().and_then(|ext| ext.to_str()),
         stem,
-    ) {
-        Ok(relative) => PerTarget::Place(Place {
-            target: target.clone(),
-            rule: rule.id,
+    );
+    let (target, rule) = (target.id.clone(), rule.id);
+    match rendered {
+        Ok(relative) => Ok(Place {
+            target,
+            rule,
             relative,
             fields,
         }),
-        Err(Unrenderable::MissingValue(field)) => PerTarget::Failed(Decision::MissingValue {
-            target: target.clone(),
-            rule: rule.id,
+        Err(Unrenderable::MissingValue(field)) => Err(RowState::MissingValue {
+            target,
+            rule,
             field,
         }),
-        Err(Unrenderable::BadName) => PerTarget::Failed(Decision::BadName {
-            target: target.clone(),
-            rule: rule.id,
-        }),
+        Err(Unrenderable::BadName) => Err(RowState::BadName { target, rule }),
     }
 }
 

@@ -10,11 +10,7 @@ impl App {
     fn filing_ctx(&self) -> ncrs_filing_view::Ctx {
         ncrs_filing_view::Ctx {
             lang: self.lang,
-            access: self
-                .hermes
-                .filing
-                .as_ref()
-                .and_then(|module| module.sorting_access(Arc::clone(&self.trash))),
+            access: self.hermes.sorting_access(&self.trash),
             mail_server: self.mail_server().map(ncrs_filing_view::Server),
             mail_accounts: self
                 .mail_accounts

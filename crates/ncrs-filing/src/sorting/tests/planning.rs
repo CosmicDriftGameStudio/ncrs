@@ -2,6 +2,23 @@ use ncrs_index::Field;
 use ncrs_intake::TextError;
 
 use super::*;
+use crate::rules_work::RuleTry;
+
+fn rows_in(plan: &SortPlan, pot: &str) -> usize {
+    let pot_of = |row: &PlanRow| match row.state {
+        RowState::Place(_) => "by_rule",
+        RowState::Several(_) => "several",
+        RowState::NameTaken { .. } => "name_taken",
+        RowState::NoRule => "no_rule",
+        RowState::NoText => "no_text",
+        RowState::MissingValue { .. } => "missing_value",
+        RowState::BadName { .. } => "bad_name",
+        RowState::AlreadyThere { .. } => "already_there",
+        RowState::NotRead(_) => "not_read",
+        RowState::SetAside => "aside",
+    };
+    plan.rows.iter().filter(|row| pot_of(row) == pot).count()
+}
 
 #[test]
 fn every_row_is_in_one_pot() {
@@ -27,25 +44,22 @@ fn every_row_is_in_one_pot() {
 
     let plan = setup.plan_at(&source, now);
 
-    let counts = plan.counts();
-    assert_eq!(
-        counts,
-        SortCounts {
-            read: 8,
-            by_rule: 1,
-            already_there: 1,
-            no_rule: 1,
-            no_text: 1,
-            several: 1,
-            missing_value: 1,
-            bad_name: 0,
-            name_taken: 2,
-            not_read: 2,
-            aside: 0,
-        },
-        "{plan:?}"
-    );
-    assert_eq!(plan.rows.len(), counts.read + counts.not_read);
+    let pots = [
+        ("by_rule", 1),
+        ("already_there", 1),
+        ("no_rule", 1),
+        ("no_text", 1),
+        ("several", 1),
+        ("missing_value", 1),
+        ("bad_name", 0),
+        ("name_taken", 2),
+        ("not_read", 2),
+        ("aside", 0),
+    ];
+    for (name, count) in pots {
+        assert_eq!(rows_in(&plan, name), count, "{name}: {plan:?}");
+    }
+    assert_eq!(plan.rows.len(), 8 + 2);
     assert!(matches!(
         state_of(&plan, "second.txt"),
         RowState::NameTaken {
@@ -195,7 +209,7 @@ fn a_target_as_source_renames_and_does_not_hit_itself() {
     );
     assert!(setup.path("T1/Acme/A2.txt").exists());
     assert!(!setup.path("T1/Acme/zzz.txt").exists());
-    assert_eq!(setup.plan(&source).counts().already_there, 3);
+    assert_eq!(rows_in(&setup.plan(&source), "already_there"), 3);
 }
 
 #[test]
@@ -206,7 +220,7 @@ fn a_swap_of_two_names_in_a_target_has_no_first_step() {
     setup.write("T1/Acme/A2.txt", "acme Ref A1");
     let source = setup.source("T1", &["t1"]);
 
-    assert_eq!(setup.plan(&source).counts().name_taken, 2);
+    assert_eq!(rows_in(&setup.plan(&source), "name_taken"), 2);
     assert_eq!(setup.run(&source).unwrap(), SortReport::default());
 }
 
@@ -319,16 +333,16 @@ fn a_rule_is_tried_without_being_saved() {
     };
     let mut rules = setup.index(|index| index.rules_of(&id("t1")).unwrap());
     rules[0].spec.filing_pattern = "Tried/{number}".to_owned();
+    let candidate = RuleTry {
+        replaces: Some(saved),
+        spec: rules.remove(0).spec,
+    };
 
-    let tried = plan_with_rules(
-        &setup.access,
-        &request,
-        &id("t1"),
-        rules,
-        &ReadProgress::default(),
-        None,
-    )
-    .unwrap();
+    let how = PlanHow {
+        candidate: Some((&id("t1"), &candidate)),
+        ..PlanHow::default()
+    };
+    let (tried, _) = plan_as(&setup.access, &request, how).unwrap();
     let place = place_of(&tried, "a.txt");
     assert_eq!(place.rule, saved);
     assert_eq!(place.relative, Path::new("Tried").join("A1.txt"));
@@ -354,7 +368,7 @@ fn a_stopped_plan_says_so() {
         &ReadProgress::default(),
         Some(&stop),
     );
-    assert_eq!(stopped, Err(PlanError::Stopped));
+    assert_eq!(stopped, Err(SortError::Stopped));
 }
 
 #[test]

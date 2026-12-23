@@ -11,29 +11,18 @@ use ncrs_index::{
 };
 use ncrs_intake::{
     detect_fields, finish_take_in, hash_path, open_below, prepare_take_in, text_is_readable,
-    ChainReading, Location, Outcome, OwnNames, Prepared, Skip, StabilityTracker, TextError,
+    ChainReading, Location, Outcome, Prepared, ReadProblem, Skip, StabilityTracker, TextError,
     FIELDS_READ_VERSION, STABLE_AFTER,
 };
 
-use super::access::{text, SortingAccess};
+use super::access::SortingAccess;
+use super::error::SortError;
 
 /// Whether a plan reads the files the index does not know yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ReadUnknown {
     Yes,
     No,
-}
-
-/// Why a file was not read; it is never taken for a file without text.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ReadProblem {
-    /// The index does not know the file, or not its text.
-    Unknown,
-    StillWriting,
-    /// No file the text can be read of.
-    Unsupported,
-    LibraryMissing,
-    Failed(String),
 }
 
 pub struct KnownFile {
@@ -79,9 +68,9 @@ pub fn find(
     stamp: FileStamp,
     read: ReadUnknown,
     now: SystemTime,
-) -> Result<Found, String> {
+) -> Result<Found, SortError> {
     if !text_is_readable(path) {
-        let excluded = access.with_index(|index| index.is_excluded(path).map_err(text))?;
+        let excluded = access.with_index(|index| Ok(index.is_excluded(path)?))?;
         return Ok(if excluded {
             Found::Nothing
         } else {
@@ -89,7 +78,7 @@ pub fn find(
         });
     }
     let by_stamp = access.with_index(|index| {
-        if index.is_excluded(path).map_err(text)? {
+        if index.is_excluded(path)? {
             return Ok(None);
         }
         by_stamp(index, path, stamp).map(Some)
@@ -105,7 +94,7 @@ pub fn find(
                 Err(_) if !path.exists() => return Ok(Found::Nothing),
                 Err(err) => return Ok(Found::problem(ReadProblem::Failed(err.to_string()))),
             };
-            access.with_index(|index| index.document_by_hash(&hash).map_err(text))?
+            access.with_index(|index| Ok(index.document_by_hash(&hash)?))?
         }
     };
     let document = match (known, read) {
@@ -127,12 +116,12 @@ pub fn find(
     load(access, document.id, path, stamp)
 }
 
-fn by_stamp(index: &Index, path: &Path, stamp: FileStamp) -> Result<Option<Document>, String> {
-    if let Some(document) = index.document_by_path(path).map_err(text)? {
+fn by_stamp(index: &Index, path: &Path, stamp: FileStamp) -> Result<Option<Document>, SortError> {
+    if let Some(document) = index.document_by_path(path)? {
         return Ok((document.stamp == Some(stamp)).then_some(document));
     }
-    match index.document_by_duplicate_path(path).map_err(text)? {
-        Some((id, Some(known))) if known == stamp => index.document(id).map_err(text),
+    match index.document_by_duplicate_path(path)? {
+        Some((id, Some(known))) if known == stamp => Ok(index.document(id)?),
         _ => Ok(None),
     }
 }
@@ -157,7 +146,7 @@ fn take_in(
     path: &Path,
     stamp: FileStamp,
     now: SystemTime,
-) -> Result<TakenIn, String> {
+) -> Result<TakenIn, SortError> {
     if written_just_now(stamp.mtime, now) {
         return Ok(TakenIn::Problem(ReadProblem::StillWriting));
     }
@@ -166,17 +155,16 @@ fn take_in(
     let mut tracker = StabilityTracker::new();
     let earlier = now.checked_sub(STABLE_AFTER).unwrap_or(now);
     tracker.observe(path, stamp.size, stamp.mtime, earlier);
-    let prepared = access.with_index(|index| {
-        prepare_take_in(index, location, path, &mut tracker, now).map_err(text)
-    })?;
+    let prepared = access
+        .with_index(|index| Ok(prepare_take_in(index, location, path, &mut tracker, now)?))?;
     let taken = match prepared {
         Prepared::Done(taken) => taken,
         Prepared::Hash(pending) => {
-            let Some(hash) = pending.hash(path).map_err(text)? else {
+            let Some(hash) = pending.hash(path)? else {
                 return Ok(TakenIn::Problem(ReadProblem::StillWriting));
             };
-            access.with_index_mut(|index| {
-                finish_take_in(index, location, path, pending, hash, now).map_err(text)
+            access.with_index(|index| {
+                Ok(finish_take_in(index, location, path, pending, hash, now)?)
             })?
         }
     };
@@ -191,7 +179,7 @@ fn take_in(
         Outcome::Skipped(_) => return Ok(TakenIn::Problem(ReadProblem::Unsupported)),
         Outcome::NotStableYet => return Ok(TakenIn::Problem(ReadProblem::StillWriting)),
     };
-    let document = access.with_index(|index| index.document(id).map_err(text))?;
+    let document = access.with_index(|index| Ok(index.document(id)?))?;
     Ok(
         document.map_or(TakenIn::Problem(ReadProblem::Unknown), |found| {
             TakenIn::Document(Box::new(found))
@@ -206,8 +194,8 @@ fn read_missing_text(
     stamp: FileStamp,
     id: DocumentId,
     read: ReadUnknown,
-) -> Result<Option<ReadProblem>, String> {
-    if access.with_index(|index| index.has_document_text_row(id).map_err(text))? {
+) -> Result<Option<ReadProblem>, SortError> {
+    if access.with_index(|index| Ok(index.has_document_text_row(id)?))? {
         return Ok(None);
     }
     if read == ReadUnknown::No {
@@ -220,7 +208,7 @@ fn read_missing_text(
     if stamp_at(path) != Some(stamp) {
         return Ok(Some(ReadProblem::StillWriting));
     }
-    access.with_index_mut(|index| store(access, index, id, &found))?;
+    access.with_index(|index| store(access, index, id, &found))?;
     Ok(None)
 }
 
@@ -244,34 +232,26 @@ fn store(
     index: &mut Index,
     id: DocumentId,
     found: &str,
-) -> Result<(), String> {
-    index.set_document_text(id, found).map_err(text)?;
+) -> Result<(), SortError> {
+    index.set_document_text(id, found)?;
     if found.trim().is_empty() {
         return Ok(());
     }
-    let Some(document) = index.document(id).map_err(text)? else {
+    let Some(document) = index.document(id)? else {
         return Ok(());
     };
-    let aliases = index.confirmed_sender_aliases().map_err(text)?;
-    let own = OwnNames {
-        names: &access.own.names,
-        ibans: &access.own.ibans,
-        tax_ids: &access.own.tax_ids,
-    };
+    let aliases = index.confirmed_sender_aliases()?;
+    let own = access.own_names();
     let filled = detect_fields(found, &document.fields, &aliases, &own, index.kinds())
         .fill(&document.fields);
     if filled != document.fields {
-        index
-            .set_document_fields(id, &filled, |field| match field {
-                Field::Recipient => FieldOrigin::AddressBlock,
-                Field::Kind => FieldOrigin::Heading,
-                _ => FieldOrigin::Detected,
-            })
-            .map_err(text)?;
+        index.set_document_fields(id, &filled, |field| match field {
+            Field::Recipient => FieldOrigin::AddressBlock,
+            Field::Kind => FieldOrigin::Heading,
+            _ => FieldOrigin::Detected,
+        })?;
     }
-    index
-        .set_fields_read_version(id, FIELDS_READ_VERSION)
-        .map_err(text)
+    Ok(index.set_fields_read_version(id, FIELDS_READ_VERSION)?)
 }
 
 fn load(
@@ -279,23 +259,21 @@ fn load(
     id: DocumentId,
     path: &Path,
     stamp: FileStamp,
-) -> Result<Found, String> {
+) -> Result<Found, SortError> {
     let known = access.with_index(|index| {
-        let Some(document) = index.document(id).map_err(text)? else {
+        let Some(document) = index.document(id)? else {
             return Ok(None);
         };
-        let question = index.open_review_of(id).map_err(text)?;
+        let question = index.open_review_of(id)?;
         let aside = document.status == DocumentStatus::InReview
             && question.is_none_or(|entry| entry.reason == ReviewReason::Undone);
-        let mut known_at = index.duplicate_paths(id).map_err(text)?;
+        let mut known_at = index.duplicate_paths(id)?;
         known_at.push(document.path.clone());
-        let copied_from = index
-            .filed_document_for_inbox_path(path, stamp)
-            .map_err(text)?;
+        let copied_from = index.filed_document_for_inbox_path(path, stamp)?;
         Ok(Some(KnownFile {
             hash: document.hash,
-            text: index.document_text(id).map_err(text)?.unwrap_or_default(),
-            origins: index.field_origins(id).map_err(text)?,
+            text: index.document_text(id)?.unwrap_or_default(),
+            origins: index.field_origins(id)?,
             known_at,
             aside,
             copied_from_here: copied_from.is_some(),

@@ -34,7 +34,7 @@ fn every_attachment_counts_for_its_own_rule_until_the_run_is_taken_back() {
 
     assert_eq!((hits(&setup, tables), hits(&setup, scans)), (1, 1));
 
-    undo_mail_run(&setup.access, &server, report.run.unwrap()).unwrap();
+    undo_mail_run(&setup.access, &server, report.run.unwrap(), None).unwrap();
 
     assert_eq!((hits(&setup, tables), hits(&setup, scans)), (0, 0));
 }

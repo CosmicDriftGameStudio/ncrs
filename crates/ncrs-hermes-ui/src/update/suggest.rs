@@ -8,8 +8,10 @@ use std::sync::Arc;
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::Phase;
-use ncrs_filing::sorting::{self, MailSuggestion, SuggestError, Suggested};
-use ncrs_index::{ConditionKind, MailSuggestionKey, Rule, RuleId, RuleOrigin, RuleStage, TargetId};
+use ncrs_filing::sorting::{self, MailSuggestion, SortError, Suggested};
+use ncrs_index::{
+    ConditionKind, MailSuggestionState, Rule, RuleId, RuleOrigin, RuleStage, TargetId,
+};
 use ncrs_intake::SortSource;
 
 use super::Outcome;
@@ -22,6 +24,7 @@ use crate::state::Hermes;
 use crate::suggest::{
     DeleteAnswer, Editing, Found, MailTab, MailTake, Suggest, SuggestFor, SuggestMessage,
 };
+use crate::update::blocking;
 
 fn send(message: SuggestMessage) -> Message {
     Message::Suggest(message)
@@ -129,15 +132,12 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     let (subject, again, generation) = (state.subject.clone(), state.again, state.generation);
     let wish = state.wish.clone();
     let stop: Arc<AtomicBool> = Arc::clone(&state.stop);
-    let access = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)));
+    let access = hermes.sorting_access(&ctx.trash.0);
     let opening = access.is_none() && index_is_opening(hermes);
     if let Some(starting) = hermes.suggest.as_mut() {
         starting.waits_for_index = opening;
         if access.is_none() && !opening {
-            starting.failed(SuggestError::Index(INDEX_NOT_OPEN.to_owned()));
+            starting.failed(SortError::Failed(INDEX_NOT_OPEN.to_owned()));
         }
     }
     let Some(sorting_access) = access else {
@@ -189,7 +189,7 @@ fn start(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         move |joined| {
             send(SuggestMessage::Loaded {
                 generation,
-                result: joined.unwrap_or_else(|join| Err(SuggestError::Index(join.to_string()))),
+                result: joined.unwrap_or_else(|join| Err(SortError::Failed(join.to_string()))),
             })
         },
     )
@@ -382,28 +382,20 @@ fn decide_dismissed(
         return Task::none();
     };
     let generation = state.generation;
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
-    let key: MailSuggestionKey = decided.key;
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            match decision {
-                Decision::Restore => sorting::suggest_mail_again(&access, &key),
-                Decision::Never => sorting::never_suggest_mail(&access, &key, &decided.name),
-            }
-            .map_err(|error| error.to_string())
-        }),
-        move |joined| {
-            send(SuggestMessage::MailDecided {
-                generation,
-                result: joined.unwrap_or_else(|join| Err(join.to_string())),
-            })
+    blocking(
+        move || match decision {
+            Decision::Restore => sorting::suggest_mail_again(&access, &decided.key),
+            Decision::Never => sorting::decide_mail_suggestion(
+                &access,
+                &decided.key,
+                &decided.name,
+                MailSuggestionState::Never,
+            ),
         },
+        move |result| send(SuggestMessage::MailDecided { generation, result }),
     )
 }
 
@@ -549,23 +541,15 @@ pub fn after_rules_marking(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> 
     let Some(generation) = hermes.suggest.as_ref().map(|state| state.generation) else {
         return Task::none();
     };
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            sorting::mark_mail_suggestion_taken(&access, &saved).map_err(|error| error.to_string())
-        }),
-        move |joined| {
-            send(SuggestMessage::MailDecided {
-                generation,
-                result: joined.unwrap_or_else(|join| Err(join.to_string())),
-            })
+    blocking(
+        move || {
+            let (key, name) = (&saved.key, &saved.name);
+            sorting::decide_mail_suggestion(&access, key, name, MailSuggestionState::Taken)
         },
+        move |result| send(SuggestMessage::MailDecided { generation, result }),
     )
 }
 
@@ -607,24 +591,15 @@ fn reject(hermes: &mut Hermes, at: usize, ctx: &Ctx<'_>) -> Task<Message> {
     if let Some(turned_down) = state.mail_fresh().get(at).cloned() {
         let generation = state.generation;
         state.remove(at);
-        let Some(access) = hermes
-            .filing
-            .as_ref()
-            .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-        else {
+        let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
             return Task::none();
         };
-        return Task::perform(
-            tokio::task::spawn_blocking(move || {
-                sorting::dismiss_mail_suggestions(&access, &[turned_down])
-                    .map_err(|error| error.to_string())
-            }),
-            move |joined| {
-                send(SuggestMessage::Rejected {
-                    generation,
-                    result: joined.unwrap_or_else(|join| Err(join.to_string())),
-                })
+        return blocking(
+            move || {
+                let (key, name) = (&turned_down.key, &turned_down.name);
+                sorting::decide_mail_suggestion(&access, key, name, MailSuggestionState::Dismissed)
             },
+            move |result| send(SuggestMessage::Rejected { generation, result }),
         );
     }
     let (Some(target), Some(suggested)) = (state.target(), state.items().get(at).cloned()) else {
@@ -632,23 +607,12 @@ fn reject(hermes: &mut Hermes, at: usize, ctx: &Ctx<'_>) -> Task<Message> {
     };
     let generation = state.generation;
     state.remove(at);
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            sorting::dismiss(&access, &target, &[suggested]).map_err(|error| error.to_string())
-        }),
-        move |joined| {
-            send(SuggestMessage::Rejected {
-                generation,
-                result: joined.unwrap_or_else(|join| Err(join.to_string())),
-            })
-        },
+    blocking(
+        move || sorting::dismiss(&access, &target, &[suggested]),
+        move |result| send(SuggestMessage::Rejected { generation, result }),
     )
 }
 
@@ -667,25 +631,16 @@ fn adopt(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         return Task::none();
     }
     let generation = state.generation;
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
-    state.saving = true;
-    state.problem = None;
-    Task::perform(
-        tokio::task::spawn_blocking(move || sorting::adopt(&access, &target, &take).map(|_| ())),
-        move |joined| {
-            send(SuggestMessage::Adopted {
-                generation,
-                result: joined
-                    .map_err(|join| join.to_string())
-                    .and_then(|done| done.map_err(|error| error.to_string())),
-            })
-        },
+    if let Some(saving) = hermes.suggest.as_mut() {
+        saving.saving = true;
+        saving.problem = None;
+    }
+    blocking(
+        move || sorting::adopt(&access, &target, &take).map(|_| ()),
+        move |result| send(SuggestMessage::Adopted { generation, result }),
     )
 }
 
@@ -719,29 +674,16 @@ fn save_mail_rules(hermes: &mut Hermes, take: Vec<MailSuggestion>, ctx: &Ctx<'_>
     let Some(generation) = hermes.suggest.as_ref().map(|state| state.generation) else {
         return Task::none();
     };
-    let Some(access) = hermes
-        .filing
-        .as_ref()
-        .and_then(|module| module.sorting_access(Arc::clone(&ctx.trash.0)))
-    else {
+    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
         return Task::none();
     };
     if let Some(saving) = hermes.suggest.as_mut() {
         saving.saving = true;
         saving.problem = None;
     }
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            sorting::adopt_mail_suggestions(&access, &take).map(|_| ())
-        }),
-        move |joined| {
-            send(SuggestMessage::Adopted {
-                generation,
-                result: joined
-                    .map_err(|join| join.to_string())
-                    .and_then(|done| done.map_err(|error| error.to_string())),
-            })
-        },
+    blocking(
+        move || sorting::adopt_mail_suggestions(&access, &take).map(|_| ()),
+        move |result| send(SuggestMessage::Adopted { generation, result }),
     )
 }
 

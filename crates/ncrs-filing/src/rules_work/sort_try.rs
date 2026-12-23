@@ -3,15 +3,13 @@
 //! not know yet.
 
 use std::path::PathBuf;
-use std::sync::PoisonError;
 
-use ncrs_index::{Field, RuleSpec, TargetId};
+use ncrs_index::{Field, RuleId, TargetId};
 use ncrs_intake::SortSource;
 
-use super::{with_candidate, RuleTry};
-use crate::reading_support::ReadProgress;
+use super::RuleTry;
 use crate::sorting::{
-    plan_with_rules, PlanError, PlanFiles, PlanRequest, ReadUnknown, RowState, SortingAccess,
+    plan_as, PlanFiles, PlanHow, PlanRequest, ReadUnknown, RowState, SortingAccess,
 };
 
 /// Rows a trial lists; the rest is counted.
@@ -58,42 +56,17 @@ pub fn try_in_target(
     target: &TargetId,
     candidate: RuleTry,
 ) -> Result<SortTry, String> {
-    let RuleTry { replaces, spec } = candidate;
-    let enabled_spec = RuleSpec {
-        confirmed: true,
-        enabled: true,
-        ..spec
-    };
-    let stored = {
-        let guard = access.slot.lock().unwrap_or_else(PoisonError::into_inner);
-        let index = guard
-            .as_ref()
-            .ok_or_else(|| ncrs_core::INDEX_NOT_OPEN.to_owned())?;
-        index.rules_of(target).map_err(|err| err.to_string())?
-    };
-    let (mut rules, candidate_id) = with_candidate(&stored, replaces, enabled_spec);
-    for rule in &mut rules {
-        if rule.id == candidate_id {
-            rule.target = target.clone();
-        }
-    }
     let request = PlanRequest {
         source: source.clone(),
         files: PlanFiles::All,
         read: ReadUnknown::No,
     };
-    let plan = plan_with_rules(
-        access,
-        &request,
-        target,
-        rules,
-        &ReadProgress::default(),
-        None,
-    )
-    .map_err(|err| match err {
-        PlanError::Index(text) | PlanError::Filter(text) => text,
-        other => other.to_string(),
-    })?;
+    let how = PlanHow {
+        candidate: Some((target, &candidate)),
+        ..PlanHow::default()
+    };
+    let (plan, candidate_id) = plan_as(access, &request, how)?;
+    let is_tried = |rule: RuleId| Some(rule) == candidate_id;
     let mut tried = SortTry::default();
     for row in plan.rows {
         let state = match row.state {
@@ -101,22 +74,20 @@ pub fn try_in_target(
                 tried.no_text += 1;
                 continue;
             }
-            RowState::Place(place) if place.rule == candidate_id => {
-                SortTryState::Filed(place.relative)
-            }
+            RowState::Place(place) if is_tried(place.rule) => SortTryState::Filed(place.relative),
             RowState::Several(places) => {
-                match places.into_iter().find(|place| place.rule == candidate_id) {
+                match places.into_iter().find(|place| is_tried(place.rule)) {
                     Some(place) => SortTryState::Filed(place.relative),
                     None => continue,
                 }
             }
-            RowState::NameTaken { place, .. } if place.rule == candidate_id => {
+            RowState::NameTaken { place, .. } if is_tried(place.rule) => {
                 SortTryState::NameTaken(place.relative)
             }
-            RowState::MissingValue { rule, field, .. } if rule == candidate_id => {
+            RowState::MissingValue { rule, field, .. } if is_tried(rule) => {
                 SortTryState::MissingValue(field)
             }
-            RowState::BadName { rule, .. } if rule == candidate_id => SortTryState::BadName,
+            RowState::BadName { rule, .. } if is_tried(rule) => SortTryState::BadName,
             _ => continue,
         };
         match state {

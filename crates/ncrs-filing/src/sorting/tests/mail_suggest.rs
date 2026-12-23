@@ -2,14 +2,14 @@ use chrono::{NaiveDate, TimeZone as _, Utc};
 use ncrs_ai::{AiError, Levels, LocalModelStatus, ScriptedChatModel};
 use ncrs_index::{
     ConditionKind, ContentHash, DocumentFields, FieldOrigin, KindLanguage, MailPlace,
-    MailSuggestionKey, NewMail, RuleStage,
+    MailSuggestionKey, MailSuggestionState, NewMail, RuleStage,
 };
 use ncrs_intake::{hash_path, MailSortSource};
 
 use super::*;
 use crate::sorting::{
-    adopt_mail_suggestions, dismiss_mail_suggestions, mark_mail_suggestion_taken,
-    never_suggest_mail, suggest_mail_again, suggest_mail_rules, MailSuggestions, MisfitReason,
+    adopt_mail_suggestions, decide_mail_suggestion, suggest_mail_again, suggest_mail_rules,
+    MailSuggestions, MisfitReason,
 };
 
 const ACCOUNT: &str = "work";
@@ -282,7 +282,10 @@ fn a_turned_down_suggestion_is_not_offered_again_until_the_user_asks() {
     let scripted = model();
     let found = suggestions(&setup, Some(&scripted));
 
-    dismiss_mail_suggestions(&setup.access, &found.fresh).unwrap();
+    for turned_down in &found.fresh {
+        let (key, name) = (&turned_down.key, &turned_down.name);
+        decide_mail_suggestion(&setup.access, key, name, MailSuggestionState::Dismissed).unwrap();
+    }
     let after = suggestions(&setup, Some(&scripted));
     assert!(after.fresh.is_empty());
     assert_eq!(after.dismissed.len(), 1);
@@ -301,7 +304,7 @@ fn never_suggested_is_neither_offered_nor_listed() {
     shop_mails(&setup, &hashes);
     let scripted = model();
 
-    never_suggest_mail(&setup.access, &key(), "Shop").unwrap();
+    decide_mail_suggestion(&setup.access, &key(), "Shop", MailSuggestionState::Never).unwrap();
     let found = suggestions(&setup, Some(&scripted));
 
     assert!(found.fresh.is_empty());
@@ -342,7 +345,8 @@ fn a_rule_made_by_hand_from_a_suggestion_counts_as_taken() {
     shop_mails(&setup, &hashes);
     let found = suggestions(&setup, Some(&model()));
 
-    mark_mail_suggestion_taken(&setup.access, &found.fresh[0]).unwrap();
+    let (key, name) = (&found.fresh[0].key, &found.fresh[0].name);
+    decide_mail_suggestion(&setup.access, key, name, MailSuggestionState::Taken).unwrap();
 
     let after = suggestions(&setup, Some(&model()));
     assert!(after.fresh.is_empty());
