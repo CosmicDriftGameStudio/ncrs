@@ -222,38 +222,19 @@ impl App {
             Modal::Grant => scrim(grant_ui::view(focus, window, lang, palette)),
             Modal::TrialEnded => scrim(self.trial_ended_dialog()?),
             Modal::Conflict => scrim(
-                conflict::view(
-                    &self.ops,
-                    lang,
-                    palette,
-                    focus,
-                    window,
-                    &self.transfer_keys(),
-                    &self.home,
-                )
-                .map(Message::from),
+                conflict::view(&self.ops, self.mask_ctx(&self.transfer_keys()))?.map(Message::from),
             ),
-            Modal::TransferDialog => scrim(
-                transfer_ui::confirm(
-                    self.ops.transfer_dialog.as_ref()?,
-                    window,
-                    &self.transfer_keys(),
-                    lang,
-                    palette,
-                )
-                .map(Message::from),
-            ),
-            Modal::Progress => scrim(
-                transfer_ui::progress(
-                    &self.ops.progress_mask()?,
-                    focus,
-                    window,
-                    &self.transfer_keys(),
-                    lang,
-                    palette,
-                )
-                .map(Message::from),
-            ),
+            Modal::TransferDialog => {
+                let dialog = self.ops.transfer_dialog.as_ref()?;
+                let keys = self.transfer_keys();
+                let on = self.mask_ctx(&keys);
+                scrim(transfer_ui::confirm(dialog, on).map(Message::from))
+            }
+            Modal::Progress => {
+                let keys = self.transfer_keys();
+                let on = self.mask_ctx(&keys);
+                scrim(transfer_ui::progress(&self.ops.progress_mask()?, on).map(Message::from))
+            }
             Modal::Queue => scrim(self.queue_mask_view()?),
             Modal::QuickOpen => scrim(
                 quick_open_ui::view(self.quick_open.as_ref()?, window, lang, palette)
@@ -366,6 +347,17 @@ impl App {
             &self.palette,
         )
         .map(|mask| mask.map(Message::from))
+    }
+
+    fn mask_ctx<'a>(&'a self, keys: &'a ncrs_ops::keys::TransferKeys) -> transfer_ui::MaskCtx<'a> {
+        transfer_ui::MaskCtx {
+            window: self.window_size,
+            focus: self.dialog_focus,
+            keys,
+            home: &self.home,
+            lang: self.lang,
+            palette: &self.palette,
+        }
     }
 
     /// The keys of the copy, conflict and progress masks as they are bound.

@@ -5,23 +5,20 @@
 use crate::action::Action;
 use crate::archive_flow::archive_written;
 use crate::batch_rename::flow::update_batch_rename;
-use crate::checked_flow::{external_checked, pack_checked, paste_staged, transfer_checked};
 use crate::ctx::FlowCtx;
 use crate::delete_flow::{actions, confirm_delete, delete_row_done, idle, Outcome};
 use crate::message::OpsMessage;
 use crate::open_file::confirm_open_file;
-use crate::open_flow::{start_prompt_job, update_transfer_dialog_flow};
+use crate::open_flow::start_prompt_job;
 use crate::permissions_flow::{permissions_done, update_permissions};
 use crate::prompt_flow::{prompt_finished, submit_create_prompt};
 use crate::queue::update_queue;
 use crate::rename_flow::rename_done;
 use crate::state::Ops;
-use crate::transfer_flow::{answer_conflict, conflict_overlap, transfer_row_done};
+use crate::transfer_flow::{answer_conflict, show_progress};
+use crate::transfer_open::update_transfer_dialog;
 use crate::trash_flow::update_trash_flow;
 use crate::view_copy_flow::view_extracted;
-use crate::waiting::{queued_checked, queued_pack_checked};
-use crate::waiting_delete::queued_delete_checked;
-use crate::waiting_extract::queued_extract_checked;
 
 /// Applies `message` and returns the task and the actions the app runs.
 pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome {
@@ -56,26 +53,17 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
         } => prompt_finished(ops, kind, request_id, result, ctx),
         OpsMessage::TransferConflict(choice) => answer_conflict(ops, choice, ctx),
         OpsMessage::ToggleConflictAll => {
-            ops.conflict_all = !ops.conflict_all;
+            if let Some(conflict) = ops.conflict.as_mut() {
+                conflict.for_all = !conflict.for_all;
+            }
             idle()
         }
         OpsMessage::ToggleLists => {
-            let list = ops.list_toggle_message();
-            update(ops, list, ctx)
-        }
-        OpsMessage::ToggleConflictList => {
-            ops.conflict_context.list_open = !ops.conflict_context.list_open;
+            ops.toggle_lists();
             idle()
         }
-        OpsMessage::ToggleDecisionList => {
-            ops.decisions.list_open = !ops.decisions.list_open;
-            idle()
-        }
-        OpsMessage::ConflictOverlap {
-            generation,
-            index,
-            overlap,
-        } => conflict_overlap(ops, generation, index, overlap),
+        OpsMessage::Then(then) => then.run(ops, ctx),
+        OpsMessage::ShowProgress(show) => show_progress(ops, show),
         OpsMessage::DeleteCancel => {
             ops.delete_dialog = None;
             idle()
@@ -98,12 +86,6 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
             index,
             generation,
         } => delete_row_done(ops, result, index, generation, ctx),
-        OpsMessage::TransferRowDone {
-            result,
-            skipped,
-            index,
-            generation,
-        } => transfer_row_done(ops, result, skipped, index, generation, ctx),
         OpsMessage::ViewExtracted {
             generation,
             slot,
@@ -115,32 +97,7 @@ pub fn update(ops: &mut Ops, message: OpsMessage, ctx: &FlowCtx<'_>) -> Outcome 
         OpsMessage::PermissionsDone { generation, result } => {
             permissions_done(ops, generation, result, ctx)
         }
-        OpsMessage::TransferChecked {
-            dialog,
-            edit,
-            kind,
-            result,
-        } => transfer_checked(ops, (dialog, edit, kind), result, ctx),
-        OpsMessage::ExternalChecked {
-            paths,
-            target,
-            result,
-        } => external_checked(ops, (paths, target), result, ctx),
-        OpsMessage::PackChecked { request_id, result } => {
-            pack_checked(ops, request_id, result, ctx)
-        }
-        OpsMessage::QueuedChecked { result } => queued_checked(ops, result, ctx),
-        OpsMessage::QueuedPackChecked { result } => queued_pack_checked(ops, result, ctx),
-        OpsMessage::QueuedDeleteChecked { unchanged } => {
-            queued_delete_checked(ops, &unchanged, ctx)
-        }
-        OpsMessage::QueuedExtractChecked { unchanged } => {
-            queued_extract_checked(ops, &unchanged, ctx)
-        }
-        OpsMessage::PasteStaged { request_id, result } => paste_staged(ops, request_id, result),
-        OpsMessage::TransferDialog(dialog_message) => {
-            update_transfer_dialog_flow(ops, dialog_message, ctx)
-        }
+        OpsMessage::TransferDialog(asked) => update_transfer_dialog(ops, asked),
         OpsMessage::DeleteConfirm => confirm_delete(ops, ctx),
         OpsMessage::FilesHovered => {
             ops.drop_hover = true;

@@ -325,10 +325,7 @@ impl App {
 
     /// Cmd+V / Ctrl+V: reads the system clipboard, then `paste_content` decides.
     pub(in crate::app) fn paste_from_clipboard(&mut self) -> Task<Message> {
-        if self
-            .ops
-            .transfer_into_panel_is_blocked(self.ops.transfer_dialog.is_some())
-        {
+        if self.ops.transfer_into_panel_is_blocked() {
             let text = self.lang.text(Msg::StatusPasteBusy).to_owned();
             return self.show_notice(text);
         }

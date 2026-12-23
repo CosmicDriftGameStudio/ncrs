@@ -5,26 +5,17 @@ use std::sync::Arc;
 
 use iced::Task;
 use ncrs_fs as fs;
+use ncrs_fs::transfer::OnConflict;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_jobs::{Job, JobKind};
 
 use crate::action::{Action, StartJob};
-use crate::conflict::KEEP_FOCUS;
+use crate::conflict::{Conflict, KEEP_FOCUS};
 use crate::ctx::FlowCtx;
-use crate::delete_flow::{idle, Outcome};
-use crate::message::{ConflictChoice, OpsMessage, TrashMessage};
+use crate::delete_flow::{actions, idle, with_front, Outcome};
+use crate::message::{OpsMessage, TrashMessage};
 use crate::state::{Ops, Restoration};
 use crate::waiting::pause_queue_after_failure;
-
-fn actions(actions: Vec<Action>) -> Outcome {
-    (Task::none(), actions)
-}
-
-/// The outcome with `action` ahead of the others.
-fn with_front(action: Action, (task, mut rest): Outcome) -> Outcome {
-    rest.insert(0, action);
-    (task, rest)
-}
 
 /// Puts one trashed entry back. A folder the sandbox cannot reach is refused
 /// first, before the entry in the way is trashed.
@@ -145,11 +136,10 @@ pub fn restore_row_done(
             run_restore_row(ops, index + 1, false, ctx)
         }
         Err(fs::RestoreError::Taken) => match rule {
-            Some(fs::transfer::OnConflict::Overwrite) => run_restore_row(ops, index, true, ctx),
+            Some(OnConflict::Overwrite) => run_restore_row(ops, index, true, ctx),
             Some(_) => skip_restore_row(ops, index, ctx),
             None => {
-                ops.restore_conflict = Some(index);
-                ops.conflict_folder = false;
+                ops.conflict = Some(Conflict::default());
                 actions(vec![
                     Action::FocusDialogButton(KEEP_FOCUS),
                     Action::CloseQuickOpenAndPalette,
@@ -203,29 +193,26 @@ fn skip_restore_row(ops: &mut Ops, index: usize, ctx: &FlowCtx<'_>) -> Outcome {
     run_restore_row(ops, index + 1, false, ctx)
 }
 
-/// The answer to the conflict dialog of a restore.
+/// The answer to the conflict dialog of a restore; `None` cancels it.
 pub fn resume_restore(
     ops: &mut Ops,
-    index: usize,
-    choice: ConflictChoice,
+    answer: Option<OnConflict>,
+    for_all: bool,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
-    if choice == ConflictChoice::Cancel {
+    let (Some(given), Some(restoring)) = (answer, ops.restoring.as_mut()) else {
         return end_restore(ops, ctx, false);
+    };
+    if for_all {
+        restoring.rule = Some(given);
     }
-    if choice.applies_to_all() {
-        if let Some(restoring) = ops.restoring.as_mut() {
-            restoring.rule = Some(choice.conflict());
-        }
-    }
-    match choice.conflict() {
-        fs::transfer::OnConflict::Overwrite => run_restore_row(ops, index, true, ctx),
-        // The dialog of a restore offers neither of the other two; if one came, the
-        // entry in the way is the safe answer.
-        fs::transfer::OnConflict::Skip
-        | fs::transfer::OnConflict::Fail
-        | fs::transfer::OnConflict::OverwriteIfNewer
-        | fs::transfer::OnConflict::KeepBoth => skip_restore_row(ops, index, ctx),
+    let index = restoring.row();
+    // The dialog of a restore offers only these two; if another answer came, the
+    // entry in the way is the safe one.
+    if given == OnConflict::Overwrite {
+        run_restore_row(ops, index, true, ctx)
+    } else {
+        skip_restore_row(ops, index, ctx)
     }
 }
 
@@ -235,10 +222,8 @@ pub fn resume_restore(
 /// not shown yet.
 pub fn end_restore(ops: &mut Ops, ctx: &FlowCtx<'_>, error_set: bool) -> Outcome {
     let outcome = ops.restoring.take();
-    ops.restore_conflict = None;
+    ops.conflict = None;
     ops.bump_generation();
-    ops.conflict_all = false;
-    ops.conflict_folder = false;
     let mut asked = vec![Action::ClearJobProgress];
     if let Some(done) = outcome {
         if !ctx.has_job_error && !error_set && (done.restored > 0 || done.skipped > 0) {

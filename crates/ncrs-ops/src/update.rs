@@ -1,90 +1,10 @@
-//! The state changes of the copy and move dialog and of the trash view. What
-//! reaches outside them comes back as an action.
+//! The state changes of the trash view. What reaches outside it comes back as
+//! an action.
 
-use ncrs_core::TransferKind;
-
-use crate::action::{TransferAction, TrashAction};
+use crate::action::TrashAction;
 use crate::ctx::Ctx;
-use crate::message::{TransferDialogMessage, TrashMessage};
-use crate::transfer::TransferDialog;
+use crate::message::TrashMessage;
 use crate::trash::TrashView;
-
-/// Applies a message of the copy and move dialog to the open dialog, if any.
-pub fn update_transfer_dialog(
-    dialog: &mut Option<TransferDialog>,
-    message: TransferDialogMessage,
-) -> Option<TransferAction> {
-    match message {
-        TransferDialogMessage::Scanned { dialog: id, scan } => {
-            if let Some(open) = dialog.as_mut().filter(|d| d.id() == id) {
-                open.set_scan(scan);
-            }
-            None
-        }
-        TransferDialogMessage::ConflictsCounted {
-            dialog: id,
-            edit,
-            count,
-        } => {
-            if let Some(open) = dialog.as_mut().filter(|d| d.id() == id) {
-                open.set_conflicts(edit, count);
-            }
-            None
-        }
-        TransferDialogMessage::SameNamesFound {
-            dialog: id,
-            edit,
-            names,
-        } => {
-            if let Some(open) = dialog.as_mut().filter(|d| d.id() == id) {
-                open.set_same_names(edit, names);
-            }
-            None
-        }
-        TransferDialogMessage::NextPolicy => {
-            if let Some(open) = dialog.as_mut() {
-                open.next_policy();
-            }
-            None
-        }
-        TransferDialogMessage::TargetInput(typed) => {
-            let open = dialog.as_mut()?;
-            open.type_target(typed);
-            Some(TransferAction::CountConflicts)
-        }
-        TransferDialogMessage::SetKind(kind) => {
-            if let Some(open) = dialog.as_mut() {
-                open.set_kind(kind);
-            }
-            None
-        }
-        TransferDialogMessage::ToggleKind => {
-            if let Some(open) = dialog.as_mut() {
-                open.set_kind(match open.kind() {
-                    TransferKind::Copy => TransferKind::Move,
-                    TransferKind::Move => TransferKind::Copy,
-                });
-            }
-            None
-        }
-        TransferDialogMessage::SetPolicy(policy) => {
-            if let Some(open) = dialog.as_mut() {
-                open.set_policy(policy);
-            }
-            None
-        }
-        TransferDialogMessage::ToggleList => {
-            if let Some(open) = dialog.as_mut() {
-                open.toggle_list();
-            }
-            None
-        }
-        TransferDialogMessage::Cancel => dialog.take().map(|_| TransferAction::Closed),
-        TransferDialogMessage::Confirm => Some(TransferAction::Confirm),
-        TransferDialogMessage::Background => Some(TransferAction::HideProgress),
-        TransferDialogMessage::ShowProgress => Some(TransferAction::ShowProgress),
-    }
-}
 
 /// Applies a message of the trash view: the listing and the cursor, the tags
 /// and the scrolling change the view; the rest is the app's to do.

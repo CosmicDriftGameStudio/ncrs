@@ -105,8 +105,6 @@ async fn the_job_line_opens_the_queue_only_while_jobs_wait() {
     app.ops.waiting.clear();
     assert_eq!(
         app.job_press(),
-        Some(Message::Ops(OpsMessage::TransferDialog(
-            TransferDialogMessage::ShowProgress
-        )))
+        Some(Message::Ops(OpsMessage::ShowProgress(true)))
     );
 }

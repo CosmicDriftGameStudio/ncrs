@@ -41,9 +41,9 @@ impl App {
                 self.apply_compare_filter();
                 Task::none()
             }
-            Ask::Copy { rows } => self.with_ops(|ops, ctx| {
-                ncrs_ops::start_rows_transfer(ops, rows, ncrs_ops::Policy::Ask, ctx)
-            }),
+            Ask::Copy { rows } => {
+                self.with_ops(|ops, ctx| ncrs_ops::start_rows_transfer(ops, rows, ctx))
+            }
             Ask::Delete { side, sources } => {
                 let request = ncrs_ops::DeleteRequest {
                     permanent: false,
@@ -63,7 +63,7 @@ impl App {
             && self.ops.transfer_dialog.is_none()
             && self.ops.deleting.is_none()
             && self.ops.delete_dialog.is_none()
-            && !self.ops.conflict_is_open()
+            && self.ops.conflict.is_none()
     }
 
     /// After every update: a comparison ends when a panel leaves its folder,

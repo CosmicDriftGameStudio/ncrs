@@ -1,6 +1,8 @@
 //! Why one row of a transfer or the write of an archive failed.
 
 use ncrs_fs as fs;
+use ncrs_fs::archive::SevenZipRefusal;
+use ncrs_i18n::Msg;
 
 /// Why one row of a transfer failed.
 ///
@@ -19,7 +21,7 @@ pub enum RowFailure {
     Conflict(String),
     /// A 7z archive ncrs refuses to unpack; the text is chosen in the user's
     /// language when it is shown, not when the copy fails.
-    Refused(fs::archive::SevenZipRefusal),
+    Refused(SevenZipRefusal),
     /// A server sent a name that cannot be created here; the text is chosen in
     /// the user's language when it is shown.
     UnsafeName(String),
@@ -34,17 +36,22 @@ pub enum RowFailure {
 }
 
 impl RowFailure {
-    /// The reason of an `Io` failure in `lang`; the text of any other one as it
-    /// came.
+    /// Why it failed, in the user's language where there are words for it.
     pub fn reason_text(&self, lang: ncrs_i18n::Language) -> String {
         match self {
             RowFailure::Io { kind, text } => {
                 ncrs_ui_kit::io_reason::io_reason_text(*kind, text, lang)
             }
-            RowFailure::Conflict(text) | RowFailure::UnsafeName(text) | RowFailure::Other(text) => {
-                text.clone()
+            RowFailure::Refused(SevenZipRefusal::Encrypted) => {
+                lang.text(Msg::ErrorArchiveEncrypted).to_owned()
             }
-            RowFailure::Refused(_) => String::new(),
+            RowFailure::Refused(SevenZipRefusal::DictionaryTooLarge) => {
+                lang.text(Msg::ErrorArchiveDictionaryTooLarge).to_owned()
+            }
+            RowFailure::UnsafeName(name) => {
+                lang.fill(Msg::ErrorRemoteUnsafeName, &[("name", name)])
+            }
+            RowFailure::Conflict(text) | RowFailure::Other(text) => text.clone(),
         }
     }
 

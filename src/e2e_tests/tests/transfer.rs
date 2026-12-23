@@ -1,5 +1,5 @@
 use crate::e2e_tests::*;
-use crate::messages::ConflictChoice;
+use crate::fs::transfer::OnConflict;
 use crate::messages::OpsMessage;
 use iced::keyboard::key::Named;
 
@@ -296,9 +296,10 @@ fn keep_all_does_not_ask_again() {
         &["alpha.txt", "beta.txt", "gamma.txt", "zeta.txt"],
         Named::F5,
     );
-    session.send(Message::from(ncrs_ops::OpsMessage::TransferConflict(
-        ConflictChoice::AllKeep,
-    )));
+    session.send(Message::Ops(OpsMessage::ToggleConflictAll));
+    session.send(Message::Ops(OpsMessage::TransferConflict(Some(
+        OnConflict::Skip,
+    ))));
 
     assert!(
         !session.app.conflict_is_pending(),
@@ -381,9 +382,7 @@ fn cancel_ends_the_transfer() {
     if cfg!(target_os = "macos") {
         session.press_with(Key::Character("c".into()), Modifiers::CTRL);
     } else {
-        session.send(Message::from(ncrs_ops::OpsMessage::TransferConflict(
-            ConflictChoice::Cancel,
-        )));
+        session.send(Message::from(ncrs_ops::OpsMessage::TransferConflict(None)));
     }
 
     assert!(!session.app.conflict_is_pending(), "the dialog is still up");

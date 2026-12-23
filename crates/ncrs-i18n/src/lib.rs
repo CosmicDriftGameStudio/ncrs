@@ -118,13 +118,13 @@ impl Language {
         }
     }
 
-    /// [`Self::text`] with its placeholders filled, each named as it stands there: `{count}`.
+    /// [`Self::text`] with each `{name}` in it replaced by its value.
     pub fn fill(self, msg: Msg, values: &[(&str, &dyn fmt::Display)]) -> String {
-        let values = values.iter();
-        let words: Vec<_> = values
-            .map(|(name, value)| (*name, value.to_string()))
+        let named: Vec<(String, String)> = values
+            .iter()
+            .map(|(name, value)| (format!("{{{name}}}"), value.to_string()))
             .collect();
-        let pairs = words.iter().map(|(name, word)| (*name, word.as_str()));
+        let pairs = named.iter().map(|(name, word)| (name.as_str(), word.as_str()));
         fill_template(self.text(msg), &pairs.collect::<Vec<_>>())
     }
 

@@ -51,7 +51,7 @@ use crate::keymap::{KeyActionMessage as _, KeymapMessages as _};
 use crate::menu::Availability;
 use crate::messages::{
     AboutMessage, AiModelMessage, ClipboardKind, CommandLineMessage, CommandPaletteMessage,
-    CompareMessage, ConflictChoice, FilingStatusMessage, GitTabId, GrantMessage, HermesFileMessage,
+    CompareMessage, FilingStatusMessage, GitTabId, GrantMessage, HermesFileMessage,
     HermesOverviewMessage, HermesPage, HitListMessage, KeyBindingsMessage, MenuMessage, Message,
     OcrModelsMessage, OpsMessage, PanelSide, QuickOpenMessage, RemoteMessage, SavedQueriesMessage,
     SearchMessage, SettingChange, SettingsMessage, ShownTab, ThemeFetchMessage, TitleBarMessage,
@@ -78,10 +78,10 @@ use crate::tags_page::TagsPage;
 use crate::theme_fetch::{Fetched, Stage, ThemeFetch};
 use crate::theme_fetch::{Installed, Pick};
 #[cfg(test)]
+use crate::transfer_dialog;
+#[cfg(test)]
 use crate::transfer_dialog::TransferDialog;
 use crate::transfer_dialog::TransferDialogMessage;
-#[cfg(test)]
-use crate::transfer_dialog::{self, Policy};
 #[cfg(test)]
 use crate::trash_view::TrashView;
 use crate::ui::about as about_ui;
@@ -118,9 +118,7 @@ use ncrs_files::{PanelMessage, Panels};
 use ncrs_hermes_ui::SavedFilingApplies;
 pub use ncrs_i18n::fill_template;
 use ncrs_index::{KeyStore, KeyringKeyStore, KindSkip, Kinds, QuerySpec, SavedQueryId};
-use ncrs_ops::keys::{
-    Bound as OpsBound, ConflictKey, DialogKey, TransferOverlayKey, TrashBound, TrashKey,
-};
+use ncrs_ops::keys::{DialogKey, OverlayKey, TrashBound, TrashKey};
 use ncrs_ops::prompt_view::PromptMessages;
 use ncrs_ops::PanelRows;
 #[cfg(test)]
@@ -130,7 +128,7 @@ pub use ncrs_ops::Transfer;
 #[cfg(test)]
 use ncrs_ops::{restore_one, Restoration};
 #[cfg(test)]
-use ncrs_ops::{Deletion, Extracting, PendingConflict};
+use ncrs_ops::{Deletion, Extracting};
 use ncrs_palette::command_list::{
     self, view as command_palette_ui, CommandPalette, CommandPaletteAction, CommandPaletteCtx,
     GitCommandEntry, HermesCommands, RECENT_LIMIT,

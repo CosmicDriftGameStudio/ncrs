@@ -26,7 +26,7 @@ fn the_folder_conflict_matches_its_snapshots() {
     ] {
         let mut app = App::with_fixed_panels().in_language(language);
         app.open_conflict_for_test(PathBuf::from("/right"), "photos");
-        app.ops.conflict_folder = true;
+        app.ops.conflict.as_mut().unwrap().folder = true;
         app.dialog_focus = ncrs_ops::conflict::KEEP_FOCUS;
         assert!(
             matches_snapshot(&app, name),

@@ -3,7 +3,6 @@
 //! the writer drop its temporary file and leave the archive as it was.
 
 use std::path::PathBuf;
-use std::time::Instant;
 
 use iced::Task;
 use ncrs_core::PanelSide;
@@ -19,10 +18,9 @@ use crate::message::OpsMessage;
 use crate::row_failure::RowFailure;
 use crate::source_identity::{QueuedIdentities, SourceIdentity};
 use crate::state::{ArchiveWrite, ArchiveWriteKind, Deletion, Ops};
-use crate::transfer::pace::Pace;
+use crate::transfer::pace::Meter;
 use crate::transfer::view::BACKGROUND_FOCUS;
-use crate::transfer::Policy;
-use crate::transfer_flow::refusal_text;
+use crate::transfer::Transfer;
 use crate::waiting::{enqueue, pause_queue_after_failure, Waiting};
 
 /// What the pack prompt holds once its name passed validation, read by the app
@@ -167,28 +165,24 @@ pub fn run_extract_here(
 /// F5 with an archive, or a folder in one, as the target: one job rewrites
 /// the archive with the selection added. `Ask` cannot ask per file here, so
 /// it stops at the first name in the way and says what the dialog offers.
-pub fn begin_copy_into_archive(
+pub fn copy_into_archive(
     ops: &mut Ops,
     location: fs::archive::ArchiveLocation,
-    sources: Vec<PathBuf>,
-    policy: Policy,
-    source_side: PanelSide,
+    job: Transfer,
     ctx: &FlowCtx<'_>,
 ) -> Outcome {
-    let conflict = policy.on_conflict();
     let fs::archive::ArchiveLocation { archive, inner, .. } = location;
     let write = ArchiveWrite {
-        side: source_side,
+        side: job.side,
         archive: archive.clone(),
         what: ArchiveWriteKind::CopyIn,
     };
-    let shown = archive.clone();
     start_archive_write(
         ops,
         JobKind::Copy,
-        shown,
+        archive.clone(),
         write,
-        move |progress| fs::archive::add(&archive, &inner, &sources, conflict, progress),
+        move |progress| fs::archive::add(&archive, &inner, &job.sources, job.on_conflict, progress),
         ctx,
     )
 }
@@ -257,13 +251,7 @@ fn start_archive_write(
     let generation = ops.generation;
     ops.archive_write = Some(write);
     ops.transfer_mask_visible = false;
-    // The bytes the dialog counted are the selection only; a write into an
-    // archive also copies what is in it already.
-    ops.transfer_scan_bytes = None;
-    ops.transfer_bytes_before = 0;
-    ops.transfer_row_bytes = 0;
-    ops.transfer_tick = None;
-    ops.transfer_pace = Some(Pace::start(Instant::now()));
+    ops.meter = Meter::default();
     let job = Job {
         kind,
         path: shown,
@@ -387,7 +375,7 @@ fn placed_name(placed: Option<&std::path::Path>) -> String {
 
 fn write_failure_text(lang: Language, write: &ArchiveWrite, failure: RowFailure) -> String {
     match failure {
-        RowFailure::Refused(refusal) => refusal_text(lang, refusal),
+        RowFailure::Refused(_) => failure.reason_text(lang),
         RowFailure::Conflict(detail) if write.what == ArchiveWriteKind::CopyIn => fill_template(
             lang.text(Msg::ErrorArchiveNameTaken),
             &[("{detail}", &detail)],
@@ -419,9 +407,6 @@ fn end_archive_write(
         copies.forget_ready_under(&write.archive);
     }
     ops.transfer_mask_visible = false;
-    ops.transfer_tick = None;
-    ops.transfer_pace = None;
-    ops.transfer_row_bytes = 0;
     let mut asked = Vec::new();
     if write.what == ArchiveWriteKind::Delete {
         asked.push(Action::ClearSelection(write.side));
@@ -504,33 +489,34 @@ mod tests {
 
     #[tokio::test]
     async fn an_archive_write_shows_its_own_size_not_the_one_of_the_selection() {
-        let mut ops = crate::state::Ops {
-            transfer_scan_bytes: Some(10),
-            ..crate::state::Ops::default()
-        };
+        let mut ops = crate::state::Ops::default();
         let location = fs::archive::ArchiveLocation {
             archive: PathBuf::from("/x/a.zip"),
             inner: Vec::new(),
             format: fs::archive::ArchiveFormat::Zip,
         };
-        drop(crate::test_support::with_ctx(false, |ctx| {
-            begin_copy_into_archive(
-                &mut ops,
-                location,
+        let copy = Transfer {
+            scan: Some(crate::transfer::Scan {
+                bytes: 10,
+                ..crate::transfer::Scan::default()
+            }),
+            ..Transfer::new(
+                Default::default(),
                 vec![PathBuf::from("/a")],
-                Policy::Ask,
-                PanelSide::Left,
-                ctx,
+                PathBuf::new(),
             )
+        };
+        drop(crate::test_support::with_ctx(false, |ctx| {
+            copy_into_archive(&mut ops, location, copy, ctx)
         }));
         let tick = fs::transfer::Tick {
             bytes_done: 20,
             bytes_total: 5000,
             ..fs::transfer::Tick::items(0, 1)
         };
-        ops.note_tick(&tick, Instant::now());
+        ops.meter.note(&tick, std::time::Instant::now());
 
-        assert_eq!(ops.transfer_bytes_total(), Some(5000));
+        assert_eq!(ops.running_progress().unwrap().bytes_total, Some(5000));
     }
 
     #[test]

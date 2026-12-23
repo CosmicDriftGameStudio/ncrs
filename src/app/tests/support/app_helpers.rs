@@ -353,7 +353,7 @@ impl App {
     ///
     /// Read by the end-to-end tests, which cannot reach the private field.
     pub fn conflict_is_pending(&self) -> bool {
-        self.ops.conflict_is_open()
+        self.ops.conflict.is_some()
     }
 
     /// The originals the open trash view lists, newest first.
@@ -373,7 +373,7 @@ impl App {
 
     /// Whether the restore is done and its dialog gone.
     pub fn restore_is_idle(&self) -> bool {
-        self.ops.restoring.is_none() && self.ops.restore_conflict.is_none()
+        self.ops.restoring.is_none() && self.ops.conflict.is_none()
     }
 
     /// Tags the row at `index`, addressed by position the way a keypress is.
@@ -694,7 +694,7 @@ impl App {
         }
         let target = self.panel(self.source_side().other()).path.clone();
         self.with_ops(|ops, ctx| {
-            ncrs_ops::begin_transfer(ops, kind, sources, target, Policy::Ask, ctx)
+            ncrs_ops::start_transfer(ops, Transfer::new(kind, sources, target), ctx)
         })
     }
 
@@ -725,20 +725,16 @@ impl App {
         let sources = (0..count)
             .map(|i| PathBuf::from("/home/test/links").join(format!("entry-{}.txt", i + 1)))
             .collect();
-        let mut dialog = TransferDialog::new(
-            1,
-            TransferKind::Copy,
-            sources,
-            self.panels.right.path.clone(),
-        );
-        dialog.set_scan(Some(transfer_dialog::Scan {
+        let target = self.panels.right.path.clone();
+        let mut dialog = TransferDialog::new(Transfer::new(TransferKind::Copy, sources, target));
+        dialog.job.scan = Some(transfer_dialog::Scan {
             files: count * 4,
             folders: count.div_ceil(2),
             bytes: 48_300_000,
             largest: 12_000_000,
             unreadable: 0,
-        }));
-        dialog.set_conflicts(dialog.edit(), 3);
+        });
+        dialog.taken = Some(3);
         self.ops.transfer_dialog = Some(dialog);
     }
 
@@ -829,13 +825,11 @@ impl App {
     /// items in, for the snapshot tests.
     pub fn show_progress_for_test(&mut self, done: usize, total: usize) {
         self.ops.transfer_dialog = None;
-        self.ops.transfer = Some(Transfer {
-            kind: TransferKind::Copy,
-            sources: vec![PathBuf::from("/home/test/links/entry-1")],
-            target: self.panels.right.path.clone(),
-            names: Vec::new(),
-            targets: Vec::new(),
-        });
+        self.ops.transfer = Some(Transfer::new(
+            TransferKind::Copy,
+            vec![PathBuf::from("/home/test/links/entry-1")],
+            self.panels.right.path.clone(),
+        ));
         self.job_progress = Some(fs::transfer::Tick::items(done, total));
         self.ops.transfer_mask_visible = true;
     }
@@ -864,31 +858,43 @@ impl App {
     /// make the rendered image depend on what happens to be in the directory,
     /// and the test is about the dialog, not about the copy.
     pub fn open_conflict_for_test(&mut self, target: PathBuf, name: &str) {
-        self.ops.pending_conflict = Some(PendingConflict {
-            transfer: Transfer {
-                kind: TransferKind::Copy,
-                sources: vec![PathBuf::from("/left").join(name)],
-                target,
-                names: Vec::new(),
-                targets: Vec::new(),
-            },
-            index: 0,
-        });
+        let source = PathBuf::from("/left").join(name);
+        self.ask_about_for_test(Transfer::new(TransferKind::Copy, vec![source], target));
+    }
+
+    /// Puts the question about the first name of `transfer` in front of the user.
+    pub fn ask_about_for_test(&mut self, transfer: Transfer) {
+        self.ops.transfer = Some(transfer);
+        self.ops.conflict = Some(Default::default());
+    }
+
+    /// Reports the running row of a transfer as done, as its job does.
+    pub fn finish_row_for_test(
+        &mut self,
+        generation: u64,
+        result: Result<(), RowFailure>,
+    ) -> Task<Message> {
+        self.with_ops(|ops, ctx| ncrs_ops::row_done(ops, generation, result, Vec::new(), ctx))
+    }
+
+    /// Answers the question with "for all files" ticked.
+    pub fn answer_for_all_for_test(&mut self, answer: fs::transfer::OnConflict) -> Task<Message> {
+        drop(self.update(Message::Ops(OpsMessage::ToggleConflictAll)));
+        self.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, Some(answer), ctx))
+    }
+
+    /// The answer the running transfer gives to every taken name, if it has one.
+    pub fn standing_rule(&self) -> Option<fs::transfer::OnConflict> {
+        let rule = self.ops.transfer.as_ref()?.on_conflict;
+        (rule != fs::transfer::OnConflict::Fail).then_some(rule)
     }
 }
 
 fn is_check_answer(message: &Message) -> bool {
     use ncrs_ops::OpsMessage;
-    matches!(
-        message,
-        Message::Files(MenuMessage::VolumeMenuFacts { .. })
-            | Message::Ops(
-                OpsMessage::TransferChecked { .. }
-                    | OpsMessage::ExternalChecked { .. }
-                    | OpsMessage::PackChecked { .. }
-                    | OpsMessage::PasteStaged { .. }
-            )
-    )
+    matches!(message, Message::Files(MenuMessage::VolumeMenuFacts { .. }))
+        || matches!(message, Message::Ops(OpsMessage::Then(then))
+        if ["transfer target", "external files", "archive to pack", "pasted file"].contains(&then.label))
 }
 
 impl App {

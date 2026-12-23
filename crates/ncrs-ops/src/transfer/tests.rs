@@ -112,7 +112,7 @@ fn conflicts_are_the_top_level_names_the_target_has() {
         root.path().join("from/dir"),
     ];
 
-    let count = count_conflicts(&sources, &root.path().join("to"), &never());
+    let count = find_taken(&sources, &root.path().join("to"), &never()).0;
 
     assert_eq!(count, 2);
 }
@@ -125,11 +125,12 @@ fn a_dangling_link_in_the_target_is_a_taken_name() {
     std::fs::create_dir_all(root.path().join("to")).unwrap();
     std::os::unix::fs::symlink(root.path().join("nowhere"), root.path().join("to/a.txt")).unwrap();
 
-    let count = count_conflicts(
+    let count = find_taken(
         &[root.path().join("from/a.txt")],
         &root.path().join("to"),
         &never(),
-    );
+    )
+    .0;
 
     assert_eq!(count, 1);
 }
@@ -390,8 +391,8 @@ fn conflicts_in_an_archive_folder_are_counted_from_the_archive() {
         root.path().join("from/in"),
     ];
 
-    assert_eq!(count_conflicts(&sources, &archive, &never()), 2);
-    assert_eq!(count_conflicts(&sources, &archive.join("in"), &never()), 1);
+    assert_eq!(find_taken(&sources, &archive, &never()).0, 2);
+    assert_eq!(find_taken(&sources, &archive.join("in"), &never()).0, 1);
 }
 
 #[test]
@@ -436,68 +437,73 @@ fn the_scan_counts_what_is_inside_an_archive_source() {
     assert_eq!(scan(&[archive.join("gone")], &never()).unreadable, 1);
 }
 
+fn open_dialog() -> TransferDialog {
+    let sources = vec![PathBuf::from("/a/b")];
+    TransferDialog::new(Transfer::new(
+        TransferKind::Copy,
+        sources,
+        PathBuf::from("/other"),
+    ))
+}
+
 #[test]
 fn a_relative_target_is_below_the_other_panel() {
-    let dialog = {
-        let mut dialog = TransferDialog::new(
-            1,
-            TransferKind::Copy,
-            vec![PathBuf::from("/a/b")],
-            PathBuf::from("/other"),
-        );
-        dialog.type_target("sub".to_string());
-        dialog
-    };
+    let mut dialog = open_dialog();
+    dialog.type_target("sub".to_string());
 
     assert_eq!(dialog.target_path(), PathBuf::from("/other/sub"));
 }
 
-#[test]
-fn typing_forgets_the_count_and_the_refusal_and_drops_late_counts() {
-    let mut dialog = TransferDialog::new(
-        1,
-        TransferKind::Copy,
-        vec![PathBuf::from("/a/b")],
-        PathBuf::from("/other"),
+#[tokio::test]
+async fn typing_forgets_the_count_and_the_refusal_and_drops_late_counts() {
+    use iced::futures::StreamExt as _;
+    let mut dialog = open_dialog();
+    let late = dialog.checking.run(
+        "count",
+        |_| 9,
+        |ops, count, _| {
+            ops.transfer_dialog.as_mut().unwrap().taken = count;
+            idle()
+        },
     );
-    let stale = dialog.edit();
-    dialog.set_conflicts(stale, 4);
-    dialog.refuse(Refusal::Missing);
+    dialog.taken = Some(4);
+    dialog.refusal = Some(Refusal::Missing);
 
     dialog.type_target("/elsewhere".to_string());
-    dialog.set_conflicts(stale, 9);
+    let mut ops = Ops {
+        transfer_dialog: Some(dialog),
+        ..Ops::default()
+    };
+    let arrived = iced_runtime::task::into_stream(late).unwrap().next().await;
+    let Some(iced_runtime::Action::Output(OpsMessage::Then(then))) = arrived else {
+        panic!("the count answers");
+    };
+    drop(crate::test_support::with_ctx(false, |ctx| {
+        then.run(&mut ops, ctx)
+    }));
 
-    assert_eq!(dialog.conflicts(), None);
-    assert_eq!(dialog.refusal(), None);
+    let open = ops.transfer_dialog.unwrap();
+    assert_eq!(open.taken, None);
+    assert_eq!(open.refusal, None);
 }
 
 #[test]
 fn typing_stops_the_count_for_the_text_before_and_leaves_the_scan_running() {
-    let mut dialog = TransferDialog::new(
-        1,
-        TransferKind::Copy,
-        vec![PathBuf::from("/a/b")],
-        PathBuf::from("/other"),
-    );
-    let counting = dialog.conflicts_stop_flag();
-    let scanning = dialog.stop_flag();
+    let mut dialog = open_dialog();
+    let counting = Arc::clone(&dialog.checking.0);
+    let scanning = Arc::clone(&dialog.scanning.0);
 
     dialog.type_target("/elsewhere".to_string());
 
     assert!(counting.load(Ordering::Relaxed));
     assert!(!scanning.load(Ordering::Relaxed));
-    assert!(!dialog.conflicts_stop_flag().load(Ordering::Relaxed));
+    assert!(!dialog.checking.0.load(Ordering::Relaxed));
 }
 
 #[test]
 fn dropping_the_dialog_stops_the_background_work() {
-    let dialog = TransferDialog::new(
-        1,
-        TransferKind::Copy,
-        vec![PathBuf::from("/a/b")],
-        PathBuf::from("/other"),
-    );
-    let flag = dialog.stop_flag();
+    let dialog = open_dialog();
+    let flag = Arc::clone(&dialog.scanning.0);
 
     drop(dialog);
 
@@ -515,7 +521,7 @@ fn only_the_source_that_keeps_its_name_is_counted_when_names_are_shared() {
         root.path().join("from/two/x.txt"),
     ];
 
-    let count = count_conflicts(&sources, &root.path().join("to"), &never());
+    let count = find_taken(&sources, &root.path().join("to"), &never()).0;
 
     assert_eq!(count, 1, "the numbered name is free, so it is no conflict");
 }

@@ -49,15 +49,13 @@ fn with_conflict() -> (App, tempfile::TempDir) {
 /// with a real copy against a real file; this one is here because it also
 /// covers the "for all" rule, which needs several conflicts in a row.
 fn deliver_conflict(app: &mut App) {
-    let _task = app.update(Message::from(ncrs_ops::OpsMessage::TransferRowDone {
-        skipped: Vec::new(),
-        result: Err(RowFailure::from_io(std::io::Error::new(
+    let _task = app.finish_row_for_test(
+        app.ops.generation,
+        Err(RowFailure::from_io(std::io::Error::new(
             std::io::ErrorKind::AlreadyExists,
             "alpha.txt already exists",
         ))),
-        index: 0,
-        generation: app.ops.generation,
-    }));
+    );
 }
 
 #[tokio::test]
@@ -67,12 +65,12 @@ async fn a_taken_name_asks_instead_of_failing() {
     let _started = app.start_transfer(TransferKind::Copy);
     deliver_conflict(&mut app);
 
-    let pending = app
-        .ops
-        .pending_conflict
-        .as_ref()
-        .expect("a taken name should open the conflict dialog");
-    assert_eq!(pending.index, 0, "it asked about the wrong file");
+    assert!(
+        app.ops.conflict.is_some(),
+        "a taken name should open the conflict dialog"
+    );
+    let transfer = app.ops.transfer.as_ref().expect("a waiting transfer");
+    assert_eq!(transfer.rows_done, 0, "it asked about the wrong file");
 }
 
 /// Answering "overwrite for all" remembers the rule, so the next conflict is
@@ -83,16 +81,12 @@ async fn an_all_answer_is_remembered() {
     let (mut app, _scratch) = with_conflict();
     let _started = app.start_transfer(TransferKind::Copy);
     deliver_conflict(&mut app);
-    assert!(
-        app.ops.pending_conflict.is_some(),
-        "the dialog did not open"
-    );
+    assert!(app.ops.conflict.is_some(), "the dialog did not open");
 
-    let _resumed =
-        app.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, ConflictChoice::AllOverwrite, ctx));
+    let _resumed = app.answer_for_all_for_test(fs::transfer::OnConflict::Overwrite);
 
     assert_eq!(
-        app.ops.conflict_rule,
+        app.standing_rule(),
         Some(fs::transfer::OnConflict::Overwrite),
         "the answer was not remembered for the remaining files"
     );
@@ -106,11 +100,13 @@ async fn a_single_answer_is_not_remembered() {
     let _started = app.start_transfer(TransferKind::Copy);
     deliver_conflict(&mut app);
 
-    let _resumed =
-        app.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, ConflictChoice::ThisOverwrite, ctx));
+    let _resumed = app.with_ops(|ops, ctx| {
+        ncrs_ops::answer_conflict(ops, Some(fs::transfer::OnConflict::Overwrite), ctx)
+    });
 
     assert_eq!(
-        app.ops.conflict_rule, None,
+        app.standing_rule(),
+        None,
         "one file's answer was applied to the rest"
     );
 }
@@ -122,17 +118,14 @@ async fn cancel_ends_the_transfer() {
     let (mut app, _scratch) = with_conflict();
     let _started = app.start_transfer(TransferKind::Copy);
     deliver_conflict(&mut app);
-    app.ops.conflict_rule = Some(fs::transfer::OnConflict::Skip);
+    app.ops.transfer.as_mut().unwrap().on_conflict = fs::transfer::OnConflict::Skip;
 
-    let _task =
-        app.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, ConflictChoice::Cancel, ctx));
+    let _task = app.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, None, ctx));
 
-    assert!(app.ops.pending_conflict.is_none(), "the dialog is still up");
+    assert!(app.ops.conflict.is_none(), "the dialog is still up");
     assert!(app.ops.transfer.is_none(), "the transfer is still running");
-    assert_eq!(
-        app.ops.conflict_rule, None,
-        "the rule outlived the transfer"
-    );
+    let _next = app.start_transfer(TransferKind::Copy);
+    assert_eq!(app.standing_rule(), None, "the rule outlived the transfer");
 }
 
 /// "Keep all" is a standing rule to skip, not to ask again or to fail.
@@ -142,11 +135,10 @@ async fn keep_all_skips_instead_of_asking_again() {
     let _started = app.start_transfer(TransferKind::Copy);
     deliver_conflict(&mut app);
 
-    let _task =
-        app.with_ops(|ops, ctx| ncrs_ops::answer_conflict(ops, ConflictChoice::AllKeep, ctx));
+    let _task = app.answer_for_all_for_test(fs::transfer::OnConflict::Skip);
 
-    assert!(app.ops.pending_conflict.is_none());
-    assert_eq!(app.ops.conflict_rule, Some(fs::transfer::OnConflict::Skip));
+    assert!(app.ops.conflict.is_none());
+    assert_eq!(app.standing_rule(), Some(fs::transfer::OnConflict::Skip));
 }
 
 /// A rule from an earlier transfer must not answer the next transfer's
@@ -154,11 +146,13 @@ async fn keep_all_skips_instead_of_asking_again() {
 #[tokio::test]
 async fn a_new_transfer_forgets_the_old_rule() {
     let (mut app, _scratch) = with_conflict();
-    app.ops.conflict_rule = Some(fs::transfer::OnConflict::Overwrite);
+    let _first = app.start_transfer(TransferKind::Copy);
+    app.ops.transfer.as_mut().unwrap().on_conflict = fs::transfer::OnConflict::Overwrite;
+    let _stopped = app.update(Message::Ops(OpsMessage::AbortJob));
 
     let _started = app.start_transfer(TransferKind::Copy);
 
-    assert_eq!(app.ops.conflict_rule, None);
+    assert_eq!(app.standing_rule(), None);
 }
 
 #[tokio::test]
@@ -188,12 +182,8 @@ async fn a_refused_7z_copy_shows_the_text_of_the_language() {
             app.lang = lang;
             let _started = app.start_transfer(TransferKind::Copy);
 
-            let _task = app.update(Message::from(ncrs_ops::OpsMessage::TransferRowDone {
-                skipped: Vec::new(),
-                result: Err(RowFailure::from_io(error)),
-                index: 0,
-                generation: app.ops.generation,
-            }));
+            let _task =
+                app.finish_row_for_test(app.ops.generation, Err(RowFailure::from_io(error)));
 
             assert_eq!(app.job_error.as_deref(), Some(lang.text(*expected)));
         }
@@ -211,12 +201,8 @@ async fn a_late_result_of_a_stopped_transfer_is_ignored() {
     let _second = app.start_transfer(TransferKind::Copy);
     assert!(app.jobs.is_busy());
 
-    let _task = app.update(Message::from(ncrs_ops::OpsMessage::TransferRowDone {
-        skipped: Vec::new(),
-        result: Err(RowFailure::Other("the app is gone".to_string())),
-        index: 0,
-        generation: stale,
-    }));
+    let _task =
+        app.finish_row_for_test(stale, Err(RowFailure::Other("the app is gone".to_string())));
 
     assert!(
         app.ops.transfer.is_some(),
@@ -233,18 +219,16 @@ async fn a_late_result_of_a_stopped_transfer_is_ignored() {
 async fn a_finished_transfer_forgets_its_rule() {
     let (mut app, _scratch) = with_conflict();
     let _started = app.start_transfer(TransferKind::Copy);
-    app.ops.conflict_rule = Some(fs::transfer::OnConflict::Overwrite);
-    let transfer = app.ops.transfer.clone().expect("a running transfer");
+    app.ops
+        .transfer
+        .as_mut()
+        .expect("a running transfer")
+        .on_conflict = fs::transfer::OnConflict::Overwrite;
 
-    let _task = app.update(Message::from(ncrs_ops::OpsMessage::TransferRowDone {
-        skipped: Vec::new(),
-        result: Ok(transfer),
-        index: 0,
-        generation: app.ops.generation,
-    }));
+    let _task = app.finish_row_for_test(app.ops.generation, Ok(()));
 
     assert!(app.ops.transfer.is_none());
-    assert_eq!(app.ops.conflict_rule, None);
+    assert_eq!(app.standing_rule(), None);
 }
 
 /// The conflict is recognised from the error kind, not from the wording.

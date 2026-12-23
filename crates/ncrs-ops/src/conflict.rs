@@ -1,152 +1,164 @@
-//! The dialog shown when a copy or move runs into a name that is taken: the
-//! kit draws it, this binds its buttons to the answers of the operation.
+//! The question about a name that is taken: what it knows, and the dialog, which
+//! the kit draws and this binds to the answers of the operation.
 
-use std::path::Path;
-
-use iced::{Element, Size};
+use iced::Element;
 
 use ncrs_core::DateFormat;
-use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog, WhichList, WhichRow};
+use ncrs_fs::transfer::OnConflict;
+use ncrs_i18n::{Language, Msg};
+use ncrs_ui_kit::conflict_dialog::{
+    conflict_dialog, ConflictDialog, ConflictEntry, KeepBoth, WhichList, WhichRow,
+};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::palette::Palette;
 
 pub use ncrs_ui_kit::conflict_dialog::{
     CANCEL_FOCUS, KEEP_BOTH_FOCUS, KEEP_FOCUS, OVERWRITE_AFTER_BOTH_FOCUS, OVERWRITE_FOCUS,
 };
 
-use ncrs_ui_kit::conflict_dialog::KeepBoth;
-
-use crate::keys::TransferKeys;
-use crate::message::{ConflictChoice, OpsMessage};
+use crate::message::OpsMessage;
 use crate::state::Ops;
-use crate::transfer::same_names::{Mark, OverlapRow};
+use crate::transfer::same_names::{Facts, Mark, Overlap};
 use crate::transfer::same_view::mark_text;
+use crate::transfer::view::MaskCtx;
+use crate::transfer::StopOnDrop;
 
-const fn choice_message(choice: ConflictChoice) -> OpsMessage {
-    OpsMessage::TransferConflict(choice)
+/// The open question. It is about the row the transfer or the restore is at.
+#[derive(Debug, Default)]
+pub struct Conflict {
+    /// A folder onto a folder, which an overwrite merges.
+    pub folder: bool,
+    /// Whether "for all files" is ticked.
+    pub for_all: bool,
+    /// What the folders that meet have in common, once they are walked; `None`
+    /// also when that took too long.
+    pub overlap: Option<Overlap>,
+    pub walking: StopOnDrop,
+    pub list_open: bool,
+    /// The numbered name the coming entry would get when both are kept; only
+    /// where the target is a local folder.
+    pub keep_both_name: Option<String>,
 }
 
-/// Renders the conflict dialog for the name `ops` waits on; `focus` is what
-/// [`ConflictDialog`] says.
-pub fn view<'a>(
-    ops: &Ops,
-    lang: Language,
-    palette: &Palette,
-    focus: usize,
-    window: Size,
-    keys: &TransferKeys,
-    home: &Path,
-) -> Element<'a, OpsMessage> {
-    let (mut existing, mut incoming) = ops.conflict_entries();
-    if let Some(found) = ops
-        .conflict_context
-        .overlap
-        .as_ref()
-        .filter(|_| ops.conflict_folder)
-    {
-        for (side, files, bytes) in [
-            (existing.as_mut(), found.target_files, found.target_bytes),
-            (incoming.as_mut(), found.source_files, found.source_bytes),
-        ] {
-            if let Some(entry) = side {
-                entry.contents = Some((files, bytes));
-            }
-        }
+impl Conflict {
+    /// The answers the dialog offers, in the order of its buttons; `None`
+    /// cancels.
+    pub fn answers(&self) -> Vec<Option<OnConflict>> {
+        let keep_both = self
+            .keep_both_name
+            .as_ref()
+            .map(|_| Some(OnConflict::KeepBoth));
+        let mut answers = vec![None, Some(OnConflict::Skip)];
+        answers.extend(keep_both);
+        answers.push(Some(OnConflict::Overwrite));
+        answers
     }
-    let name = match ops.conflict_target() {
-        Some(folder) => fill_template(
-            lang.text(Msg::ConflictNameIn),
-            &[
-                ("{name}", &ops.conflict_name()),
-                ("{folder}", &format::home_relative(folder, home)),
-            ],
-        ),
-        None => ops.conflict_name(),
+}
+
+fn entry(facts: Facts, contents: Option<(usize, u64)>) -> ConflictEntry {
+    ConflictEntry {
+        size: facts.size,
+        modified: facts.modified,
+        contents,
+    }
+}
+
+/// Renders the dialog for the name `ops` waits on.
+pub fn view<'a>(ops: &Ops, on: MaskCtx<'_>) -> Option<Element<'a, OpsMessage>> {
+    let lang = on.lang;
+    let conflict = ops.conflict.as_ref()?;
+    let shown_name = |path: &std::path::Path| {
+        path.file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
     };
-    let total = ops.conflict_context.total;
-    let asked = ops.decisions.rows.len() + 1;
-    let (position, left) = if total >= asked {
-        (Some((asked, total)), Some(total - asked))
+    let overlap = conflict.overlap.as_ref();
+    let (name, there, coming, position) = if let Some(transfer) = ops.transfer.as_ref() {
+        let landing = transfer.landing(transfer.rows_done);
+        let source = transfer.sources.get(transfer.rows_done);
+        let folder = format::home_relative(transfer.target_of(transfer.rows_done), on.home);
+        let asked = transfer.decisions.rows.len() + 1;
+        (
+            lang.fill(
+                Msg::ConflictNameIn,
+                &[("name", &shown_name(&landing)), ("folder", &folder)],
+            ),
+            Facts::of(&landing),
+            source.and_then(|path| Facts::of(path)),
+            (transfer.same_names >= asked).then_some((asked, transfer.same_names)),
+        )
     } else {
-        (None, None)
+        // A restore from the trash knows only the entry in the way.
+        let restoring = ops.restoring.as_ref()?;
+        let original = &restoring.items.get(restoring.row())?.original;
+        (shown_name(original), Facts::of(original), None, None)
     };
-    conflict_dialog(
-        ConflictDialog {
-            name: &name,
-            existing,
-            incoming,
-            all: ops.conflict_all,
-            folder: ops.conflict_folder,
-            focus,
-            keep_both: ops
-                .conflict_context
-                .keep_both_name
-                .clone()
-                .map(|numbered| KeepBoth {
-                    answer: choice_message(ConflictChoice::ThisKeepBoth),
-                    name: numbered,
-                }),
-            position,
-            left,
-            overlap_note: overlap_note(ops, lang),
-            which: which_list(ops, keys, lang),
-            abort_key: keys.abort.clone(),
-            on_cancel: choice_message(ConflictChoice::Cancel),
-            on_keep: choice_message(ConflictChoice::ThisKeep),
-            on_overwrite: choice_message(ConflictChoice::ThisOverwrite),
-            on_toggle_all: OpsMessage::ToggleConflictAll,
-        },
-        lang,
-        palette,
-        window,
-    )
+    let answer = |answer| OpsMessage::TransferConflict(Some(answer));
+    let dialog = ConflictDialog {
+        name: &name,
+        existing: there.map(|facts| {
+            entry(
+                facts,
+                overlap.map(|found| (found.target_files, found.target_bytes)),
+            )
+        }),
+        incoming: coming.map(|facts| {
+            entry(
+                facts,
+                overlap.map(|found| (found.source_files, found.source_bytes)),
+            )
+        }),
+        all: conflict.for_all,
+        folder: conflict.folder,
+        focus: on.focus,
+        keep_both: conflict.keep_both_name.clone().map(|numbered| KeepBoth {
+            answer: answer(OnConflict::KeepBoth),
+            name: numbered,
+        }),
+        position,
+        left: position.map(|(asked, total)| total - asked),
+        overlap_note: conflict.folder.then(|| overlap_note(overlap, lang)),
+        which: overlap.map(|found| WhichList {
+            open: conflict.list_open,
+            on_toggle: OpsMessage::ToggleLists,
+            key: on.keys.toggle_lists.clone(),
+            rows: which_rows(found, lang),
+        }),
+        abort_key: on.keys.abort.clone(),
+        on_cancel: OpsMessage::TransferConflict(None),
+        on_keep: answer(OnConflict::Skip),
+        on_overwrite: answer(OnConflict::Overwrite),
+        on_toggle_all: OpsMessage::ToggleConflictAll,
+    };
+    Some(conflict_dialog(dialog, lang, on.palette, on.window))
 }
 
 /// The sentence about what two folders that meet have in common.
-fn overlap_note(ops: &Ops, lang: Language) -> Option<String> {
-    if !ops.conflict_folder {
-        return None;
-    }
-    let context = &ops.conflict_context;
-    Some(match &context.overlap {
-        Some(found) => fill_template(
-            lang.text(Msg::ConflictFolderOverlap),
-            &[
-                ("{both}", &found.both.to_string()),
-                ("{newer}", &found.target_newer.to_string()),
-                ("{older}", &found.target_older.to_string()),
-                ("{same}", &found.same.to_string()),
-                ("{only}", &found.only_target.to_string()),
-            ],
-        ),
-        None => lang.text(Msg::ConflictFolderOverlapUnknown).to_owned(),
-    })
+fn overlap_note(overlap: Option<&Overlap>, lang: Language) -> String {
+    let Some(found) = overlap else {
+        return lang.text(Msg::ConflictFolderOverlapUnknown).to_owned();
+    };
+    lang.fill(
+        Msg::ConflictFolderOverlap,
+        &[
+            ("both", &found.both),
+            ("newer", &found.target_newer),
+            ("older", &found.target_older),
+            ("same", &found.same),
+            ("only", &found.only_target),
+        ],
+    )
 }
 
-/// The files two merging folders both have, as the list "Which?".
-fn which_list(ops: &Ops, keys: &TransferKeys, lang: Language) -> Option<WhichList<OpsMessage>> {
-    let found = ops
-        .conflict_context
-        .overlap
-        .as_ref()
-        .filter(|_| ops.conflict_folder)?;
+/// The files two merging folders both have, for the list "Which?".
+fn which_rows(overlap: &Overlap, lang: Language) -> Vec<WhichRow> {
     let date = |time| format::time_in(time, DateFormat::Iso, lang);
-    let rows = found
-        .rows
-        .iter()
-        .map(|row: &OverlapRow| WhichRow {
-            name: row.name.clone(),
-            new_date: date(row.source),
-            target_date: date(row.target),
-            mark: mark_text(row.mark, lang).to_owned(),
-            target_newer: row.mark == Mark::TargetNewer,
-        })
-        .collect();
-    Some(WhichList {
-        open: ops.conflict_context.list_open,
-        on_toggle: OpsMessage::ToggleConflictList,
-        key: keys.toggle_lists.clone(),
-        rows,
-    })
+    let rows = overlap.rows.iter().map(|row| WhichRow {
+        name: row.name.clone(),
+        new_date: date(row.source),
+        target_date: date(row.target),
+        mark: mark_text(row.mark, lang).to_owned(),
+        target_newer: row.mark == Mark::TargetNewer,
+    });
+    rows.collect()
 }

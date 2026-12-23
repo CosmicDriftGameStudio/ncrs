@@ -259,13 +259,7 @@ async fn a_copy_started_while_a_file_is_unpacked_is_refused_and_the_queue_surviv
 /// Puts `app` in the state `name` says: something else owns the queue.
 fn make_busy_with(name: &str, app: &mut App, folder: &Path) {
     let file = folder.join("s.txt");
-    let transfer = Transfer {
-        kind: TransferKind::Copy,
-        sources: vec![file.clone()],
-        target: folder.to_path_buf(),
-        names: Vec::new(),
-        targets: Vec::new(),
-    };
+    let transfer = Transfer::new(TransferKind::Copy, vec![file.clone()], folder.to_path_buf());
     let deletion = Deletion {
         sources: vec![file.clone()],
         permanent: false,
@@ -276,14 +270,9 @@ fn make_busy_with(name: &str, app: &mut App, folder: &Path) {
         "deleting" => app.ops.deleting = Some(deletion),
         "delete dialog" => app.ops.delete_dialog = Some(deletion),
         "transfer dialog" => {
-            app.ops.transfer_dialog = Some(TransferDialog::new(
-                1,
-                TransferKind::Copy,
-                vec![file],
-                folder.to_path_buf(),
-            ));
+            app.ops.transfer_dialog = Some(TransferDialog::new(transfer));
         }
-        _ => app.ops.pending_conflict = Some(PendingConflict { transfer, index: 0 }),
+        _ => app.ask_about_for_test(transfer),
     }
 }
 

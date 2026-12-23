@@ -21,8 +21,7 @@ pub use ncrs_hermes_ui::message::{
     SuggestMessage, TagsMessage, TargetsMessage,
 };
 pub use ncrs_ops::{
-    BatchRenameMessage, ConflictChoice, OpsMessage, PermissionsMessage, TransferDialogMessage,
-    TrashMessage,
+    BatchRenameMessage, OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage,
 };
 pub use ncrs_search::message::SearchMessage;
 #[cfg(test)]

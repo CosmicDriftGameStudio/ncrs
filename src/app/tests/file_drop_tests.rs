@@ -120,23 +120,19 @@ async fn a_taken_name_in_the_target_asks_what_to_do() {
     )
     .await;
 
-    assert!(
-        case.app.ops.pending_conflict.is_some(),
-        "no conflict dialog"
-    );
+    assert!(case.app.ops.conflict.is_some(), "no conflict dialog");
 }
 
 #[tokio::test]
 async fn a_drop_during_a_running_transfer_waits_behind_it() {
     let mut case = dropping();
-    let running = Transfer {
-        kind: TransferKind::Move,
-        sources: vec![PathBuf::from("/busy")],
-        target: PathBuf::from("/elsewhere"),
-        names: Vec::new(),
-        targets: Vec::new(),
-    };
-    case.app.ops.transfer = Some(running.clone());
+    let running = Transfer::new(
+        TransferKind::Move,
+        vec![PathBuf::from("/busy")],
+        PathBuf::from("/elsewhere"),
+    );
+    case.app.ops.transfer = Some(running);
+    let before = format!("{:?}", case.app.ops.transfer);
     let generation = drop_both(&mut case);
 
     deliver(
@@ -145,7 +141,7 @@ async fn a_drop_during_a_running_transfer_waits_behind_it() {
     )
     .await;
 
-    assert_eq!(case.app.ops.transfer.as_ref(), Some(&running));
+    assert_eq!(format!("{:?}", case.app.ops.transfer), before);
     assert_eq!(case.app.ops.waiting.len(), 1);
     assert!(!case.target.join("note.txt").exists());
 

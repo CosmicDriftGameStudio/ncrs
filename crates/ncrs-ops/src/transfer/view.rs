@@ -1,6 +1,7 @@
 //! The two masks of a copy or move: the confirmation before it starts, and the
 //! progress while it runs.
 
+use std::fmt::Display;
 use std::path::Path;
 use std::rc::Rc;
 
@@ -8,18 +9,19 @@ use iced::widget::{column, container, row, Column, Row};
 use iced::{alignment, Element, Length, Size};
 
 use ncrs_core::TransferKind;
-use ncrs_i18n::{fill_template, Language, Msg};
+use ncrs_fs::transfer::OnConflict;
+use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{self, DialogSize, Frame};
 use ncrs_ui_kit::key_intercept::key_intercept;
-use ncrs_ui_kit::kit::{self, FactsColumn, Figure, Tone};
+use ncrs_ui_kit::kit::{self, FactsCell, FactsColumn, FactsRow, Figure, Tone};
 use ncrs_ui_kit::numbered_hint::numbered_hint;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{size, spacing};
 
-use super::pace::ALMOST_DONE_SECONDS;
-use super::{Policy, Refusal, TransferDialog, FIRST_NAMES, LISTED_NAMES};
-use crate::decisions::{Decisions, Outcome};
+use super::pace::{Meter, ALMOST_DONE_SECONDS};
+use super::{Refusal, TransferDialog, FIRST_NAMES, LISTED_NAMES, NAMES_DIRECTLY};
+use crate::decisions::Decisions;
 use crate::keys::TransferKeys;
 use crate::message::{OpsMessage, TransferDialogMessage};
 
@@ -35,16 +37,25 @@ const KEY_MOVE: &str = "F6";
 /// Lets the app focus the target field when the dialog opens.
 pub const TARGET_FIELD_ID: &str = "transfer-target";
 
-/// Shown in place of a number that is still being counted.
-const COUNTING: &str = "…";
-
 /// The width the policy label takes, so the control starts at one place.
 const LABEL_WIDTH: f32 = size::FORM_LABEL;
 
 /// The height of the list of all names, which scrolls inside the dialog.
 const LIST_HEIGHT: f32 = size::LIST_BOX_HEIGHT;
 
-fn send(message: TransferDialogMessage) -> OpsMessage {
+/// What the masks of a copy are drawn with.
+#[derive(Debug, Clone, Copy)]
+pub struct MaskCtx<'a> {
+    pub window: Size,
+    /// The button Enter would press.
+    pub focus: usize,
+    pub keys: &'a TransferKeys,
+    pub home: &'a Path,
+    pub lang: Language,
+    pub palette: &'a Palette,
+}
+
+const fn send(message: TransferDialogMessage) -> OpsMessage {
     OpsMessage::TransferDialog(message)
 }
 
@@ -55,8 +66,10 @@ fn title(kind: TransferKind, lang: Language) -> &'static str {
     })
 }
 
-pub fn refusal_text(refusal: Refusal, lang: Language) -> &'static str {
-    lang.text(match refusal {
+/// The refusal in the user's language.
+pub fn refusal_message(refusal: Refusal, lang: Language) -> String {
+    let size = |bytes| format::size_shown(bytes, lang);
+    let message = match refusal {
         Refusal::Missing => Msg::TransferErrorMissing,
         Refusal::NotAFolder => Msg::TransferErrorNotFolder,
         Refusal::SameFolder => Msg::TransferErrorSameFolder,
@@ -70,368 +83,290 @@ pub fn refusal_text(refusal: Refusal, lang: Language) -> &'static str {
         Refusal::MoveToServer | Refusal::MoveFromServer => Msg::TransferErrorMoveRemote,
         Refusal::ServerToServer => Msg::TransferErrorServerToServer,
         Refusal::BadAddress => Msg::ErrorRemoteUrlInvalid,
-        Refusal::NoSpace { .. } => Msg::TransferErrorNoSpace,
-        Refusal::FileTooLarge { .. } => Msg::TransferErrorFileTooLarge,
-    })
+        Refusal::NoSpace { needed, free } => {
+            let values: [(&str, &dyn Display); 2] =
+                [("needed", &size(needed)), ("free", &size(free))];
+            return lang.fill(Msg::TransferErrorNoSpace, &values);
+        }
+        Refusal::FileTooLarge { largest } => {
+            return lang.fill(Msg::TransferErrorFileTooLarge, &[("size", &size(largest))]);
+        }
+    };
+    lang.text(message).to_owned()
 }
 
-/// The refusal as shown: a template gets its numbers.
-pub fn refusal_message(refusal: Refusal, lang: Language) -> String {
-    match refusal {
-        Refusal::NoSpace { needed, free } => fill_template(
-            refusal_text(refusal, lang),
-            &[
-                ("{needed}", &format::size_shown(needed, lang)),
-                ("{free}", &format::size_shown(free, lang)),
-            ],
-        ),
-        Refusal::FileTooLarge { largest } => fill_template(
-            refusal_text(refusal, lang),
-            &[("{size}", &format::size_shown(largest, lang))],
-        ),
-        other => refusal_text(other, lang).to_owned(),
+/// The answers to a name the target has that can be chosen before the copy, in
+/// the order of the switch.
+const POLICIES: [OnConflict; 5] = [
+    OnConflict::Fail,
+    OnConflict::Overwrite,
+    OnConflict::OverwriteIfNewer,
+    OnConflict::Skip,
+    OnConflict::KeepBoth,
+];
+
+/// What a policy is called on the switch, and what it does.
+const fn policy_texts(policy: OnConflict) -> (Msg, Msg) {
+    match policy {
+        OnConflict::Fail => (Msg::TransferPolicyAsk, Msg::TransferNoteAsk),
+        OnConflict::Overwrite => (Msg::TransferPolicyOverwrite, Msg::TransferNoteOverwrite),
+        OnConflict::OverwriteIfNewer => (Msg::TransferPolicyNewer, Msg::TransferNoteNewer),
+        OnConflict::Skip => (Msg::TransferPolicySkip, Msg::TransferNoteSkip),
+        OnConflict::KeepBoth => (Msg::TransferPolicyKeepBoth, Msg::TransferNoteKeepBoth),
     }
 }
 
-fn policy_text(policy: Policy, lang: Language) -> &'static str {
-    lang.text(match policy {
-        Policy::Ask => Msg::TransferPolicyAsk,
-        Policy::Overwrite => Msg::TransferPolicyOverwrite,
-        Policy::OverwriteIfNewer => Msg::TransferPolicyNewer,
-        Policy::Skip => Msg::TransferPolicySkip,
-        Policy::KeepBoth => Msg::TransferPolicyKeepBoth,
-    })
+fn place_of(policy: OnConflict) -> usize {
+    let place = POLICIES.iter().position(|known| *known == policy);
+    place.unwrap_or_default()
 }
 
-/// What the chosen policy does, in a sentence.
-fn policy_note(policy: Policy, lang: Language) -> &'static str {
-    lang.text(match policy {
-        Policy::Ask => Msg::TransferNoteAsk,
-        Policy::Overwrite => Msg::TransferNoteOverwrite,
-        Policy::OverwriteIfNewer => Msg::TransferNoteNewer,
-        Policy::Skip => Msg::TransferNoteSkip,
-        Policy::KeepBoth => Msg::TransferNoteKeepBoth,
-    })
+/// The next one in the order of the switch, the last one back to the first.
+pub fn next_policy(policy: OnConflict) -> OnConflict {
+    let next = POLICIES.iter().cycle().nth(place_of(policy) + 1);
+    next.copied().unwrap_or(OnConflict::Fail)
 }
 
-/// "{count} entries · {size}" under the title, the size an ellipsis until the
-/// scan has it.
-fn summary(dialog: &TransferDialog, lang: Language) -> String {
+/// The number of files and folders and the size of the selection: a dash where
+/// nothing is counted, as on a server, an ellipsis until the scan has it.
+fn counts(dialog: &TransferDialog, lang: Language) -> Result<[String; 3], &'static str> {
     let missing = if dialog.counts_unknown() {
         "–"
     } else {
-        COUNTING
+        "…"
     };
-    let scan = dialog.scan();
-    let size = scan.map_or_else(
-        || missing.to_string(),
-        |found| format::size_shown(found.bytes, lang),
-    );
-    let files = scan.map_or_else(|| missing.to_string(), |found| found.files.to_string());
-    let folders = scan.map_or_else(|| missing.to_string(), |found| found.folders.to_string());
-    let count = dialog.sources().len();
-    let template = lang.text(if count == 1 {
+    let found = dialog.job.scan.ok_or(missing)?;
+    let size = format::size_shown(found.bytes, lang);
+    Ok([found.files.to_string(), found.folders.to_string(), size])
+}
+
+/// "{count} entries · {size}" under the title.
+fn summary(dialog: &TransferDialog, lang: Language) -> String {
+    let [files, folders, size] =
+        counts(dialog, lang).unwrap_or_else(|missing| [missing; 3].map(str::to_owned));
+    let count = dialog.job.sources.len();
+    let message = if count == 1 {
         Msg::TransferSummaryOne
     } else {
         Msg::TransferSummary
-    });
-    fill_template(
-        template,
-        &[
-            ("{count}", &count.to_string()),
-            ("{files}", &files),
-            ("{folders}", &folders),
-            ("{size}", &size),
-        ],
-    )
+    };
+    let values: [(&str, &dyn Display); 4] = [
+        ("count", &count),
+        ("files", &files),
+        ("folders", &folders),
+        ("size", &size),
+    ];
+    lang.fill(message, &values)
 }
 
 /// The numbers of a large selection, in the box of the kit.
 fn figures<'a>(
     dialog: &TransferDialog,
     line_chars: usize,
-    keys: &TransferKeys,
-    lang: Language,
-    palette: &Palette,
+    on: MaskCtx<'_>,
 ) -> Element<'a, OpsMessage> {
-    let scan = dialog.scan();
-    // Nothing is counted on a server: the figures are not coming.
-    let missing = if dialog.counts_unknown() {
-        "–"
-    } else {
-        COUNTING
+    let text = |message| on.lang.text(message);
+    let values = match counts(dialog, on.lang) {
+        Ok(values) => values.map(Figure::Value),
+        Err(missing) => [missing; 3].map(|note| Figure::Note(note.to_owned())),
     };
-    let counted = |value: Option<String>| {
-        value.map_or_else(|| Figure::Note(missing.to_string()), Figure::Value)
-    };
-    let mut numbers = vec![
-        (
-            lang.text(Msg::TransferFigureFiles),
-            counted(scan.map(|found| found.files.to_string())),
-        ),
-        (
-            lang.text(Msg::TransferFigureFolders),
-            counted(scan.map(|found| found.folders.to_string())),
-        ),
-        (
-            lang.text(Msg::TransferFigureSize),
-            counted(scan.map(|found| format::size_shown(found.bytes, lang))),
-        ),
+    let labels = [
+        Msg::TransferFigureFiles,
+        Msg::TransferFigureFolders,
+        Msg::TransferFigureSize,
     ];
-    if let Some(found) = scan.filter(|found| found.unreadable > 0) {
-        numbers.push((
-            lang.text(Msg::TransferFigureUnreadable),
-            Figure::Value(found.unreadable.to_string()),
-        ));
+    let mut numbers: Vec<(&str, Figure)> = labels.map(text).into_iter().zip(values).collect();
+    let unreadable = dialog.job.scan.map_or(0, |found| found.unreadable);
+    if unreadable > 0 {
+        let figure = Figure::Value(unreadable.to_string());
+        numbers.push((text(Msg::TransferFigureUnreadable), figure));
     }
-    let names: Vec<String> = dialog.names().take(FIRST_NAMES).collect();
-    let left_out = dialog.sources().len().saturating_sub(names.len());
     kit::count_summary(
         &numbers,
-        Some(first_names(&names, left_out, line_chars, lang, palette)),
-        dialog.list_open(),
-        send(TransferDialogMessage::ToggleList),
-        (
-            lang.text(Msg::TransferShowList),
-            lang.text(Msg::TransferHideList),
-        ),
-        keys.toggle_lists.as_deref(),
-        palette,
+        Some(first_names(dialog, line_chars, on)),
+        dialog.list_open,
+        OpsMessage::ToggleLists,
+        (text(Msg::TransferShowList), text(Msg::TransferHideList)),
+        on.keys.toggle_lists.as_deref(),
+        on.palette,
     )
 }
 
 /// "a, b, c and 9 997 more": the names in the monospace font, the words around
 /// them where the language puts them.
 fn first_names<'a>(
-    names: &[String],
-    left_out: usize,
+    dialog: &TransferDialog,
     line_chars: usize,
-    lang: Language,
-    palette: &Palette,
+    on: MaskCtx<'_>,
 ) -> Element<'a, OpsMessage> {
-    let template = lang.text(Msg::TransferFirstNames);
-    let (head, tail) = template.split_once("{names}").unwrap_or(("", template));
-    let count = left_out.to_string();
-    let before = fill_template(head, &[("{count}", &count)]);
-    let after = fill_template(tail, &[("{count}", &count)]);
+    let names: Vec<String> = dialog.names().take(FIRST_NAMES).collect();
+    let left_out = dialog.job.sources.len().saturating_sub(names.len());
+    let filled = on
+        .lang
+        .fill(Msg::TransferFirstNames, &[("count", &left_out)]);
+    let (before, after) = filled.split_once("{names}").unwrap_or(("", &filled));
     let room = line_chars.saturating_sub(before.chars().count() + after.chars().count());
     let joined = format::ellipsize_end(&names.join(", "), room);
     Row::with_children([
-        kit::dim_line(before, palette),
-        kit::file_name(joined, palette),
-        kit::dim_line(after, palette),
+        kit::dim_line(before.to_owned(), on.palette),
+        kit::file_name(joined, on.palette),
+        kit::dim_line(after.to_owned(), on.palette),
     ])
     .into()
 }
 
 /// Every selected name with its size and date, and what the target holds of
 /// it, in a box that scrolls. The names the target has come first.
-fn name_list<'a>(
-    dialog: &TransferDialog,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, OpsMessage> {
+fn name_list<'a>(dialog: &TransferDialog, on: MaskCtx<'_>) -> Element<'a, OpsMessage> {
     let columns = [
-        FactsColumn::left(lang.text(Msg::ColumnName), 5),
-        FactsColumn::right(lang.text(Msg::ColumnSize), 2),
-        FactsColumn::left(lang.text(Msg::ColumnModified), 3),
-        FactsColumn::left(lang.text(Msg::TransferColTarget), 5),
+        FactsColumn::left(on.lang.text(Msg::ColumnName), 5),
+        FactsColumn::right(on.lang.text(Msg::ColumnSize), 2),
+        FactsColumn::left(on.lang.text(Msg::ColumnModified), 3),
+        FactsColumn::left(on.lang.text(Msg::TransferColTarget), 5),
     ];
-    let left_out = dialog.sources().len().saturating_sub(LISTED_NAMES);
-    let more = (left_out > 0).then(|| {
-        fill_template(
-            lang.text(Msg::TransferListMore),
-            &[("{count}", &left_out.to_string())],
+    let left_out = dialog.job.sources.len().saturating_sub(LISTED_NAMES);
+    let more = (left_out > 0).then(|| on.lang.fill(Msg::TransferListMore, &[("count", &left_out)]));
+    let rows = super::same_view::list_rows(dialog, on.lang, on.palette);
+    kit::facts_list(&columns, rows, more, LIST_HEIGHT, on.palette)
+}
+
+/// What is copied: all the names of a short selection, one under the other,
+/// else the numbers.
+fn selection<'a>(dialog: &TransferDialog, on: MaskCtx<'_>) -> Element<'a, OpsMessage> {
+    let line_chars = frame::content_chars(CONFIRM_SIZE, on.window, 0.0);
+    if dialog.job.sources.len() <= NAMES_DIRECTLY {
+        let room = line_chars.saturating_sub(4);
+        let shown = |name: String| format::ellipsize_middle(&format::shown_name(&name), room);
+        return kit::name_list(dialog.names().map(shown).collect(), None, None, on.palette);
+    }
+    let numbers = figures(dialog, line_chars, on);
+    if !dialog.list_open {
+        return numbers;
+    }
+    column![numbers, name_list(dialog, on)]
+        .spacing(spacing::M)
+        .into()
+}
+
+/// The names the target has already, or only how many where they are not known.
+fn taken_names<'a>(dialog: &TransferDialog, on: MaskCtx<'_>) -> Option<Element<'a, OpsMessage>> {
+    let heading = match dialog.taken? {
+        0 => return None,
+        1 => on.lang.text(Msg::TransferConflictsOne).to_owned(),
+        count => on.lang.fill(Msg::TransferConflicts, &[("count", &count)]),
+    };
+    Some(if dialog.same_names.is_empty() {
+        kit::warning_line(heading, on.palette)
+    } else {
+        super::same_view::same_names_box(&dialog.same_names, heading, on.lang, on.palette)
+    })
+}
+
+/// The field with the target, and why it was refused.
+fn target_field<'a>(dialog: &'a TransferDialog, on: MaskCtx<'_>) -> Element<'a, OpsMessage> {
+    let label = on.lang.text(Msg::TransferTarget);
+    let field = kit::mono_text_field(
+        label,
+        &dialog.typed,
+        TARGET_FIELD_ID,
+        Some(|typed| send(TransferDialogMessage::TargetInput(typed))),
+        send(TransferDialogMessage::Confirm),
+        on.palette,
+    );
+    let claim = Rc::clone(&on.keys.claim);
+    let claimed = key_intercept(field, move |key, physical, modifiers| {
+        claim(key.clone(), physical, modifiers)
+    });
+    let refused = dialog
+        .refusal
+        .map(|refusal| kit::error_line(refusal_message(refusal, on.lang), on.palette));
+    column![kit::dim(label, on.palette), claimed]
+        .push(refused)
+        .spacing(spacing::XS)
+        .into()
+}
+
+/// The switch between the answers to a name the target has, with its key.
+fn policy_switch<'a>(chosen: OnConflict, on: MaskCtx<'_>) -> Element<'a, OpsMessage> {
+    let options = POLICIES.map(|policy| {
+        (
+            on.lang.text(policy_texts(policy).0),
+            send(TransferDialogMessage::SetPolicy(policy)),
         )
     });
-    kit::facts_list(
-        &columns,
-        super::same_view::list_rows(dialog, lang, palette),
-        more,
-        LIST_HEIGHT,
-        palette,
-    )
-}
-
-/// A short selection: all the names, one under the other.
-fn names_directly<'a>(
-    dialog: &TransferDialog,
-    line_chars: usize,
-    palette: &Palette,
-) -> Element<'a, OpsMessage> {
-    let names = dialog
-        .names()
-        .map(|name| {
-            format::ellipsize_middle(&format::shown_name(&name), line_chars.saturating_sub(4))
-        })
-        .collect();
-    kit::name_list(names, None, None, palette)
-}
-
-fn conflict_heading(count: usize, lang: Language) -> String {
-    if count == 1 {
-        lang.text(Msg::TransferConflictsOne).to_string()
-    } else {
-        fill_template(
-            lang.text(Msg::TransferConflicts),
-            &[("{count}", &count.to_string())],
-        )
-    }
+    let cap = on
+        .keys
+        .next_policy
+        .as_deref()
+        .map(|chord| kit::key_cap(chord, on.palette));
+    let label = column![kit::dim(on.lang.text(Msg::TransferPolicy), on.palette)]
+        .push(cap)
+        .spacing(spacing::XS);
+    row![
+        container(label).width(LABEL_WIDTH),
+        kit::segmented(&options, place_of(chosen), true, on.palette),
+    ]
+    .spacing(spacing::L)
+    .align_y(alignment::Vertical::Center)
+    .into()
 }
 
 /// The confirmation before F5 or F6 starts anything.
-pub fn confirm<'a>(
-    dialog: &'a TransferDialog,
-    window: Size,
-    keys: &TransferKeys,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, OpsMessage> {
-    let kind = dialog.kind();
-    let line_chars = frame::content_chars(CONFIRM_SIZE, window, 0.0);
-
+pub fn confirm<'a>(dialog: &'a TransferDialog, on: MaskCtx<'_>) -> Element<'a, OpsMessage> {
+    let (lang, palette) = (on.lang, on.palette);
+    let kind = dialog.job.kind;
+    let copy = format!("{} {KEY_COPY}", title(TransferKind::Copy, lang));
+    let moved = format!("{} {KEY_MOVE}", title(TransferKind::Move, lang));
+    let set_kind = |chosen| send(TransferDialogMessage::SetKind(chosen));
     let kinds = [
-        (
-            format!("{} {}", title(TransferKind::Copy, lang), KEY_COPY),
-            send(TransferDialogMessage::SetKind(TransferKind::Copy)),
-        ),
-        (
-            format!("{} {}", title(TransferKind::Move, lang), KEY_MOVE),
-            send(TransferDialogMessage::SetKind(TransferKind::Move)),
-        ),
+        (copy.as_str(), set_kind(TransferKind::Copy)),
+        (moved.as_str(), set_kind(TransferKind::Move)),
     ];
-    let kind_options: Vec<(&str, OpsMessage)> = kinds
-        .iter()
-        .map(|(label, message)| (label.as_str(), message.clone()))
-        .collect();
-    let switch = row![kit::segmented(
-        &kind_options,
-        match kind {
-            TransferKind::Copy => 0,
-            TransferKind::Move => 1,
-        },
-        true,
-        palette,
-    )];
-
-    let mut content = column![switch].spacing(spacing::L);
-    content = content.push(if dialog.names_directly() {
-        names_directly(dialog, line_chars, palette)
-    } else if dialog.list_open() {
-        column![
-            figures(dialog, line_chars, keys, lang, palette),
-            name_list(dialog, lang, palette)
-        ]
-        .spacing(spacing::M)
-        .into()
-    } else {
-        figures(dialog, line_chars, keys, lang, palette)
-    });
-    if let Some(count) = dialog.conflicts().filter(|count| *count > 0) {
-        let heading = conflict_heading(count, lang);
-        content = content.push(if dialog.same_names().is_empty() {
-            kit::warning_line(heading, palette)
-        } else {
-            super::same_view::same_names_box(dialog.same_names(), heading, lang, palette)
-        });
-    }
     let hint = numbered_hint(
         lang.text(Msg::HintNumberedInTarget),
-        dialog.numbered(),
-        dialog.hit_scope(),
+        &dialog.numbered,
+        dialog.hit_scope.as_deref(),
         lang,
         palette,
     );
-    if !hint.is_empty() {
-        content = content.push(Column::with_children(hint).spacing(spacing::LINE_GAP));
-    }
-
-    let label = lang.text(Msg::TransferTarget);
-    let mut target = column![
-        kit::dim(label, palette),
-        key_intercept(
-            kit::mono_text_field(
-                label,
-                dialog.target_text(),
-                TARGET_FIELD_ID,
-                Some(|typed| send(TransferDialogMessage::TargetInput(typed))),
-                send(TransferDialogMessage::Confirm),
-                palette,
-            ),
-            {
-                let claim = Rc::clone(&keys.claim);
-                move |key, physical, modifiers| claim(key.clone(), physical, modifiers)
-            },
-        ),
+    let numbered =
+        (!hint.is_empty()).then(|| Column::with_children(hint).spacing(spacing::LINE_GAP));
+    let note = kit::dim(lang.text(policy_texts(dialog.job.on_conflict).1), palette);
+    let is_move = usize::from(kind == TransferKind::Move);
+    let content = column![
+        row![kit::segmented(&kinds, is_move, true, palette)],
+        selection(dialog, on)
     ]
-    .spacing(spacing::XS);
-    if let Some(refusal) = dialog.refusal() {
-        target = target.push(kit::error_line(refusal_message(refusal, lang), palette));
-    }
-    content = content.push(target);
+    .push(taken_names(dialog, on))
+    .push(numbered)
+    .push(target_field(dialog, on))
+    .push(policy_switch(dialog.job.on_conflict, on))
+    .push(note)
+    .spacing(spacing::L);
 
-    let policy_labels: Vec<&str> = Policy::ALL
-        .iter()
-        .map(|policy| policy_text(*policy, lang))
-        .collect();
-    let policy_options: Vec<(&str, OpsMessage)> = Policy::ALL
-        .iter()
-        .zip(&policy_labels)
-        .map(|(policy, text)| (*text, send(TransferDialogMessage::SetPolicy(*policy))))
-        .collect();
-    let selected_policy = Policy::ALL
-        .iter()
-        .position(|policy| *policy == dialog.policy())
-        .unwrap_or_default();
-    content = content.push(
-        row![
-            container(
-                keys.next_policy
-                    .as_deref()
-                    .into_iter()
-                    .fold(
-                        column![kit::dim(lang.text(Msg::TransferPolicy), palette)],
-                        |stack, chord| stack.push(kit::key_cap(chord, palette)),
-                    )
-                    .spacing(spacing::XS)
-            )
-            .width(LABEL_WIDTH),
-            kit::segmented(&policy_options, selected_policy, true, palette),
-        ]
-        .spacing(spacing::L)
-        .align_y(alignment::Vertical::Center),
-    );
-    content = content.push(kit::dim(policy_note(dialog.policy(), lang), palette));
-
+    let start = if dialog.lacks_space() {
+        lang.text(Msg::TransferStartAnyway)
+    } else {
+        title(kind, lang)
+    };
+    let cancel = send(TransferDialogMessage::Cancel);
+    let confirm = Some(send(TransferDialogMessage::Confirm));
+    let cancel_label = lang.text(Msg::DialogCancel);
     Frame::new(
         title(kind, lang),
         content,
         CONFIRM_SIZE,
-        window,
+        on.window,
         lang,
         palette,
     )
     .subtitle(summary(dialog, lang))
     .footer_note(lang.text(Msg::TransferSwitchHint))
     .buttons(vec![
-        kit::button(
-            lang.text(Msg::DialogCancel),
-            Some(send(TransferDialogMessage::Cancel)),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::enter_button(
-            if matches!(dialog.refusal(), Some(Refusal::NoSpace { .. })) {
-                lang.text(Msg::TransferStartAnyway)
-            } else {
-                title(kind, lang)
-            },
-            Some(send(TransferDialogMessage::Confirm)),
-            Tone::Primary,
-            palette,
-        ),
+        kit::button(cancel_label, Some(cancel.clone()), Tone::Secondary, palette),
+        kit::enter_button(start, confirm, Tone::Primary, palette),
     ])
-    .on_close(send(TransferDialogMessage::Cancel))
+    .on_close(cancel)
     .into_element()
 }
 
@@ -445,13 +380,11 @@ pub struct Progress<'a> {
     pub target: &'a Path,
     pub done: usize,
     pub total: usize,
-    pub bytes_done: u64,
+    /// How many bytes are written in all, when that is known: from the scan of
+    /// the dialog, or from the one row there is.
     pub bytes_total: Option<u64>,
-    pub bytes_per_second: Option<u64>,
-    pub seconds_left: Option<u64>,
-    pub current: Option<&'a str>,
-    pub left_out: usize,
-    pub decisions: &'a Decisions,
+    pub meter: &'a Meter,
+    pub decisions: Option<&'a Decisions>,
 }
 
 /// The buttons of the progress mask as the numbers the dialog focus takes.
@@ -460,230 +393,207 @@ pub const ABORT_FOCUS: usize = 1;
 
 /// "25 seconds", "3 min", "1.5 h": the time left, in the unit that fits.
 fn time_text(seconds: u64, lang: Language) -> String {
-    let (message, count) = if seconds < 60 {
-        (Msg::TransferTimeSeconds, seconds.to_string())
+    if seconds < 60 {
+        lang.fill(Msg::TransferTimeSeconds, &[("count", &seconds)])
     } else if seconds < 3600 {
-        (Msg::TransferTimeMinutes, seconds.div_ceil(60).to_string())
+        let minutes = seconds.div_ceil(60);
+        lang.fill(Msg::TransferTimeMinutes, &[("count", &minutes)])
     } else {
-        (
-            Msg::TransferTimeHours,
-            format!("{:.1}", seconds as f64 / 3600.0),
-        )
-    };
-    fill_template(lang.text(message), &[("{count}", &count)])
-}
-
-/// The right end of the big line: the percentage and the estimate.
-fn percent_text(shown: &Progress<'_>, fraction: f32, lang: Language) -> String {
-    let percent = ((fraction * 100.0) as u32).min(100).to_string();
-    let (message, left) = match shown.seconds_left {
-        Some(seconds) if seconds < ALMOST_DONE_SECONDS => (Msg::TransferProgressAlmost, None),
-        Some(seconds) => (Msg::TransferProgressLeft, Some(time_text(seconds, lang))),
-        None => (Msg::TransferProgressPercent, None),
-    };
-    let mut values = vec![("{percent}", percent)];
-    if let Some(span) = left {
-        values.push(("{time}", span));
-    }
-    let pairs: Vec<(&str, &str)> = values.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    fill_template(lang.text(message), &pairs)
-}
-
-pub fn fraction_done(shown: &Progress<'_>) -> f32 {
-    match shown.bytes_total {
-        Some(total) => (shown.bytes_done as f64 / total as f64) as f32,
-        None if shown.total == 0 => 0.0,
-        None => shown.done as f32 / shown.total as f32,
+        let hours = format!("{:.1}", seconds as f64 / 3600.0);
+        lang.fill(Msg::TransferTimeHours, &[("count", &hours)])
     }
 }
 
-/// "1.12 GB of 1.84 GB · 61 % · about 25 seconds left", for the status bar.
-pub fn status_detail(shown: &Progress<'_>, lang: Language) -> Option<String> {
-    let total = shown.bytes_total?;
-    let bytes = fill_template(
-        lang.text(Msg::TransferProgressBytes),
-        &[
-            ("{done}", &format::size_shown(shown.bytes_done, lang)),
-            ("{total}", &format::size_shown(total, lang)),
-        ],
-    );
-    Some(format!(
-        "{bytes} · {}",
-        percent_text(shown, fraction_done(shown), lang)
-    ))
-}
+impl Progress<'_> {
+    pub fn fraction_done(&self) -> f32 {
+        match self.bytes_total {
+            Some(total) => (self.meter.bytes_done() as f64 / total as f64) as f32,
+            None if self.total == 0 => 0.0,
+            None => self.done as f32 / self.total as f32,
+        }
+    }
 
-/// "Decided so far: files overwritten: 2 · kept both: 1", empty before any answer.
-fn decided_text(decisions: &Decisions, lang: Language) -> Option<String> {
-    let parts: Vec<String> = [
-        (false, Outcome::Kept, Msg::TransferDecidedKeptFiles),
-        (true, Outcome::Kept, Msg::TransferDecidedKeptFolders),
-        (false, Outcome::Replaced, Msg::TransferDecidedReplacedFiles),
-        (true, Outcome::Replaced, Msg::TransferDecidedMergedFolders),
-        (false, Outcome::KeptBoth, Msg::TransferDecidedKeptBoth),
-    ]
-    .into_iter()
-    .filter_map(|(folder, outcome, message)| {
-        let count = decisions.count(folder, outcome);
-        (count > 0).then(|| fill_template(lang.text(message), &[("{count}", &count.to_string())]))
-    })
-    .collect();
-    (!parts.is_empty()).then(|| {
-        format!(
-            "{}: {}",
-            lang.text(Msg::TransferDecidedHead),
-            parts.join(" · ")
+    /// "1.12 GB of 1.84 GB", and "61 % · about 25 seconds left".
+    fn bytes_and_percent(&self, lang: Language) -> Option<(String, String)> {
+        let total = self.bytes_total?;
+        let done = self.meter.bytes_done();
+        let (shown_done, shown_total) = (
+            format::size_shown(done, lang),
+            format::size_shown(total, lang),
+        );
+        let bytes = lang.fill(
+            Msg::TransferProgressBytes,
+            &[("done", &shown_done), ("total", &shown_total)],
+        );
+        let percent = ((self.fraction_done() * 100.0) as u32).min(100);
+        let text = match self.meter.pace.seconds_left(total.saturating_sub(done)) {
+            None => lang.fill(Msg::TransferProgressPercent, &[("percent", &percent)]),
+            Some(seconds) if seconds < ALMOST_DONE_SECONDS => {
+                lang.fill(Msg::TransferProgressAlmost, &[("percent", &percent)])
+            }
+            Some(seconds) => lang.fill(
+                Msg::TransferProgressLeft,
+                &[("percent", &percent), ("time", &time_text(seconds, lang))],
+            ),
+        };
+        Some((bytes, text))
+    }
+
+    /// Both in one line, for the status bar.
+    pub fn status_detail(&self, lang: Language) -> Option<String> {
+        let (bytes, percent) = self.bytes_and_percent(lang)?;
+        Some(format!("{bytes} · {percent}"))
+    }
+
+    /// "3 of 12 files · 40 MB/s".
+    fn files_line(&self, lang: Language) -> String {
+        let (done, total) = (self.done, self.total);
+        if total == 0 {
+            return lang.text(Msg::TransferProgressCounting).to_owned();
+        }
+        let Some(speed) = self.meter.pace.bytes_per_second() else {
+            return lang.fill(
+                Msg::TransferProgressCount,
+                &[("done", &done), ("total", &total)],
+            );
+        };
+        lang.fill(
+            Msg::TransferProgressSpeed,
+            &[
+                ("done", &done),
+                ("total", &total),
+                ("speed", &format::size_shown(speed, lang)),
+            ],
         )
-    })
+    }
 }
 
-/// The names answered so far, each with what became of it.
-fn decision_list<'a>(
-    decisions: &Decisions,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, OpsMessage> {
-    let columns = [
-        FactsColumn::left(lang.text(Msg::ColumnName), 3),
-        FactsColumn::left("", 2),
-    ];
-    let rows = decisions
-        .rows
-        .iter()
-        .map(|decision| {
-            let outcome = match (decision.folder, decision.outcome) {
-                (false, Outcome::Kept) => Msg::TransferDecisionKept,
-                (true, Outcome::Kept) => Msg::TransferDecisionKeptFolder,
-                (false, Outcome::Replaced) => Msg::TransferDecisionReplaced,
-                (true, Outcome::Replaced) => Msg::TransferDecisionMerged,
-                (_, Outcome::KeptBoth) => Msg::TransferDecisionKeptBoth,
-            };
-            kit::FactsRow {
+/// The answers counted in the line "Decided so far", in its order, and whether
+/// they were about a folder.
+const DECIDED: [(OnConflict, bool); 5] = [
+    (OnConflict::Skip, false),
+    (OnConflict::Skip, true),
+    (OnConflict::Overwrite, false),
+    (OnConflict::Overwrite, true),
+    (OnConflict::KeepBoth, false),
+];
+
+/// How many there were of an answer, and what one of them is called in the list.
+const fn decided_texts(answer: OnConflict, folder: bool) -> (Msg, Msg) {
+    match (answer, folder) {
+        (OnConflict::Skip, false) => (Msg::TransferDecidedKeptFiles, Msg::TransferDecisionKept),
+        (OnConflict::Skip, true) => (
+            Msg::TransferDecidedKeptFolders,
+            Msg::TransferDecisionKeptFolder,
+        ),
+        (OnConflict::KeepBoth, _) => (Msg::TransferDecidedKeptBoth, Msg::TransferDecisionKeptBoth),
+        (_, false) => (
+            Msg::TransferDecidedReplacedFiles,
+            Msg::TransferDecisionReplaced,
+        ),
+        (_, true) => (
+            Msg::TransferDecidedMergedFolders,
+            Msg::TransferDecisionMerged,
+        ),
+    }
+}
+
+/// "Decided so far: files overwritten: 2 · kept both: 1", with the names under
+/// it when opened; nothing before any answer.
+fn decided<'a>(decisions: &Decisions, on: MaskCtx<'_>) -> Option<Element<'a, OpsMessage>> {
+    let counted = DECIDED.iter().filter_map(|(answer, folder)| {
+        let count = decisions.count(*folder, *answer);
+        let message = decided_texts(*answer, *folder).0;
+        (count > 0).then(|| on.lang.fill(message, &[("count", &count)]))
+    });
+    let parts: Vec<String> = counted.collect();
+    if parts.is_empty() {
+        return None;
+    }
+    let head = on.lang.text(Msg::TransferDecidedHead);
+    let mut lines = column![kit::disclosure_with_key(
+        &format!("{head}: {}", parts.join(" · ")),
+        on.keys.toggle_lists.as_deref(),
+        decisions.list_open,
+        OpsMessage::ToggleLists,
+        on.palette,
+    )]
+    .spacing(spacing::LINE_GAP);
+    if decisions.list_open {
+        let rows = decisions.rows.iter().map(|decision| {
+            let answer = decided_texts(decision.answer, decision.folder).1;
+            FactsRow {
                 cells: vec![
-                    kit::FactsCell::cut(decision.name.clone()),
-                    kit::FactsCell::plain(lang.text(outcome)),
+                    FactsCell::cut(decision.name.clone()),
+                    FactsCell::plain(on.lang.text(answer)),
                 ],
                 rule_below: false,
             }
-        })
-        .collect();
-    kit::facts_list(&columns, rows, None, LIST_HEIGHT, palette)
+        });
+        let columns = [
+            FactsColumn::left(on.lang.text(Msg::ColumnName), 3),
+            FactsColumn::left("", 2),
+        ];
+        let list = kit::facts_list(&columns, rows.collect(), None, LIST_HEIGHT, on.palette);
+        lines = lines.push(list);
+    }
+    Some(lines.into())
 }
 
 /// The mask over a running copy or move. Closing it leaves the job running.
-pub fn progress<'a>(
-    shown: &Progress<'a>,
-    focus: usize,
-    window: Size,
-    keys: &TransferKeys,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, OpsMessage> {
-    let line_chars = frame::content_chars(SIZE, window, 0.0);
-    let target = format::ellipsize_middle(
-        &shown.target.display().to_string(),
-        line_chars.saturating_sub(24),
-    );
-    let fraction = fraction_done(shown);
-    let files = if shown.total == 0 {
-        lang.text(Msg::TransferProgressCounting).to_owned()
-    } else {
-        fill_template(
-            lang.text(Msg::TransferProgressCount),
-            &[
-                ("{done}", &shown.done.to_string()),
-                ("{total}", &shown.total.to_string()),
-            ],
-        )
-    };
-    let files_line = match shown.bytes_per_second.filter(|_| shown.total > 0) {
-        Some(speed) => fill_template(
-            lang.text(Msg::TransferProgressSpeed),
-            &[
-                ("{done}", &shown.done.to_string()),
-                ("{total}", &shown.total.to_string()),
-                ("{speed}", &format::size_shown(speed, lang)),
-            ],
-        ),
-        None => files,
-    };
-    let mut content = Column::new().spacing(spacing::LINE_GAP);
-    if let Some(total) = shown.bytes_total {
-        let big = fill_template(
-            lang.text(Msg::TransferProgressBytes),
-            &[
-                ("{done}", &format::size_shown(shown.bytes_done, lang)),
-                ("{total}", &format::size_shown(total, lang)),
-            ],
-        );
-        content = content.push(row![
-            kit::file_name(big, palette),
-            container(kit::dim(percent_text(shown, fraction, lang), palette))
-                .width(Length::Fill)
-                .align_x(alignment::Horizontal::Right),
-        ]);
-    }
-    content = content
-        .push(kit::progress_bar(fraction, palette))
-        .push(kit::dim(files_line, palette));
-    if let Some(name) = shown.current {
-        content = content.push(kit::dim_line(
-            format!(
-                "{}: {}",
-                lang.text(Msg::TransferProgressNow),
-                format::ellipsize_middle(name, line_chars.saturating_sub(12))
-            ),
-            palette,
-        ));
-    }
-    if let Some(decided) = decided_text(shown.decisions, lang) {
-        content = content.push(kit::disclosure_with_key(
-            &decided,
-            keys.toggle_lists.as_deref(),
-            shown.decisions.list_open,
-            OpsMessage::ToggleDecisionList,
-            palette,
-        ));
-        if shown.decisions.list_open {
-            content = content.push(decision_list(shown.decisions, lang, palette));
-        }
-    }
-    if shown.left_out > 0 {
-        content = content.push(kit::dim_line(
-            fill_template(
-                lang.text(Msg::TransferLeftOut),
-                &[("{count}", &shown.left_out.to_string())],
-            ),
-            palette,
-        ));
-    }
+pub fn progress<'a>(shown: &Progress<'_>, on: MaskCtx<'_>) -> Element<'a, OpsMessage> {
+    let (lang, palette) = (on.lang, on.palette);
+    let line_chars = frame::content_chars(SIZE, on.window, 0.0);
+    let bytes_line = shown.bytes_and_percent(lang).map(|(bytes, percent)| {
+        let right = container(kit::dim(percent, palette))
+            .width(Length::Fill)
+            .align_x(alignment::Horizontal::Right);
+        row![kit::file_name(bytes, palette), right]
+    });
+    let tick = &shown.meter.tick;
+    let current = tick.current.as_ref().map(|(full, _)| {
+        let now = lang.text(Msg::TransferProgressNow);
+        let name = format::ellipsize_middle(full, line_chars.saturating_sub(12));
+        kit::dim_line(format!("{now}: {name}"), palette)
+    });
+    let left_out = (tick.left_out > 0).then(|| {
+        let line = lang.fill(Msg::TransferLeftOut, &[("count", &tick.left_out)]);
+        kit::dim_line(line, palette)
+    });
+    let content = Column::new()
+        .push(bytes_line)
+        .push(kit::progress_bar(shown.fraction_done(), palette))
+        .push(kit::dim(shown.files_line(lang), palette))
+        .push(current)
+        .push(shown.decisions.and_then(|decisions| decided(decisions, on)))
+        .push(left_out)
+        .spacing(spacing::LINE_GAP);
 
-    let choice = |label: &str, message: OpsMessage, own_focus: usize| {
-        let tone = Tone::filled_if(focus == own_focus);
-        if focus == own_focus {
-            kit::enter_button(label, Some(message), tone, palette)
+    let choice = |label, message, own_focus| {
+        let tone = Tone::filled_if(on.focus == own_focus);
+        if on.focus == own_focus {
+            kit::enter_button(lang.text(label), Some(message), tone, palette)
         } else {
-            kit::button(label, Some(message), tone, palette)
+            kit::button(lang.text(label), Some(message), tone, palette)
         }
     };
-    Frame::new(lang.text(shown.title), content, SIZE, window, lang, palette)
-        .subtitle(fill_template(
-            lang.text(Msg::TransferProgressTo),
-            &[("{target}", &target)],
-        ))
-        .under_line(lang.text(shown.abort_hint))
-        .buttons(vec![
-            choice(
-                lang.text(Msg::TransferBackground),
-                send(TransferDialogMessage::Background),
-                BACKGROUND_FOCUS,
-            ),
-            choice(
-                lang.text(Msg::TransferAbort),
-                OpsMessage::AbortJob,
-                ABORT_FOCUS,
-            ),
-        ])
-        .on_close(send(TransferDialogMessage::Background))
-        .into_element()
+    let hide = OpsMessage::ShowProgress(false);
+    let path = shown.target.display().to_string();
+    let target = format::ellipsize_middle(&path, line_chars.saturating_sub(24));
+    Frame::new(
+        lang.text(shown.title),
+        content,
+        SIZE,
+        on.window,
+        lang,
+        palette,
+    )
+    .subtitle(lang.fill(Msg::TransferProgressTo, &[("target", &target)]))
+    .under_line(lang.text(shown.abort_hint))
+    .buttons(vec![
+        choice(Msg::TransferBackground, hide.clone(), BACKGROUND_FOCUS),
+        choice(Msg::TransferAbort, OpsMessage::AbortJob, ABORT_FOCUS),
+    ])
+    .on_close(hide)
+    .into_element()
 }

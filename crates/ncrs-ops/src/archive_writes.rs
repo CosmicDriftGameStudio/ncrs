@@ -2,7 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::state::{ArchiveWriteKind, Ops, Transfer};
+use crate::state::{ArchiveWriteKind, Ops};
+use crate::transfer::Transfer;
 use crate::waiting::Waiting;
 
 impl Ops {
@@ -14,9 +15,8 @@ impl Ops {
                 writes.push(write.archive.clone());
             }
         }
-        let asked = self.pending_conflict.as_ref().map(|held| &held.transfer);
-        for transfer in self.transfer.iter().chain(asked) {
-            writes.extend(running_landings(transfer));
+        if let Some(running) = &self.transfer {
+            add_landings(running, &mut writes);
         }
         for job in self.starting.iter().chain(&self.waiting) {
             match job {
@@ -25,21 +25,7 @@ impl Ops {
                     archive: Some(target),
                     ..
                 } => writes.push(target.clone()),
-                Waiting::Transfer(item) => {
-                    // A transfer that has not started yet gets its numbered names only at its
-                    // start, from the same function; a sync (own `targets`) keeps its own names.
-                    let numbered = item
-                        .targets
-                        .is_empty()
-                        .then(|| ncrs_fs::flat_names::flat_names(&item.sources));
-                    writes.extend(landing_paths(&item.sources, |index| {
-                        let folder = item.targets.get(index).unwrap_or(&item.target);
-                        let name = numbered
-                            .as_ref()
-                            .and_then(|names| names.get(index).cloned().flatten());
-                        (folder.clone(), name)
-                    }));
-                }
+                Waiting::Transfer(waiting) => add_landings(waiting, &mut writes),
                 Waiting::Delete { archive: None, .. } | Waiting::Extract { .. } => {}
             }
         }
@@ -47,29 +33,8 @@ impl Ops {
     }
 }
 
-fn running_landings(transfer: &Transfer) -> Vec<PathBuf> {
-    landing_paths(&transfer.sources, |index| {
-        (
-            transfer.target_of(index).to_path_buf(),
-            transfer.name_in_target(index),
-        )
-    })
-}
-
-/// Where a copy of `sources` lands. `landing` gives the folder and the own name of a source.
-fn landing_paths(
-    sources: &[PathBuf],
-    landing: impl Fn(usize) -> (PathBuf, Option<std::ffi::OsString>),
-) -> Vec<PathBuf> {
-    sources
-        .iter()
-        .enumerate()
-        .map(|(index, source)| {
-            let (folder, renamed) = landing(index);
-            let name = renamed.or_else(|| source.file_name().map(std::ffi::OsString::from));
-            name.map_or(folder.clone(), |own_name| folder.join(own_name))
-        })
-        .collect()
+fn add_landings(job: &Transfer, writes: &mut Vec<PathBuf>) {
+    writes.extend((0..job.sources.len()).map(|row| job.landing(row)));
 }
 
 /// `writes` as they are given and with links resolved, for `is_written_by`. Reads the disk
@@ -103,15 +68,13 @@ fn resolved(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use ncrs_core::{PanelSide, TransferKind};
+    use ncrs_fs::transfer::OnConflict;
 
     use super::*;
     use crate::archive_flow::start_extract_here;
     use crate::source_identity::QueuedIdentities;
     use crate::state::ArchiveWrite;
     use crate::test_support::with_ctx;
-    use crate::transfer::Policy;
-    use crate::transfer_flow::TransferFacts;
-    use crate::waiting::QueuedTransfer;
 
     fn written(ops: &Ops, archive: &Path) -> bool {
         is_written_by(&with_real_paths(ops.paths_being_written()), archive)
@@ -119,16 +82,12 @@ mod tests {
 
     fn waiting_copy(sources: &[&str], target: PathBuf) -> Ops {
         let mut ops = Ops::default();
-        ops.waiting.push_back(Waiting::Transfer(QueuedTransfer {
-            kind: TransferKind::Copy,
-            sources: sources.iter().map(PathBuf::from).collect(),
-            target,
-            policy: Policy::Overwrite,
-            targets: Vec::new(),
-            facts: TransferFacts::default(),
-            source_side: PanelSide::Left,
-            staging: None,
-        }));
+        let paths = sources.iter().map(PathBuf::from).collect();
+        let copy = Transfer {
+            on_conflict: OnConflict::Overwrite,
+            ..Transfer::new(TransferKind::Copy, paths, target)
+        };
+        ops.waiting.push_back(Waiting::Transfer(copy));
         ops
     }
 
@@ -236,7 +195,7 @@ mod tests {
             (PathBuf::from("/src/b.txt"), folder.path().join("other")),
         ];
         drop(with_ctx(false, |ctx| {
-            start_rows_transfer(&mut ops, rows, Policy::Overwrite, ctx)
+            start_rows_transfer(&mut ops, rows, ctx)
         }));
         assert_eq!(ops.waiting.len(), 1);
         let identities = queued_unpack(&mut ops, real.join("a.zip"));
