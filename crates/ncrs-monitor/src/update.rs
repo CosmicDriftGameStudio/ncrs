@@ -255,10 +255,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::OpenDrive(folder) => open_drive(state, folder),
         M::AskWhyDiskFull | M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
-        M::Page(key) => match page_message(state, key, ctx) {
-            Some(meant) => update(state, meant, ctx),
-            None => none(),
-        },
+        M::Page(key) => page_key_pressed(state, key, ctx),
         M::Split(moved) => {
             let layout = Layout::new(ctx.window_size, ctx.panes);
             let resized = state.split.update(moved, |split| layout.pane(split));
@@ -485,8 +482,7 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
         refresh(state, ctx, Why::Looked);
         (release_focus(), None)
     } else if state.looking.at.take().is_some() {
-        refresh(state, ctx, Why::Looked);
-        none()
+        looked(state, ctx)
     } else {
         close(state)
     }
@@ -494,6 +490,22 @@ fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
 
 /// How far Shift+arrow goes back, in single steps.
 const LONG_STEP: isize = 10;
+
+/// Tab moves the keys on; the filter field has to let go of them too.
+fn page_key_pressed(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    let leaves_filter =
+        state.key_mode() == KeyMode::Field && matches!(key, PageKey::NextStop { .. });
+    let (task, action) = match page_message(state, key, ctx) {
+        Some(meant) => update(state, meant, ctx),
+        None => none(),
+    };
+    let released = if leaves_filter {
+        release_focus()
+    } else {
+        Task::none()
+    };
+    (Task::batch([task, released]), action)
+}
 
 /// What a key of the shared pages means here: a dialog and the menu first, then the handles,
 /// then the drive list, else the list of programs.

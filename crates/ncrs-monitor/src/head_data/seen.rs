@@ -112,7 +112,7 @@ impl Sheet<'_> {
                 let disk = self.lang.text(Msg::MonitorDisk).to_owned();
                 self.drive_use(at, disk, total)
             }),
-            memory_short: self.memory_short_at(at),
+            memory_short: sample.pressure_raised,
         }
     }
 

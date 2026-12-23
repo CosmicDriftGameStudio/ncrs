@@ -610,17 +610,14 @@ mod tests {
                 | Msg::SettingsSystemUnitBits
                 // The loanword, the same in both languages.
                 | Msg::SettingsSystemStyleSymbol
-                // Abbreviations and loanwords on the Monitor page: CPU, Swap, Rx/s,
-                // Tx/s and the column heads CPU%, MEM%, RES, PID, S.
+                // Abbreviations and loanwords on the Monitor page: CPU, Swap and the column
+                // heads CPU%, MEM%, RES, PID.
                 | Msg::MonitorMeterCpu
                 | Msg::MonitorMeterSwap
-                | Msg::MonitorNetworkReceived
-                | Msg::MonitorNetworkSent
                 | Msg::MonitorColCpu
                 | Msg::MonitorColMem
                 | Msg::MonitorColRes
                 | Msg::MonitorColPid
-                | Msg::MonitorColStatus
                 // Placeholders and the word PID.
                 | Msg::MonitorKillSubject
                 // "Filter" is the same word in both languages, then a key name.

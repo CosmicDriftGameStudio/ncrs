@@ -256,6 +256,7 @@ fn the_detail_names_the_script_or_class() {
             "GradleDaemon",
         ),
         ("python3", "python3 -m http.server", "http.server"),
+        ("java", "java -p mods -m app/Main", "app/Main"),
     ] {
         let programs = grouped(&[row(10, 1, &format!("/opt/{name}"), command)]);
         assert_eq!(
@@ -438,6 +439,23 @@ fn only_the_windows_folder_of_this_computer_is_the_systems() {
     assert!(!inside(
         "D:\\Windows\\System32\\spool\\drivers\\color\\svchost.exe"
     ));
+    for open in [
+        "System32\\spool\\PRINTERS",
+        "System32\\spool\\SERVERS",
+        "System32\\Tasks",
+        "System32\\Microsoft\\Crypto\\RSA\\MachineKeys",
+        "System32\\com\\dmp",
+        "System32\\FxsTmp",
+        "Registration\\CRMLog",
+        "SysWOW64\\Tasks",
+        "SysWOW64\\com\\dmp",
+        "SysWOW64\\FxsTmp",
+    ] {
+        assert!(
+            !inside(&format!("D:\\Windows\\{open}\\svchost.exe")),
+            "{open}"
+        );
+    }
     assert!(!inside("C:\\Windows\\System32\\svchost.exe"));
     assert!(!inside("C:\\Program Files\\Windows Defender\\MsMpEng.exe"));
     assert!(!inside("D:\\Windowsold\\svchost.exe"));
@@ -467,6 +485,30 @@ fn a_wrapper_gives_its_name_to_what_it_runs() {
 
     tasks.truncate(4);
     named(&grouped(&tasks), "lockf");
+}
+
+#[test]
+fn a_wrapper_with_several_children_takes_the_name_of_the_first_started() {
+    let mut tasks = terminal_with_shell();
+    tasks.push(row(20, 12, "/usr/bin/xargs", "xargs -P 2"));
+    tasks.push(row(21, 20, "/opt/first", "first"));
+    tasks.push(row(22, 20, "/opt/second", "second"));
+    for _ in 0..2 {
+        let programs = grouped(&tasks);
+        assert!(programs
+            .iter()
+            .any(|program| program.facts.name == "first" && program.usage.processes == 2));
+        tasks.reverse();
+    }
+}
+
+#[test]
+fn what_node_only_prints_is_no_script() {
+    for command in ["node -p process.version", "bun -p 1+1"] {
+        let name = command.split(' ').next().expect("a name");
+        let programs = grouped(&[row(10, 1, &format!("/opt/{name}"), command)]);
+        assert_eq!(programs[0].facts.detail, None, "{command}");
+    }
 }
 
 #[test]

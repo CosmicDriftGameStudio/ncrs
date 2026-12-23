@@ -53,7 +53,8 @@ pub struct Totals {
     pub growth: Growth,
     /// The time of the reading the growth counts from, where that is later than the window.
     pub growth_since: Option<u64>,
-    /// Different start times within the window.
+    /// How often the program was running within the window: a change of the leading process
+    /// alone is no new run.
     pub runs: u32,
 }
 
@@ -212,7 +213,7 @@ struct Sum<'a> {
     last_memory: u64,
     last_round: u64,
     earliest_start: Option<u64>,
-    starts: HashSet<u64>,
+    runs: u32,
 }
 
 impl ProgramHistory {
@@ -405,8 +406,9 @@ impl ProgramHistory {
                     last_memory: usage.memory,
                     last_round: round.at,
                     earliest_start: None,
-                    starts: HashSet::new(),
+                    runs: 1,
                 });
+                let new_leader = sum.facts.start_time != facts.start_time;
                 sum.facts = facts;
                 // Started after it was last seen: growth counts for the run that is on.
                 if facts.known_since > sum.last_round {
@@ -414,6 +416,7 @@ impl ProgramHistory {
                     sum.first_memory = usage.memory;
                     sum.settled = None;
                     sum.earliest_start = None;
+                    sum.runs = sum.runs.saturating_add(u32::from(new_leader));
                 }
                 sum.cpu_seconds += f64::from(usage.cpu) * covered as f64;
                 sum.read = sum.read.saturating_add(usage.read.saturating_mul(covered));
@@ -434,7 +437,6 @@ impl ProgramHistory {
                 {
                     sum.settled = Some((round.at, usage.memory));
                 }
-                sum.starts.insert(facts.start_time);
             }
         }
         let recorded_from = self.rounds.front().map_or(u64::MAX, |round| {
@@ -473,7 +475,7 @@ impl ProgramHistory {
                     .then_some(sum.last_memory),
                     growth,
                     growth_since,
-                    runs: u32::try_from(sum.starts.len()).unwrap_or(u32::MAX),
+                    runs: sum.runs,
                 };
                 (sum.facts, totals)
             })
@@ -653,11 +655,19 @@ mod tests {
     }
 
     #[test]
-    fn every_start_time_is_a_run() {
+    fn a_program_started_again_is_another_run() {
         let mut history = ProgramHistory::default();
         history.push(1_010, 10, vec![(facts("a", 1, 1_001), usage(1.0, 1024, 0))]);
         history.push(1_020, 10, vec![(facts("a", 2, 1_011), usage(1.0, 1024, 0))]);
         assert_eq!(of(&history.totals(DAY), "a").runs, 2);
+    }
+
+    #[test]
+    fn a_new_leading_process_is_no_new_run() {
+        let mut history = ProgramHistory::default();
+        history.push(1_010, 10, vec![(facts("a", 1, 1_001), usage(1.0, 1024, 0))]);
+        history.push(1_020, 10, vec![(facts("a", 2, 1_005), usage(1.0, 1024, 0))]);
+        assert_eq!(of(&history.totals(DAY), "a").runs, 1);
     }
 
     #[test]
@@ -728,8 +738,6 @@ mod tests {
         assert!(bytes <= 10_000_000, "{bytes} bytes");
     }
 
-    /// Every process of a busy computer with a trail, the page open for more
-    /// than an hour. Kept only while the page is open, on top of the day.
     #[test]
     fn a_new_folder_does_not_store_the_command_line_again() {
         let mut history = ProgramHistory::default();

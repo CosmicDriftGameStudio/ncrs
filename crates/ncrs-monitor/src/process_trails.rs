@@ -200,6 +200,8 @@ impl Point {
 mod tests {
     use super::*;
 
+    /// Every process of a busy computer with a trail, the page open for more
+    /// than an hour. Kept only while the page is open, on top of the day.
     #[test]
     fn the_trails_of_every_process_take_at_most_ten_megabytes() {
         let tasks: Vec<TaskRow> = (0..1_350)

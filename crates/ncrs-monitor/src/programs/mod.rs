@@ -336,6 +336,16 @@ fn is_in_system_folder(path: &Path, system_root: &str) -> bool {
             "tasks/",
             "tracing/",
             "system32/spool/drivers/color/",
+            "system32/spool/printers/",
+            "system32/spool/servers/",
+            "system32/tasks/",
+            "system32/microsoft/crypto/rsa/machinekeys/",
+            "system32/com/dmp/",
+            "system32/fxstmp/",
+            "registration/crmlog/",
+            "syswow64/tasks/",
+            "syswow64/com/dmp/",
+            "syswow64/fxstmp/",
         ]
         .iter()
         .any(|open| below.starts_with(open));
@@ -571,7 +581,10 @@ fn script_of(runtime: &str, arguments: &[&str]) -> Option<String> {
         if argument == "-m" {
             return showable(arguments.get(at)?);
         }
-        if matches!(argument, "-c" | "-e" | "--eval" | "--print") {
+        let is_java = runtime.eq_ignore_ascii_case("java");
+        // `-p` is `--print` to node and bun, and `--module-path` to java.
+        let prints = argument == "-p" && !is_java;
+        if prints || matches!(argument, "-c" | "-e" | "--eval" | "--print") {
             return None;
         }
         if argument.starts_with('-') {
@@ -588,7 +601,8 @@ fn script_of(runtime: &str, arguments: &[&str]) -> Option<String> {
                     | "--module-path"
                     | "--add-opens"
                     | "--add-exports"
-            ) || (is_secret(argument) && !argument.contains('='));
+            ) || (is_java && argument == "-p")
+                || (is_secret(argument) && !argument.contains('='));
             if takes_value {
                 at += 1;
             }
@@ -697,7 +711,16 @@ fn stand_ins(processes: &[Process<'_>], by_pid: &HashMap<u32, usize>) -> Vec<usi
             continue;
         }
         if let Some(&above) = process.task.parent.and_then(|pid| by_pid.get(&pid)) {
-            started.entry(above).or_insert(position);
+            // `tasks` comes in no order, so the first one started is picked by its start.
+            let started_at = |one: usize| {
+                processes
+                    .get(one)
+                    .map(|child| (child.task.start_time, child.task.pid))
+            };
+            let first = started.entry(above).or_insert(position);
+            if started_at(position) < started_at(*first) {
+                *first = position;
+            }
         }
     }
     (0..processes.len())

@@ -640,13 +640,6 @@ impl Sheet<'_> {
             .collect()
     }
 
-    fn memory_short_at(&self, at: u64) -> bool {
-        self.recording
-            .history
-            .at(at)
-            .is_some_and(|sample| sample.pressure_raised)
-    }
-
     /// The mean of the last seconds up to `at`, when it is high.
     fn busy_disk(&self, at: u64) -> Option<(u64, u64)> {
         let window = Window {

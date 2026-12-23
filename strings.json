@@ -11881,18 +11881,6 @@
       "de": "Netzwerk"
     },
     {
-      "key": "monitor.network_received",
-      "context": "Column title in the network block of the Monitor page: data received per second.",
-      "en": "Rx/s",
-      "de": "Rx/s"
-    },
-    {
-      "key": "monitor.network_sent",
-      "context": "Column title in the network block of the Monitor page: data sent per second.",
-      "en": "Tx/s",
-      "de": "Tx/s"
-    },
-    {
       "key": "monitor.drives",
       "context": "Heading of the drives block on the Monitor page, which lists mounted volumes.",
       "en": "Drives",
@@ -11939,12 +11927,6 @@
       "context": "Column title of the task list on the Monitor page: the owner of the task.",
       "en": "User",
       "de": "Benutzer"
-    },
-    {
-      "key": "monitor.col_status",
-      "context": "Column title of the task list on the Monitor page: one letter for running or sleeping.",
-      "en": "S",
-      "de": "S"
     },
     {
       "key": "monitor.kill_subject",
@@ -23509,10 +23491,10 @@
       "de": "auf/zu"
     },
     {
-      "key": "monitor.command_fold",
+      "key": "monitor.command.fold",
       "context": "Entry of the command list: opens or closes the processes of the chosen program in the tree view",
-      "en": "Tree: open or close the processes of a program",
-      "de": "Baum: Prozesse eines Programms auf- oder zuklappen"
+      "en": "Monitor: Open or close a program in the tree",
+      "de": "Monitor: Programm im Baum auf- oder zuklappen"
     },
     {
       "key": "monitor.no_programs_in_store",

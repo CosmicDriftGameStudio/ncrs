@@ -7,12 +7,14 @@ use iced::keyboard::{key::Named, Key, Modifiers};
 use iced::{Point, Size};
 use ncrs_config::system_monitor::{StatusStyle, StatusValue, SystemSettings, Visibility};
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
 use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 
 #[path = "tests_pictures.rs"]
 mod pictures;
 
 use crate::history::Sample;
+use crate::state::CursorBy;
 #[cfg(not(feature = "sandbox"))]
 use crate::state::Failure;
 use crate::state::MenuEntry;
@@ -313,6 +315,36 @@ fn arrows_go_back_in_time_and_shift_takes_the_long_step() {
     press(&mut state, Named::ArrowLeft, Modifiers::SHIFT);
     assert!(one.is_some());
     assert!(looked_at(&state) < one);
+}
+
+#[test]
+fn tab_out_of_the_filter_takes_the_keys_from_the_field() {
+    for back in [false, true] {
+        let mut state = page();
+        send(&mut state, MonitorMessage::FocusFilter);
+        let key = MonitorMessage::Page(PageKey::NextStop { back });
+        let (task, _) = update(&mut state, key, &ctx());
+        assert_eq!(task.units(), 1);
+        assert!(state.key_mode() == KeyMode::List);
+    }
+}
+
+#[test]
+fn escape_and_back_to_now_choose_the_same_program() {
+    let chosen = |message: MonitorMessage| {
+        let mut state = page();
+        send(&mut state, MonitorMessage::LookBack(-10));
+        let other = key_of(&state, "claude");
+        send(&mut state, MonitorMessage::SelectRow(other));
+        // As the sentence of the past would have placed it, not the user.
+        state.cursor_by = CursorBy::Verdict;
+        send(&mut state, message);
+        (state.looking().at, state.cursor_index)
+    };
+    assert_eq!(
+        chosen(MonitorMessage::Escape),
+        chosen(MonitorMessage::LookNow)
+    );
 }
 
 #[test]

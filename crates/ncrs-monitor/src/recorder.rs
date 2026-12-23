@@ -11,7 +11,7 @@ use crate::copying::ROUNDS;
 use crate::drives::{disk_rate, DriveDepth, DriveMeasurer, DriveProbe};
 use crate::history::{History, Sample};
 use crate::process_trails::ProcessTrails;
-use crate::program_history::ProgramHistory;
+use crate::program_history::{ProgramHistory, ROUND_SECONDS};
 use crate::programs::{group_programs, Program, ProgramFacts, ProgramKey, ProgramUse};
 use crate::sampler::{Basics, Sampler};
 use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskRow};
@@ -21,14 +21,12 @@ const BACKGROUND_STEP: Duration = Duration::from_secs(2);
 const BACKGROUND_TASKS_EVERY: Duration = Duration::from_secs(10);
 const BACKGROUND_SENSORS_EVERY: Duration = Duration::from_secs(60);
 const OPEN_SLOW_EVERY: Duration = Duration::from_secs(10);
-const PROGRAMS_EVERY: Duration = Duration::from_secs(10);
+const PROGRAMS_EVERY: Duration = Duration::from_secs(ROUND_SECONDS);
 /// A wake-up this much early still counts.
 const EARLY: Duration = Duration::from_millis(500);
 /// CPU use needs two readings, at least 200 ms apart.
 const SECOND_MEASUREMENT_AFTER: Duration = Duration::from_millis(300);
 const DRIVE_RATE_HOLDS: Duration = Duration::from_secs(10);
-const ROUND_SECONDS: u64 = 10;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pace {
     Off,
@@ -115,10 +113,7 @@ impl Recorder {
 
     /// Measurements taken so far.
     pub fn round(&self) -> u64 {
-        self.shared()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .round
+        lock(&self.shared).round
     }
 
     pub fn shared(&self) -> Arc<Mutex<Recording>> {
