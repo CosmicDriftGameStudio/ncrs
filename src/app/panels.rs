@@ -125,9 +125,10 @@ impl App {
     }
 
     /// Puts the path or name of the target on the clipboard and says so in the
-    /// status bar. Nothing happens under an overlay or with nothing to copy.
+    /// status bar. Nothing happens under an overlay, while the trash hides the panel or
+    /// with nothing to copy.
     pub(in crate::app) fn copy_to_clipboard(&mut self, kind: ClipboardKind) -> Task<Message> {
-        if self.overlay_is_open() {
+        if self.overlay_is_open() || self.trash_has_keys() {
             return Task::none();
         }
         let from_results = self

@@ -223,9 +223,7 @@ impl App {
             return Task::none();
         }
         if leaves_bar_fields(&message) {
-            self.panels.set_path_field(None);
-            self.panels.end_rename();
-            self.command_line.leave();
+            self.leave_bar_fields();
         }
         if let Message::SaveSessionState(generation) = message {
             return match self.due_session_state(generation) {
@@ -259,8 +257,11 @@ impl App {
             },
         ]);
         // A dialog that opens while a line is being typed gets the keys, not the field.
-        if self.command_line.is_focused() && self.command_line_is_blocked() {
-            self.command_line.leave();
+        let is_typing = self.command_line.is_focused()
+            || self.panels.path_field.is_some()
+            || self.panels.renaming_side().is_some();
+        if is_typing && self.command_line_is_blocked() {
+            self.leave_bar_fields();
             self.publish_key_state();
             return Task::batch([task, release_focus()]);
         }
@@ -270,6 +271,12 @@ impl App {
             return Task::batch([task, release_focus()]);
         }
         task
+    }
+
+    fn leave_bar_fields(&mut self) {
+        self.panels.set_path_field(None);
+        self.panels.end_rename();
+        self.command_line.leave();
     }
 
     /// Toggling a page that is open but behind the other tab shows it.
