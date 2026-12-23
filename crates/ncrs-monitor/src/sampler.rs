@@ -224,7 +224,7 @@ impl Sampler {
         let figures = ncrs_os_probe::process_figures();
         // A process can change its folder at any time and, off macOS, its program unnoticed.
         self.looks = self.looks.wrapping_add(1);
-        let thorough = self.looks % THOROUGH_EVERY == 0;
+        let thorough = self.looks.is_multiple_of(THOROUGH_EVERY);
         let changed = figures
             .as_ref()
             .filter(|_| !thorough)
@@ -273,15 +273,15 @@ impl Sampler {
                     .map(|part| part.to_string_lossy())
                     .collect::<Vec<_>>()
                     .join(" ");
-                let figures = figures
+                let used_so_far = figures
                     .as_ref()
                     .and_then(|all| all.get(&process.pid().as_u32()))
                     .copied()
                     .unwrap_or_else(|| told_figures(process));
                 let now = Counters {
-                    cpu_millis: figures.cpu_millis,
-                    read: figures.read,
-                    written: figures.written,
+                    cpu_millis: used_so_far.cpu_millis,
+                    read: used_so_far.read,
+                    written: used_so_far.written,
                 };
                 let key = (process.pid().as_u32(), process.start_time());
                 counters.insert(key, now);
@@ -311,7 +311,7 @@ impl Sampler {
                     cpu: used.map(|since| {
                         (since.cpu_millis as f64 * 100.0 / elapsed.as_millis().max(1) as f64) as f32
                     }),
-                    resident: figures.resident,
+                    resident: used_so_far.resident,
                     cpu_seconds: now.cpu_millis.div_euclid(1000),
                     status: task_status(process.status()),
                     command: if command.is_empty() {
@@ -320,7 +320,9 @@ impl Sampler {
                         command
                     },
                     program: process.exe().map(std::path::Path::to_path_buf),
-                    parent: figures.parent.or_else(|| process.parent().map(Pid::as_u32)),
+                    parent: used_so_far
+                        .parent
+                        .or_else(|| process.parent().map(Pid::as_u32)),
                     folder: process.cwd().map(std::path::Path::to_path_buf),
                     read_per_second: used.and_then(|since| rate_per_second(since.read, elapsed)),
                     written_per_second: used

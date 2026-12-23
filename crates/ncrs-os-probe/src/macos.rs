@@ -142,23 +142,23 @@ fn disk_use(pid: c_int) -> Option<(u64, u64)> {
         return None;
     }
     // SAFETY: plain integers, zeroed before and filled by the successful call.
-    let usage = unsafe { usage.assume_init() };
-    Some((usage.ri_diskio_bytesread, usage.ri_diskio_byteswritten))
+    let filled = unsafe { usage.assume_init() };
+    Some((filled.ri_diskio_bytesread, filled.ri_diskio_byteswritten))
 }
 
 /// CPU times are counted in ticks of the machine: 125/3 ns each on Apple silicon.
 fn millis(ticks: u64) -> u64 {
     static NANOS_PER_TICK: OnceLock<(u32, u32)> = OnceLock::new();
     let &(numer, denom) = NANOS_PER_TICK.get_or_init(timebase);
-    let nanos = u128::from(ticks) * u128::from(numer) / u128::from(denom.max(1));
-    u64::try_from(nanos / 1_000_000).unwrap_or(u64::MAX)
+    let nanos = (u128::from(ticks) * u128::from(numer)).div_euclid(u128::from(denom.max(1)));
+    u64::try_from(nanos.div_euclid(1_000_000)).unwrap_or(u64::MAX)
 }
 
 #[allow(unsafe_code, deprecated)]
 fn timebase() -> (u32, u32) {
     let mut info = libc::mach_timebase_info { numer: 1, denom: 1 };
     // SAFETY: `info` is a writable struct of the asked kind that outlives the call.
-    unsafe { libc::mach_timebase_info(&raw mut info) };
+    let _status = unsafe { libc::mach_timebase_info(&raw mut info) };
     (info.numer, info.denom)
 }
 
@@ -203,13 +203,19 @@ fn short_info(pid: c_int, arg: u64) -> Option<ShortInfo> {
 }
 
 fn number_at(buffer: &[u8], at: usize) -> Option<u32> {
-    let raw = buffer.get(at..at + size_of::<u32>())?;
-    Some(u32::from_ne_bytes(raw.try_into().ok()?))
+    let number = lowest_first(buffer.get(at..at + size_of::<u32>())?);
+    u32::try_from(number).ok()
 }
 
 fn wide_at(buffer: &[u8], at: usize) -> Option<u64> {
-    let raw = buffer.get(at..at + size_of::<u64>())?;
-    Some(u64::from_ne_bytes(raw.try_into().ok()?))
+    Some(lowest_first(buffer.get(at..at + size_of::<u64>())?))
+}
+
+/// Every Mac stores the lowest byte first.
+fn lowest_first(raw: &[u8]) -> u64 {
+    raw.iter()
+        .rev()
+        .fold(0, |number, &byte| (number << 8) | u64::from(byte))
 }
 
 fn all_pids() -> Vec<c_int> {

@@ -421,7 +421,6 @@ fn snapshot(busy: bool) -> Snapshot {
             read: disk_rate(busy).0,
             written: disk_rate(busy).1,
         }),
-        ..Snapshot::default()
     }
 }
 
