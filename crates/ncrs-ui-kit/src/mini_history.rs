@@ -84,7 +84,6 @@ impl MiniData {
                 &rects,
                 &graph::ramp(&self.palette, false),
                 (room.height, 0.0),
-                1.0,
             ),
         }
     }

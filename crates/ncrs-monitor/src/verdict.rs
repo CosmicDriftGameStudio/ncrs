@@ -167,7 +167,9 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
                     lang,
                 )));
             }
-            None if sandboxed => parts.push(VerdictPart::OpenActivityMonitor),
+            None if sandboxed && cfg!(target_os = "macos") => {
+                parts.push(VerdictPart::OpenActivityMonitor);
+            }
             None => {}
         }
         Some(lang.text(Msg::MonitorVerdictMemory).to_owned())
@@ -185,7 +187,7 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
             None => Msg::MonitorVerdictWaitUnknown,
         };
         parts.push(VerdictPart::Text(lang.text(advice).to_owned()));
-        if program.is_none() {
+        if program.is_none() && cfg!(target_os = "macos") {
             parts.push(VerdictPart::OpenActivityMonitor);
         }
         if sandboxed {
@@ -476,7 +478,10 @@ mod tests {
         let system = verdict(&VerdictInput::Now(seen.clone()), false, lang);
         assert!(sentence(&system).contains(lang.text(Msg::MonitorVerdictWaitSystem)));
         let store = verdict(&VerdictInput::Now(seen), true, lang);
-        assert!(store.parts.contains(&VerdictPart::OpenActivityMonitor));
+        assert_eq!(
+            store.parts.contains(&VerdictPart::OpenActivityMonitor),
+            cfg!(target_os = "macos")
+        );
         assert!(!sentence(&store).contains("cargo build"));
     }
 

@@ -143,7 +143,7 @@ impl CoreData {
                     }));
                 }
             }
-            fill_ramp(frame, &boxes, &stops, (top + height, top), 1.0);
+            fill_ramp(frame, &boxes, &stops, (top + height, top));
         }
         let half = font_size::SMALL / 2.0 + 1.0;
         if height >= 4.0 * half {

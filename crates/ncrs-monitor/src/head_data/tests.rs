@@ -25,6 +25,23 @@ fn recorded(times: impl Iterator<Item = u64>, cpu: impl Fn(u64) -> f32) -> Recor
     recording
 }
 
+fn program(name: &str) -> ProgramFacts {
+    ProgramFacts {
+        name: name.to_owned(),
+        detail: None,
+        folders: Vec::new(),
+        children: None,
+        service: None,
+        is_system: false,
+        user: String::new(),
+        command: "".into(),
+        program: None,
+        pid: 1,
+        start_time: 0,
+        known_since: 0,
+    }
+}
+
 fn collected(recording: &Recording, span: Span, now: u64) -> HeadData {
     let looking = Looking {
         span,
@@ -102,20 +119,7 @@ fn a_name_stands_over_the_load_it_caused() {
             5.0
         }
     });
-    let facts = ProgramFacts {
-        name: "cargo\u{202e} build".to_owned(),
-        detail: None,
-        folders: Vec::new(),
-        children: None,
-        service: None,
-        is_system: false,
-        user: String::new(),
-        command: "".into(),
-        program: None,
-        pid: 1,
-        start_time: 0,
-        known_since: 0,
-    };
+    let facts = program("cargo\u{202e} build");
     for at in (NOW - 600..=NOW).step_by(10) {
         let usage = ProgramUse {
             cpu: 61.0,
@@ -305,4 +309,61 @@ fn a_computer_with_much_to_do_is_not_called_calm() {
     let waiting = loaded(Some([14.0, 12.0, 12.0])).verdict.lead;
     assert_eq!(waiting, working);
     assert_eq!(loaded(Some([6.0, 6.0, 6.0])).verdict.lead, calm);
+}
+
+#[test]
+fn a_drive_is_laid_on_a_program_only_when_it_moves_most_of_it() {
+    let mut recording = recorded((NOW - 60..=NOW).step_by(2), |_| 5.0);
+    let facts = program("editor");
+    let mut named = |read| {
+        let usage = ProgramUse {
+            read,
+            ..ProgramUse::default()
+        };
+        recording.programs = crate::program_history::ProgramHistory::default();
+        recording
+            .programs
+            .push(NOW, 10, vec![(facts.clone(), usage)]);
+        let looking = Looking::default();
+        let sheet = Sheet {
+            recording: &recording,
+            looking: &looking,
+            busy: Vec::new(),
+            cores: None,
+            now: NOW,
+            lang: DE,
+        };
+        sheet.drive_use(NOW, "SSD".to_owned(), (800_000_000, 0))
+    };
+    let blamed = named(700_000_000);
+    assert_eq!(blamed.program.as_deref(), Some("editor"));
+    let unknown = named(12_000);
+    assert_eq!((unknown.program, unknown.read), (None, 800_000_000));
+}
+
+#[test]
+fn a_narrow_axis_keeps_its_times_while_they_move() {
+    let recording = Recording::default();
+    let times = |now| {
+        let looking = Looking::default();
+        let room = HeadRoom {
+            side: SCALE_GUTTER + 300.0,
+            ..ROOM
+        };
+        let data = HeadData::collect(&recording, &looking, room, &HeadFacts::default(), now, DE);
+        let mut texts: Vec<String> = data
+            .memory
+            .ticks
+            .into_iter()
+            .map(|tick| tick.text)
+            .collect();
+        texts.pop();
+        texts
+    };
+    let (before, after) = (times(NOW), times(NOW + 60));
+    assert!(before.len() > 2);
+    assert!(
+        before.iter().skip(1).all(|time| after.contains(time)),
+        "{before:?} {after:?}"
+    );
 }

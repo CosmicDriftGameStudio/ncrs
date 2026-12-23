@@ -118,8 +118,7 @@ pub fn is_system_volume(mount: &Path, file_system: &str) -> bool {
         || (mount.starts_with("/run") && !mount.starts_with("/run/media"))
 }
 
-/// The partitions and volumes of one disk report its counters each, so of one
-/// disk only the largest reading counts.
+/// Volumes that report the same counters count once, by the largest reading.
 pub fn disk_rate(rows: &[DriveRow]) -> Option<DiskRate> {
     let mut disks: BTreeMap<String, DiskRate> = BTreeMap::new();
     for row in rows {
@@ -137,36 +136,18 @@ pub fn disk_rate(rows: &[DriveRow]) -> Option<DiskRate> {
     })
 }
 
-/// The disk a device node belongs to: `disk3s1s1` is on `disk3`, `sda1` on
-/// `sda`, `nvme0n1p2` on `nvme0n1`. `None` for what is no device node.
+/// What has counters of its own: on macOS every volume reports those of its whole disk
+/// (`disk3s1s1` is on `disk3`), elsewhere each partition has its own. `None` for what is
+/// no device node.
 fn disk_of(device: &str) -> Option<&str> {
     let node = device.strip_prefix("/dev/")?;
-    let digits_end = |from: usize| {
-        node.char_indices()
-            .skip(from)
-            .find(|(_, character)| !character.is_ascii_digit())
-            .map_or(node.len(), |(at, _)| at)
+    let Some(volume) = node.strip_prefix("disk") else {
+        return Some(node);
     };
-    let end = if node.starts_with("disk") {
-        digits_end("disk".len())
-    } else if node.starts_with("nvme") || node.starts_with("mmcblk") {
-        node.rfind('p')
-            .filter(|&at| {
-                node.get(at + 1..).is_some_and(|number| {
-                    !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-                })
-            })
-            .unwrap_or(node.len())
-    } else if ["sd", "hd", "vd", "xvd"]
-        .iter()
-        .any(|prefix| node.starts_with(prefix))
-    {
-        node.trim_end_matches(|character: char| character.is_ascii_digit())
-            .len()
-    } else {
-        node.len()
-    };
-    node.get(..end)
+    let digits = volume
+        .find(|character: char| !character.is_ascii_digit())
+        .unwrap_or(volume.len());
+    node.get(.."disk".len() + digits)
 }
 
 #[cfg(test)]
@@ -242,15 +223,13 @@ mod tests {
     }
 
     #[test]
-    fn partitions_and_volumes_of_one_disk_are_counted_once() {
+    fn volumes_with_the_same_counters_are_counted_once() {
         for (device, disk) in [
             ("/dev/disk3s1s1", "disk3"),
             ("/dev/disk3s5", "disk3"),
             ("/dev/disk12", "disk12"),
-            ("/dev/sda1", "sda"),
-            ("/dev/nvme0n1p2", "nvme0n1"),
-            ("/dev/nvme0n1", "nvme0n1"),
-            ("/dev/mmcblk0p1", "mmcblk0"),
+            ("/dev/sda1", "sda1"),
+            ("/dev/nvme0n1p2", "nvme0n1p2"),
             ("/dev/mapper/root", "mapper/root"),
         ] {
             assert_eq!(disk_of(device), Some(disk), "{device}");
@@ -270,6 +249,12 @@ mod tests {
             })
         );
         assert_eq!(disk_rate(&[]), None);
+        let partitions = [
+            row("/dev/nvme0n1p2", "/", 300),
+            row("/dev/nvme0n1p2", "/var/lib/data", 300),
+            row("/dev/nvme0n1p3", "/home", 300),
+        ];
+        assert_eq!(disk_rate(&partitions).map(|rate| rate.read), Some(600));
     }
 
     #[test]

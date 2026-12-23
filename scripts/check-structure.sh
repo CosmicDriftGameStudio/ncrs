@@ -3,6 +3,7 @@
 #   1. Backend crates do not depend on ncrs-ui-kit.
 #   2. No Rust file over 1000 lines.
 #   3. No fixed line between areas: outside the kit a line is a splitter handle.
+# It also checks that strings.json is valid JSON.
 # The allowances below are the current exceptions. They may only shrink.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -34,6 +35,16 @@ src/ui/titlebar.rs
 "
 
 status=0
+
+# build.rs reads strings.json line by line and lets a broken line pass;
+# every other reader of the file does not.
+if ! command -v jq >/dev/null 2>&1; then
+  echo "::error::jq is not installed; it is needed to check that strings.json is valid JSON"
+  status=1
+elif ! jq empty strings.json; then
+  echo "::error file=strings.json::strings.json is not valid JSON; fix the syntax error reported by jq above"
+  status=1
+fi
 
 for crate in $backend_crates; do
   case " $kit_allowance " in *" $crate "*) continue ;; esac

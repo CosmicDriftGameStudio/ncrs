@@ -167,7 +167,7 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
         }
         M::Escape => escape(state, ctx),
         M::AskEnd => {
-            ask_end(state);
+            ask_end(state, ctx.unix_now);
             none()
         }
         M::ConfirmEnd(force) => confirm_end(state, force),
@@ -243,9 +243,9 @@ pub fn update(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome 
             }
             none()
         }
-        M::MenuChoose(entry) => choose_entry(state, entry),
+        M::MenuChoose(entry) => choose_entry(state, entry, ctx),
         M::MenuActivate => match state.menu.as_ref().map(|menu| menu.selected) {
-            Some(selected) => choose_entry(state, selected),
+            Some(selected) => choose_entry(state, selected, ctx),
             None => none(),
         },
         M::MenuClose => {
@@ -400,14 +400,14 @@ fn select(state: &mut State, key: &RowKey) -> bool {
     if let Some(position) = row {
         state.select_row(position);
         state.cursor_by = CursorBy::User;
-        state.notice = None;
+        forget_answer(state);
     }
     row.is_some()
 }
 
 fn move_to(state: &mut State, row: usize, ctx: &Ctx) -> Outcome {
     state.select_row(row);
-    state.notice = None;
+    forget_answer(state);
     keep_cursor_in_view(state, ctx);
     refresh(state, ctx, Why::Rows);
     none()
@@ -577,7 +577,7 @@ fn menu_message(state: &State, key: PageKey) -> Option<MonitorMessage> {
 }
 
 /// Opens the question, or says why this row cannot be ended.
-fn ask_end(state: &mut State) {
+fn ask_end(state: &mut State, now: u64) {
     if SANDBOXED {
         return;
     }
@@ -587,17 +587,19 @@ fn ask_end(state: &mut State) {
     if matches!(row.key, RowKey::More(_)) {
         return;
     }
-    match &row.end {
-        Endable::Yes(request) => {
-            state.end_dialog = Some(EndDialog::new(request.clone()));
-            state.notice = None;
-        }
-        why => {
-            state.notice = Some(Notice::Refused {
-                name: row.name.clone(),
-                why: why.clone(),
-            });
-        }
+    let (name, end) = (row.name.clone(), row.end.clone());
+    forget_answer(state);
+    match end {
+        Endable::Yes(request) => state.end_dialog = Some(EndDialog::new(request, now)),
+        why => state.notice = Some(Notice::Refused { name, why }),
+    }
+}
+
+/// Takes back what the last ending came to.
+fn forget_answer(state: &mut State) {
+    state.notice = None;
+    if matches!(state.failure, Some(Failure::End { .. })) {
+        state.failure = None;
     }
 }
 
@@ -653,7 +655,11 @@ fn copy_command(state: &State) -> Outcome {
 /// A pasted command line must not run by itself, and must not steer the terminal.
 pub fn one_line(command: &str) -> String {
     command.replace(
-        |glyph: char| glyph.is_control() || matches!(glyph, '\u{2028}' | '\u{2029}'),
+        |glyph: char| {
+            glyph.is_control()
+                || matches!(glyph, '\u{2028}' | '\u{2029}')
+                || ncrs_ui_kit::format::is_hidden_format_glyph(glyph)
+        },
         " ",
     )
 }
@@ -673,7 +679,7 @@ fn open_menu(state: &mut State, key: RowKey, at: Point, ctx: &Ctx) {
     });
 }
 
-fn choose_entry(state: &mut State, selected: usize) -> Outcome {
+fn choose_entry(state: &mut State, selected: usize, ctx: &Ctx) -> Outcome {
     let Some(menu) = state.menu.take() else {
         return none();
     };
@@ -685,7 +691,7 @@ fn choose_entry(state: &mut State, selected: usize) -> Outcome {
     }
     match entry {
         MenuEntry::Kill => {
-            ask_end(state);
+            ask_end(state, ctx.unix_now);
             none()
         }
         MenuEntry::CopyCommandLine => copy_command(state),

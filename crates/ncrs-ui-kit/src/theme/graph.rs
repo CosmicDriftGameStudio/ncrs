@@ -76,14 +76,13 @@ pub fn fill_ramp(
     rects: &[Rectangle],
     stops: &[(f32, Color)],
     (foot, top): (f32, f32),
-    alpha: f32,
 ) {
     if rects.is_empty() {
         return;
     }
     let ramp = stops.iter().fold(
         gradient::Linear::new(Point::new(0.0, foot), Point::new(0.0, top)),
-        |ramp, (offset, color)| ramp.add_stop(*offset, color.scale_alpha(alpha)),
+        |ramp, (offset, color)| ramp.add_stop(*offset, *color),
     );
     frame.fill(&path_of(rects), canvas::Gradient::Linear(ramp));
 }

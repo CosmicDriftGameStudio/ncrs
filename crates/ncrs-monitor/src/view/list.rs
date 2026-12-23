@@ -328,15 +328,11 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
 fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> Page<'a> {
     let ViewCtx { lang, palette, .. } = ctx;
     let looking = &state.looking;
-    let kinds = [
-        (lang.text(Msg::MonitorKindPrograms), ListKind::Programs),
-        (lang.text(Msg::MonitorKindTree), ListKind::Tree),
-        (lang.text(Msg::MonitorKindProcesses), ListKind::Processes),
-    ];
-    let options = kinds.map(|(label, kind)| (label, MonitorMessage::SetKind(kind)));
-    let selected = kinds
+    let options =
+        ListKind::ALL.map(|kind| (lang.text(kind.title()), MonitorMessage::SetKind(kind)));
+    let selected = ListKind::ALL
         .iter()
-        .position(|(_, kind)| *kind == looking.kind)
+        .position(|kind| *kind == looking.kind)
         .unwrap_or_default();
     let placeholder = fill_template(
         lang.text(Msg::MonitorFilterPlaceholder),
@@ -658,7 +654,7 @@ fn cell(
 ) -> TableCell {
     let sums = looking.shows_totals();
     let amount = |value: Option<u64>| match value {
-        Some(known) if sums => number(wording::memory(known, lang), palette),
+        Some(known) if sums => number(wording::bytes(known, lang), palette),
         Some(known) => number(wording::rate(known, false, lang), palette),
         // A column of sums says nothing beside the processes of a program.
         None if sums && item.depth != Depth::Program => TableCell::plain(String::new()),

@@ -106,11 +106,17 @@ fn figures_of(pid: c_int) -> ProcessFigures {
     }
 }
 
-/// The record without the use, which is also given for processes of other accounts.
+/// Of a process of another account the system tells only its short name.
 fn identity_of(pid: c_int) -> Option<ProcessFigures> {
-    let mut buffer = [u8::MIN; size_of::<libc::proc_bsdinfo>()];
-    let got = pid_info(pid, libc::PROC_PIDTBSDINFO, &mut buffer)?;
-    (got >= buffer.len()).then(|| identity_in(&buffer))?
+    let buffer = short_info(pid, 0)?;
+    Some(ProcessFigures {
+        short_name: short_name_at(&buffer, offset_of!(libc::proc_bsdshortinfo, pbsi_comm))?,
+        ..ProcessFigures::default()
+    })
+}
+
+fn short_name_at(buffer: &[u8], at: usize) -> Option<[u8; libc::MAXCOMLEN]> {
+    buffer.get(at..at + libc::MAXCOMLEN)?.try_into().ok()
 }
 
 /// `proc_bsdinfo` is also the first part of `proc_taskallinfo`.
@@ -118,6 +124,7 @@ fn identity_in(buffer: &[u8]) -> Option<ProcessFigures> {
     let parent = number_at(buffer, offset_of!(libc::proc_bsdinfo, pbi_ppid))?;
     Some(ProcessFigures {
         start_time: wide_at(buffer, offset_of!(libc::proc_bsdinfo, pbi_start_tvsec))?,
+        short_name: short_name_at(buffer, offset_of!(libc::proc_bsdinfo, pbi_comm))?,
         parent: (parent > 0).then_some(parent),
         ..ProcessFigures::default()
     })

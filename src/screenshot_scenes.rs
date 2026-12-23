@@ -386,7 +386,7 @@ fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskR
     let pid = 100 + 37 * index as u32;
     TaskRow {
         pid,
-        start_time: 1_000 + u64::from(pid),
+        start_time: MONITOR_NOW - 3_600 - u64::from(pid),
         name: name.to_owned(),
         user: user.to_owned(),
         cpu: Some(cpu),
@@ -407,7 +407,7 @@ fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskR
 const MONITOR_NOW: u64 = 1_798_032_260;
 
 /// The system page of a Mac with 24 programs, drives and sensors.
-pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
+pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
     let mut tasks: Vec<TaskRow> = PROCESSES
         .iter()
         .enumerate()
@@ -488,7 +488,7 @@ pub fn monitor(window: iced::Size) -> ncrs_monitor::State {
         now: std::time::Instant::now(),
         panes: ncrs_monitor::SavedPanes::default(),
         unix_now: MONITOR_NOW,
-        lang: Language::English,
+        lang: language,
         own_copy_rate: None,
     };
     let mut state = ncrs_monitor::State::default();
@@ -518,6 +518,7 @@ fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb
         read_per_second: Some(3 << 20),
         written_per_second: Some(1 << 20),
         is_system_volume: false,
+        read_only: false,
         device: name.to_owned(),
     }
 }

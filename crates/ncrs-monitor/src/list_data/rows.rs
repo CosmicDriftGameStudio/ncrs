@@ -280,11 +280,11 @@ fn growth_rank(row: &ListRow) -> (u8, Reverse<i64>) {
     }
 }
 
-/// The largest first, the oldest first for the age; then memory, then name.
 pub fn named_like(row: &ListRow, needle: &str) -> bool {
     needle.is_empty() || row.name.to_lowercase().contains(needle)
 }
 
+/// The largest first, the oldest first for the age; then memory, then name.
 pub fn compare(a: &ListRow, b: &ListRow, sort: SortKey) -> Ordering {
     let first = match sort {
         SortKey::Cpu => b

@@ -439,8 +439,8 @@ impl BaseData {
         let span = (rows.bottom(), top);
         let calm = graph::ramp(&self.palette, false);
         let busy = graph::ramp(&self.palette, true);
-        fill_ramp(frame, &batches.calm, &calm, span, 1.0);
-        fill_ramp(frame, &batches.busy, &busy, span, 1.0);
+        fill_ramp(frame, &batches.calm, &calm, span);
+        fill_ramp(frame, &batches.busy, &busy, span);
         self.draw_hidden(frame, plot, self.up.max, height, graph::HIDDEN_ALPHA);
         self.stripes(frame, width, top, height, first_stripe(height));
         if self.scale.is_some() {

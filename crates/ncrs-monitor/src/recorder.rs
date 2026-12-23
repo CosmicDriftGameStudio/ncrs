@@ -12,7 +12,7 @@ use crate::history::{History, Sample};
 use crate::program_history::{ProcessTrails, ProgramHistory};
 use crate::programs::{group_programs, Program, ProgramFacts, ProgramKey, ProgramUse};
 use crate::sampler::{Basics, Sampler};
-use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskCounts, TaskRow};
+use crate::snapshot::{DiskRate, DriveRow, NetworkRow, SensorRow, Snapshot, TaskRow};
 use crate::status::{is_loopback, BADGE_SECONDS};
 
 const BACKGROUND_STEP: Duration = Duration::from_secs(2);
@@ -255,8 +255,8 @@ fn share(sum: u64, over: u32) -> u64 {
     sum.checked_div(u64::from(over)).unwrap_or_default()
 }
 
-/// The processes, their counts and the programs they make up.
-type ProcessMeasurement = (Vec<TaskRow>, Option<TaskCounts>, Vec<Program>);
+/// The processes and the programs they make up.
+type ProcessMeasurement = (Vec<TaskRow>, Vec<Program>);
 
 struct Measurement {
     at: u64,
@@ -279,14 +279,13 @@ impl Recording {
         if let Some(measured_sensors) = sensors {
             latest.sensors = measured_sensors;
         }
-        if let Some((rows, counts, grouped)) = tasks {
+        if let Some((rows, grouped)) = tasks {
             if open {
                 let cores = basics.cpu.cores;
                 self.trails.push(at, &rows, cores);
             }
             latest.tasks = rows;
             self.grouped = grouped;
-            latest.counts = counts;
             if let Some(total) = basics.cpu.percent {
                 let now = total - listed_cpu(&self.grouped);
                 self.unlisted_cpu = Some(
@@ -448,8 +447,14 @@ impl Worker {
     fn apply(&mut self, pace: Pace, keep: Keep, next: Option<Instant>) -> Option<Instant> {
         if keep < self.keep {
             let mut recording = lock(&self.shared);
-            recording.history = History::default();
             recording.programs = ProgramHistory::default();
+            match recording.history.newest().filter(|_| keep == Keep::Badge) {
+                Some(newest) => {
+                    let from = newest.saturating_sub(BADGE_SECONDS);
+                    recording.history.forget_before(from);
+                }
+                None => recording.history = History::default(),
+            }
         }
         self.keep = keep;
         let before = std::mem::replace(&mut self.pace, pace);
@@ -501,18 +506,18 @@ impl Worker {
         };
         let basics = sampler.basics();
         let tasks = due.tasks.then(|| {
-            let (rows, counts) = sampler.tasks();
+            let rows = sampler.tasks();
             let grouped = group_programs(&rows, basics.cpu.cores);
-            (rows, counts, grouped)
+            (rows, grouped)
         });
         let sensors = due.sensors.then(|| sampler.sensors());
         let at = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         // The first task measurement has no CPU use to record.
-        if let Some((_, _, grouped)) = tasks
+        if let Some((_, grouped)) = tasks
             .as_ref()
-            .filter(|(rows, _, _)| rows.iter().any(|task| task.cpu.is_some()))
+            .filter(|(rows, _)| rows.iter().any(|task| task.cpu.is_some()))
         {
             self.round.add(grouped);
         }
@@ -709,6 +714,20 @@ mod tests {
         );
         worker_keeps(&state, &mut worker);
         assert_eq!(lock(&shared).history.newest(), None);
+    }
+
+    #[test]
+    fn closing_the_page_leaves_the_badge_its_stretch() {
+        let shared = Arc::new(Mutex::new(Recording::default()));
+        let mut worker = Worker::new(Arc::clone(&shared), Arc::new(SystemDrives::default()));
+        worker.keep = Keep::Day;
+        for at in (1_000..=2_000).step_by(10) {
+            lock(&shared).take_measurement(measurement(at), Keep::Day, true);
+        }
+        worker.apply(Pace::Background, Keep::Badge, None);
+        let kept = lock(&shared);
+        assert_eq!(kept.history.oldest(), Some(2_000 - BADGE_SECONDS));
+        assert_eq!(kept.history.newest(), Some(2_000));
     }
 
     #[test]

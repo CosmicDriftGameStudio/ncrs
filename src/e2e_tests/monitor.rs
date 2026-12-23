@@ -547,10 +547,8 @@ fn an_option_tap_opens_the_menu_on_the_first_row_and_the_choice_is_copied() {
         .selected_row()
         .map(|row| row.command.clone())
         .expect("the first row has the cursor");
-    // Kill is the first entry when it is offered; Copy command line is next.
-    if !cfg!(feature = "sandbox") {
-        session.press(Key::Named(Named::ArrowDown));
-    }
+    // Kill is the first entry; Copy command line is next.
+    session.press(Key::Named(Named::ArrowDown));
     session.press(Key::Named(Named::Enter));
     session.settle();
     assert_eq!(

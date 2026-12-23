@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 use std::thread::sleep;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use sysinfo::{
     Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Signal, System, UpdateKind,
@@ -156,13 +156,13 @@ pub fn end(request: &EndRequest, force: EndForce) -> Result<Ended, EndFailure> {
         .cloned()
         .collect();
     let delivered = match force {
-        EndForce::Force => send(&system, &targets, Signal::Kill),
+        EndForce::Force => send(&targets, Signal::Kill)?,
         EndForce::Ask => match targets.split_first() {
             Some((first, rest)) => {
-                let mut delivered = send(&system, std::slice::from_ref(first), Signal::Term);
+                let mut delivered = send(std::slice::from_ref(first), Signal::Term)?;
                 if !rest.is_empty() {
                     sleep(LEADER_HEAD_START);
-                    delivered |= send(&probe(&planned)?, rest, Signal::Term);
+                    delivered |= send(rest, Signal::Term)?;
                 }
                 delivered
             }
@@ -208,14 +208,16 @@ fn running<'system>(
     })
 }
 
-/// Whether the system took the signal for at least one of them.
-fn send(system: &System, targets: &[EndTarget], signal: Signal) -> bool {
+/// Whether the system took the signal for at least one of them. Each is read again right
+/// before its signal: on Windows every one starts a program, long enough for an id to change hands.
+fn send(targets: &[EndTarget], signal: Signal) -> Result<bool, EndFailure> {
     let mut delivered = false;
     for target in targets {
-        let sent = running(system, target).and_then(|process| process.kill_with(signal));
+        let system = probe(&[target.pid])?;
+        let sent = running(&system, target).and_then(|process| process.kill_with(signal));
         delivered |= sent == Some(true);
     }
-    delivered
+    Ok(delivered)
 }
 
 fn still_running(pids: &[u32], targets: &[EndTarget]) -> Result<usize, EndFailure> {
@@ -257,13 +259,11 @@ pub struct EndDialog {
 }
 
 impl EndDialog {
-    pub fn new(request: EndRequest) -> Self {
+    pub const fn new(request: EndRequest, asked_at: u64) -> Self {
         Self {
             request,
             focus: EndFocus::Cancel,
-            asked_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map_or(0, |since_epoch| since_epoch.as_secs()),
+            asked_at,
         }
     }
 
@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn the_dialog_opens_on_cancel_and_walks_all_buttons() {
-        let mut dialog = EndDialog::new(request(&[20]));
+        let mut dialog = EndDialog::new(request(&[20]), 2000);
         assert_eq!(dialog.focus, EndFocus::Cancel);
         dialog.next(true);
         assert_eq!(dialog.focus, EndFocus::Force);

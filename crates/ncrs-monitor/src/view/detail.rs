@@ -227,7 +227,7 @@ fn sums(detail: &Detail, looking: &Looking, lang: Language) -> String {
         ),
     };
     let amount = |bytes: u64| {
-        let text = wording::memory(bytes, lang);
+        let text = wording::bytes(bytes, lang);
         if text == "0" {
             lang.text(Msg::MonitorDetailNothing).to_owned()
         } else {
@@ -431,4 +431,41 @@ fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Pa
         lang,
         palette,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_and_written_sums_count_in_steps_of_1000() {
+        let detail = Detail {
+            name: "backup".to_owned(),
+            life: Life::System,
+            processes: 1,
+            pid: 1,
+            user: None,
+            command: String::new(),
+            folder: None,
+            parent: None,
+            end: Endable::System,
+            zombies_left: None,
+            cpu_now: 0.0,
+            memory_now: None,
+            growth: Growth::Unknown,
+            growth_since: None,
+            cpu_mean: 0.0,
+            read: 1_000_000_000_000,
+            written: 0,
+            cpu: Vec::new(),
+            memory: Vec::new(),
+            memory_max: 0.0,
+        };
+        let said = sums(&detail, &Looking::default(), Language::German);
+        assert!(said.contains("1,0\u{a0}TB"), "{said}");
+        assert!(
+            said.contains(Language::German.text(Msg::MonitorDetailNothing)),
+            "{said}"
+        );
+    }
 }

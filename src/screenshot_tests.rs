@@ -590,7 +590,7 @@ mod tests {
                 &format!("batch-rename{suffix}.png"),
             );
             page(
-                &in_language().showing_monitor_for_test(monitor(FILING_WINDOW_SIZE)),
+                &in_language().showing_monitor_for_test(monitor(FILING_WINDOW_SIZE, language)),
                 &format!("monitor{suffix}.png"),
             );
             page(

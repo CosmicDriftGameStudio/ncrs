@@ -13,7 +13,7 @@ use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 mod pictures;
 
 use crate::history::Sample;
-use crate::state::MenuEntry;
+use crate::state::{Failure, MenuEntry};
 use crate::*;
 use pictures::{drive, opened, recorded, NOW};
 
@@ -579,4 +579,20 @@ fn a_copied_command_line_cannot_run_by_itself() {
         crate::update::one_line("echo a\nrm -rf x\r\u{1b}[2J\u{2028}end"),
         "echo a rm -rf x  [2J end"
     );
+    assert_eq!(crate::update::one_line("rm \u{202e}x\u{200b}y"), "rm  x y");
+}
+
+#[test]
+fn a_program_that_kept_running_is_said_until_the_user_moves_on() {
+    let mut state = page();
+    let failed = MonitorMessage::Ended {
+        name: "Sim".to_owned(),
+        part: None,
+        result: Err(crate::ending::EndFailure::StillRunning(3)),
+    };
+    send(&mut state, failed);
+    state.show_recording(recorded(), &ctx());
+    assert!(matches!(state.failure, Some(Failure::End { .. })));
+    send(&mut state, MonitorMessage::AskEnd);
+    assert!(state.failure.is_none());
 }

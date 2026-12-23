@@ -20,7 +20,6 @@ use crate::programs::{
 use crate::recorder::Recording;
 use crate::snapshot::{TaskRow, TaskStatus};
 
-/// Children of a program in the tree before the rest is summed in one row.
 mod rows;
 
 pub use rows::trail_metric;
@@ -32,6 +31,7 @@ use rows::{
 const UNLISTED_SHOWN_FROM: u32 = 5;
 /// Writing no program accounts for is said from this much and a tenth of all of it on.
 const UNLISTED_WRITTEN_FROM: u64 = 10 * MEGABYTE;
+/// Children of a program in the tree before the rest is summed in one row.
 const SHOWN_CHILDREN: usize = 5;
 /// A trail is as high as its own highest value, from these on.
 const CPU_TRAIL_LEAST_TOP: f32 = 25.0;

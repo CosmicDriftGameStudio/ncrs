@@ -17,7 +17,6 @@ pub struct Snapshot {
     pub sensors: Vec<SensorRow>,
     pub tasks: Vec<TaskRow>,
     /// Missing where the system does not tell what a task is doing.
-    pub counts: Option<TaskCounts>,
     pub pressure: Option<Pressure>,
     pub gpu_percent: Option<f32>,
     pub disk: Option<DiskRate>,
@@ -125,17 +124,6 @@ pub enum TaskStatus {
     Other,
 }
 
-impl TaskStatus {
-    pub const fn letter(self) -> char {
-        match self {
-            Self::Running => 'R',
-            Self::Sleeping => 'S',
-            Self::Zombie => 'Z',
-            Self::Other => 'O',
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct TaskRow {
     pub pid: u32,
@@ -156,12 +144,4 @@ pub struct TaskRow {
     pub folder: Option<PathBuf>,
     pub read_per_second: Option<u64>,
     pub written_per_second: Option<u64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct TaskCounts {
-    pub total: usize,
-    pub running: usize,
-    pub sleeping: usize,
-    pub other: usize,
 }

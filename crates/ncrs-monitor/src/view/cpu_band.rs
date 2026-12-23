@@ -103,7 +103,7 @@ fn heading<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
         );
     }
     let line = row![
-        page_heading("CPU", palette),
+        page_heading(ctx.lang.text(Msg::MonitorMeterCpu), palette),
         bold_line(head.cpu_value.as_str(), font_size::FIGURE, palette.text),
         facts,
     ]

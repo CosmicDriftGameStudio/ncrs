@@ -142,7 +142,10 @@ impl State {
             self.failure = Some(Failure::Measure(reason.clone()));
         } else if let Some(latest) = &recording.latest {
             self.snapshot = Some(latest.clone());
-            self.failure = None;
+            // What came of an ending stays until the user moves on.
+            if matches!(self.failure, Some(Failure::Measure(_))) {
+                self.failure = None;
+            }
         }
     }
 

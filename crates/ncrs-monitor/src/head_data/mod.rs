@@ -347,25 +347,24 @@ impl Sheet<'_> {
             Span::Hour => 300,
             Span::Day => 900,
         };
+        // Thinned by the clock, not by position: the times kept stay the same as they move.
+        let every = if width < NARROW_GRAPH { 2 } else { 1 };
         let mut ticks = Vec::new();
         let mut at = window.from.next_multiple_of(step);
         while at <= window.to {
-            let wanted = match self.looking.span {
-                Span::TenMinutes => true,
-                Span::Hour => hour_and_minute(at).is_some_and(|(_, minute)| minute % 10 == 0),
-                Span::Day => {
-                    hour_and_minute(at).is_some_and(|(hour, minute)| minute == 0 && hour % 3 == 0)
-                }
-            };
+            let wanted =
+                hour_and_minute(at).is_some_and(|(hour, minute)| match self.looking.span {
+                    Span::TenMinutes => minute % every == 0,
+                    Span::Hour => minute % (10 * every) == 0,
+                    Span::Day => minute == 0 && hour % (3 * every) == 0,
+                });
             if wanted {
                 ticks.push((share_of(window, at), at));
             }
             at = at.saturating_add(step);
         }
-        let every = if width < NARROW_GRAPH { 2 } else { 1 };
         let mut labelled: Vec<Tick> = ticks
             .into_iter()
-            .step_by(every)
             // At the very edge the label would leave the plot; the kit sets such a tick flush.
             .filter(|&(share, _)| share > 0.0 && (1.0 - share) * width >= TICK_ROOM)
             .map(|(share, time)| Tick {
@@ -671,7 +670,10 @@ impl Sheet<'_> {
 
     fn drive_use(&self, at: u64, drive: String, total: (u64, u64)) -> DriveUse {
         let programs = self.recording.programs.at(at);
-        let program = busiest(&programs, |usage| usage.read.saturating_add(usage.written));
+        let moved = |usage: &ProgramUse| usage.read.saturating_add(usage.written);
+        // The rest may be of processes the system says nothing about.
+        let program = busiest(&programs, moved)
+            .filter(|(_, usage)| moved(usage).saturating_mul(2) >= total.0.saturating_add(total.1));
         let (read, written) = program.map_or(total, |(_, usage)| (usage.read, usage.written));
         DriveUse {
             drive,

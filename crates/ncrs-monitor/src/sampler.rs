@@ -15,13 +15,15 @@ use sysinfo::{
 
 use crate::drives::{is_system_volume, DriveDepth, DriveProbe};
 use crate::snapshot::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskCounts, TaskRow, TaskStatus,
-    Usage,
+    CpuInfo, DriveRow, HostInfo, LoadInfo, NetworkRow, SensorRow, TaskRow, TaskStatus, Usage,
 };
 use crate::units::rate_per_second;
 
 /// Readings outside of this are a broken sensor: an M4 Pro reports -9200.
 const PLAUSIBLE_CELSIUS: std::ops::Range<f32> = f32::MIN_POSITIVE..130.0;
+
+/// Every so many looks the folder and the command line of every process are read again.
+const THOROUGH_EVERY: u32 = 15;
 
 /// The values every step reads.
 #[derive(Debug)]
@@ -56,6 +58,8 @@ pub struct Sampler {
     // CPU times, which would shorten the stretch the CPU use is measured over.
     processes: System,
     counters: HashMap<(u32, u64), Counters>,
+    figures: HashMap<u32, ProcessFigures>,
+    looks: u32,
     processes_looked_at: Option<LastLook>,
     /// The boot time `processes` counts start times from.
     booted: Option<u64>,
@@ -81,6 +85,8 @@ impl Sampler {
             system,
             processes,
             counters: HashMap::new(),
+            figures: HashMap::new(),
+            looks: 0,
             processes_looked_at: None,
             booted: System::boot_time().ok(),
             networks,
@@ -196,7 +202,7 @@ impl Sampler {
         rows
     }
 
-    pub fn tasks(&mut self) -> (Vec<TaskRow>, Option<TaskCounts>) {
+    pub fn tasks(&mut self) -> Vec<TaskRow> {
         let look = LastLook {
             at: Instant::now(),
             unix_seconds: SystemTime::now()
@@ -216,7 +222,19 @@ impl Sampler {
             }
         }
         let figures = ncrs_os_probe::process_figures();
-        let changed = figures.as_ref().map(|now| self.changed_processes(now));
+        // A process can change its folder at any time and, off macOS, its program unnoticed.
+        self.looks = self.looks.wrapping_add(1);
+        let thorough = self.looks % THOROUGH_EVERY == 0;
+        let changed = figures
+            .as_ref()
+            .filter(|_| !thorough)
+            .map(|now| self.changed_processes(now));
+        // Asked by id only for a program that is new under its id: nothing read before holds.
+        let once = if thorough || changed.is_some() {
+            UpdateKind::Always
+        } else {
+            UpdateKind::OnlyIfNotSet
+        };
         self.processes.refresh_processes_specifics(
             changed
                 .as_deref()
@@ -227,10 +245,10 @@ impl Sampler {
                 .with_cpu()
                 .with_memory()
                 .with_disk_usage()
-                .with_cwd(UpdateKind::OnlyIfNotSet)
+                .with_cwd(once)
                 .with_user(UpdateKind::OnlyIfNotSet)
-                .with_cmd(UpdateKind::OnlyIfNotSet)
-                .with_exe(UpdateKind::OnlyIfNotSet),
+                .with_cmd(once)
+                .with_exe(once),
         );
         let elapsed: Duration = previous.map_or(Duration::ZERO, |last| {
             look.at.saturating_duration_since(last.at)
@@ -241,7 +259,14 @@ impl Sampler {
             .processes()
             .values()
             .map(|process| {
-                let name = process.name().to_string_lossy().into_owned();
+                // sysinfo keeps the first name of a process that turns into another program.
+                let name = process
+                    .exe()
+                    .filter(|_| figures.is_some())
+                    .and_then(Path::file_name)
+                    .unwrap_or_else(|| process.name())
+                    .to_string_lossy()
+                    .into_owned();
                 let command = process
                     .cmd()
                     .iter()
@@ -295,7 +320,7 @@ impl Sampler {
                         command
                     },
                     program: process.exe().map(std::path::Path::to_path_buf),
-                    parent: figures.parent,
+                    parent: figures.parent.or_else(|| process.parent().map(Pid::as_u32)),
                     folder: process.cwd().map(std::path::Path::to_path_buf),
                     read_per_second: used.and_then(|since| rate_per_second(since.read, elapsed)),
                     written_per_second: used
@@ -313,25 +338,21 @@ impl Sampler {
                 .map(|left| ended_task(left, idle)),
         );
         self.counters = counters;
-        let counts = cfg!(not(windows)).then(|| TaskCounts {
-            total: tasks.len(),
-            running: count_status(&tasks, TaskStatus::Running),
-            sleeping: count_status(&tasks, TaskStatus::Sleeping),
-            other: count_status(&tasks, TaskStatus::Other)
-                + count_status(&tasks, TaskStatus::Zombie),
-        });
-        (tasks, counts)
+        self.figures = figures.unwrap_or_default();
+        tasks
     }
 
-    /// The processes that started or ended since the last look.
+    /// The processes that started, ended or became another program (`exec`) since the last look.
     fn changed_processes(&self, now: &HashMap<u32, ProcessFigures>) -> Vec<Pid> {
         let known = self.processes.processes();
-        let started = now.iter().filter_map(|(&pid, figures)| {
-            let pid = Pid::from_u32(pid);
-            known
-                .get(&pid)
-                .is_none_or(|process| process.start_time() != figures.start_time)
-                .then_some(pid)
+        let started = now.iter().filter_map(|(id, figures)| {
+            let pid = Pid::from_u32(*id);
+            let is_same = known.contains_key(&pid)
+                && self.figures.get(id).is_some_and(|before| {
+                    (before.start_time, before.short_name)
+                        == (figures.start_time, figures.short_name)
+                });
+            (!is_same).then_some(pid)
         });
         let ended = known
             .keys()
@@ -345,19 +366,13 @@ fn told_figures(process: &sysinfo::Process) -> ProcessFigures {
     let disk = process.disk_usage();
     ProcessFigures {
         start_time: process.start_time(),
+        short_name: [0; 16],
         parent: process.parent().map(Pid::as_u32),
         cpu_millis: process.accumulated_cpu_time(),
         resident: process.memory(),
         read: disk.total_read_bytes,
         written: disk.total_written_bytes,
     }
-}
-
-fn count_status(tasks: &[TaskRow], status: TaskStatus) -> usize {
-    tasks
-        .iter()
-        .filter(|task| task.status == Some(status))
-        .count()
 }
 
 fn task_status(status: ProcessStatus) -> Option<TaskStatus> {
@@ -555,10 +570,10 @@ mod tests {
     fn the_second_measurement_has_cpu_use_and_the_first_has_none() {
         let mut sampler = Sampler::open().unwrap();
         assert_eq!(sampler.basics().cpu.percent, None);
-        assert!(sampler.tasks().0.iter().all(|task| task.cpu.is_none()));
+        assert!(sampler.tasks().iter().all(|task| task.cpu.is_none()));
         std::thread::sleep(sysinfo::MINIMUM_CPU_UPDATE_INTERVAL);
         let basics = sampler.basics();
-        let (tasks, _) = sampler.tasks();
+        let tasks = sampler.tasks();
         assert!(basics.cpu.percent.is_some());
         assert_eq!(basics.cpu.per_core.len(), basics.cpu.cores);
         let without: Vec<_> = tasks.iter().filter(|task| task.cpu.is_none()).collect();
@@ -590,11 +605,41 @@ mod tests {
         };
         let own = Some(std::process::id());
         let expected = Some(("/bin/sleep 60".to_owned(), own));
-        assert_eq!(named(&sampler.tasks().0), expected);
-        assert_eq!(named(&sampler.tasks().0), expected);
+        assert_eq!(named(&sampler.tasks()), expected);
+        assert_eq!(named(&sampler.tasks()), expected);
         let id = child.id();
         child.kill().unwrap();
         child.wait().unwrap();
-        assert!(sampler.tasks().0.iter().all(|task| task.pid != id));
+        assert!(sampler.tasks().iter().all(|task| task.pid != id));
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn a_script_that_turns_into_a_program_is_shown_as_the_program() {
+        use std::io::Write as _;
+
+        let mut child = std::process::Command::new("/bin/sh")
+            .args(["-c", "read go; exec /bin/sleep 60"])
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut sampler = Sampler::open().unwrap();
+        let id = child.id();
+        let mut seen = || {
+            let tasks = sampler.tasks();
+            let task = tasks.iter().find(|task| task.pid == id).unwrap();
+            (task.name.clone(), task.command.clone())
+        };
+        let (before, _) = seen();
+        assert_ne!(before, "sleep");
+        child.stdin.take().unwrap().write_all(b"\n").unwrap();
+        let turned = ("sleep".to_owned(), "/bin/sleep 60".to_owned());
+        let became = (0..500).any(|_| {
+            std::thread::sleep(Duration::from_millis(5));
+            seen() == turned
+        });
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(became);
     }
 }

@@ -67,6 +67,8 @@ pub fn process_figures() -> Option<std::collections::HashMap<u32, ProcessFigures
 pub struct ProcessFigures {
     /// In seconds since 1970; with the id it tells a process from a later one.
     pub start_time: u64,
+    /// The start of the program's file name; changes when the process turns into another one.
+    pub short_name: [u8; 16],
     pub parent: Option<u32>,
     pub cpu_millis: u64,
     pub resident: u64,

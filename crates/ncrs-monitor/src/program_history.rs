@@ -18,6 +18,8 @@ const KEPT_PER_METRIC: usize = 10;
 const WARM_UP_SECONDS: u64 = 600;
 /// Command lines can be megabytes long, and a day holds many of them.
 const KEPT_COMMAND_BYTES: usize = 4 * 1024;
+/// Of a program that works in many folders: the most used are enough to know it again.
+const KEPT_FOLDERS: usize = 4;
 
 const TRAIL_POINTS: usize = 360;
 const TRAIL_GROWTH_END: usize = 256;
@@ -136,6 +138,7 @@ fn kept_part(command: &str) -> &str {
 impl FactsTable {
     fn hold(&mut self, mut facts: ProgramFacts) -> u32 {
         let kept = kept_part(&facts.command);
+        facts.folders.truncate(KEPT_FOLDERS);
         facts.command = match self.commands.get_key_value(kept) {
             Some((stored, _)) => Arc::clone(stored),
             None => kept.into(),
