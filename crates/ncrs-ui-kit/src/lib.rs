@@ -134,6 +134,7 @@ pub mod stacked_bar;
 pub use ncrs_core::tags;
 pub mod theme;
 pub mod tree_list;
+pub mod ui;
 
 #[cfg(test)]
 mod tests {

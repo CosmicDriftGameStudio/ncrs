@@ -376,7 +376,7 @@ impl App {
             .hermes
             .saved_queries
             .as_ref()
-            .filter(|queries| queries.dialog_is_open())
+            .filter(|queries| queries.dialog().is_some())
         {
             HermesDialogKeys::Report {
                 editing: queries.edit_is_open(),

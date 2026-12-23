@@ -24,7 +24,6 @@ use crate::rule_form::{
 };
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
-use crate::ui::condition_editor::CONDITION_VALUE_FIELD_IDS;
 
 /// The analysis starts with the view; the list appears when it is done.
 pub fn update(
@@ -509,9 +508,7 @@ fn update_rule_form(
                 .and_then(RuleForm::next_red_spot);
             match red_spot {
                 Some(RedSpot::Condition(row)) => {
-                    if let Some(id) = CONDITION_VALUE_FIELD_IDS.get(row) {
-                        return operation::focus(*id);
-                    }
+                    return operation::focus(crate::condition_editor::value_field_id(row));
                 }
                 Some(RedSpot::Pattern) => {
                     return operation::focus(crate::ui::rules::PATTERN_FIELD_ID);

@@ -408,7 +408,7 @@ impl App {
         self.kinds = self.kinds.in_language(lang.kind_language());
         let kinds = self.kinds.clone();
         if let Some(view) = &mut self.hermes.saved_queries {
-            view.set_kinds(kinds.clone());
+            view.kinds = kinds.clone();
         }
         if let Some(page) = &mut self.hermes.tags {
             page.set_kinds(kinds);

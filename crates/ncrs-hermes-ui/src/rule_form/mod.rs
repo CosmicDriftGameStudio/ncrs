@@ -10,7 +10,7 @@ use ncrs_index::{
     RuleSpec, RuleStage, TargetId, UNCHANGED_OKS_FOR_AUTOMATIC,
 };
 
-use crate::condition_editor::{ConditionEditor, ConditionProblem, NEW_CONDITION_KINDS};
+use crate::condition_editor::{ConditionEditor, ConditionProblem};
 use crate::ctx::MailFolderChoice;
 use crate::message::RuleFormMessage;
 pub use ncrs_filing::rules_work::RuleSave;
@@ -269,7 +269,7 @@ impl RuleForm {
         Self {
             target,
             name: String::new(),
-            conditions: ConditionEditor::new(conditions, &NEW_CONDITION_KINDS, true),
+            conditions: ConditionEditor::new(conditions),
             focused_block: None,
             mail_folders: Vec::new(),
             last_red_spot: None,
@@ -647,7 +647,7 @@ impl RuleForm {
 
     /// The write to make, once; the answer comes to the page's `saved`.
     pub fn save_request(&mut self) -> Option<RuleSave> {
-        self.conditions.mark_save_attempt();
+        self.conditions.show_empty_problems = true;
         if self.saving || !self.is_valid() {
             return None;
         }

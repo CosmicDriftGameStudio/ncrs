@@ -15,13 +15,13 @@ use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::mail_confirm::{
     mail_confirm_dialog, MailConfirm, MailConfirmRow, MailProbe, MailProbeResult,
 };
+use ncrs_ui_kit::ui::Ui;
 
-use super::condition_editor::{add_condition_link, condition_editor_rows, ConditionHost};
 use super::rules::{
     destination_control, mail_folder_control, pattern_control, problem_text, send_form,
     subfolder_control, NAME_FIELD_ID,
 };
-use crate::condition_editor::ConditionEdit;
+use crate::condition_editor::{add_condition_link, condition_editor_rows};
 use crate::message::{Message, RuleFormMessage};
 use crate::rule_form::{MailProposal, RuleForm};
 use crate::rules_page::RulesPage;
@@ -55,7 +55,7 @@ pub(in crate::ui) fn dialog<'a>(
         },
         MailConfirmRow {
             label: lang.text(Msg::RulesMailConfirmWhen).to_owned(),
-            control: conditions_control(form, &save, lang, palette),
+            control: conditions_control(form, lang, palette),
         },
         MailConfirmRow {
             label: lang.text(Msg::SortingRuleTarget).to_owned(),
@@ -154,26 +154,16 @@ fn derivation(form: &RuleForm, lang: Language) -> Option<String> {
     ))
 }
 
-fn wrap_condition(edit: ConditionEdit) -> Message {
-    send_form(RuleFormMessage::Condition(edit))
-}
-
 /// The conditions as the field rows of the rule dialog, so that one rule reads the same in both.
 /// The account is in the title.
 fn conditions_control<'a>(
     form: &RuleForm,
-    save: &Message,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let host = ConditionHost {
-        wrap: wrap_condition,
-        on_submit: save,
-        lang,
-        palette,
-    };
+    let ui = Ui { lang, palette };
     let mut column = Column::new().spacing(GAP_XS);
-    for (index, (problem, control)) in condition_editor_rows(&form.conditions, &host)
+    for (index, (problem, control)) in condition_editor_rows(&form.conditions, ui)
         .into_iter()
         .enumerate()
     {
@@ -197,7 +187,7 @@ fn conditions_control<'a>(
     column
         .push(
             Row::new()
-                .push(add_condition_link(&form.conditions, &host))
+                .push(add_condition_link(&form.conditions, ui))
                 .push(page_kit::value_dim(joined, palette))
                 .spacing(GAP_S)
                 .align_y(alignment::Vertical::Center),
