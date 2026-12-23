@@ -2,14 +2,15 @@
 //! plain bytes or the `libc` structs; the kernel fills them and the path is read
 //! from the known offset. Processes of other users refuse and are skipped.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::{c_int, c_void};
 use std::fs;
 use std::mem::offset_of;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use crate::{FolderUse, Holder, UnknownWhy, Unreaped};
+use crate::{FolderUse, Holder, ProcessFigures, UnknownWhy, Unreaped};
 
 /// `PROC_PIDFDVNODEPATHINFO`, which `libc` does not define.
 const PROC_PIDFDVNODEPATHINFO: c_int = 2;
@@ -77,6 +78,83 @@ pub fn parent_pid(pid: u32) -> Option<u32> {
     (parent > 0).then_some(parent)
 }
 
+/// Every process with what it has used; the names and command lines are left out.
+pub fn process_figures() -> Option<HashMap<u32, ProcessFigures>> {
+    let figures: HashMap<u32, ProcessFigures> = all_pids()
+        .into_iter()
+        .filter_map(|pid| Some((u32::try_from(pid).ok()?, figures_of(pid))))
+        .collect();
+    (!figures.is_empty()).then_some(figures)
+}
+
+fn figures_of(pid: c_int) -> ProcessFigures {
+    let mut buffer = [u8::MIN; size_of::<libc::proc_taskallinfo>()];
+    if pid_info(pid, libc::PROC_PIDTASKALLINFO, &mut buffer).is_none_or(|got| got < buffer.len()) {
+        return identity_of(pid).unwrap_or_default();
+    }
+    let ticks = |at| wide_at(&buffer, at).unwrap_or_default();
+    let used = ticks(offset_of!(libc::proc_taskallinfo, ptinfo.pti_total_user)).saturating_add(
+        ticks(offset_of!(libc::proc_taskallinfo, ptinfo.pti_total_system)),
+    );
+    let (read, written) = disk_use(pid).unwrap_or_default();
+    ProcessFigures {
+        cpu_millis: millis(used),
+        resident: ticks(offset_of!(libc::proc_taskallinfo, ptinfo.pti_resident_size)),
+        read,
+        written,
+        ..identity_in(&buffer).unwrap_or_default()
+    }
+}
+
+/// The record without the use, which is also given for processes of other accounts.
+fn identity_of(pid: c_int) -> Option<ProcessFigures> {
+    let mut buffer = [u8::MIN; size_of::<libc::proc_bsdinfo>()];
+    let got = pid_info(pid, libc::PROC_PIDTBSDINFO, &mut buffer)?;
+    (got >= buffer.len()).then(|| identity_in(&buffer))?
+}
+
+/// `proc_bsdinfo` is also the first part of `proc_taskallinfo`.
+fn identity_in(buffer: &[u8]) -> Option<ProcessFigures> {
+    let parent = number_at(buffer, offset_of!(libc::proc_bsdinfo, pbi_ppid))?;
+    Some(ProcessFigures {
+        start_time: wide_at(buffer, offset_of!(libc::proc_bsdinfo, pbi_start_tvsec))?,
+        parent: (parent > 0).then_some(parent),
+        ..ProcessFigures::default()
+    })
+}
+
+/// Bytes read from and written to drives.
+#[allow(unsafe_code)]
+fn disk_use(pid: c_int) -> Option<(u64, u64)> {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage_info_v2>::zeroed();
+    // SAFETY: `usage` is a writable `rusage_info_v2`, the struct this flavor
+    // fills, and outlives the call.
+    let failed =
+        unsafe { libc::proc_pid_rusage(pid, libc::RUSAGE_INFO_V2, usage.as_mut_ptr().cast()) };
+    if failed != 0 {
+        return None;
+    }
+    // SAFETY: plain integers, zeroed before and filled by the successful call.
+    let usage = unsafe { usage.assume_init() };
+    Some((usage.ri_diskio_bytesread, usage.ri_diskio_byteswritten))
+}
+
+/// CPU times are counted in ticks of the machine: 125/3 ns each on Apple silicon.
+fn millis(ticks: u64) -> u64 {
+    static NANOS_PER_TICK: OnceLock<(u32, u32)> = OnceLock::new();
+    let &(numer, denom) = NANOS_PER_TICK.get_or_init(timebase);
+    let nanos = u128::from(ticks) * u128::from(numer) / u128::from(denom.max(1));
+    u64::try_from(nanos / 1_000_000).unwrap_or(u64::MAX)
+}
+
+#[allow(unsafe_code, deprecated)]
+fn timebase() -> (u32, u32) {
+    let mut info = libc::mach_timebase_info { numer: 1, denom: 1 };
+    // SAFETY: `info` is a writable struct of the asked kind that outlives the call.
+    unsafe { libc::mach_timebase_info(&raw mut info) };
+    (info.numer, info.denom)
+}
+
 /// The processes outside `known` that have ended and wait for their parent to
 /// collect them. The full record of such a process cannot be read any more.
 pub fn unreaped(known: &HashSet<u32>) -> Vec<Unreaped> {
@@ -119,12 +197,12 @@ fn short_info(pid: c_int, arg: u64) -> Option<ShortInfo> {
 
 fn number_at(buffer: &[u8], at: usize) -> Option<u32> {
     let raw = buffer.get(at..at + size_of::<u32>())?;
-    // Every Mac stores the lowest byte first.
-    Some(
-        raw.iter()
-            .rev()
-            .fold(0, |number, &byte| (number << 8) | u32::from(byte)),
-    )
+    Some(u32::from_ne_bytes(raw.try_into().ok()?))
+}
+
+fn wide_at(buffer: &[u8], at: usize) -> Option<u64> {
+    let raw = buffer.get(at..at + size_of::<u64>())?;
+    Some(u64::from_ne_bytes(raw.try_into().ok()?))
 }
 
 fn all_pids() -> Vec<c_int> {
@@ -274,5 +352,26 @@ mod tests {
             folder_use_among(Path::new("/tmp"), &[]),
             FolderUse::Unknown(UnknownWhy::Failed("no process list".to_owned()))
         );
+    }
+
+    #[test]
+    fn the_own_figures_are_those_sysinfo_reads() {
+        use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+
+        let own = std::process::id();
+        let before = process_figures().unwrap()[&own];
+        let mut system = System::new().unwrap();
+        system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&[Pid::from_u32(own)]),
+            true,
+            ProcessRefreshKind::nothing().with_cpu().with_memory(),
+        );
+        let after = process_figures().unwrap()[&own];
+        let told = system.process(Pid::from_u32(own)).unwrap();
+        assert_eq!(before.start_time, told.start_time());
+        assert_eq!(before.parent, told.parent().map(Pid::as_u32));
+        let used = told.accumulated_cpu_time();
+        assert!((before.cpu_millis..=after.cpu_millis).contains(&used));
+        assert!(before.resident > 0);
     }
 }

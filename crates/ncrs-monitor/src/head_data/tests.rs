@@ -290,3 +290,19 @@ fn a_long_span_names_mean_and_peak_under_the_pointer() {
         "{long}"
     );
 }
+
+#[test]
+fn a_computer_with_much_to_do_is_not_called_calm() {
+    let said = |cpu: fn(u64) -> f32| {
+        let recording = recorded((NOW - 600..=NOW).step_by(2), cpu);
+        collected(&recording, Span::TenMinutes, NOW).verdict.lead
+    };
+    let calm = DE.text(Msg::MonitorVerdictCalm);
+    let working = DE.text(Msg::MonitorVerdictWorking);
+    assert_eq!(said(|_| 10.0), calm);
+    assert_eq!(said(|_| 70.0), working);
+    assert_eq!(said(|at| if at == NOW { 80.0 } else { 10.0 }), calm);
+    let waiting = loaded(Some([14.0, 12.0, 12.0])).verdict.lead;
+    assert_eq!(waiting, working);
+    assert_eq!(loaded(Some([6.0, 6.0, 6.0])).verdict.lead, calm);
+}

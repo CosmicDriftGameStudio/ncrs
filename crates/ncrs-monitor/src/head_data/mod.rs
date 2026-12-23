@@ -30,6 +30,9 @@ use crate::wording;
 
 const BUSY_DRIVE_BYTES: u64 = 500_000_000;
 const BUSY_DRIVE_OVER_SECONDS: u64 = 10;
+/// From this use of the processor on the page no longer calls the computer calm.
+const WORKING_PERCENT: f32 = 50.0;
+const WORKING_OVER_SECONDS: u64 = 30;
 /// A load that ended this long before the last measurement still runs.
 const RUNNING_SLACK_SECONDS: u64 = 5;
 /// Shorter holes are the column that is still being filled.
@@ -632,17 +635,29 @@ impl Sheet<'_> {
             from: at.saturating_sub(BUSY_DRIVE_OVER_SECONDS),
             to: at,
         };
-        let mean = |metric| {
-            self.recording
-                .history
-                .columns(metric, window, 1)
-                .first()
-                .copied()
-                .flatten()
-                .map_or(0, |column| column.mean as u64)
-        };
+        let mean = |metric| self.mean(metric, window).unwrap_or_default() as u64;
         let (read, written) = (mean(Metric::Read), mean(Metric::Written));
         (read.saturating_add(written) > BUSY_DRIVE_BYTES).then_some((read, written))
+    }
+
+    fn mean(&self, metric: Metric, window: Window) -> Option<f32> {
+        let columns = self.recording.history.columns(metric, window, 1);
+        Some(columns.first().copied().flatten()?.mean)
+    }
+
+    /// Whether the cores have much to do, over long enough that one spike does not change the words.
+    fn working(&self, load: Option<[f32; 3]>) -> bool {
+        let window = Window {
+            from: self.now.saturating_sub(WORKING_OVER_SECONDS),
+            to: self.now,
+        };
+        let waits = load
+            .zip(self.cores)
+            .is_some_and(|([one, ..], cores)| load::waits(one, cores));
+        waits
+            || self
+                .mean(Metric::Cpu, window)
+                .is_some_and(|cpu| cpu >= WORKING_PERCENT)
     }
 
     fn cpu_culprit(&self, at: u64) -> Option<Culprit> {

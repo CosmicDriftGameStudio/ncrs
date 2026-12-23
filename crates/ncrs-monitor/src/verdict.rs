@@ -65,6 +65,8 @@ pub struct NowSeen {
     /// How many times more is to run than the cores can.
     pub overbooked: Option<u32>,
     pub cpu: f32,
+    /// The cores have much to do or something waits for them, short of an overload.
+    pub working: bool,
     pub cpu_program: Option<Culprit>,
     pub drive_busy: Option<DriveUse>,
     pub own_copy_rate: Option<u64>,
@@ -237,19 +239,23 @@ fn now_verdict(seen: &NowSeen, sandboxed: bool, lang: Language) -> Verdict {
         (None, Some(full)) => {
             let free = wording::bytes(full.free, lang);
             let text = filled(Msg::MonitorVerdictDriveFull, "{free}", &free, lang);
-            parts.push(VerdictPart::Text(
-                lang.text(Msg::MonitorVerdictCalmElse).to_owned(),
-            ));
+            if !seen.working {
+                parts.push(VerdictPart::Text(
+                    lang.text(Msg::MonitorVerdictCalmElse).to_owned(),
+                ));
+            }
             (VerdictTone::Busy, format!("{} {text}", full.name))
         }
         (None, None) => {
             parts.push(VerdictPart::Text(
                 lang.text(Msg::MonitorVerdictCalmMore).to_owned(),
             ));
-            (
-                VerdictTone::Calm,
-                lang.text(Msg::MonitorVerdictCalm).to_owned(),
-            )
+            let said = if seen.working {
+                Msg::MonitorVerdictWorking
+            } else {
+                Msg::MonitorVerdictCalm
+            };
+            (VerdictTone::Calm, lang.text(said).to_owned())
         }
     };
     Verdict {
@@ -365,6 +371,7 @@ mod tests {
             busy_for: Some(360),
             overbooked: Some(6),
             cpu: 87.0,
+            working: true,
             cpu_program: Some(Culprit {
                 name: "cargo build".to_owned(),
                 is_system: false,
@@ -424,7 +431,17 @@ mod tests {
             let full_only = verdict(&VerdictInput::Now(seen.clone()), false, lang);
             assert!(full_only.lead.starts_with("Macintosh HD "));
             assert_eq!(full_only.tone, VerdictTone::Busy);
+            let calm_else = lang.text(Msg::MonitorVerdictCalmElse);
+            assert!(!sentence(&full_only).contains(calm_else));
+            seen.working = false;
+            let full_and_calm = verdict(&VerdictInput::Now(seen.clone()), false, lang);
+            assert!(sentence(&full_and_calm).contains(calm_else));
             seen.full_drive = None;
+            seen.working = true;
+            let working = verdict(&VerdictInput::Now(seen.clone()), false, lang);
+            assert_eq!(working.tone, VerdictTone::Calm);
+            assert_eq!(working.lead, lang.text(Msg::MonitorVerdictWorking));
+            seen.working = false;
             let calm = verdict(&VerdictInput::Now(seen), false, lang);
             assert_eq!(calm.tone, VerdictTone::Calm);
             assert_eq!(calm.lead, lang.text(Msg::MonitorVerdictCalm));

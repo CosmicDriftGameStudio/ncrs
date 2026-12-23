@@ -36,7 +36,7 @@ pub use machine::{core_kinds, memory_pressure, CoreKinds, Pressure};
 #[cfg(windows)]
 pub use platform::volume_serial_of;
 #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
-pub use platform::{parent_pid, unreaped};
+pub use platform::{parent_pid, process_figures, unreaped};
 pub use processes::running_processes;
 pub use usage::{file_usage, FileUsage};
 pub use volume::{largest_file, volume_space};
@@ -53,6 +53,25 @@ pub fn parent_pid(_pid: u32) -> Option<u32> {
 #[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
 pub fn unreaped(_known: &std::collections::HashSet<u32>) -> Vec<Unreaped> {
     Vec::new()
+}
+
+/// Only on macOS does sysinfo read every command line again at each look, which
+/// costs more than all the rest together. Elsewhere it is asked for everything.
+#[cfg(not(all(target_os = "macos", not(feature = "sandbox"))))]
+pub fn process_figures() -> Option<std::collections::HashMap<u32, ProcessFigures>> {
+    None
+}
+
+/// What a process has used since it started. All zero where the system does not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ProcessFigures {
+    /// In seconds since 1970; with the id it tells a process from a later one.
+    pub start_time: u64,
+    pub parent: Option<u32>,
+    pub cpu_millis: u64,
+    pub resident: u64,
+    pub read: u64,
+    pub written: u64,
 }
 
 /// An ended process its parent has not collected.

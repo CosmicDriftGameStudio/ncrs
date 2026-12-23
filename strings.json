@@ -22579,8 +22579,14 @@
       "de": "Nichts zu tun."
     },
     {
+      "key": "monitor.verdict_working",
+      "context": "First words of the line at the top of the Monitor page when the processor has a lot to do without being overloaded; followed by \"Nothing to do.\", which speaks to the reader",
+      "en": "The computer is working hard.",
+      "de": "Der Rechner ist gut beschäftigt."
+    },
+    {
       "key": "monitor.verdict_calm_else",
-      "context": "Last sentence at the top of the Monitor page when a full drive is the only thing wrong",
+      "context": "Last sentence at the top of the Monitor page when a full drive is the only thing wrong and the processor has little to do",
       "en": "Everything else is calm.",
       "de": "Sonst ist alles ruhig."
     },

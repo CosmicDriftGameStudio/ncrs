@@ -46,6 +46,7 @@ pub fn bold_line<'a, M: 'a>(content: impl Into<String>, size: f32, color: Color)
         .size(size)
         .font(crate::APP_FONT_BOLD)
         .color(color)
+        .wrapping(Wrapping::None)
         .into()
 }
 

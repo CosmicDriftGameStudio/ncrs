@@ -80,6 +80,7 @@ impl Sheet<'_> {
             memory_short,
             busy_for,
             cpu: sample.cpu,
+            working: self.working(sample.load),
             cpu_program: self.cpu_culprit(self.now),
             drive_busy,
             own_copy_rate: facts.own_copy_rate,

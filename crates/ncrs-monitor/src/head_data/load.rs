@@ -10,6 +10,8 @@ use crate::units::percent_or_dash;
 
 /// From this many times the cores the page calls the computer overbooked.
 const OVERBOOKED_FROM: f32 = 1.5;
+/// Below one whole task the mean is noise.
+const WAITING_FROM: f32 = 1.0;
 /// Loads, in times the cores, between which what waits turns from orange to red.
 const WARM_FROM: f32 = 2.0;
 const HOT_FROM: f32 = 8.0;
@@ -43,9 +45,13 @@ pub fn overbooked(one: f32, cores: u16) -> Option<u32> {
     (times >= OVERBOOKED_FROM).then(|| times.round() as u32)
 }
 
+pub fn waits(one: f32, cores: u16) -> bool {
+    one - f32::from(cores) >= WAITING_FROM
+}
+
 /// "about 56 waiting", once at least one waits.
 pub fn waiting_words(waiting: f32, lang: Language) -> Option<String> {
-    (waiting >= 1.0).then(|| {
+    (waiting >= WAITING_FROM).then(|| {
         let count = waiting.round() as u32;
         let msg = if count == 1 {
             Msg::MonitorLoadWaitingOne

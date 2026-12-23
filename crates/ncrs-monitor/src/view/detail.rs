@@ -231,7 +231,8 @@ fn sums(detail: &Detail, looking: &Looking, lang: Language) -> String {
         if text == "0" {
             lang.text(Msg::MonitorDetailNothing).to_owned()
         } else {
-            text
+            // A number and its unit stay on one line.
+            text.replace(' ', "\u{a0}")
         }
     };
     // The sentence brings its own percent sign.
@@ -412,7 +413,7 @@ fn memory_curve<'a>(detail: &Detail, state: &State, lang: Language, palette: &Pa
     };
     let head = row![
         page_line(
-            curve_title(Msg::MonitorMemory, &state.looking, lang),
+            curve_title(Msg::MonitorColumnMemory, &state.looking, lang),
             font_size::BODY,
             palette.dim_text
         ),

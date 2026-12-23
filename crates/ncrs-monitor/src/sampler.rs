@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use ncrs_os_probe::{core_kinds, memory_pressure, CoreKinds, Pressure};
+use ncrs_os_probe::{core_kinds, memory_pressure, CoreKinds, Pressure, ProcessFigures};
 use sysinfo::{
     Components, CpuRefreshKind, DiskRefreshKind, Disks, Gpus, MemoryRefreshKind, Networks, Pid,
     ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind, Users,
@@ -215,8 +215,12 @@ impl Sampler {
                 previous = None;
             }
         }
+        let figures = ncrs_os_probe::process_figures();
+        let changed = figures.as_ref().map(|now| self.changed_processes(now));
         self.processes.refresh_processes_specifics(
-            ProcessesToUpdate::All,
+            changed
+                .as_deref()
+                .map_or(ProcessesToUpdate::All, ProcessesToUpdate::Some),
             true,
             ProcessRefreshKind::nothing()
                 .without_tasks()
@@ -244,11 +248,15 @@ impl Sampler {
                     .map(|part| part.to_string_lossy())
                     .collect::<Vec<_>>()
                     .join(" ");
-                let disk = process.disk_usage();
+                let figures = figures
+                    .as_ref()
+                    .and_then(|all| all.get(&process.pid().as_u32()))
+                    .copied()
+                    .unwrap_or_else(|| told_figures(process));
                 let now = Counters {
-                    cpu_millis: process.accumulated_cpu_time(),
-                    read: disk.total_read_bytes,
-                    written: disk.total_written_bytes,
+                    cpu_millis: figures.cpu_millis,
+                    read: figures.read,
+                    written: figures.written,
                 };
                 let key = (process.pid().as_u32(), process.start_time());
                 counters.insert(key, now);
@@ -278,7 +286,7 @@ impl Sampler {
                     cpu: used.map(|since| {
                         (since.cpu_millis as f64 * 100.0 / elapsed.as_millis().max(1) as f64) as f32
                     }),
-                    resident: process.memory(),
+                    resident: figures.resident,
                     cpu_seconds: now.cpu_millis.div_euclid(1000),
                     status: task_status(process.status()),
                     command: if command.is_empty() {
@@ -287,7 +295,7 @@ impl Sampler {
                         command
                     },
                     program: process.exe().map(std::path::Path::to_path_buf),
-                    parent: process.parent().map(Pid::as_u32),
+                    parent: figures.parent,
                     folder: process.cwd().map(std::path::Path::to_path_buf),
                     read_per_second: used.and_then(|since| rate_per_second(since.read, elapsed)),
                     written_per_second: used
@@ -313,6 +321,35 @@ impl Sampler {
                 + count_status(&tasks, TaskStatus::Zombie),
         });
         (tasks, counts)
+    }
+
+    /// The processes that started or ended since the last look.
+    fn changed_processes(&self, now: &HashMap<u32, ProcessFigures>) -> Vec<Pid> {
+        let known = self.processes.processes();
+        let started = now.iter().filter_map(|(&pid, figures)| {
+            let pid = Pid::from_u32(pid);
+            known
+                .get(&pid)
+                .is_none_or(|process| process.start_time() != figures.start_time)
+                .then_some(pid)
+        });
+        let ended = known
+            .keys()
+            .copied()
+            .filter(|pid| !now.contains_key(&pid.as_u32()));
+        started.chain(ended).collect()
+    }
+}
+
+fn told_figures(process: &sysinfo::Process) -> ProcessFigures {
+    let disk = process.disk_usage();
+    ProcessFigures {
+        start_time: process.start_time(),
+        parent: process.parent().map(Pid::as_u32),
+        cpu_millis: process.accumulated_cpu_time(),
+        resident: process.memory(),
+        read: disk.total_read_bytes,
+        written: disk.total_written_bytes,
     }
 }
 
@@ -534,5 +571,30 @@ mod tests {
         } else {
             assert!(tasks.iter().any(|task| task.pid == std::process::id()));
         }
+    }
+
+    #[cfg(all(target_os = "macos", not(feature = "sandbox")))]
+    #[test]
+    fn a_started_and_an_ended_process_are_noticed_between_two_looks() {
+        let mut sampler = Sampler::open().unwrap();
+        sampler.tasks();
+        let mut child = std::process::Command::new("/bin/sleep")
+            .arg("60")
+            .spawn()
+            .unwrap();
+        let named = |tasks: &[TaskRow]| {
+            tasks
+                .iter()
+                .find(|task| task.pid == child.id())
+                .map(|task| (task.command.clone(), task.parent))
+        };
+        let own = Some(std::process::id());
+        let expected = Some(("/bin/sleep 60".to_owned(), own));
+        assert_eq!(named(&sampler.tasks().0), expected);
+        assert_eq!(named(&sampler.tasks().0), expected);
+        let id = child.id();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(sampler.tasks().0.iter().all(|task| task.pid != id));
     }
 }
