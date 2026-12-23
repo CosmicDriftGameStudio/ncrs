@@ -1,26 +1,16 @@
 //! Sender aliases and the identifiers they are made of.
 
-use super::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SenderAliasKind {
-    Name,
-    Domain,
-    Iban,
-    TaxId,
+stored_word! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SenderAliasKind in "sender_alias.kind" {
+        Name => "name",
+        Domain => "domain",
+        Iban => "iban",
+        TaxId => "tax_id",
+    }
 }
 
 impl SenderAliasKind {
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "name" => Ok(Self::Name),
-            "domain" => Ok(Self::Domain),
-            "iban" => Ok(Self::Iban),
-            "tax_id" => Ok(Self::TaxId),
-            other => Err(corrupt("sender_alias.kind", other)),
-        }
-    }
-
     /// The form in which values of this kind are stored and compared.
     pub fn normalise(self, value: &str) -> String {
         match self {
@@ -81,21 +71,12 @@ pub fn is_tax_id_separator(ch: char) -> bool {
     ch.is_whitespace() || matches!(ch, '/' | '-' | '.')
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SenderAliasState {
-    Offered,
-    Confirmed,
-    Discarded,
-}
-
-impl SenderAliasState {
-    pub(crate) fn parse(value: &str) -> Result<Self, IndexError> {
-        match value {
-            "offered" => Ok(Self::Offered),
-            "confirmed" => Ok(Self::Confirmed),
-            "discarded" => Ok(Self::Discarded),
-            other => Err(corrupt("sender_alias.state", other)),
-        }
+stored_word! {
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum SenderAliasState in "sender_alias.state" {
+        Offered => "offered",
+        Confirmed => "confirmed",
+        Discarded => "discarded",
     }
 }
 

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use chrono::{DateTime, Utc};
-use rusqlite::{params, Connection, OptionalExtension as _};
+use rusqlite::{params, Connection, Row};
 
 use crate::documents::write_document_text;
 use crate::error::IndexError;
@@ -15,6 +15,7 @@ use crate::model::{
     corrupt, timestamp_from_column, ContentHash, DocumentId, MailPlace, MailSyncState,
 };
 use crate::query_hit::MailOrigin;
+use crate::rows::{first_column, Rows as _};
 
 mod search;
 mod types;
@@ -32,19 +33,6 @@ const LOOKUP_CHUNK: usize = 500;
 const HEADER_COLUMNS: &str = "h.document_id, h.account, h.message_id, h.sender, h.recipients,
     h.subject, h.sent_at, h.flags, h.gone_since, h.thread_references";
 
-struct HeaderRow {
-    id: i64,
-    account: String,
-    message_id: Option<String>,
-    sender: String,
-    recipients: String,
-    subject: String,
-    sent_at: Option<i64>,
-    flags: String,
-    gone_since: Option<i64>,
-    thread_references: Option<String>,
-}
-
 /// `None` stays NULL (not read yet); an empty chain is '' so it is not read again.
 fn encode_references(references: &[String]) -> String {
     references.join(" ")
@@ -54,42 +42,24 @@ fn decode_references(column: Option<String>) -> Option<Vec<String>> {
     column.map(|ids| ids.split_whitespace().map(str::to_owned).collect())
 }
 
-impl HeaderRow {
-    fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
-        Ok(Self {
-            id: row.get(0)?,
-            account: row.get(1)?,
-            message_id: row.get(2)?,
-            sender: row.get(3)?,
-            recipients: row.get(4)?,
-            subject: row.get(5)?,
-            sent_at: row.get(6)?,
-            flags: row.get(7)?,
-            gone_since: row.get(8)?,
-            thread_references: row.get(9)?,
-        })
-    }
-
-    fn into_header(self) -> Result<MailHeader, IndexError> {
-        Ok(MailHeader {
-            id: DocumentId::new(self.id),
-            account: self.account,
-            message_id: self.message_id,
-            references: decode_references(self.thread_references),
-            sender: self.sender,
-            recipients: self.recipients,
-            subject: self.subject,
-            sent_at: self
-                .sent_at
-                .map(|seconds| timestamp_from_column("mail_header.sent_at", seconds))
-                .transpose()?,
-            flags: self.flags,
-            gone_since: self
-                .gone_since
-                .map(|seconds| timestamp_from_column("mail_header.gone_since", seconds))
-                .transpose()?,
-        })
-    }
+fn read_header(row: &Row<'_>) -> Result<MailHeader, IndexError> {
+    let time = |index: usize, column: &'static str| -> Result<_, IndexError> {
+        row.get::<_, Option<i64>>(index)?
+            .map(|seconds| timestamp_from_column(column, seconds))
+            .transpose()
+    };
+    Ok(MailHeader {
+        id: row.get(0)?,
+        account: row.get(1)?,
+        message_id: row.get(2)?,
+        references: decode_references(row.get(9)?),
+        sender: row.get(3)?,
+        recipients: row.get(4)?,
+        subject: row.get(5)?,
+        sent_at: time(6, "mail_header.sent_at")?,
+        flags: row.get(7)?,
+        gone_since: time(8, "mail_header.gone_since")?,
+    })
 }
 
 fn headers(
@@ -97,11 +67,7 @@ fn headers(
     sql: &str,
     params: impl rusqlite::Params,
 ) -> Result<Vec<MailHeader>, IndexError> {
-    let mut statement = conn.prepare(sql)?;
-    let rows = statement
-        .query_map(params, HeaderRow::read)?
-        .collect::<Result<Vec<_>, _>>()?;
-    rows.into_iter().map(HeaderRow::into_header).collect()
+    conn.list(sql, params, read_header)
 }
 
 fn searchable_text(mail: &NewMail) -> String {
@@ -109,13 +75,11 @@ fn searchable_text(mail: &NewMail) -> String {
 }
 
 fn require_mail(conn: &Connection, id: DocumentId) -> Result<(), IndexError> {
-    let found = conn
-        .query_row(
-            "SELECT 1 FROM mail_header WHERE document_id = ?1",
-            [id.get()],
-            |_| Ok(()),
-        )
-        .optional()?;
+    let found = conn.first(
+        "SELECT 1 FROM mail_header WHERE document_id = ?1",
+        [id.get()],
+        |_| Ok::<_, rusqlite::Error>(()),
+    )?;
     found.ok_or(IndexError::DocumentNotFound(id))
 }
 
@@ -165,15 +129,12 @@ impl Index {
     /// two labels stays one document.
     pub fn insert_mail(&mut self, mail: &NewMail) -> Result<InsertedMail, IndexError> {
         let tx = self.conn_mut().transaction()?;
-        let existing: Option<i64> = tx
-            .query_row(
-                "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'mail'",
-                [mail.hash.0.as_slice()],
-                |row| row.get(0),
-            )
-            .optional()?;
-        if let Some(raw) = existing {
-            let id = DocumentId::new(raw);
+        let existing = tx.first(
+            "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'mail'",
+            [mail.hash.0.as_slice()],
+            first_column::<DocumentId>,
+        )?;
+        if let Some(id) = existing {
             insert_location(&tx, id, &mail.place)?;
             clear_gone_mark(&tx, id)?;
             fill_references(&tx, id, &mail.references)?;
@@ -247,15 +208,13 @@ impl Index {
     ) -> Result<DocumentId, IndexError> {
         let tx = self.conn_mut().transaction()?;
         require_mail(&tx, mail)?;
-        let existing: Option<i64> = tx
-            .query_row(
-                "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'attachment'",
-                [hash.0.as_slice()],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let existing = tx.first(
+            "SELECT id FROM document WHERE hash = ?1 AND origin_kind = 'attachment'",
+            [hash.0.as_slice()],
+            first_column::<DocumentId>,
+        )?;
         let attachment = match existing {
-            Some(raw) => DocumentId::new(raw),
+            Some(id) => id,
             None => {
                 tx.execute(
                     "INSERT INTO document (hash, path, source, received_at, status, origin_kind, file_size)
@@ -395,34 +354,26 @@ impl Index {
 
     /// Every mail with a place in the folder, gone ones included, in uid order.
     pub fn mails_in(&self, account: &str, folder: &str) -> Result<Vec<MailInFolder>, IndexError> {
-        let mut statement = self.connection().prepare(&format!(
-            "SELECT {HEADER_COLUMNS}, l.uidvalidity, l.uid
+        self.connection().list(
+            &format!(
+                "SELECT {HEADER_COLUMNS}, l.uidvalidity, l.uid
              FROM mail_header h JOIN mail_location l ON l.document_id = h.document_id
              WHERE l.account = ?1 AND l.folder = ?2
              ORDER BY l.uidvalidity, l.uid"
-        ))?;
-        let rows = statement
-            .query_map([account, folder], |row| {
-                Ok((
-                    HeaderRow::read(row)?,
-                    row.get::<_, u32>(10)?,
-                    row.get::<_, u32>(11)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|(header, uidvalidity, uid)| {
-                Ok(MailInFolder {
-                    header: header.into_header()?,
+            ),
+            [account, folder],
+            |row| {
+                Ok::<_, IndexError>(MailInFolder {
+                    header: read_header(row)?,
                     place: MailPlace {
                         account: account.to_owned(),
                         folder: folder.to_owned(),
-                        uidvalidity,
-                        uid,
+                        uidvalidity: row.get(10)?,
+                        uid: row.get(11)?,
                     },
                 })
-            })
-            .collect()
+            },
+        )
     }
 
     /// `(total, unread)` of the mails the server still has in the folder, counted by the database.
@@ -459,21 +410,19 @@ impl Index {
     }
 
     pub fn mail_places(&self, mail: DocumentId) -> Result<Vec<MailPlace>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT account, folder, uidvalidity, uid FROM mail_location
              WHERE document_id = ?1 ORDER BY account, folder, uidvalidity, uid",
-        )?;
-        let places = statement
-            .query_map([mail.get()], |row| {
-                Ok(MailPlace {
+            [mail.get()],
+            |row| {
+                Ok::<_, rusqlite::Error>(MailPlace {
                     account: row.get(0)?,
                     folder: row.get(1)?,
                     uidvalidity: row.get(2)?,
                     uid: row.get(3)?,
                 })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(places)
+            },
+        )
     }
 
     /// How many attachments each mail of the folder carries, counted by the database in one
@@ -483,43 +432,37 @@ impl Index {
         account: &str,
         folder: &str,
     ) -> Result<HashMap<DocumentId, usize>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT a.mail_document_id, COUNT(*)
              FROM mail_attachment a
              WHERE a.mail_document_id IN (
                  SELECT document_id FROM mail_location WHERE account = ?1 AND folder = ?2)
              GROUP BY a.mail_document_id",
-        )?;
-        let counts = statement
-            .query_map([account, folder], |row| {
-                Ok((
-                    DocumentId::new(row.get(0)?),
-                    usize::try_from(row.get::<_, i64>(1)?).unwrap_or(usize::MAX),
-                ))
-            })?
-            .collect::<Result<HashMap<_, _>, _>>()?;
-        Ok(counts)
+            [account, folder],
+            |row| {
+                let count = usize::try_from(row.get::<_, i64>(1)?).unwrap_or(usize::MAX);
+                Ok::<_, rusqlite::Error>((row.get(0)?, count))
+            },
+        )
     }
 
     pub fn attachments_of(&self, mail: DocumentId) -> Result<Vec<MailAttachmentInfo>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT a.part, a.file_name, a.attachment_document_id, d.file_size
              FROM mail_attachment a JOIN document d ON d.id = a.attachment_document_id
              WHERE a.mail_document_id = ?1 ORDER BY a.part",
-        )?;
-        let attachments = statement
-            .query_map([mail.get()], |row| {
-                Ok(MailAttachmentInfo {
+            [mail.get()],
+            |row| {
+                Ok::<_, rusqlite::Error>(MailAttachmentInfo {
                     part: row.get(0)?,
                     file_name: row.get(1)?,
-                    document: DocumentId::new(row.get(2)?),
+                    document: row.get(2)?,
                     size: row
                         .get::<_, Option<i64>>(3)?
                         .map_or(0, |bytes| u64::try_from(bytes).unwrap_or(0)),
                 })
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(attachments)
+            },
+        )
     }
 
     /// The mails that carried the bytes of the file, found by hash, so a moved
@@ -566,8 +509,9 @@ impl Index {
                 continue;
             }
             let marks = vec!["?"; texts.len()].join(",");
-            let mut statement = self.connection().prepare(&format!(
-                "SELECT f.path, h.sender, h.sent_at
+            let origins: Vec<(String, MailOrigin)> = self.connection().list(
+                &format!(
+                    "SELECT f.path, h.sender, h.sent_at
                  FROM document f
                  JOIN document a ON a.hash = f.hash AND a.origin_kind = 'attachment'
                  JOIN mail_attachment m ON m.attachment_document_id = a.id
@@ -575,23 +519,23 @@ impl Index {
                  WHERE f.path IN ({marks}) AND f.origin_kind = 'file'
                    AND f.missing_since IS NULL
                  ORDER BY h.sent_at IS NULL, h.sent_at, h.document_id"
-            ))?;
-            let rows = statement
-                .query_map(rusqlite::params_from_iter(texts), |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<i64>>(2)?,
-                    ))
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            for (path, sender, sent_seconds) in rows {
-                let sent_at = sent_seconds
-                    .map(|seconds| timestamp_from_column("mail_header.sent_at", seconds))
-                    .transpose()?;
-                // Oldest first: a later row is a newer mail and wins.
-                found.insert(PathBuf::from(path), MailOrigin { sender, sent_at });
-            }
+                ),
+                rusqlite::params_from_iter(texts),
+                |row| {
+                    let sent_at = row
+                        .get::<_, Option<i64>>(2)?
+                        .map(|seconds| timestamp_from_column("mail_header.sent_at", seconds))
+                        .transpose()?;
+                    let sender = row.get(1)?;
+                    Ok::<_, IndexError>((row.get(0)?, MailOrigin { sender, sent_at }))
+                },
+            )?;
+            // Oldest first: a later row is a newer mail and wins.
+            found.extend(
+                origins
+                    .into_iter()
+                    .map(|(path, origin)| (PathBuf::from(path), origin)),
+            );
         }
         Ok(found)
     }
@@ -629,41 +573,29 @@ impl Index {
         account: &str,
         folder: &str,
     ) -> Result<Option<MailSyncState>, IndexError> {
-        let found = self
-            .connection()
-            .query_row(
-                "SELECT uidvalidity, last_uid, modseq, since_months FROM mail_sync_state
+        self.connection().first(
+            "SELECT uidvalidity, last_uid, modseq, since_months FROM mail_sync_state
                  WHERE account = ?1 AND folder = ?2",
-                [account, folder],
-                |row| {
-                    Ok((
-                        row.get::<_, u32>(0)?,
-                        row.get::<_, u32>(1)?,
-                        row.get::<_, Option<i64>>(2)?,
-                        row.get::<_, Option<u32>>(3)?,
-                    ))
-                },
-            )
-            .optional()?;
-        found
-            .map(|(uidvalidity, last_uid, stored_modseq, since_months)| {
-                let modseq = stored_modseq
+            [account, folder],
+            |row| {
+                let modseq = row
+                    .get::<_, Option<i64>>(2)?
                     .map(|raw| {
                         u64::try_from(raw).map_err(|_negative| {
                             corrupt("mail_sync_state.modseq", &raw.to_string())
                         })
                     })
                     .transpose()?;
-                Ok(MailSyncState {
+                Ok::<_, IndexError>(MailSyncState {
                     account: account.to_owned(),
                     folder: folder.to_owned(),
-                    uidvalidity,
-                    last_uid,
+                    uidvalidity: row.get(0)?,
+                    last_uid: row.get(1)?,
                     modseq,
-                    since_months,
+                    since_months: row.get(3)?,
                 })
-            })
-            .transpose()
+            },
+        )
     }
 
     pub fn save_mail_sync_state(&self, state: &MailSyncState) -> Result<(), IndexError> {

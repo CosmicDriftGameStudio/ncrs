@@ -1,5 +1,5 @@
 use chrono::Utc;
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::params;
 
 use crate::documents::require_document;
 use crate::error::IndexError;
@@ -8,6 +8,7 @@ use crate::model::{
     timestamp_from_column, DocumentId, DocumentStatus, Field, ReviewEntry, ReviewEntryId,
     ReviewReason,
 };
+use crate::rows::{first_column, Rows as _};
 
 impl Index {
     /// Moves the document to `InReview` in the same transaction.
@@ -27,13 +28,11 @@ impl Index {
     ) -> Result<ReviewEntryId, IndexError> {
         let tx = self.connection().unchecked_transaction()?;
         require_document(&tx, document)?;
-        let already_open = tx
-            .query_row(
-                "SELECT id FROM review_entry WHERE document_id = ?1 AND resolved_at IS NULL",
-                [document.get()],
-                |row| row.get(0).map(ReviewEntryId::new),
-            )
-            .optional()?;
+        let already_open = tx.first(
+            "SELECT id FROM review_entry WHERE document_id = ?1 AND resolved_at IS NULL",
+            [document.get()],
+            first_column::<ReviewEntryId>,
+        )?;
         if let Some(open) = already_open {
             return Err(IndexError::ReviewAlreadyOpen(open));
         }
@@ -106,39 +105,27 @@ impl Index {
         filter: &str,
         values: impl rusqlite::Params,
     ) -> Result<Vec<ReviewEntry>, IndexError> {
-        let mut statement = self.connection().prepare(&format!(
-            "SELECT id, document_id, reason, field, created_at, resolved_at
+        self.connection().list(
+            &format!(
+                "SELECT id, document_id, reason, field, created_at, resolved_at
              FROM review_entry WHERE resolved_at IS NULL {filter} ORDER BY created_at, id"
-        ))?;
-        let rows = statement
-            .query_map(values, |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, i64>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, Option<String>>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, Option<i64>>(5)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(
-                |(id, document_id, reason, field, created_at, resolved_at)| {
-                    Ok(ReviewEntry {
-                        id: ReviewEntryId::new(id),
-                        document_id: DocumentId::new(document_id),
-                        reason: ReviewReason::parse(&reason, field.as_deref())?,
-                        created_at: timestamp_from_column("review_entry.created_at", created_at)?,
-                        resolved_at: resolved_at
-                            .map(|seconds| {
-                                timestamp_from_column("review_entry.resolved_at", seconds)
-                            })
-                            .transpose()?,
-                    })
-                },
-            )
-            .collect()
+            ),
+            values,
+            |row| {
+                let reason: String = row.get(2)?;
+                let field: Option<String> = row.get(3)?;
+                Ok::<_, IndexError>(ReviewEntry {
+                    id: row.get(0)?,
+                    document_id: row.get(1)?,
+                    reason: ReviewReason::parse(&reason, field.as_deref())?,
+                    created_at: timestamp_from_column("review_entry.created_at", row.get(4)?)?,
+                    resolved_at: row
+                        .get::<_, Option<i64>>(5)?
+                        .map(|seconds| timestamp_from_column("review_entry.resolved_at", seconds))
+                        .transpose()?,
+                })
+            },
+        )
     }
 }
 

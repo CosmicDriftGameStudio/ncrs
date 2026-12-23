@@ -1,35 +1,25 @@
 use crate::error::IndexError;
 use crate::index::Index;
-use crate::model::{SenderAlias, SenderAliasKind, SenderAliasState, SenderAliases};
+use crate::model::{SenderAlias, SenderAliasState, SenderAliases};
+use crate::rows::Rows as _;
 
 impl Index {
     /// Ordered by sender name, kind, value.
     pub fn sender_aliases(&self) -> Result<Vec<SenderAlias>, IndexError> {
-        let mut statement = self.connection().prepare(
+        self.connection().list(
             "SELECT s.name, a.kind, a.value, a.state
              FROM sender_alias a JOIN sender s ON s.id = a.sender_id
              ORDER BY s.name, a.kind, a.value",
-        )?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|(sender, kind, value, state)| {
-                Ok(SenderAlias {
-                    sender,
-                    kind: SenderAliasKind::parse(&kind)?,
-                    value,
-                    state: SenderAliasState::parse(&state)?,
+            [],
+            |row| {
+                Ok::<_, rusqlite::Error>(SenderAlias {
+                    sender: row.get(0)?,
+                    kind: row.get(1)?,
+                    value: row.get(2)?,
+                    state: row.get(3)?,
                 })
-            })
-            .collect()
+            },
+        )
     }
 
     pub fn confirmed_sender_aliases(&self) -> Result<SenderAliases, IndexError> {
@@ -45,6 +35,7 @@ impl Index {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::SenderAliasKind;
     use crate::names::{name_id, NameTable};
     use crate::test_support::encrypted_index;
 

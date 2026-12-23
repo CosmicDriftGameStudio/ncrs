@@ -4,11 +4,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use rusqlite::{params, Connection, OptionalExtension as _, Transaction};
+use rusqlite::{params, Connection, Transaction};
 
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::model::{tag_name, ConditionKind, RuleId};
+use crate::rows::{first_column, Rows as _};
 
 /// A kind of tags the file list can show, as it is spelled in the config file
 /// and in the index.
@@ -87,22 +88,16 @@ impl Index {
     pub fn file_list_tag_exceptions(
         &self,
     ) -> Result<BTreeMap<(TagGroup, String), bool>, IndexError> {
-        let mut statement = self
-            .connection()
-            .prepare("SELECT grp, tag, shown FROM file_list_tag")?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, bool>(2)?,
-                ))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(rows
-            .into_iter()
-            .filter_map(|(group, tag, shown)| Some(((TagGroup::from_name(&group)?, tag), shown)))
-            .collect())
+        let rows: Vec<Option<_>> =
+            self.connection()
+                .list("SELECT grp, tag, shown FROM file_list_tag", [], |row| {
+                    let group: String = row.get(0)?;
+                    let (tag, shown) = (row.get(1)?, row.get(2)?);
+                    Ok::<_, rusqlite::Error>(
+                        TagGroup::from_name(&group).map(|known| ((known, tag), shown)),
+                    )
+                })?;
+        Ok(rows.into_iter().flatten().collect())
     }
 
     /// `None` removes the exception, so the tag follows its group again.
@@ -275,33 +270,22 @@ impl Index {
 }
 
 fn tag_id(conn: &Connection, tag: &str) -> Result<Option<i64>, IndexError> {
-    Ok(conn
-        .query_row(
-            "SELECT id FROM tag WHERE name_key = ?1",
-            [crate::names::name_key(tag)],
-            |row| row.get(0),
-        )
-        .optional()?)
+    conn.first(
+        "SELECT id FROM tag WHERE name_key = ?1",
+        [crate::names::name_key(tag)],
+        first_column,
+    )
 }
 
 /// The conditions `(rule, position, value)` that ask for exactly this tag.
 fn tag_conditions(tx: &Transaction<'_>, tag: &str) -> Result<Vec<(i64, i64, String)>, IndexError> {
-    let mut statement = tx.prepare(
+    let mut found: Vec<(i64, i64, String)> = tx.list(
         "SELECT rule_id, position, value FROM rule_condition WHERE kind = ?1 ORDER BY rule_id, position",
+        [ConditionKind::Tag.as_str()],
+        |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
-    let rows = statement
-        .query_map([ConditionKind::Tag.as_str()], |row| {
-            Ok((
-                row.get::<_, i64>(0)?,
-                row.get::<_, i64>(1)?,
-                row.get::<_, String>(2)?,
-            ))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(rows
-        .into_iter()
-        .filter(|(_, _, value)| tag_name(value) == tag)
-        .collect())
+    found.retain(|(_, _, value)| tag_name(value) == tag);
+    Ok(found)
 }
 
 #[cfg(test)]

@@ -196,7 +196,15 @@ impl From<KeyStoreError> for IndexError {
 
 impl From<rusqlite::Error> for IndexError {
     fn from(err: rusqlite::Error) -> Self {
-        Self::Sqlite(err)
+        let rusqlite::Error::FromSqlConversionFailure(column, kind, source) = err else {
+            return Self::Sqlite(err);
+        };
+        match source.downcast::<Self>() {
+            Ok(carried) => *carried,
+            Err(foreign) => Self::Sqlite(rusqlite::Error::FromSqlConversionFailure(
+                column, kind, foreign,
+            )),
+        }
     }
 }
 

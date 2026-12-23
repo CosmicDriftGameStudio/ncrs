@@ -1,12 +1,13 @@
 //! What the index knows about a mail beyond its header: the file its attachment became,
 //! the run that filed it and the mails the same sender wrote before.
 
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::params;
 
 use crate::error::IndexError;
 use crate::index::Index;
 use crate::mail::MailHeader;
 use crate::model::{Document, DocumentId, RuleId};
+use crate::rows::{first_column, Rows as _};
 
 /// The newest run that moved a mail, as far as the index recorded it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,19 +29,16 @@ impl Index {
         &self,
         attachment: DocumentId,
     ) -> Result<Option<Document>, IndexError> {
-        let file: Option<i64> = self
-            .connection()
-            .query_row(
-                "SELECT f.id FROM document f
+        let file = self.connection().first(
+            "SELECT f.id FROM document f
                  JOIN document a ON a.hash = f.hash AND a.origin_kind = 'attachment'
                  WHERE a.id = ?1 AND f.origin_kind = 'file' AND f.missing_since IS NULL
                  ORDER BY f.id LIMIT 1",
-                [attachment.get()],
-                |row| row.get(0),
-            )
-            .optional()?;
+            [attachment.get()],
+            first_column::<DocumentId>,
+        )?;
         match file {
-            Some(id) => self.document(DocumentId::new(id)),
+            Some(id) => self.document(id),
             None => Ok(None),
         }
     }
@@ -50,20 +48,16 @@ impl Index {
         &self,
         mail: DocumentId,
     ) -> Result<Option<MailFilingRun>, IndexError> {
-        let found: Option<(i64, String)> = self
-            .connection()
-            .query_row(
-                "SELECT batch_id, to_folder FROM mail_move
+        let found = self.connection().first(
+            "SELECT batch_id, to_folder FROM mail_move
                  WHERE mail_document_id = ?1 AND moved_back_at IS NULL
                  ORDER BY id DESC LIMIT 1",
-                [mail.get()],
-                |row| Ok((row.get(0)?, row.get(1)?)),
-            )
-            .optional()?;
-        let Some((batch_number, to_folder)) = found else {
+            [mail.get()],
+            |row| Ok::<_, rusqlite::Error>((row.get(0)?, row.get(1)?)),
+        )?;
+        let Some((batch, to_folder)) = found else {
             return Ok(None);
         };
-        let batch = crate::model::BatchId::new(batch_number);
         let Some(info) = self.batch_info(batch)? else {
             return Ok(None);
         };
@@ -88,24 +82,20 @@ impl Index {
         except: DocumentId,
         limit: usize,
     ) -> Result<Vec<MailHeader>, IndexError> {
-        let mut statement = self.connection().prepare(
+        let ids: Vec<DocumentId> = self.connection().list(
             "SELECT document_id FROM mail_header
              WHERE sender = ?1 AND document_id <> ?2
              ORDER BY sent_at IS NULL, sent_at DESC, document_id DESC LIMIT ?3",
+            params![
+                sender,
+                except.get(),
+                i64::try_from(limit).unwrap_or(i64::MAX)
+            ],
+            first_column,
         )?;
-        let ids = statement
-            .query_map(
-                params![
-                    sender,
-                    except.get(),
-                    i64::try_from(limit).unwrap_or(i64::MAX)
-                ],
-                |row| row.get::<_, i64>(0),
-            )?
-            .collect::<Result<Vec<_>, _>>()?;
         let mut found = Vec::new();
         for id in ids {
-            if let Some(header) = self.mail_header(DocumentId::new(id))? {
+            if let Some(header) = self.mail_header(id)? {
                 found.push(header);
             }
         }
