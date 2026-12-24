@@ -2,7 +2,7 @@
 //! and staged, each with its buttons, and the commit box.
 
 use iced::widget::{column, container, row, Column, Space};
-use iced::{alignment, Element, Length, Padding, Task};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_git::ChangedFile;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{action_row, context_area, ActionRow};
@@ -11,7 +11,7 @@ use ncrs_ui_kit::git_rows::{ref_chip, RefChipKind};
 use ncrs_ui_kit::kit::{focused, small_button, Tone};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::row_scroll::{row_in_page, row_into_view};
+use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::section_head::{section_head_with, SectionHead};
 use ncrs_ui_kit::theme::{font_size, spacing};
 
@@ -26,6 +26,7 @@ use crate::handlers::current_branch;
 use crate::message::Message;
 use crate::panes::{Split, FILE_ROW, WIP_HEAD_LINE};
 use crate::state::{Area, State};
+use crate::wip::list_id_of;
 
 /// Room the scroll bar and the gaps of a row take from its path.
 const ROW_OVERHEAD: f32 = 56.0;
@@ -34,7 +35,7 @@ fn file_rows<'a>(
     files: &'a [ChangedFile],
     side: ChangeSide,
     local: &'a LocalChanges,
-    (width, active): (f32, bool),
+    (width, active, has_keys): (f32, bool, bool),
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
@@ -102,8 +103,8 @@ fn file_rows<'a>(
             palette,
         );
         let mut line = container(shown).height(FILE_ROW).center_y(FILE_ROW);
-        if local.selected == Some((side, index)) {
-            line = line.id(CHOSEN_FILE_ID);
+        if has_keys && local.selected == Some((side, index)) {
+            line = line.id(FOCUSED_ROW_ID);
         }
         context_area(line.into(), Message::OpenChangeMenu(side, index))
     }))
@@ -230,26 +231,8 @@ fn heading<'a>(
     )
 }
 
-const UNSTAGED_ID: &str = "git-wip-unstaged";
-const STAGED_ID: &str = "git-wip-staged";
-const CHOSEN_FILE_ID: &str = "git-wip-chosen-file";
-
-const fn list_id(side: ChangeSide) -> &'static str {
-    match side {
-        ChangeSide::Unstaged => UNSTAGED_ID,
-        ChangeSide::Staged => STAGED_ID,
-    }
-}
-
-/// Scrolls the list of `side` until the chosen file is wholly in view.
-pub fn chosen_file_into_view(side: ChangeSide) -> Task<Message> {
-    row_into_view(list_id(side), CHOSEN_FILE_ID)
-}
-
-/// Where the chosen file of `side` lies in the page now.
-pub fn chosen_file_in_page(side: ChangeSide) -> Task<Message> {
-    row_in_page(list_id(side), CHOSEN_FILE_ID).map(Message::ChangeRowMeasured)
-}
+pub const UNSTAGED_ID: &str = "git-wip-unstaged";
+pub const STAGED_ID: &str = "git-wip-staged";
 
 pub fn view<'a>(
     state: &'a State,
@@ -258,8 +241,8 @@ pub fn view<'a>(
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
     let lang = ctx.lang;
-    let has_keys = state.area == Area::Detail;
-    let list_ring = |stop: WipFocus| has_keys && !local.diff_open && local.focus == stop;
+    let has_keys = |stop: WipFocus| state.has_keys(Area::Wip(stop));
+    let list_ring = |stop: WipFocus| has_keys(stop) && !local.diff_open;
     let nothing = local.unstaged.is_empty() && local.staged.is_empty();
     let width = super::detail_width(state, ctx);
     let rows_width = width - ROWS_INSET - ROWS_INSET_END;
@@ -278,8 +261,14 @@ pub fn view<'a>(
             empty_line(lang.text(text), ctx)
         } else {
             page_scroll_padded(
-                list_id(side),
-                file_rows(files, side, local, (rows_width, list_ring(stop)), ctx),
+                list_id_of(side),
+                file_rows(
+                    files,
+                    side,
+                    local,
+                    (rows_width, list_ring(stop), has_keys(stop)),
+                    ctx,
+                ),
                 Padding::ZERO,
             )
         };
@@ -326,7 +315,7 @@ pub fn view<'a>(
         header(state, local, width, ctx),
         lists,
         splitter_between(Split::CommitBox, state, ctx),
-        commit_box::view(local, has_keys, layout.commit_growth(), ctx),
+        commit_box::view(state, local, layout.commit_growth(), ctx),
     ]
     .height(Length::Fill)
     .into()

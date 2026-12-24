@@ -7,14 +7,15 @@ use ncrs_git::{
     IntegrationDetail, PreviewLine, StashEntry,
 };
 
-use crate::actions::{ChangeSide, ConflictLine, LocalChanges, WipFocus};
+use crate::actions::{ChangeSide, ConflictLine, LocalChanges};
 use crate::image_preview::{with_preview, ImagePreview, LoadedDiff};
 use crate::state::State;
 
 /// What the user has chosen, so a new read shows the same things.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Want {
-    pub change: Option<(ChangeSide, String)>,
+    /// The chosen file and its place in the list of its side.
+    pub change: Option<(ChangeSide, usize, String)>,
     pub conflict: Option<String>,
     pub ignore_whitespace: bool,
 }
@@ -27,7 +28,7 @@ impl Want {
                 ChangeSide::Unstaged => &local.unstaged,
                 ChangeSide::Staged => &local.staged,
             };
-            Some((side, files.get(index)?.path.clone()))
+            Some((side, index, files.get(index)?.path.clone()))
         });
         let conflict = state.actions.merge.as_ref().and_then(|merge| {
             merge
@@ -76,27 +77,30 @@ pub struct Snapshot {
     pub integration: Option<IntegrationSnapshot>,
 }
 
-/// The wanted file where it is now: on its side, or on the other one after it
-/// was staged; else the first file there is.
+/// The wanted file on its side. When it left that side, the file that took its place there, so
+/// one key goes through the list; when nothing is left there, the file on the other side; else the
+/// first file there is.
 pub fn resolve_selection(
     changes: &ChangeLists,
-    want: Option<&(ChangeSide, String)>,
+    want: Option<&(ChangeSide, usize, String)>,
 ) -> Option<(ChangeSide, usize)> {
-    let position = |side: ChangeSide, path: &str| {
-        let files = match side {
-            ChangeSide::Unstaged => &changes.unstaged,
-            ChangeSide::Staged => &changes.staged,
+    let files_of = |side: ChangeSide| match side {
+        ChangeSide::Unstaged => &changes.unstaged,
+        ChangeSide::Staged => &changes.staged,
+    };
+    let wanted = want.and_then(|(side, place, path)| {
+        let position =
+            |on: ChangeSide| Some((on, files_of(on).iter().position(|it| it.path == *path)?));
+        let last = files_of(*side).len().checked_sub(1);
+        let other = match side {
+            ChangeSide::Unstaged => ChangeSide::Staged,
+            ChangeSide::Staged => ChangeSide::Unstaged,
         };
-        files
-            .iter()
-            .position(|file| file.path == path)
-            .map(|index| (side, index))
-    };
-    let other = |side: ChangeSide| match side {
-        ChangeSide::Unstaged => ChangeSide::Staged,
-        ChangeSide::Staged => ChangeSide::Unstaged,
-    };
-    want.and_then(|(side, path)| position(*side, path).or_else(|| position(other(*side), path)))
+        position(*side)
+            .or_else(|| last.map(|last| (*side, last.min(*place))))
+            .or_else(|| position(other))
+    });
+    wanted
         .or_else(|| (!changes.unstaged.is_empty()).then_some((ChangeSide::Unstaged, 0)))
         .or_else(|| (!changes.staged.is_empty()).then_some((ChangeSide::Staged, 0)))
 }
@@ -246,16 +250,15 @@ pub fn stash_row(entry: &StashEntry) -> crate::actions::StashEntry {
 impl LocalChanges {
     /// Takes the lists of a new read; the message the user is typing stays.
     pub fn take(&mut self, snapshot: &Snapshot) {
-        if self.selected != snapshot.selected {
-            self.hunk = 0;
-        }
+        let chosen = |local: &Self| {
+            crate::wip::selected(local).map(|(side, _, file)| (side, file.path.clone()))
+        };
+        let before = chosen(self);
         self.unstaged.clone_from(&snapshot.changes.unstaged);
         self.staged.clone_from(&snapshot.changes.staged);
         self.selected = snapshot.selected;
-        if let Some((side, _)) = self.selected {
-            if matches!(self.focus, WipFocus::Unstaged | WipFocus::Staged) {
-                self.focus = crate::wip::focus_of(side);
-            }
+        if chosen(self) != before {
+            self.hunk = 0;
         }
         if self.selected.is_none() {
             self.diff_open = false;

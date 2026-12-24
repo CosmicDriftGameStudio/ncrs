@@ -144,7 +144,7 @@ pub fn diff_pane<'a>(
         );
     };
     let room = super::detail_width(state, ctx) - 2.0 * spacing::PAGE_INSET;
-    let ink = if state.area == Area::Detail {
+    let ink = if state.has_keys(Area::Files) {
         palette.text
     } else {
         palette.dim_text

@@ -14,8 +14,8 @@ use crate::load;
 use crate::message::{Chip, Message};
 use crate::panes::Layout;
 use crate::picker;
-use crate::state::{Area, State, PAGE};
-use crate::update::{ensure_detail, quiet, Outcome};
+use crate::state::{Area, CommitRow, State, PAGE};
+use crate::update::{quiet, Outcome};
 use crate::view::COMMITS_ID;
 
 pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
@@ -77,7 +77,7 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
         }
         Message::ToggleTreeKey => {
-            if state.area == Area::Detail {
+            if state.has_keys(Area::Files) {
                 state.tree_mode = !state.tree_mode;
             }
             quiet(Task::none())
@@ -87,7 +87,7 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             Chip::Changes => quiet(jump_to_working_copy(state)),
             Chip::Conflicts => {
                 state.close_layers();
-                state.area = Area::Detail;
+                state.focus.go_to(Area::Files);
                 quiet(Task::none())
             }
         },
@@ -112,15 +112,12 @@ fn jump_to_head(state: &mut State) -> Task<Message> {
 /// list is lifted when it hides the commit.
 pub fn jump_to(state: &mut State, sha: String) -> Task<Message> {
     state.pending_jump = None;
-    let found = state
-        .log
-        .as_ref()
-        .and_then(|log| log.commits.iter().position(|commit| commit.id == sha));
+    let found = state.row_of_commit(&sha).is_some();
     let from_a_file = state.history.is_some() || state.blame.is_some();
     state.close_layers();
-    let Some(index) = found else {
-        if from_a_file && !state.filter.is_empty() {
-            state.filter.clear();
+    if !found {
+        if from_a_file && !state.commits.filter().is_empty() {
+            state.commits.clear_filter();
             state.pending_jump = Some(sha);
             return load::log(state);
         }
@@ -131,27 +128,25 @@ pub fn jump_to(state: &mut State, sha: String) -> Task<Message> {
             return load::log(state);
         }
         return Task::none();
-    };
-    state.filter_focused = false;
-    state.area = Area::Commits;
-    state.commit_cursor = index + usize::from(state.has_working_row());
-    let detail = ensure_detail(state);
-    Task::batch([detail, scroll_to_cursor(state)])
+    }
+    state.focus.go_to(Area::Commits);
+    state.commits.list_mut().move_to(CommitRow::Commit(sha));
+    let shut = state.commits.shut().map(Message::Commits);
+    Task::batch([shut, scroll_to_cursor(state)])
 }
 
 fn jump_to_working_copy(state: &mut State) -> Task<Message> {
     if state.has_working_row() {
         state.close_layers();
-        state.area = Area::Commits;
-        state.commit_cursor = 0;
-        return Task::batch([ensure_detail(state), scroll_to_cursor(state)]);
+        state.focus.go_to(Area::Commits);
+        state.commits.list_mut().move_to(CommitRow::Working);
+        return scroll_to_cursor(state);
     }
     Task::none()
 }
 
-fn scroll_to_cursor(state: &mut State) -> Task<Message> {
-    let offset = state.commit_cursor.saturating_sub(3) as f32 * size::ROW;
-    state.commits_scroll = offset;
+pub fn scroll_to_cursor(state: &State) -> Task<Message> {
+    let offset = state.commit_place().saturating_sub(3) as f32 * size::ROW;
     operation::scroll_to(
         COMMITS_ID,
         AbsoluteOffset {

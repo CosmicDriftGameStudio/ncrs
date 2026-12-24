@@ -1,6 +1,7 @@
 //! What the Git tab takes from the app: data it reads, never state it changes.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use iced::keyboard::Modifiers;
 use iced::Size;
@@ -24,7 +25,7 @@ const STANDARD_WINDOW_HEIGHT: f32 = 1130.0;
 pub struct Ctx {
     pub lang: Language,
     /// The folded groups the app remembers for the repository that is opened,
-    /// as [`crate::state::Fold::key`] spells them.
+    /// as [`crate::state::SideRow::fold_key`] spells them.
     pub folded: Vec<String>,
     /// The widths of the commit columns the app remembers.
     pub columns: CommitColumns,
@@ -40,11 +41,13 @@ pub struct Ctx {
     pub pull_default: PullStrategy,
     /// The keys held now: Shift on a press extends the selection.
     pub modifiers: Modifiers,
+    /// The keys of the Git actions, `[keys.git]` applied: the row menus show them.
+    pub keys: Arc<GitKeys>,
 }
 
 impl Ctx {
     /// A tab that remembers nothing: nothing folded, the standard widths.
-    pub const fn new(lang: Language) -> Self {
+    pub fn new(lang: Language) -> Self {
         Self {
             lang,
             folded: Vec::new(),
@@ -55,6 +58,7 @@ impl Ctx {
             repositories: Vec::new(),
             pull_default: PullStrategy::FastForwardOnly,
             modifiers: Modifiers::empty(),
+            keys: Arc::default(),
         }
     }
 }

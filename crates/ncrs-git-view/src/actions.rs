@@ -1,6 +1,7 @@
-//! What the Git tab shows of the actions of #338: local changes, the toolbar,
-//! menus, the new-branch dialog, a merge with conflicts and notices. Design
-//! phase: the state is filled by the caller, nothing here reads a repository.
+//! What the Git tab shows of the actions: local changes, the toolbar, menus, the dialogs, a merge
+//! with conflicts and notices.
+
+use std::path::PathBuf;
 
 use iced::widget::text_editor;
 use ncrs_git::askpass::AskRequest;
@@ -34,7 +35,6 @@ pub struct LocalChanges {
     pub amend: bool,
     /// "Push afterwards": the commit button commits and pushes.
     pub push_after: bool,
-    pub focus: WipFocus,
     /// Enter was pressed on the file: the middle shows its diff instead of the graph.
     pub diff_open: bool,
     /// The diff in one column instead of old and new next to each other.
@@ -48,10 +48,9 @@ pub struct LocalChanges {
     pub folded: std::collections::HashSet<ChangeSide>,
 }
 
-/// The stops of Tab inside the pane of the local changes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+/// The areas inside the pane of the local changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum WipFocus {
-    #[default]
     Unstaged,
     Staged,
     Title,
@@ -62,38 +61,7 @@ pub enum WipFocus {
 }
 
 impl WipFocus {
-    const RING: [Self; 7] = [
-        Self::Unstaged,
-        Self::Staged,
-        Self::Title,
-        Self::Body,
-        Self::Amend,
-        Self::PushAfter,
-        Self::Commit,
-    ];
-
-    fn place(self) -> usize {
-        Self::RING
-            .iter()
-            .position(|stop| *stop == self)
-            .unwrap_or_default()
-    }
-
-    pub fn next(self) -> Self {
-        Self::RING
-            .get((self.place() + 1) % Self::RING.len())
-            .copied()
-            .unwrap_or_default()
-    }
-
-    pub fn previous(self) -> Self {
-        Self::RING
-            .get((self.place() + Self::RING.len() - 1) % Self::RING.len())
-            .copied()
-            .unwrap_or_default()
-    }
-
-    pub fn is_field(self) -> bool {
+    pub const fn is_field(self) -> bool {
         matches!(self, Self::Title | Self::Body)
     }
 }
@@ -135,22 +103,20 @@ pub enum ForceBlock {
 /// What a menu is opened on.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MenuTarget {
-    LocalBranch(usize),
-    /// The index into the remote branches of the overview.
-    RemoteBranch(usize),
+    /// Named, not counted: the list may be read again while the menu is open.
+    LocalBranch(String),
+    /// With its remote in front.
+    RemoteBranch(String),
     /// The id of the stash: its place in the list moves when stashes come and go.
     Stash(String),
     /// The path of the file in conflict.
     Conflict(String),
     /// A file of the pane at the right, with the commit it is shown in (`None`: the working copy).
-    File {
-        path: String,
-        at: Option<String>,
-    },
+    File { path: String, at: Option<String> },
     /// The full SHA of the commit: its row moves when the list reloads.
     Commit(String),
-    /// A linked worktree of the sidebar, by its place in the overview.
-    Worktree(usize),
+    /// A linked worktree of the sidebar.
+    Worktree(PathBuf),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,29 +134,6 @@ pub enum MenuAction {
     StashApplyAndDrop,
     StashDrop,
     RemoveWorktree,
-}
-
-/// The menu that is open: it hangs at the row of its target.
-#[derive(Debug, Clone, PartialEq)]
-pub struct OpenMenu {
-    pub target: MenuTarget,
-    /// The entry of a commit or file menu the keys are on.
-    pub cursor: usize,
-    /// The entry of the open reset submenu the keys are on.
-    pub submenu: Option<usize>,
-    /// Where the row of a local change lies in the page, once that is measured.
-    pub row: Option<iced::Rectangle>,
-}
-
-impl OpenMenu {
-    pub const fn new(target: MenuTarget) -> Self {
-        Self {
-            target,
-            cursor: 0,
-            submenu: None,
-            row: None,
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -349,7 +292,8 @@ impl Dialog {
         match self {
             Self::Ask(..) => true,
             Self::Cleanup(dialog) => matches!(dialog.phase, Phase::Asking(_)),
-            Self::Rename(_) | Self::Tag(_) | Self::Credential(_) => false,
+            Self::Credential(ask) => ask.kind == ncrs_git::askpass::PromptKind::Confirm,
+            Self::Rename(_) | Self::Tag(_) => false,
         }
     }
 }
@@ -371,7 +315,7 @@ pub struct TagDraft {
 }
 
 /// A dialog over the tab, besides the one for a new branch.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Dialog {
     /// Made by [`Dialog::ask`], which picks the button that starts with the keys.
     Ask(Question, Buttons),
@@ -563,7 +507,8 @@ pub struct StashEntry {
 pub struct Actions {
     pub local: Option<LocalChanges>,
     pub sync: Option<SyncBar>,
-    pub menu: Option<OpenMenu>,
+    /// What the open row menu is about; `State::commits` holds the menu itself.
+    pub menu: Option<MenuTarget>,
     pub new_branch: Option<NewBranch>,
     pub dialog: Option<Dialog>,
     pub merge: Option<MergeInProgress>,

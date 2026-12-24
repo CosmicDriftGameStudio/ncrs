@@ -13,7 +13,6 @@
 
 // The CI runs `ui_tests` only on macOS, where the reference images were made.
 mod ui_tests {
-    use std::collections::HashSet;
     use std::path::{Path, PathBuf};
 
     use iced::widget::text_editor;
@@ -27,12 +26,12 @@ mod ui_tests {
     };
     use ncrs_git_view::actions::{
         ChangeSide, Conflict, ConflictLine, Dialog, ForceBlock, LocalChanges, MenuTarget,
-        MergeInProgress, NewBranch, Notice, OpenMenu, Question, RenameBranch, StashEntry, SyncBar,
-        Unavailable,
+        MergeInProgress, NewBranch, Notice, Question, RenameBranch, StashEntry, SyncBar,
+        Unavailable, WipFocus,
     };
-    use ncrs_git_view::cleanup::{CleanupDialog, Phase, Pick};
+    use ncrs_git_view::cleanup::{CleanupDialog, Line, Phase, Pick};
     use ncrs_git_view::picker::Picker;
-    use ncrs_git_view::state::{Area, Detail, Fold, Section, Subject};
+    use ncrs_git_view::state::{Area, Detail, Section, SideRow, Subject};
     use ncrs_git_view::{
         update, view, Ctx, Message, PickerKind, RepoEntry, SavedPanes, Split, State, ViewCtx,
     };
@@ -40,6 +39,7 @@ mod ui_tests {
     use ncrs_ui_kit::format::DateFormat;
     use ncrs_ui_kit::git_rows::CommitColumns;
     use ncrs_ui_kit::kit::Tone;
+    use ncrs_ui_kit::page::list_model::ListModel;
     use ncrs_ui_kit::page::question::Question as Buttons;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
@@ -99,15 +99,15 @@ mod ui_tests {
             } else {
                 CleanupList::default()
             },
-            ticked: HashSet::new(),
-            cursor: 1,
-            delete_remote: false,
-            keep_open: true,
+            rows: ListModel::default(),
             fetch_error: None,
             report: None,
             main: "main".to_owned(),
         };
-        shown.ticked = shown.picks().into_iter().collect::<HashSet<Pick>>();
+        if let Some(second) = shown.stops().into_iter().nth(1) {
+            shown.rows.move_to(second.key);
+        }
+        shown.rows.flip(Line::Keep);
         shown
     }
 
@@ -128,7 +128,8 @@ mod ui_tests {
     #[test]
     fn cleanup_question_picture() {
         let mut shown = dialog(Phase::Asking(Buttons::new(Tone::Danger)));
-        shown.delete_remote = true;
+        let remote = shown.stops().pop().expect("the box is the last line");
+        shown.rows.toggle_row(&remote);
         let state = with_dialog(shown);
         picture(&state, "tests/snapshots/git-cleanup-ask-cosmic");
     }
@@ -140,7 +141,6 @@ mod ui_tests {
             worktree.ignored_files = [".env", "lokal.toml", "notizen.md"]
                 .map(str::to_owned)
                 .to_vec();
-            shown.ticked.remove(&Pick::Worktree(worktree.path.clone()));
         }
         let state = with_dialog(shown);
         picture(&state, "tests/snapshots/git-cleanup-ignored-cosmic");
@@ -190,7 +190,7 @@ mod ui_tests {
         on_commit(&mut state);
         state.actions.sync = Some(sync());
         state.actions.cleanable = vec!["feature/mehrwertsteuer".to_owned()];
-        state.area = Area::Sidebar;
+        state.focus.go_to(Area::Sidebar);
         picture(&state, "tests/snapshots/git-cleanup-sidebar-merged-cosmic");
     }
 }

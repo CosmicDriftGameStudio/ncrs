@@ -1,6 +1,5 @@
 //! What the Git tab remembers.
 
-use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -9,100 +8,37 @@ use ncrs_git::{
     ChangedFile, CommitDetail, FileDiff, Log, LogCommit, RefLabel, RefsOverview, WorktreeInfo,
 };
 use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::list_page::ListPage;
+use ncrs_ui_kit::page::tab_stops::TabStops;
 use ncrs_ui_kit::splitter::{Pane, SplitState};
+use ncrs_ui_kit::theme::size;
 
-use crate::actions::{Actions, MenuTarget, WipFocus};
+use crate::actions::{Actions, Dialog, MenuTarget, WipFocus};
 use crate::credentials::JobToken;
 use crate::file_views::{self, BlameState, HistoryState};
 use crate::image_preview::ImagePreview;
+use crate::message::Message;
+use crate::page_keys::tab_stops;
 use crate::panes::Split;
 use crate::picker::Picker;
+use crate::view::{COMMITS_ID, DETAIL_ID, SIDEBAR_ID};
 
 /// Commits asked for at once; the next page asks for this many more.
 pub const PAGE: usize = 200;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+/// What the keys act on; the bars between the areas are stops of Tab, see [`tab_stops`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Area {
     Sidebar,
-    /// The bar between the sidebar and the commit list; the arrow keys move it.
-    SidebarSplit,
-    #[default]
     Commits,
-    DetailSplit,
-    Detail,
-    /// The bar between the unstaged and the staged list of the changes. Tab
-    /// reaches it from inside the pane, see `wip::tab`.
-    UnstagedSplit,
-    /// The bar above the commit box.
-    CommitBoxSplit,
+    /// The right side while it does not show the changes.
+    Files,
+    Wip(WipFocus),
 }
 
-impl Area {
-    /// The next stop of Tab, the splitters included.
-    pub fn next(self) -> Self {
-        match self {
-            Self::Sidebar => Self::SidebarSplit,
-            Self::SidebarSplit => Self::Commits,
-            Self::Commits => Self::DetailSplit,
-            Self::DetailSplit => Self::Detail,
-            Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => Self::Sidebar,
-        }
-    }
-
-    pub fn previous(self) -> Self {
-        match self {
-            Self::Sidebar => Self::Detail,
-            Self::SidebarSplit => Self::Sidebar,
-            Self::Commits => Self::SidebarSplit,
-            Self::DetailSplit => Self::Commits,
-            Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => Self::DetailSplit,
-        }
-    }
-
-    /// The next list to the right, where the arrow keys go; the splitters are skipped.
-    pub fn next_list(self) -> Self {
-        match self {
-            Self::Sidebar | Self::SidebarSplit => Self::Commits,
-            Self::Commits
-            | Self::DetailSplit
-            | Self::Detail
-            | Self::UnstagedSplit
-            | Self::CommitBoxSplit => Self::Detail,
-        }
-    }
-
-    pub fn previous_list(self) -> Self {
-        match self {
-            Self::Sidebar | Self::SidebarSplit | Self::Commits => Self::Sidebar,
-            Self::DetailSplit | Self::Detail | Self::UnstagedSplit | Self::CommitBoxSplit => {
-                Self::Commits
-            }
-        }
-    }
-
-    /// Where the keys go when a click or an action takes them from a bar: the list beside it.
-    pub const fn off_the_bar(self) -> Self {
-        match self {
-            Self::SidebarSplit => Self::Sidebar,
-            Self::DetailSplit => Self::Commits,
-            Self::UnstagedSplit | Self::CommitBoxSplit => Self::Detail,
-            Self::Sidebar | Self::Commits | Self::Detail => self,
-        }
-    }
-
-    /// The splitter this area is, if it is one.
-    pub const fn split(self) -> Option<Split> {
-        match self {
-            Self::SidebarSplit => Some(Split::Sidebar),
-            Self::DetailSplit => Some(Split::Detail),
-            Self::UnstagedSplit => Some(Split::Unstaged),
-            Self::CommitBoxSplit => Some(Split::CommitBox),
-            Self::Sidebar | Self::Commits | Self::Detail => None,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Section {
     Local,
     Remotes,
@@ -111,11 +47,34 @@ pub enum Section {
     Worktrees,
 }
 
-/// Something in the left list that folds: a group, or one remote below "Remotes".
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub enum Fold {
+impl Section {
+    /// In the order of the left list.
+    const ALL: [Self; 5] = [
+        Self::Local,
+        Self::Worktrees,
+        Self::Remotes,
+        Self::Tags,
+        Self::Stashes,
+    ];
+}
+
+/// One row of the commit list.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CommitRow {
+    Working,
+    Commit(String),
+}
+
+/// One row of the left list. A section and a remote are heads that fold.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SideRow {
     Section(Section),
     Remote(String),
+    Local(String),
+    RemoteBranch(String),
+    Tag(String),
+    Worktree(PathBuf),
+    Stash(String),
 }
 
 const REMOTE_KEY_PREFIX: &str = "remote:";
@@ -129,33 +88,33 @@ pub fn remotes_were_chosen(keys: &[String]) -> bool {
         .any(|key| key == REMOTES_SEEN_KEY || key == "remotes")
 }
 
-impl Fold {
-    /// How the app remembers it.
-    pub fn key(&self) -> String {
-        match self {
-            Self::Section(Section::Local) => "local".to_owned(),
-            Self::Section(Section::Remotes) => "remotes".to_owned(),
-            Self::Section(Section::Tags) => "tags".to_owned(),
-            Self::Section(Section::Stashes) => "stashes".to_owned(),
-            Self::Section(Section::Worktrees) => "worktrees".to_owned(),
-            Self::Remote(name) => format!("{REMOTE_KEY_PREFIX}{name}"),
-        }
+impl SideRow {
+    /// How the app remembers a head that is shut; `None` for a row that is no head.
+    pub fn fold_key(&self) -> Option<String> {
+        let section = match self {
+            Self::Section(Section::Local) => "local",
+            Self::Section(Section::Remotes) => "remotes",
+            Self::Section(Section::Tags) => "tags",
+            Self::Section(Section::Stashes) => "stashes",
+            Self::Section(Section::Worktrees) => "worktrees",
+            Self::Remote(name) => return Some(format!("{REMOTE_KEY_PREFIX}{name}")),
+            _ => return None,
+        };
+        Some(section.to_owned())
     }
 
-    pub fn from_key(key: &str) -> Option<Self> {
-        let section = match key {
-            "local" => Section::Local,
-            "remotes" => Section::Remotes,
-            "tags" => Section::Tags,
-            "stashes" => Section::Stashes,
-            "worktrees" => Section::Worktrees,
-            _ => {
-                return key
-                    .strip_prefix(REMOTE_KEY_PREFIX)
-                    .map(|name| Self::Remote(name.to_owned()))
-            }
-        };
-        Some(Self::Section(section))
+    pub fn from_fold_key(key: &str) -> Option<Self> {
+        if let Some(name) = key.strip_prefix(REMOTE_KEY_PREFIX) {
+            return Some(Self::Remote(name.to_owned()));
+        }
+        Section::ALL
+            .map(Self::Section)
+            .into_iter()
+            .find(|head| head.fold_key().as_deref() == Some(key))
+    }
+
+    const fn starts_open(&self) -> bool {
+        !matches!(self, Self::Section(Section::Remotes))
     }
 }
 
@@ -305,17 +264,21 @@ impl Loads {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct State {
     pub root: Option<PathBuf>,
     pub name: String,
     pub overview: Option<RefsOverview>,
     pub log: Option<Log>,
     pub limit: usize,
-    pub filter: String,
-    pub filter_focused: bool,
-    pub area: Area,
-    pub collapsed: HashSet<Fold>,
+    /// The area that has the keys, or the bar.
+    pub focus: TabStops<Area, Split>,
+    /// The commit list with its filter. It also holds the one row menu of the tab, whichever
+    /// list the row is in.
+    pub commits: ListPage<CommitRow, Message>,
+    pub sidebar: ListPage<SideRow, Message>,
+    /// The paths of the detail pane, or of the diff that lists its files itself.
+    pub files: ListPage<String, Message>,
     /// The bars between the commit columns.
     pub column_split: SplitState<CommitColumn>,
     /// The bars between the panes: the one being dragged and the one under the pointer.
@@ -332,15 +295,8 @@ pub struct State {
     pub copied_sha: Option<String>,
     /// The commit Space marked as the one to compare with.
     pub marked_commit: Option<String>,
-    /// The row where a range selection started; the range runs to the cursor row.
-    pub commit_anchor: Option<usize>,
-    /// The local branches Space marked in the left list, to be deleted together.
-    pub marked_branches: BTreeSet<String>,
-    /// How far the user scrolled the commit list, in pixels.
-    pub commits_scroll: f32,
-    pub sidebar_cursor: usize,
-    pub commit_cursor: usize,
-    pub file_cursor: usize,
+    /// The row where a range of commits started; the range runs to the cursor.
+    pub commit_anchor: Option<CommitRow>,
     pub tree_mode: bool,
     pub detail: Option<Detail>,
     pub diff: Option<DiffState>,
@@ -350,11 +306,44 @@ pub struct State {
     pub blame: Option<BlameState>,
     /// Ready to show: why a read failed.
     pub problem: Option<String>,
-    /// The actions of #338, filled by the caller while the design is open.
     pub actions: Actions,
     /// What the interactive jobs of this tab call themselves when git asks for a login.
     pub job_token: JobToken,
     pub loads: Loads,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            root: None,
+            name: String::new(),
+            overview: None,
+            log: None,
+            limit: 0,
+            focus: TabStops::new(Area::Commits),
+            commits: ListPage::new(COMMITS_ID, size::ROW),
+            sidebar: ListPage::new(SIDEBAR_ID, size::ROW),
+            files: ListPage::new(DETAIL_ID, size::ROW),
+            column_split: SplitState::default(),
+            split: SplitState::default(),
+            picker: None,
+            remotes_chosen: false,
+            containing: None,
+            pending_jump: None,
+            copied_sha: None,
+            marked_commit: None,
+            commit_anchor: None,
+            tree_mode: false,
+            detail: None,
+            diff: None,
+            history: None,
+            blame: None,
+            problem: None,
+            actions: Actions::default(),
+            job_token: JobToken::default(),
+            loads: Loads::default(),
+        }
+    }
 }
 
 impl State {
@@ -374,10 +363,20 @@ impl State {
         crate::credentials::cancel_job(self.job_token);
         // The counters go on: an answer for the closed repository must not fit a new read.
         let loads = std::mem::take(&mut self.loads);
-        *self = Self {
-            loads,
-            ..Self::default()
-        };
+        let closed = std::mem::replace(
+            self,
+            Self {
+                loads,
+                ..Self::default()
+            },
+        );
+        // The lists keep the room they measured.
+        self.commits = closed.commits;
+        self.sidebar = closed.sidebar;
+        self.files = closed.files;
+        self.commits.start_over();
+        self.sidebar.start_over();
+        self.files.start_over();
     }
 
     /// Stops every read in flight, at quit.
@@ -401,6 +400,11 @@ impl State {
         self.blame.is_some() || self.diff.is_some() || self.history.is_some()
     }
 
+    /// Covered, or the text of a conflict stands in the place of the list.
+    pub fn list_is_hidden(&self) -> bool {
+        self.list_is_covered() || self.actions.merge.is_some()
+    }
+
     /// The diff lists its files itself: the detail pane is about something else.
     pub fn diff_has_own_list(&self) -> bool {
         self.diff.as_ref().is_some_and(|shown| {
@@ -410,49 +414,54 @@ impl State {
         })
     }
 
-    /// A diff has the keys of a diff.
-    fn diff_has_keys(&self) -> bool {
-        self.blame.is_none() && (self.diff.is_some() || self.wip_diff_has_keys())
+    /// The files the right side lists: those of the detail, or of a diff about something else.
+    pub fn shown_files(&self) -> &[ChangedFile] {
+        match &self.diff {
+            Some(shown) if self.diff_has_own_list() => &shown.files,
+            _ => self.files_in_detail(),
+        }
     }
 
-    /// The diff of a local change is open and no commit field has the keys.
-    fn wip_diff_has_keys(&self) -> bool {
-        self.changes_shown()
-            && self.actions.local.as_ref().is_some_and(|local| {
-                local.diff_open && matches!(local.focus, WipFocus::Unstaged | WipFocus::Staged)
-            })
+    /// What has the keys.
+    pub fn mode(&self) -> KeyMode {
+        match &self.actions.dialog {
+            Some(dialog) if dialog.is_question() => KeyMode::Question,
+            Some(Dialog::Cleanup(_)) => KeyMode::List,
+            Some(_) => KeyMode::Text,
+            None if self.actions.new_branch.is_some() => KeyMode::Text,
+            None => self.commits.mode(),
+        }
     }
 
-    fn commit_field_has_keys(&self) -> bool {
-        self.changes_shown()
-            && self.area == Area::Detail
-            && self
-                .actions
-                .local
-                .as_ref()
-                .is_some_and(|local| local.focus.is_field())
+    pub fn has_keys(&self, area: Area) -> bool {
+        self.focus.has_keys(area, &tab_stops(self))
     }
 
     /// What the keys of the tab need to know.
     pub fn key_context(&self) -> crate::keys::KeyContext {
+        let stops = tab_stops(self);
+        let area = self
+            .focus
+            .bar(&stops)
+            .is_none()
+            .then(|| self.focus.area(&stops));
+        let wip = match area {
+            Some(Area::Wip(focus)) => Some(focus),
+            _ => None,
+        };
+        // The diff of a local change is open and the commit box does not have the keys.
+        let in_wip_diff = self.changes_shown()
+            && matches!(wip, None | Some(WipFocus::Unstaged | WipFocus::Staged))
+            && self.actions.local.as_ref().is_some_and(|it| it.diff_open);
         crate::keys::KeyContext {
-            filter_focused: self.filter_focused,
-            in_diff: self.diff_has_keys(),
-            list_covered: self.list_is_covered(),
-            dialog_open: self.actions.dialog_open(),
-            question_open: self
-                .actions
-                .dialog
-                .as_ref()
-                .is_some_and(crate::actions::Dialog::is_question),
-            cleanup_open: matches!(
-                self.actions.dialog,
-                Some(crate::actions::Dialog::Cleanup(_))
-            ),
+            mode: self.mode(),
+            area,
+            in_diff: self.blame.is_none() && (self.diff.is_some() || in_wip_diff),
+            list_hidden: self.list_is_hidden(),
             picker_open: self.picker.is_some(),
-            commit_field: self.commit_field_has_keys(),
             sync_menu_open: self.actions.sync_menu.is_some(),
-            area: self.area,
+            cleanup_open: matches!(self.actions.dialog, Some(Dialog::Cleanup(_))),
+            commit_field: wip.is_some_and(WipFocus::is_field),
         }
     }
 
@@ -460,7 +469,7 @@ impl State {
         let Some(overview) = &self.overview else {
             return Vec::new();
         };
-        let is_folded = |section: Section| self.collapsed.contains(&Fold::Section(section));
+        let is_folded = |section: Section| !self.is_head_open(&SideRow::Section(section));
         let mut items = Vec::new();
         items.push(SidebarItem::Header(Section::Local));
         if !is_folded(Section::Local) {
@@ -474,10 +483,7 @@ impl State {
         if !is_folded(Section::Remotes) {
             for (position, group) in remote_groups(overview).iter().enumerate() {
                 items.push(SidebarItem::RemoteHeader(position));
-                if !self
-                    .collapsed
-                    .contains(&Fold::Remote(group.name.to_owned()))
-                {
+                if self.is_head_open(&SideRow::Remote(group.name.to_owned())) {
                     items.extend(
                         group
                             .branches
@@ -498,23 +504,85 @@ impl State {
         items
     }
 
-    /// What a press on `item` folds or unfolds; `None` for a row that is no group.
-    pub fn fold_of(&self, item: SidebarItem) -> Option<Fold> {
-        match item {
-            SidebarItem::Header(section) => Some(Fold::Section(section)),
-            SidebarItem::RemoteHeader(position) => {
-                let overview = self.overview.as_ref()?;
-                let groups = remote_groups(overview);
-                let group = groups.get(position)?;
-                Some(Fold::Remote(group.name.to_owned()))
+    pub fn is_head_open(&self, head: &SideRow) -> bool {
+        self.sidebar.list().is_open(head, head.starts_open())
+    }
+
+    pub fn set_head_open(&mut self, head: SideRow, open: bool) {
+        let starts_open = head.starts_open();
+        self.sidebar.list_mut().set_open(head, starts_open, open);
+    }
+
+    /// The row an item of the left list is for the keys.
+    pub fn side_row(&self, item: SidebarItem) -> Option<SideRow> {
+        let overview = self.overview.as_ref()?;
+        Some(match item {
+            SidebarItem::Header(section) => SideRow::Section(section),
+            SidebarItem::Local(at) => SideRow::Local(overview.local.get(at)?.name.clone()),
+            SidebarItem::RemoteHeader(at) => {
+                SideRow::Remote(remote_groups(overview).get(at)?.name.to_owned())
             }
-            _ => None,
+            SidebarItem::Remote(at) => SideRow::RemoteBranch(overview.remote.get(at)?.clone()),
+            SidebarItem::Tag(at) => SideRow::Tag(overview.tags.get(at)?.clone()),
+            SidebarItem::Worktree(at) => {
+                SideRow::Worktree(overview.worktrees.get(at)?.path.clone())
+            }
+            SidebarItem::Stash(at) => SideRow::Stash(self.actions.stash_ids.get(at)?.clone()),
+        })
+    }
+
+    pub fn side_stop(&self, row: SideRow) -> Stop<SideRow> {
+        match row {
+            SideRow::Section(_) => {
+                let open = self.is_head_open(&row);
+                Stop::head(row, 0, open)
+            }
+            SideRow::Remote(_) => {
+                let open = self.is_head_open(&row);
+                Stop::head(row, 1, open)
+            }
+            SideRow::Local(_) => Stop::row(row, 1, Some(false)),
+            SideRow::RemoteBranch(_) => Stop::row(row, 2, None),
+            SideRow::Tag(_) | SideRow::Worktree(_) | SideRow::Stash(_) => Stop::row(row, 1, None),
         }
     }
 
-    /// The folded groups as the app remembers them, in a fixed order.
+    pub fn sidebar_stops(&self) -> Vec<Stop<SideRow>> {
+        self.sidebar_items()
+            .into_iter()
+            .filter_map(|item| self.side_row(item))
+            .map(|row| self.side_stop(row))
+            .collect()
+    }
+
+    /// Clones the id of every commit read: once for a message, never for a row.
+    pub fn commit_stops(&self) -> Vec<Stop<CommitRow>> {
+        let working = self.has_working_row().then_some(CommitRow::Working);
+        let commits = self.log.iter().flat_map(|log| &log.commits);
+        working
+            .into_iter()
+            .chain(commits.map(|commit| CommitRow::Commit(commit.id.clone())))
+            .map(|row| Stop::row(row, 0, None))
+            .collect()
+    }
+
+    pub fn file_stops(&self) -> Vec<Stop<String>> {
+        self.shown_files()
+            .iter()
+            .map(|file| Stop::row(file.path.clone(), 0, None))
+            .collect()
+    }
+
+    /// The shut groups as the app remembers them, in a fixed order.
     pub fn folded_keys(&self) -> Vec<String> {
-        let mut keys: Vec<String> = self.collapsed.iter().map(Fold::key).collect();
+        let remotes = self.overview.iter().flat_map(remote_groups);
+        let mut keys: Vec<String> = Section::ALL
+            .into_iter()
+            .map(SideRow::Section)
+            .chain(remotes.map(|group| SideRow::Remote(group.name.to_owned())))
+            .filter(|head| !self.is_head_open(head))
+            .filter_map(|head| head.fold_key())
+            .collect();
         if self.remotes_chosen {
             keys.push(REMOTES_SEEN_KEY.to_owned());
         }
@@ -587,18 +655,58 @@ impl State {
 
     /// The cursor of the list is on the working copy row.
     pub fn working_row_chosen(&self) -> bool {
-        self.has_working_row() && self.commit_cursor == 0
+        self.has_working_row() && !matches!(self.commits.list().key(), Some(CommitRow::Commit(_)))
     }
 
     /// The right side shows the staging of the local changes: the row of the
-    /// working copy is the chosen one, git can write and no diff or history of a
-    /// file took its place.
+    /// working copy is the chosen one, git can write and no diff, no history of a
+    /// file and no conflict of a merge took its place.
     pub fn changes_shown(&self) -> bool {
         self.actions.local.is_some()
+            && self.actions.merge.is_none()
             && self.working_row_chosen()
             && self.diff.is_none()
             && self.history.is_none()
             && !crate::range_select::is_active(self)
+    }
+
+    /// The place of a row in the commit list; `None` once it is gone.
+    pub fn place_of(&self, row: &CommitRow) -> Option<usize> {
+        match row {
+            CommitRow::Working => self.has_working_row().then_some(0),
+            CommitRow::Commit(sha) => self.row_of_commit(sha),
+        }
+    }
+
+    /// The place of the cursor in the commit list.
+    pub fn commit_place(&self) -> usize {
+        let cursor = self.commits.list().key();
+        cursor.and_then(|row| self.place_of(row)).unwrap_or(0)
+    }
+
+    pub fn row_at(&self, place: usize) -> Option<CommitRow> {
+        if place == 0 && self.has_working_row() {
+            return Some(CommitRow::Working);
+        }
+        let commit = self.commit_at(place)?;
+        Some(CommitRow::Commit(commit.id.clone()))
+    }
+
+    /// The commit under the cursor; `None` on the working copy row.
+    pub fn commit_under_cursor(&self) -> Option<&LogCommit> {
+        self.commit_at(self.commit_place())
+    }
+
+    /// The place of the cursor in [`Self::shown_files`].
+    pub fn file_place(&self) -> usize {
+        let cursor = self.files.list().key();
+        cursor
+            .and_then(|path| self.place_of_file(path))
+            .unwrap_or(0)
+    }
+
+    pub fn place_of_file(&self, path: &str) -> Option<usize> {
+        self.shown_files().iter().position(|file| file.path == path)
     }
 
     pub fn row_count(&self) -> usize {
@@ -634,33 +742,44 @@ impl State {
         }
     }
 
-    /// Closes the open menu when the commit, stash or file it was opened on is gone.
+    /// Closes the open menu when what it was opened on is gone.
     pub fn close_menu_if_stale(&mut self) {
-        let gone = match self.actions.menu.as_ref().map(|open| &open.target) {
-            Some(MenuTarget::Commit(sha)) => self.row_of_commit(sha).is_none(),
-            Some(MenuTarget::Stash(id)) => !self.actions.stash_ids.contains(id),
-            Some(MenuTarget::Conflict(path)) => !self
+        let Some(target) = &self.actions.menu else {
+            return;
+        };
+        let overview = self.overview.as_ref();
+        let is_there = match target {
+            MenuTarget::Commit(sha) => self.row_of_commit(sha).is_some(),
+            MenuTarget::Stash(id) => self.actions.stash_ids.contains(id),
+            MenuTarget::Conflict(path) => self
                 .actions
                 .merge
                 .as_ref()
                 .is_some_and(|merge| merge.conflicts.iter().any(|it| it.path == *path)),
-            Some(MenuTarget::File { path, .. }) => file_views::row_of_file(self, path).is_none(),
-            Some(
-                MenuTarget::LocalBranch(_) | MenuTarget::RemoteBranch(_) | MenuTarget::Worktree(_),
-            )
-            | None => false,
+            MenuTarget::File { path, .. } => file_views::is_listed(self, path),
+            MenuTarget::LocalBranch(name) => {
+                overview.is_some_and(|it| it.local.iter().any(|branch| branch.name == *name))
+            }
+            MenuTarget::RemoteBranch(name) => overview.is_some_and(|it| it.remote.contains(name)),
+            MenuTarget::Worktree(path) => {
+                overview.is_some_and(|it| it.worktrees.iter().any(|tree| tree.path == *path))
+            }
         };
-        if gone {
-            self.actions.menu = None;
+        if !is_there {
+            self.close_menu();
         }
     }
 
-    pub fn subject_at(&self, row: usize) -> Option<Subject> {
-        if row == 0 && self.has_working_row() {
-            return Some(Subject::Working);
-        }
-        self.commit_at(row)
-            .map(|commit| Subject::Commit(commit.id.clone()))
+    pub fn close_menu(&mut self) {
+        self.actions.menu = None;
+        drop(self.commits.show_menu(Vec::new()));
+    }
+
+    pub fn subject_at(&self, place: usize) -> Option<Subject> {
+        Some(match self.row_at(place)? {
+            CommitRow::Working => Subject::Working,
+            CommitRow::Commit(sha) => Subject::Commit(sha),
+        })
     }
 
     pub fn files_in_detail(&self) -> &[ChangedFile] {

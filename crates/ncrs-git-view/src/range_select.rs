@@ -8,19 +8,11 @@ use ncrs_git::{ChangedFile, LogCommit, EMPTY_TREE};
 
 use crate::branch_marks;
 use crate::ctx::Ctx;
-use crate::message::Message;
-use crate::state::{Area, Detail, State, Subject};
-use crate::update::{close_wip_diff, ensure_detail, failed, load_more, quiet, step, Outcome};
+use crate::state::{Detail, State, Subject};
+use crate::update::{failed, quiet, show_detail, Outcome};
 
 /// How many characters of an id the header writes.
 const SHORT: usize = 7;
-
-/// Where a range began, kept by what it stands for so a reloaded list can find it again.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AnchorAt {
-    Working,
-    Commit(String),
-}
 
 /// The two ends of the range for the header of the detail pane.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,9 +28,8 @@ pub struct RangeEnds {
 
 /// The rows of the selected range, newest first; `None` while only one row is chosen.
 pub fn rows(state: &State) -> Option<RangeInclusive<usize>> {
-    let last = state.row_count().checked_sub(1)?;
-    let anchor = state.commit_anchor?.min(last);
-    let cursor = state.commit_cursor.min(last);
+    let anchor = state.place_of(state.commit_anchor.as_ref()?)?;
+    let cursor = state.commit_place();
     (anchor != cursor).then(|| anchor.min(cursor)..=anchor.max(cursor))
 }
 
@@ -87,7 +78,7 @@ fn follows_one_line(state: &State, range: &RangeInclusive<usize>) -> bool {
 /// Only with no filter, and only for rows that follow one line of history; else `None`.
 pub fn subject(state: &State) -> Option<Subject> {
     let range = rows(state)?;
-    if !state.filter.is_empty() || !follows_one_line(state, &range) {
+    if !state.commits.filter().is_empty() || !follows_one_line(state, &range) {
         return None;
     }
     let oldest = state.commit_at(*range.end())?;
@@ -120,67 +111,16 @@ pub fn ends(state: &State) -> Option<RangeEnds> {
     })
 }
 
-/// Extends the range by moving the cursor `delta` rows.
-pub fn extend(state: &mut State, delta: isize) -> Task<Message> {
-    if state.area == Area::Sidebar {
-        return branch_marks::extend(state, delta);
-    }
-    if state.area != Area::Commits || state.list_is_covered() {
-        return Task::none();
-    }
-    let rows = state.row_count();
-    move_to(state, step(state.commit_cursor, delta, rows), delta > 0)
-}
-
-/// Shift and a press on a row: the range runs from the cursor to that row.
-pub fn extend_to(state: &mut State, row: usize) -> Task<Message> {
-    let target = row.min(state.row_count().saturating_sub(1));
-    move_to(state, target, false)
-}
-
-fn move_to(state: &mut State, row: usize, downwards: bool) -> Task<Message> {
-    state.commit_anchor.get_or_insert(state.commit_cursor);
-    state.commit_cursor = row;
-    close_wip_diff(state);
-    let detail = ensure_detail(state);
-    if downwards && row + 1 >= state.row_count() {
-        Task::batch([detail, load_more(state)])
-    } else {
-        detail
-    }
-}
-
 /// A row that is outside the range ends it; a press inside keeps it.
-pub fn keep_if_inside(state: &mut State, row: usize) {
-    if !contains(state, row) {
+pub fn keep_if_inside(state: &mut State, row: Option<usize>) {
+    if !row.is_some_and(|place| contains(state, place)) {
         state.commit_anchor = None;
     }
 }
 
-/// Esc: ends the range, or lifts the marks of the branches; `None` where there are none.
-pub fn escape_step(state: &mut State) -> Option<Task<Message>> {
-    if state.commit_anchor.take().is_some() {
-        return Some(ensure_detail(state));
-    }
-    branch_marks::clear(state).then(Task::none)
-}
-
-pub fn anchor_at(state: &State) -> Option<AnchorAt> {
-    let row = state.commit_anchor?;
-    match state.commit_at(row) {
-        Some(commit) => Some(AnchorAt::Commit(commit.id.clone())),
-        None if row == 0 && state.has_working_row() => Some(AnchorAt::Working),
-        None => None,
-    }
-}
-
-/// Finds the anchor again in a list that was read anew.
-pub fn restore_anchor(state: &mut State, at: Option<AnchorAt>) {
-    state.commit_anchor = match at {
-        Some(AnchorAt::Working) => state.has_working_row().then_some(0),
-        Some(AnchorAt::Commit(sha)) => state.row_of_commit(&sha),
-        None => None,
-    };
+/// Esc: ends the range, or lifts the marks of the branches; whether there was one.
+pub fn escape_step(state: &mut State) -> bool {
+    state.commit_anchor.take().is_some() || branch_marks::clear(state)
 }
 
 pub fn loaded(
@@ -195,13 +135,12 @@ pub fn loaded(
     }
     match result {
         Ok(files) => {
-            state.file_cursor = 0;
-            state.detail = Some(Detail {
+            let detail = Detail {
                 subject,
                 info: None,
                 files,
-            });
-            state.close_menu_if_stale();
+            };
+            show_detail(state, detail);
             quiet(Task::none())
         }
         Err(reason) => failed(state, ctx, &reason),

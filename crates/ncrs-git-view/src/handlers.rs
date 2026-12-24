@@ -24,12 +24,14 @@ use crate::cleanup;
 use crate::ctx::Ctx;
 use crate::job::{Done, Finished, Job};
 use crate::load;
+use crate::menu;
 use crate::message::Message;
 use crate::notice::notice_of;
+use crate::page_keys::tab_stops;
 use crate::snapshot::{self, IntegrationSnapshot, Snapshot};
 use crate::state::{Area, State};
 use crate::sync_handlers;
-use crate::update::{ensure_detail, failed, menu_target_of, quiet, Outcome};
+use crate::update::{failed, quiet, Outcome};
 use crate::view::{NAME_ID, RENAME_ID};
 use crate::wip;
 
@@ -78,14 +80,14 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             if let Some(local) = state.actions.local.as_mut() {
                 local.title = title;
             }
-            wip::typed_in(state, WipFocus::Title);
+            state.focus.go_to(Area::Wip(WipFocus::Title));
             quiet(Task::none())
         }
         Message::CommitBodyEdited(edit) => {
             if let Some(local) = state.actions.local.as_mut() {
                 local.body.perform(edit);
             }
-            wip::typed_in(state, WipFocus::Body);
+            state.focus.go_to(Area::Wip(WipFocus::Body));
             quiet(Task::none())
         }
         Message::ToggleWipSection(side) => {
@@ -108,8 +110,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::FocusCommitTitle => quiet(wip::focus_title(state)),
         Message::WipFocused(focus) => quiet(wip::focused(state, focus)),
         Message::WipFieldPressed(focus) => {
-            state.area = Area::Detail;
-            wip::typed_in(state, focus);
+            state.focus.go_to(Area::Wip(focus));
             quiet(Task::none())
         }
         Message::IgnoreFile(path) => wip::ignore_file(state, &path),
@@ -171,7 +172,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::CloseDialog => {
             state.actions.new_branch = None;
             state.actions.dialog = None;
-            state.actions.menu = None;
+            state.close_menu();
             sync_handlers::show_next_credential(state);
             quiet(Task::none())
         }
@@ -210,7 +211,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
         }
         Message::ConflictPressed(path, action) => {
-            state.actions.menu = None;
+            state.close_menu();
             let place = state.actions.merge.as_ref().and_then(|merge| {
                 merge
                     .conflicts
@@ -349,11 +350,10 @@ fn select_change(state: &mut State, side: ChangeSide, index: usize) -> Outcome {
         return quiet(Task::none());
     }
     local.selected = Some((side, index));
-    local.focus = crate::wip::focus_of(side);
     local.diff_open = true;
     local.diff = None;
     local.preview = None;
-    state.area = crate::state::Area::Detail;
+    state.focus.go_to(Area::Wip(wip::focus_of(side)));
     quiet(load::actions(state))
 }
 
@@ -390,26 +390,13 @@ pub fn current_branch(state: &State) -> String {
 
 /// The row a menu action is about: the open menu's, else the one under the cursor.
 fn menu_subject(state: &State) -> Option<MenuTarget> {
-    state
-        .actions
-        .menu
-        .clone()
-        .map(|open| open.target)
-        .or_else(|| {
-            state
-                .sidebar_items()
-                .get(state.sidebar_cursor)
-                .and_then(|item| menu_target_of(state, *item))
-        })
+    let open = state.actions.menu.clone();
+    open.or_else(|| menu::target_of(state.sidebar.list().key()?))
 }
 
-fn branch_of(state: &State, target: &MenuTarget) -> Option<String> {
-    let overview = state.overview.as_ref()?;
+fn branch_of(target: &MenuTarget) -> Option<String> {
     match target {
-        MenuTarget::LocalBranch(index) => {
-            overview.local.get(*index).map(|branch| branch.name.clone())
-        }
-        MenuTarget::RemoteBranch(index) => overview.remote.get(*index).cloned(),
+        MenuTarget::LocalBranch(name) | MenuTarget::RemoteBranch(name) => Some(name.clone()),
         MenuTarget::Stash(_)
         | MenuTarget::Worktree(_)
         | MenuTarget::Conflict(_)
@@ -437,7 +424,7 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
         return crate::commit_menu::act(state, on_commit);
     }
     let target = menu_subject(state);
-    state.actions.menu = None;
+    state.close_menu();
     if action == MenuAction::Delete && matches!(target, Some(MenuTarget::LocalBranch(_))) {
         if let Some(outcome) = branch_marks::ask_delete(state) {
             return outcome;
@@ -445,14 +432,14 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
     }
     if action == MenuAction::NewBranchFrom {
         let from = target
-            .and_then(|found| branch_of(state, &found))
+            .and_then(|found| branch_of(&found))
             .unwrap_or_else(|| current_branch(state));
         return begin_new_branch(state, from);
     }
     let Some(chosen) = target else {
         return quiet(Task::none());
     };
-    let branch = branch_of(state, &chosen);
+    let branch = branch_of(&chosen);
     let stash = match &chosen {
         MenuTarget::Stash(id) => state.actions.stash_ids.contains(id).then(|| id.clone()),
         _ => None,
@@ -465,10 +452,10 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
         (other, _) => other,
     };
     let question = match (target_action, &chosen) {
-        (MenuAction::RemoveWorktree, MenuTarget::Worktree(index)) => state
+        (MenuAction::RemoveWorktree, MenuTarget::Worktree(path)) => state
             .overview
             .as_ref()
-            .and_then(|overview| overview.worktrees.get(*index))
+            .and_then(|overview| overview.worktrees.iter().find(|it| it.path == *path))
             .filter(|found| !found.is_main && !found.is_current)
             .map(|found| Question::RemoveWorktree {
                 path: found.path.clone(),
@@ -663,7 +650,7 @@ fn loaded(
         Err(ActionError::DisabledInSandbox) => switch_off(state, Unavailable::Sandbox),
         Err(error) => return failed(state, ctx, &error.to_string()),
     }
-    quiet(ensure_detail(state))
+    quiet(Task::none())
 }
 
 fn switch_off(state: &mut State, reason: Unavailable) {
@@ -679,12 +666,20 @@ fn switch_off(state: &mut State, reason: Unavailable) {
 }
 
 fn apply(state: &mut State, ctx: &Ctx, snapshot: Snapshot) {
+    let stops = tab_stops(state);
     let actions = &mut state.actions;
     actions.unavailable = None;
-    actions
-        .local
-        .get_or_insert_with(LocalChanges::default)
-        .take(&snapshot);
+    let local = actions.local.get_or_insert_with(LocalChanges::default);
+    let before = local.selected.map(|(side, _)| side);
+    local.take(&snapshot);
+    let after = local.selected.map(|(side, _)| side);
+    let in_a_list = matches!(
+        state.focus.area(&stops),
+        Area::Wip(WipFocus::Unstaged | WipFocus::Staged)
+    );
+    if let Some(side) = after.filter(|_| in_a_list && after != before) {
+        state.focus.go_to(Area::Wip(wip::focus_of(side)));
+    }
     actions.stashes = snapshot.stashes.iter().map(snapshot::stash_row).collect();
     actions.stash_ids = snapshot
         .stashes
@@ -694,9 +689,6 @@ fn apply(state: &mut State, ctx: &Ctx, snapshot: Snapshot) {
     apply_integration(actions, snapshot.integration);
     actions.sync.get_or_insert_with(SyncBar::default);
     refresh_sync(state, ctx);
-    state.sidebar_cursor = state
-        .sidebar_cursor
-        .min(state.sidebar_items().len().saturating_sub(1));
     state.close_menu_if_stale();
     state.close_diff_if_stash_gone();
 }

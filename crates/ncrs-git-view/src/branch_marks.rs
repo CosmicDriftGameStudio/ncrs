@@ -2,49 +2,31 @@
 
 use iced::Task;
 use ncrs_git::{ActionError, DeletedBranches};
+use ncrs_ui_kit::page::list_model::Stop;
 
 use crate::actions::{Notice, Question};
 use crate::handlers::{self, current_branch};
 use crate::job::Job;
-use crate::state::{SidebarItem, State};
-use crate::update::{quiet, step, Outcome};
+use crate::state::{SideRow, State};
+use crate::update::{quiet, Outcome};
 
-/// The name of the local branch a row of the left list stands for.
-fn branch_at(state: &State, row: usize) -> Option<String> {
-    let SidebarItem::Local(index) = state.sidebar_items().get(row).copied()? else {
-        return None;
-    };
-    Some(state.overview.as_ref()?.local.get(index)?.name.clone())
+/// Every local branch, also while their section is folded.
+pub fn all_stops(state: &State) -> Vec<Stop<SideRow>> {
+    let local = state.overview.iter().flat_map(|overview| &overview.local);
+    local
+        .map(|branch| state.side_stop(SideRow::Local(branch.name.clone())))
+        .collect()
 }
 
-/// Space: marks the branch under the cursor, or lifts its mark.
-pub fn toggle(state: &mut State) -> Task<crate::message::Message> {
-    if let Some(name) = branch_at(state, state.sidebar_cursor) {
-        if !state.marked_branches.remove(&name) {
-            state.marked_branches.insert(name);
-        }
-    }
-    Task::none()
-}
-
-/// Shift with an arrow: marks the row it leaves and the one it reaches.
-pub fn extend(state: &mut State, delta: isize) -> Task<crate::message::Message> {
-    let marked = |list: &mut State, row: usize| {
-        if let Some(name) = branch_at(list, row) {
-            list.marked_branches.insert(name);
-        }
-    };
-    marked(state, state.sidebar_cursor);
-    let rows = state.sidebar_items().len();
-    state.sidebar_cursor = step(state.sidebar_cursor, delta, rows);
-    marked(state, state.sidebar_cursor);
-    Task::none()
+pub fn any(state: &State) -> bool {
+    let list = state.sidebar.list();
+    list.ticked(&all_stops(state)).next().is_some()
 }
 
 /// Lifts every mark; whether there was one.
 pub fn clear(state: &mut State) -> bool {
-    let had = !state.marked_branches.is_empty();
-    state.marked_branches.clear();
+    let had = any(state);
+    state.sidebar.list_mut().retain(|_| false);
     had
 }
 
@@ -63,14 +45,13 @@ fn is_checked_out(state: &State, name: &str) -> bool {
 /// The marked branches that still exist, split into those that can be deleted and
 /// those that are checked out somewhere: `(names, skipped)`.
 fn marked_split(state: &State) -> (Vec<String>, Vec<String>) {
-    let Some(overview) = state.overview.as_ref() else {
-        return (Vec::new(), Vec::new());
-    };
-    let (skipped, names): (Vec<String>, Vec<String>) = overview
-        .local
-        .iter()
-        .filter(|branch| state.marked_branches.contains(&branch.name))
-        .map(|branch| branch.name.clone())
+    let stops = all_stops(state);
+    let marked = state.sidebar.list().ticked(&stops);
+    let (skipped, names): (Vec<String>, Vec<String>) = marked
+        .filter_map(|row| match row {
+            SideRow::Local(name) => Some(name.clone()),
+            _ => None,
+        })
         .partition(|name| is_checked_out(state, name));
     (names, skipped)
 }
@@ -106,7 +87,7 @@ pub fn deleted(state: &mut State, result: DeletedBranches) -> Option<ActionError
         unmerged,
         failure,
     } = result;
-    state.marked_branches.clear();
+    clear(state);
     if undo.is_some() {
         state.actions.undo = undo.clone();
     }

@@ -87,11 +87,16 @@ fn blame(at: Option<String>) -> BlameState {
     }
 }
 
+fn on_second_file(state: &mut State) {
+    state.focus.go_to(Area::Files);
+    let second = state.shown_files()[1].path.clone();
+    state.files.list_mut().move_to(second);
+}
+
 fn file_diff() -> State {
     let mut state = repository();
     on_commit(&mut state);
-    state.area = Area::Detail;
-    state.file_cursor = 1;
+    on_second_file(&mut state);
     state.diff = Some(DiffState {
         subject: Subject::Commit(commit(0).id),
         files: state.files_in_detail().to_vec(),
@@ -128,7 +133,7 @@ fn renamed_file_history_picture() {
 fn blame_picture() {
     let mut state = repository();
     on_commit(&mut state);
-    state.commit_cursor = 1;
+    on_row(&mut state, 1);
     state.blame = Some(blame(Some(commit(0).id)));
     picture(&state, "tests/snapshots/git-blame-cosmic");
 }
@@ -137,7 +142,7 @@ fn blame_picture() {
 fn blame_in_the_sandbox_picture() {
     let mut state = repository();
     on_commit(&mut state);
-    state.commit_cursor = 1;
+    on_row(&mut state, 1);
     state.actions.sync = None;
     state.actions.local = None;
     state.actions.unavailable = Some(Unavailable::Sandbox);
@@ -149,25 +154,28 @@ fn blame_in_the_sandbox_picture() {
 fn file_menu_of_a_commit_picture() {
     let mut state = repository();
     on_commit(&mut state);
-    state.commit_cursor = 1;
-    state.area = Area::Detail;
-    state.file_cursor = 1;
+    on_row(&mut state, 1);
+    on_second_file(&mut state);
     let path = "src/export/mod.rs".to_owned();
     let at = Some(commit(0).id);
-    state.actions.menu = Some(OpenMenu::new(MenuTarget::File { path, at }));
+    open_menu(&mut state, MenuTarget::File { path, at }, 1400.0, 420.0);
     picture(&state, "tests/snapshots/git-file-menu-commit-cosmic");
 }
 
 #[test]
 fn file_menu_of_a_local_file_picture() {
     let mut state = repository();
-    state.commit_cursor = 0;
-    state.area = Area::Detail;
+    on_row(&mut state, 0);
     let local = state.actions.local.as_mut().expect("local changes");
     let file = local.unstaged.get_mut(2).expect("a third file");
     file.untracked = true;
     let path = file.path.clone();
     local.selected = Some((ChangeSide::Unstaged, 2));
-    state.actions.menu = Some(OpenMenu::new(MenuTarget::File { path, at: None }));
+    open_menu(
+        &mut state,
+        MenuTarget::File { path, at: None },
+        1400.0,
+        170.0,
+    );
     picture(&state, "tests/snapshots/git-file-menu-local-cosmic");
 }

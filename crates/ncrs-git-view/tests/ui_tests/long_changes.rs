@@ -10,6 +10,7 @@ use iced_test::runtime::user_interface::Cache;
 use iced_test::runtime::{task, Action, UserInterface};
 use iced_test::selector::Text;
 use iced_test::Selector;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 const SMALL: Size = Size::new(1280.0, 660.0);
 const FILES: usize = 179;
@@ -28,12 +29,11 @@ fn many_changes() -> State {
         .map(|index| file(&path(index), ChangeKind::Modified, 1, 1))
         .collect();
     local.selected = Some((ChangeSide::Unstaged, 0));
-    local.focus = ncrs_git_view::actions::WipFocus::Unstaged;
     local.diff_open = false;
     local.diff = None;
     state.actions.local = Some(local);
-    state.commit_cursor = 0;
-    state.area = Area::Detail;
+    on_row(&mut state, 0);
+    state.focus.go_to(Area::Wip(WipFocus::Unstaged));
     state
 }
 
@@ -123,10 +123,10 @@ async fn the_list_follows_the_file_the_arrows_choose() {
     let mut state = many_changes();
     let mut cache = Cache::default();
     let ctx = Ctx::new(Language::German);
-    let downwards = (1..=40).map(|index| (Message::Down, index));
-    let upwards = (0..40).rev().map(|index| (Message::Up, index));
-    for (key, chosen) in downwards.chain(upwards) {
-        let (asked, _) = update(&mut state, key, &ctx);
+    let downwards = (1..=40).map(|index| (Step::Down, index));
+    let upwards = (0..40).rev().map(|index| (Step::Up, index));
+    for (step, chosen) in downwards.chain(upwards) {
+        let (asked, _) = update(&mut state, Message::Key(PageKey::Move(step)), &ctx);
         let mut screen = UserInterface::build(shown(&state), SMALL, cache, &mut renderer);
         let mut actions = task::into_stream(asked).unwrap();
         while let Some(action) = actions.next().await {
@@ -165,7 +165,7 @@ async fn menu_and_row(state: &mut State, side: ChangeSide, index: usize) -> (f32
     }
     let cache = screen.into_cache();
     for answer in answers {
-        if matches!(answer, Message::ChangeRowMeasured(_)) {
+        if matches!(answer, Message::Commits(PageMessage::MenuMeasured(_))) {
             drop(update(state, answer, &ctx));
         }
     }

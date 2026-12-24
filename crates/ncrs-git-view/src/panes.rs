@@ -3,10 +3,9 @@
 
 use ncrs_ui_kit::action_rows::BANNER_HEIGHT;
 use ncrs_ui_kit::git_columns::commit_list_min;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::{size, spacing};
-
-use ncrs_i18n::Msg;
 
 use crate::actions::ChangeSide;
 use crate::message::Message;
@@ -23,14 +22,6 @@ pub enum Split {
 }
 
 impl Split {
-    /// The hint of the status bar while the bar has the keys: only the arrows that move it.
-    pub const fn status_text(self) -> Msg {
-        match self.axis() {
-            Axis::Columns => Msg::SplitterStatus,
-            Axis::Rows => Msg::SplitterStatusRows,
-        }
-    }
-
     pub const fn axis(self) -> Axis {
         match self {
             Self::Sidebar | Self::Detail => Axis::Columns,
@@ -293,21 +284,15 @@ impl Layout {
 pub const fn takes_the_keys_back(message: &Message) -> bool {
     !matches!(
         message,
-        Message::Up
-            | Message::Down
-            | Message::Left
-            | Message::Right
-            | Message::Enter
-            | Message::Escape
-            | Message::NextArea
-            | Message::PreviousArea
+        Message::Key(_)
+            | Message::Commits(PageMessage::Sized(_) | PageMessage::MenuMeasured(_))
+            | Message::Sidebar(PageMessage::Sized(_))
+            | Message::Files(PageMessage::Sized(_))
             | Message::NextHunk
             | Message::PreviousHunk
             | Message::NextFile
             | Message::PreviousFile
             | Message::ViewFile
-            | Message::Extend(_)
-            | Message::MarkBranch
             | Message::MarkCommit
             | Message::HistoryKey
             | Message::BlameKey
@@ -332,8 +317,6 @@ pub const fn takes_the_keys_back(message: &Message) -> bool {
             | Message::HistoryLoaded(..)
             | Message::HistoryDiffLoaded(..)
             | Message::BlameLoaded(..)
-            | Message::ChangeRowMeasured(_)
-            | Message::CommitsScrolled(_)
             | Message::HistoryScrolled(_)
             | Message::BlameScrolled(_)
             | Message::CredentialAsked(_)

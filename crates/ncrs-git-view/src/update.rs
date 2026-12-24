@@ -1,4 +1,4 @@
-//! `update` of the Git tab: reads, cursors and the diff.
+//! `update` of the Git tab: reads, the diff, and what follows from a move of a cursor.
 
 use std::path::PathBuf;
 
@@ -7,15 +7,12 @@ use iced::widget::scrollable::AbsoluteOffset;
 use iced::Task;
 use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::focus::release_focus;
-use ncrs_ui_kit::page::keys::PageKey;
-use ncrs_ui_kit::page::question::Answer;
-use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_to_child};
-use ncrs_ui_kit::theme::size;
+use ncrs_ui_kit::page::keys::{KeyMode, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page_scroll::scroll_to_child;
 
 use crate::action::Action;
-use crate::actions::{Dialog, MenuTarget, OpenMenu};
-use crate::branch_marks;
+use crate::actions::{Dialog, MenuTarget};
 use crate::columns;
 use crate::commit_menu;
 use crate::ctx::Ctx;
@@ -24,20 +21,18 @@ use crate::file_views;
 use crate::handlers;
 use crate::image_preview::LoadedDiff;
 use crate::load;
+use crate::menu;
 use crate::message::Message;
 use crate::navigate;
+use crate::page_keys::{self, tab_stops};
 use crate::panes::Layout;
-use crate::picker;
 use crate::range_select;
 use crate::state::{
-    remotes_were_chosen, Area, Detail, DiffState, Fold, Section, SidebarItem, State, Subject, PAGE,
+    remotes_were_chosen, Area, CommitRow, Detail, DiffState, Section, SideRow, State, Subject, PAGE,
 };
 use crate::sync_handlers;
-use crate::view::{DIFF_ID, FILTER_ID};
+use crate::view::{CONFLICTS_ID, DETAIL_ID, DIFF_ID};
 use crate::wip;
-
-/// Lines an arrow key scrolls the diff by.
-pub const SCROLL_LINES: f32 = 3.0;
 
 pub type Outcome = (Task<Message>, Option<Action>);
 
@@ -54,14 +49,18 @@ pub fn open(state: &mut State, root: PathBuf, name: String, ctx: &Ctx) -> Task<M
         state.root = Some(root);
         state.name = name;
         state.limit = PAGE;
-        state.collapsed = ctx
+        for head in ctx
             .folded
             .iter()
-            .filter_map(|key| Fold::from_key(key))
-            .collect();
+            .filter_map(|key| SideRow::from_fold_key(key))
+        {
+            state.set_head_open(head, false);
+        }
         state.remotes_chosen = remotes_were_chosen(&ctx.folded);
-        if !state.remotes_chosen {
-            state.collapsed.insert(Fold::Section(Section::Remotes));
+        let remotes = SideRow::Section(Section::Remotes);
+        let is_folded = |key: String| ctx.folded.contains(&key);
+        if state.remotes_chosen && !remotes.fold_key().is_some_and(is_folded) {
+            state.set_head_open(remotes, true);
         }
     }
     state.problem = None;
@@ -69,21 +68,86 @@ pub fn open(state: &mut State, root: PathBuf, name: String, ctx: &Ctx) -> Task<M
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
-    if crate::panes::takes_the_keys_back(&message) {
-        state.area = state.area.off_the_bar();
+    let left_field = if crate::panes::takes_the_keys_back(&message) {
+        state.focus.leave_bar();
+        leave_filter(state, &message)
+    } else {
+        Task::none()
+    };
+    let asks_for_detail = matches!(
+        message,
+        Message::LogLoaded(..)
+            | Message::RefsLoaded(..)
+            | Message::ActionsLoaded(..)
+            | Message::Commits(PageMessage::Pressed(_))
+    );
+    let middle = file_views::middle(state);
+    let subject = subject_of(state);
+    let (focus, area) = (state.focus, state.focus.area(&tab_stops(state)));
+    let (mut task, action) = dispatch(state, message, ctx);
+    settle(state);
+    if state.focus == focus {
+        // The right side shows either files or the changes; when it turned into the other one,
+        // the keys stay there.
+        match area {
+            Area::Files if state.changes_shown() => wip::enter_pane(state),
+            Area::Wip(_) if !state.changes_shown() => state.focus.go_to(Area::Files),
+            _ => {}
+        }
     }
-    let before = file_views::middle(state);
-    let (task, action) = dispatch(state, message, ctx);
-    if file_views::middle(state) == before {
-        return (task, action);
+    // A read that failed is not started again by every message.
+    if asks_for_detail || subject_of(state) != subject {
+        task = Task::batch([task, ensure_detail(state)]);
     }
-    (
-        Task::batch([file_views::scroll_into_place(state), task]),
-        action,
-    )
+    if file_views::middle(state) != middle {
+        task = Task::batch([file_views::scroll_into_place(state), task]);
+    }
+    (left_field.chain(task), action)
 }
 
-fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
+/// A press beside the filter field takes the keys from it, or the arrows would go on moving the
+/// commits.
+fn leave_filter(state: &mut State, message: &Message) -> Task<Message> {
+    if state.commits.mode() != KeyMode::Field || matches!(message, Message::Commits(_)) {
+        return Task::none();
+    }
+    let released = state.commits.shut().map(Message::Commits);
+    // A field of the commit box has taken the keyboard itself.
+    let in_a_field = matches!(
+        message,
+        Message::WipFieldPressed(_) | Message::CommitTitleChanged(_) | Message::CommitBodyEdited(_)
+    );
+    if in_a_field {
+        Task::none()
+    } else {
+        released
+    }
+}
+
+fn settle(state: &mut State) {
+    let stops = state.commit_stops();
+    state.commits.settle(&stops);
+    let stops = state.sidebar_stops();
+    state.sidebar.settle(&stops);
+    let stops = state.file_stops();
+    state.files.settle(&stops);
+    if state.commits.menu().is_none() {
+        state.actions.menu = None;
+    }
+    // The diff of a change is in the middle only while the working copy row is the chosen one.
+    if !state.working_row_chosen() {
+        if let Some(local) = state.actions.local.as_mut() {
+            local.diff_open = false;
+        }
+    }
+}
+
+/// What the right side has to show: the range, or the row under the cursor.
+fn subject_of(state: &State) -> Option<Subject> {
+    range_select::subject(state).or_else(|| state.subject_at(state.commit_place()))
+}
+
+pub fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     match message {
         Message::RefsLoaded(generation, result) => refs_loaded(state, ctx, generation, *result),
         Message::LogLoaded(generation, result) => log_loaded(state, ctx, generation, *result),
@@ -92,61 +156,17 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             working_loaded(state, ctx, generation, result)
         }
         Message::DiffLoaded(generation, result) => diff_loaded(state, ctx, generation, *result),
-        Message::FilterChanged(filter) => {
-            state.filter_focused = true;
-            state.filter = filter;
-            state.limit = PAGE;
-            state.commit_anchor = None;
-            state.commit_cursor = 0;
-            state.detail = None;
-            quiet(load::log(state))
-        }
-        Message::FocusFilter => {
-            state.filter_focused = true;
-            quiet(operation::focus(FILTER_ID))
-        }
-        Message::FilterSubmit => {
-            state.filter_focused = false;
-            state.area = Area::Commits;
-            quiet(release_focus())
-        }
-        Message::SidebarPressed(index) => {
-            state.area = Area::Sidebar;
-            state.sidebar_cursor = index;
-            if matches!(
-                state.sidebar_items().get(index),
-                Some(SidebarItem::Worktree(_))
-            ) {
-                return quiet(Task::none());
-            }
-            activate_sidebar(state, index)
-        }
-        Message::SidebarDoublePressed(index) => {
-            state.area = Area::Sidebar;
-            state.sidebar_cursor = index;
-            activate_sidebar(state, index)
-        }
-        Message::CommitPressed(row) => {
-            state.area = Area::Commits;
-            if ctx.modifiers.shift() {
-                return quiet(range_select::extend_to(state, row));
-            }
-            state.commit_anchor = None;
-            state.commit_cursor = row;
-            close_wip_diff(state);
-            quiet(ensure_detail(state))
-        }
-        Message::Extend(delta) => quiet(range_select::extend(state, delta)),
-        Message::MarkBranch => quiet(branch_marks::toggle(state)),
+        Message::Key(key) => page_keys::key(state, key, ctx),
+        Message::Commits(heard) => page_keys::commits(state, heard, ctx),
+        Message::Sidebar(heard) => page_keys::sidebar(state, heard, ctx),
+        Message::Files(heard) => page_keys::files(state, heard, ctx),
         Message::RangeLoaded(generation, subject, result) => {
             range_select::loaded(state, ctx, generation, subject, *result)
         }
         Message::FolderPressed => {
-            state.area = Area::Detail;
+            state.focus.go_to(Area::Files);
             quiet(Task::none())
         }
-        Message::FilePressed(index) => file_pressed(state, index),
-        Message::ToggleFold(fold) => (Task::none(), toggle_fold(state, fold)),
         Message::ColumnSplit(split_message) => {
             let layout = Layout::of(state, (ctx.window_width, ctx.window_height), ctx.panes);
             let pane_width = columns::commits_pane_width(state, ctx.window_width, layout);
@@ -183,57 +203,14 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             shown.ignore_whitespace = !shown.ignore_whitespace;
             quiet(reload_diff(state))
         }
-        Message::Up if state.actions.sync_menu.is_some() => sync_handlers::step_menu(state, false),
-        Message::Down if state.actions.sync_menu.is_some() => sync_handlers::step_menu(state, true),
-        Message::Enter if state.actions.sync_menu.is_some() => sync_handlers::run_cursor(state),
-        Message::Up | Message::Down | Message::Left | Message::Right | Message::Enter
-            if commit_menu::is_open(state) =>
-        {
-            commit_menu::key(state, &message)
-        }
-        Message::Up | Message::Down | Message::Left | Message::Right | Message::Enter
-            if file_views::menu_is_open(state) =>
-        {
-            file_views::menu_key(state, &message)
-        }
-        Message::Up if state.picker.is_some() => {
-            picker::move_cursor(state, -1);
-            quiet(Task::none())
-        }
-        Message::Down if state.picker.is_some() => {
-            picker::move_cursor(state, 1);
-            quiet(Task::none())
-        }
-        Message::Up => quiet(move_cursor(state, -1)),
-        Message::Down => quiet(move_cursor(state, 1)),
-        // On a group the arrows fold it first; otherwise they move
-        // between the areas, without wrapping around.
-        Message::Left => {
-            let folded = fold_at_cursor(state, true);
-            if folded.is_none() && state.area != Area::Sidebar {
-                state.area = state.area.previous_list();
-            }
-            (Task::none(), folded)
-        }
-        Message::Right => {
-            let folded = fold_at_cursor(state, false);
-            if folded.is_none() && state.area != Area::Detail {
-                state.area = state.area.next_list();
-                if state.area == Area::Detail && state.changes_shown() {
-                    wip::enter_pane(state);
-                }
-            }
-            (Task::none(), folded)
-        }
-        Message::Enter => enter(state, ctx),
-        Message::NextArea => quiet(wip::tab(state, true)),
-        Message::PreviousArea => quiet(wip::tab(state, false)),
         Message::NextHunk => quiet(step_hunk(state, true)),
         Message::PreviousHunk => quiet(step_hunk(state, false)),
-        Message::NextFile if state.changes_shown() => quiet(wip::move_selection(state, 1)),
-        Message::PreviousFile if state.changes_shown() => quiet(wip::move_selection(state, -1)),
-        Message::NextFile => quiet(step_file(state, 1)),
-        Message::PreviousFile => quiet(step_file(state, -1)),
+        Message::NextFile if state.changes_shown() => quiet(wip::move_selection(state, Step::Down)),
+        Message::PreviousFile if state.changes_shown() => {
+            quiet(wip::move_selection(state, Step::Up))
+        }
+        Message::NextFile => quiet(step_file(state, true)),
+        Message::PreviousFile => quiet(step_file(state, false)),
         Message::ViewFile => {
             let file = state
                 .diff
@@ -246,44 +223,19 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
                 .map(|(root, changed)| Action::ViewFile(root.join(&changed.path)));
             (Task::none(), action)
         }
-        Message::Escape => escape(state, ctx),
         Message::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
         Message::Close => {
             state.close();
             (Task::none(), Some(Action::Close))
         }
-        Message::OpenMenu(target) => open_menu(state, target),
+        Message::OpenMenu(target) => open_menu(state, target, ctx),
         Message::OpenChangeMenu(side, index) => {
-            let Some((path, reading)) = crate::wip::choose_for_menu(state, side, index) else {
+            let Some((path, reading)) = wip::choose_for_menu(state, side, index) else {
                 return quiet(Task::none());
             };
-            let (opening, action) = open_menu(state, MenuTarget::File { path, at: None });
-            let measuring = crate::wip::measure_menu_row(state);
-            (Task::batch([reading, opening, measuring]), action)
-        }
-        Message::ChangeRowMeasured(row) => {
-            if let Some(open) = state.actions.menu.as_mut() {
-                open.row = row;
-            }
-            quiet(Task::none())
-        }
-        Message::OpenMenuKey => {
-            let target = match state.area {
-                Area::Commits if state.list_is_covered() => file_views::menu_of_current(state),
-                Area::Commits => state
-                    .commit_at(state.commit_cursor)
-                    .map(|commit| MenuTarget::Commit(commit.id.clone())),
-                Area::Detail | Area::UnstagedSplit | Area::CommitBoxSplit => {
-                    file_views::menu_of_current(state)
-                }
-                Area::Sidebar | Area::SidebarSplit | Area::DetailSplit => state
-                    .sidebar_items()
-                    .get(state.sidebar_cursor)
-                    .and_then(|item| menu_target_of(state, *item)),
-            };
-            state.actions.menu = target.map(OpenMenu::new);
-            file_views::start_menu_on_first_enabled(state);
-            quiet(crate::wip::measure_menu_row(state))
+            let target = MenuTarget::File { path, at: None };
+            let opening = menu::show_menu(state, wip::list_id_of(side), target, ctx);
+            quiet(Task::batch([reading, opening]))
         }
         file @ (Message::OpenHistory(_)
         | Message::OpenBlame(..)
@@ -299,21 +251,16 @@ fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::BlameScrolled(_)
         | Message::FileMenu(_)) => file_views::handle(state, file, ctx),
         Message::Cleanup(request) => crate::cleanup::update(state, request),
-        Message::QuestionKey(key) => question_key(state, key, ctx),
         Message::ConfirmDialog if matches!(state.actions.dialog, Some(Dialog::Tag(_))) => {
             commit_menu::handle(state, Message::CreateTag, ctx)
         }
         commit @ (Message::CommitAction(_)
-        | Message::MenuCursor(_)
-        | Message::MenuSubmenuCursor(_)
         | Message::MarkCommit
-        | Message::CommitsScrolled(_)
         | Message::TagNameChanged(_)
         | Message::CreateTag
         | Message::ResetLossLoaded(..)
         | Message::CompareLoaded(..)) => commit_menu::handle(state, commit, ctx),
         Message::CloseMenu => {
-            state.actions.menu = None;
             sync_handlers::close_menu(state);
             quiet(Task::none())
         }
@@ -414,10 +361,8 @@ fn refs_loaded(
         Ok(overview) => {
             state.overview = Some(overview);
             handlers::refresh_sync(state, ctx);
-            state.sidebar_cursor = state
-                .sidebar_cursor
-                .min(state.sidebar_items().len().saturating_sub(1));
-            quiet(ensure_detail(state))
+            state.close_menu_if_stale();
+            quiet(Task::none())
         }
         Err(reason) => failed(state, ctx, &reason),
     }
@@ -434,24 +379,26 @@ fn log_loaded(
     }
     match result {
         Ok(log) => {
-            let cursor_sha = state
-                .commit_at(state.commit_cursor)
-                .map(|commit| commit.id.clone());
-            let anchor = range_select::anchor_at(state);
             state.log = Some(log);
-            range_select::restore_anchor(state, anchor);
-            if let Some(row) = cursor_sha.and_then(|sha| state.row_of_commit(&sha)) {
-                state.commit_cursor = row;
-            }
             state.close_menu_if_stale();
-            let jump = match state.pending_jump.take() {
+            quiet(match state.pending_jump.take() {
                 Some(sha) => navigate::jump_to(state, sha),
                 None => Task::none(),
-            };
-            quiet(Task::batch([ensure_detail(state), jump]))
+            })
         }
         Err(reason) => failed(state, ctx, &reason),
     }
+}
+
+/// The list starts at its first file; while a diff is open the cursor stays on the file it shows.
+pub fn show_detail(state: &mut State, detail: Detail) {
+    state.files.start_over();
+    state.detail = Some(detail);
+    let shown = state.diff.as_ref();
+    if let Some(file) = shown.and_then(|shown| shown.files.get(shown.file)) {
+        state.files.list_mut().move_to(file.path.clone());
+    }
+    state.close_menu_if_stale();
 }
 
 fn detail_loaded(
@@ -466,13 +413,12 @@ fn detail_loaded(
     match result {
         Ok(info) => {
             let sha = info.id.clone();
-            state.file_cursor = 0;
-            state.detail = Some(Detail {
+            let detail = Detail {
                 subject: Subject::Commit(info.id.clone()),
                 files: info.files.clone(),
                 info: Some(info),
-            });
-            state.close_menu_if_stale();
+            };
+            show_detail(state, detail);
             quiet(load::containing(state, sha))
         }
         Err(reason) => failed(state, ctx, &reason),
@@ -490,13 +436,12 @@ fn working_loaded(
     }
     match result {
         Ok(files) => {
-            state.file_cursor = 0;
-            state.detail = Some(Detail {
+            let detail = Detail {
                 subject: Subject::Working,
                 info: None,
                 files,
-            });
-            state.close_menu_if_stale();
+            };
+            show_detail(state, detail);
             quiet(Task::none())
         }
         Err(reason) => failed(state, ctx, &reason),
@@ -531,45 +476,36 @@ fn diff_loaded(
     }
 }
 
-fn file_pressed(state: &mut State, index: usize) -> Outcome {
-    state.area = Area::Detail;
-    state.file_cursor = index;
-    file_views::close_blame(state);
-    if state.diff_has_own_list() {
-        if let Some(shown) = state
-            .diff
-            .as_mut()
-            .filter(|shown| index < shown.files.len())
-        {
-            shown.file = index;
-            shown.diff = None;
-            shown.hunk = 0;
+/// A right click on a row, or its button "...": the row gets the cursor and the keys.
+fn open_menu(state: &mut State, target: MenuTarget, ctx: &Ctx) -> Outcome {
+    let row = match target {
+        MenuTarget::Commit(sha) => {
+            let heard = PageMessage::MenuAt(CommitRow::Commit(sha));
+            return page_keys::commits(state, heard, ctx);
         }
-        return quiet(reload_diff(state));
-    }
-    quiet(open_diff(state, index))
-}
-
-fn open_menu(state: &mut State, target: MenuTarget) -> Outcome {
-    if let MenuTarget::Commit(sha) = &target {
-        let Some(row) = state.row_of_commit(sha) else {
-            return quiet(Task::none());
-        };
-        state.area = Area::Commits;
-        range_select::keep_if_inside(state, row);
-        state.commit_cursor = row;
-    }
-    if let MenuTarget::File { path, .. } = &target {
-        state.area = Area::Detail;
-        let mut listed = state.files_in_detail().iter();
-        if let Some(index) = listed.position(|file| file.path == *path) {
-            state.file_cursor = index;
+        MenuTarget::LocalBranch(name) => SideRow::Local(name),
+        MenuTarget::RemoteBranch(name) => SideRow::Remote(name),
+        MenuTarget::Worktree(path) => SideRow::Worktree(path),
+        MenuTarget::Stash(sha) => SideRow::Stash(sha),
+        MenuTarget::File { path, at } => {
+            state.focus.go_to(Area::Files);
+            state.files.list_mut().move_to(path.clone());
+            let target = MenuTarget::File { path, at };
+            return quiet(menu::show_menu(state, DETAIL_ID, target, ctx));
         }
-    }
-    state.actions.menu = Some(OpenMenu::new(target));
-    file_views::start_menu_on_first_enabled(state);
-    state.close_menu_if_stale();
-    quiet(Task::none())
+        MenuTarget::Conflict(path) => {
+            state.focus.go_to(Area::Files);
+            let merge = state.actions.merge.as_ref();
+            let place = merge.and_then(|it| it.conflicts.iter().position(|one| one.path == path));
+            let Some(place) = place else {
+                return quiet(Task::none());
+            };
+            let (read, action) = handlers::act(state, Message::SelectConflict(place), ctx);
+            let shown = menu::show_menu(state, CONFLICTS_ID, MenuTarget::Conflict(path), ctx);
+            return (Task::batch([read, shown]), action);
+        }
+    };
+    page_keys::sidebar(state, PageMessage::MenuAt(row), ctx)
 }
 
 pub fn failed(state: &mut State, ctx: &Ctx, reason: &str) -> Outcome {
@@ -582,9 +518,7 @@ pub fn failed(state: &mut State, ctx: &Ctx, reason: &str) -> Outcome {
 
 /// Reads the detail of the row under the cursor unless it is the one shown.
 pub fn ensure_detail(state: &mut State) -> Task<Message> {
-    let row = state.commit_cursor.min(state.row_count().saturating_sub(1));
-    state.commit_cursor = row;
-    let Some(subject) = range_select::subject(state).or_else(|| state.subject_at(row)) else {
+    let Some(subject) = subject_of(state) else {
         return Task::none();
     };
     if state
@@ -613,220 +547,35 @@ pub fn load_more(state: &mut State) -> Task<Message> {
     load::log(state)
 }
 
-/// Folds `fold` if it is open and unfolds it if it is folded; the action tells
-/// the app what to remember.
-fn toggle_fold(state: &mut State, fold: Fold) -> Option<Action> {
-    if fold == Fold::Section(Section::Remotes) {
-        state.remotes_chosen = true;
-    }
-    if !state.collapsed.remove(&fold) {
-        state.collapsed.insert(fold);
-    }
-    state.sidebar_cursor = state
-        .sidebar_cursor
-        .min(state.sidebar_items().len().saturating_sub(1));
-    Some(Action::FoldsChanged {
-        root: state.root.clone()?,
-        folded: state.folded_keys(),
-    })
-}
-
-/// Folds or unfolds the group under the cursor; `None` if there is none or it is
-/// as asked already.
-fn fold_at_cursor(state: &mut State, collapse: bool) -> Option<Action> {
-    if state.area != Area::Sidebar {
-        return None;
-    }
-    let item = state.sidebar_items().get(state.sidebar_cursor).copied()?;
-    let fold = state.fold_of(item)?;
-    if state.collapsed.contains(&fold) == collapse {
-        return None;
-    }
-    toggle_fold(state, fold)
-}
-
-/// What a menu on this row of the left list is about.
-pub fn menu_target_of(state: &State, item: SidebarItem) -> Option<MenuTarget> {
-    match item {
-        SidebarItem::Local(branch) => Some(MenuTarget::LocalBranch(branch)),
-        SidebarItem::Worktree(index) => Some(MenuTarget::Worktree(index)),
-        SidebarItem::Remote(branch) => Some(MenuTarget::RemoteBranch(branch)),
-        SidebarItem::Stash(stash) => state
-            .actions
-            .stash_ids
-            .get(stash)
-            .map(|id| MenuTarget::Stash(id.clone())),
-        _ => None,
-    }
-}
-
-fn activate_sidebar(state: &mut State, index: usize) -> Outcome {
-    let item = state.sidebar_items().get(index).copied();
-    if let Some(fold) = item.and_then(|row| state.fold_of(row)) {
-        return (Task::none(), toggle_fold(state, fold));
-    }
-    match item {
-        Some(SidebarItem::Worktree(position)) => {
-            let path = state
-                .overview
-                .as_ref()
-                .and_then(|overview| overview.worktrees.get(position))
-                .map(|worktree| worktree.path.clone());
-            (Task::none(), path.map(Action::OpenWorktreeTab))
-        }
-        Some(SidebarItem::Stash(position)) => {
-            let Some(sha) = state.actions.stash_ids.get(position).cloned() else {
-                return quiet(Task::none());
-            };
-            state.close_layers();
-            quiet(load::stash_files(state, sha))
-        }
-        _ => quiet(Task::none()),
-    }
-}
-
-fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.actions.dialog_open() {
-        if state
-            .actions
-            .dialog
-            .as_ref()
-            .is_some_and(Dialog::is_question)
-        {
-            return question_key(state, PageKey::Enter, ctx);
-        }
-        if matches!(state.actions.dialog, Some(Dialog::Tag(_))) {
-            return commit_menu::handle(state, Message::CreateTag, ctx);
-        }
-        // The field of a login question sends its own Enter with the id of the
-        // question; this one would also hit the next question after it.
-        if let Some(Dialog::Credential(ask)) = &state.actions.dialog {
-            return match ask.kind {
-                ncrs_git::askpass::PromptKind::Confirm => sync_handlers::credential_enter(state),
-                ncrs_git::askpass::PromptKind::Text | ncrs_git::askpass::PromptKind::Secret => {
-                    quiet(Task::none())
-                }
-            };
-        }
-        // A text field sends Enter as its own submit too; the second one finds nothing to do.
-        let answer = if state.actions.dialog.is_some() {
-            Message::ConfirmDialog
-        } else {
-            Message::CreateBranch
-        };
-        return handlers::act(state, answer, ctx);
-    }
-    if file_views::has_keys(state) {
-        return quiet(file_views::key(state, &Message::Enter));
-    }
-    if state.diff.is_some() && state.area != Area::Sidebar {
-        return quiet(Task::none());
-    }
-    match state.area {
-        Area::Sidebar => {
-            let index = state.sidebar_cursor;
-            activate_sidebar(state, index)
-        }
-        Area::Commits => {
-            state.area = Area::Detail;
-            if state.changes_shown() {
-                wip::enter_pane(state);
-            }
-            quiet(Task::none())
-        }
-        Area::Detail if state.changes_shown() => wip::enter(state),
-        Area::Detail => {
-            let index = state.file_cursor;
-            quiet(open_diff(state, index))
-        }
-        Area::SidebarSplit | Area::DetailSplit | Area::UnstagedSplit | Area::CommitBoxSplit => {
-            quiet(Task::none())
-        }
-    }
-}
-
-/// The diff of a change is in the middle only while the working copy row is the chosen one.
-pub fn close_wip_diff(state: &mut State) {
-    if state.commit_cursor != 0 {
-        if let Some(local) = state.actions.local.as_mut() {
-            local.diff_open = false;
-        }
-    }
-}
-
 pub fn step(cursor: usize, delta: isize, len: usize) -> usize {
     cursor
         .saturating_add_signed(delta)
         .min(len.saturating_sub(1))
 }
 
-fn move_cursor(state: &mut State, delta: isize) -> Task<Message> {
-    if file_views::has_keys(state) {
-        let key = if delta < 0 {
-            Message::Up
-        } else {
-            Message::Down
-        };
-        return file_views::key(state, &key);
-    }
-    if state.diff.is_some() && state.area == Area::Detail {
-        return step_diff_file(state, delta);
-    }
-    if state.diff.is_some() && state.area == Area::Commits {
-        return scroll_page_by(DIFF_ID, delta as f32 * SCROLL_LINES * size::ROW);
-    }
-    match state.area {
-        Area::Sidebar => {
-            let len = state.sidebar_items().len();
-            state.sidebar_cursor = step(state.sidebar_cursor, delta, len);
-            Task::none()
-        }
-        Area::Commits => {
-            state.commit_anchor = None;
-            let rows = state.row_count();
-            state.commit_cursor = step(state.commit_cursor, delta, rows);
-            close_wip_diff(state);
-            let detail = ensure_detail(state);
-            let near_end = state.commit_cursor + 1 >= rows;
-            if near_end && delta > 0 {
-                Task::batch([detail, load_more(state)])
-            } else {
-                detail
-            }
-        }
-        Area::Detail if state.changes_shown() => wip::move_selection(state, delta),
-        Area::Detail => {
-            let len = state.files_in_detail().len();
-            state.file_cursor = step(state.file_cursor, delta, len);
-            Task::none()
-        }
-        Area::SidebarSplit | Area::DetailSplit | Area::UnstagedSplit | Area::CommitBoxSplit => {
-            Task::none()
-        }
-    }
-}
-
-/// The arrows in the file list while a diff is open: the diff follows to the file,
-/// in the order of the list the cursor moves in, keeping its layout and whitespace choice.
-fn step_diff_file(state: &mut State, delta: isize) -> Task<Message> {
-    let len = if state.diff_has_own_list() {
-        state.diff.as_ref().map_or(0, |shown| shown.files.len())
-    } else {
-        state.files_in_detail().len()
-    };
-    let next = step(state.file_cursor, delta, len);
-    if next == state.file_cursor {
-        return Task::none();
-    }
-    state.file_cursor = next;
-    let Some(shown) = state.diff.as_mut().filter(|shown| next < shown.files.len()) else {
+/// Shows another file of the list the diff was opened from, keeping its layout and whitespace
+/// choice; the cursor of the list goes along.
+pub fn show_file_of_diff(state: &mut State, next: usize) -> Task<Message> {
+    let Some(shown) = state.diff.as_mut().filter(|shown| shown.file != next) else {
         return Task::none();
     };
+    let Some(file) = shown.files.get(next) else {
+        return Task::none();
+    };
+    state.files.list_mut().move_to(file.path.clone());
     shown.file = next;
     shown.diff = None;
     shown.preview = None;
     shown.hunk = 0;
     reload_diff(state)
+}
+
+fn step_file(state: &mut State, forward: bool) -> Task<Message> {
+    let Some(shown) = &state.diff else {
+        return Task::none();
+    };
+    let next = step(shown.file, if forward { 1 } else { -1 }, shown.files.len());
+    show_file_of_diff(state, next)
 }
 
 fn target_of(subject: &Subject, file: &ChangedFile) -> DiffTarget {
@@ -840,7 +589,7 @@ fn target_of(subject: &Subject, file: &ChangedFile) -> DiffTarget {
     }
 }
 
-fn open_diff(state: &mut State, index: usize) -> Task<Message> {
+pub fn open_diff(state: &mut State, index: usize) -> Task<Message> {
     let Some(detail) = &state.detail else {
         return Task::none();
     };
@@ -880,22 +629,6 @@ pub fn reload_diff(state: &mut State) -> Task<Message> {
     load::file_diff(state, target, ignore_whitespace)
 }
 
-fn step_file(state: &mut State, delta: isize) -> Task<Message> {
-    let Some(shown) = state.diff.as_mut() else {
-        return Task::none();
-    };
-    let next = step(shown.file, delta, shown.files.len());
-    if next == shown.file {
-        return Task::none();
-    }
-    shown.file = next;
-    shown.diff = None;
-    if !state.diff_has_own_list() {
-        state.file_cursor = next;
-    }
-    reload_diff(state)
-}
-
 fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
     if state.changes_shown() {
         return wip::step_hunk(state, forward);
@@ -915,56 +648,9 @@ fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
     scroll_to_hunk(state)
 }
 
-fn question_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
-    let Some(buttons) = state.actions.dialog.as_mut().and_then(Dialog::buttons_mut) else {
-        return quiet(Task::none());
-    };
-    match buttons.key(key) {
-        Answer::Yes => handlers::act(state, Message::ConfirmDialog, ctx),
-        Answer::No => handlers::act(state, Message::CloseDialog, ctx),
-        Answer::Open => quiet(Task::none()),
-    }
-}
-
 pub fn scroll_to_hunk(state: &State) -> Task<Message> {
     let Some(shown) = &state.diff else {
         return Task::none();
     };
     scroll_to_child(DIFF_ID, hunk_id(DIFF_ID, shown.hunk))
-}
-
-fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.picker.is_some() {
-        return quiet(picker::close(state));
-    }
-    if state.actions.dialog_open() {
-        return handlers::act(state, Message::CloseDialog, ctx);
-    }
-    if state.actions.sync_menu.is_some() {
-        sync_handlers::close_menu(state);
-        return quiet(Task::none());
-    }
-    if state.actions.menu.is_some() {
-        state.actions.menu = None;
-        return quiet(Task::none());
-    }
-    if state.filter_focused {
-        state.filter_focused = false;
-        return quiet(release_focus());
-    }
-    if file_views::escape_step(state) {
-        return quiet(Task::none());
-    }
-    if let Some(task) = wip::escape_step(state) {
-        return quiet(task);
-    }
-    if state.diff.take().is_some() {
-        state.loads.diff.cancel();
-        return quiet(Task::none());
-    }
-    if let Some(task) = range_select::escape_step(state) {
-        return quiet(task);
-    }
-    state.close();
-    (Task::none(), Some(Action::Close))
 }

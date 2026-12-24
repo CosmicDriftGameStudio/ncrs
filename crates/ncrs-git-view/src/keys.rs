@@ -4,59 +4,45 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
 use ncrs_ui_kit::page::keys::{page_key, KeyMode, PageKey};
-use ncrs_ui_kit::splitter::key_message;
 
 use crate::git_keys::GitKeys;
 use crate::message::Message;
-use crate::panes::Split;
 use crate::shortcuts::Shortcut;
 use crate::state::Area;
 
 /// What the tab is doing, as far as the keys care.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeyContext {
-    pub filter_focused: bool,
+    pub mode: KeyMode,
+    /// `None` while a bar between two areas has the keys.
+    pub area: Option<Area>,
     pub in_diff: bool,
-    /// A diff, a history or a blame lies over the commit list.
-    pub list_covered: bool,
-    pub dialog_open: bool,
-    /// The dialog is a question: its buttons take Tab and the sides.
-    pub question_open: bool,
-    /// The clean-up dialog is open: it has its own keys.
-    pub cleanup_open: bool,
+    /// A diff, a history, a blame or a conflict is where the commit list would be.
+    pub list_hidden: bool,
     pub picker_open: bool,
-    /// The title or the text of the commit has the keyboard.
-    pub commit_field: bool,
     /// The menu behind Pull or Push is open: it takes the arrows, Enter and its letters.
     pub sync_menu_open: bool,
-    pub area: Area,
+    /// The clean-up dialog is open: a list without the shortcuts of the tab.
+    pub cleanup_open: bool,
+    /// The title or the text of the commit has the keyboard.
+    pub commit_field: bool,
 }
 
 impl KeyContext {
-    /// Whether the menu key, or a tap of Option, opens the menu of the row:
-    /// nothing that takes its own keys is open.
-    pub const fn takes_menu_key(&self) -> bool {
-        !(self.cleanup_open
-            || self.dialog_open
-            || self.picker_open
-            || self.sync_menu_open
-            || self.filter_focused
-            || self.commit_field)
+    /// Whether the menu key, or a tap of Option, opens the menu of the row or shuts it.
+    pub fn takes_menu_key(&self) -> bool {
+        let busy =
+            self.cleanup_open || self.picker_open || self.sync_menu_open || self.commit_field;
+        self.mode == KeyMode::Menu || (self.mode == KeyMode::List && !busy)
     }
 
-    /// Whether a text field may have the keyboard. A question and the
-    /// clean-up have none; every other dialog has one.
-    pub const fn takes_text(&self) -> bool {
-        self.filter_focused
-            || self.picker_open
-            || self.commit_field
-            || (self.dialog_open && !self.question_open && !self.cleanup_open)
+    /// Whether a text field may have the keyboard.
+    pub fn takes_text(&self) -> bool {
+        self.mode.takes_text() || self.picker_open || self.commit_field
     }
 }
 
-/// The message of a press. Escape is not here: the app sends
-/// [`Message::Escape`] whatever field took the key. While the filter has the
-/// keyboard only the arrows that leave it count.
+/// The message of a press; `None` leaves the key to the app.
 pub fn git_view_key(
     keys: &GitKeys,
     key: &Key,
@@ -64,137 +50,95 @@ pub fn git_view_key(
     context: KeyContext,
     menu_pressed: bool,
 ) -> Option<Message> {
-    if context.question_open {
-        // Escape is left out: the app already sends it.
-        return page_key(
-            KeyMode::Question,
-            key,
-            modifiers,
-            false,
-            || None,
-            |found| found,
-        )
-        .filter(|found| *found != PageKey::Escape)
-        .map(Message::QuestionKey);
+    let list_only = |mode| page_key(mode, key, modifiers, false, || None, |found| found);
+    if context.mode == KeyMode::Text {
+        // The field that has the keyboard sends its own Enter; a ticked box has taken it away.
+        let enter = modifiers.is_empty() && key.as_ref() == Key::Named(Named::Enter);
+        let found = list_only(KeyMode::Text).or_else(|| enter.then_some(PageKey::Enter));
+        return found.map(Message::Key);
     }
     if context.cleanup_open {
-        return cleanup_key(key, modifiers);
+        return list_only(KeyMode::List).map(Message::Key);
     }
-    if context.dialog_open {
-        return (modifiers.is_empty() && key.as_ref() == Key::Named(Named::Enter))
-            .then_some(Message::Enter);
-    }
-    if context.picker_open {
-        return picker_key(keys, key, modifiers);
-    }
-    if context.sync_menu_open {
-        if let Some(message) = sync_menu_key(key, modifiers) {
-            return Some(message);
+    if context.mode == KeyMode::List {
+        if context.picker_open {
+            return picker_key(keys, key, modifiers);
         }
-    }
-    if context.filter_focused {
-        return None;
-    }
-    if menu_pressed {
-        return Some(Message::OpenMenuKey);
-    }
-    if let Some(shortcut) = Shortcut::pressed(keys, key, modifiers) {
-        let in_commit_list =
-            context.area == Area::Commits && !context.in_diff && !context.list_covered;
-        if shortcut == Shortcut::ToggleStage && in_commit_list {
-            return Some(Message::MarkCommit);
-        }
-        if shortcut == Shortcut::ToggleStage && context.area == Area::Sidebar {
-            return Some(Message::MarkBranch);
-        }
-        let applies = match shortcut {
-            Shortcut::PreviousFile | Shortcut::NextFile => {
-                context.in_diff || context.area == Area::Detail
+        if context.sync_menu_open {
+            if let Some(message) = sync_menu_key(key, modifiers) {
+                return Some(message);
             }
-            Shortcut::ToggleStage => context.area == Area::Detail,
-            Shortcut::CherryPick => context.area == Area::Commits && !context.list_covered,
+        }
+    }
+    page_key(
+        context.mode,
+        key,
+        modifiers,
+        menu_pressed,
+        || own_key(keys, key, modifiers, context),
+        Message::Key,
+    )
+}
+
+/// What the shortcuts of the tab make of a press.
+fn own_key(
+    keys: &GitKeys,
+    key: &Key,
+    modifiers: Modifiers,
+    context: KeyContext,
+) -> Option<Message> {
+    let on_the_right = matches!(context.area, Some(Area::Files | Area::Wip(_)));
+    let in_commits = context.area == Some(Area::Commits) && !context.list_hidden;
+    if let Some(shortcut) = Shortcut::pressed(keys, key, modifiers) {
+        let applies = match shortcut {
+            Shortcut::ToggleStage if in_commits && !context.in_diff => {
+                return Some(Message::MarkCommit)
+            }
+            Shortcut::ToggleStage if context.area == Some(Area::Sidebar) => {
+                return Some(Message::Key(PageKey::Space))
+            }
+            Shortcut::ToggleStage => on_the_right,
+            Shortcut::PreviousFile | Shortcut::NextFile => context.in_diff || on_the_right,
+            Shortcut::CherryPick => in_commits,
             _ => true,
         };
         return applies.then(|| shortcut.message());
     }
-    // "/" is a shifted key on some layouts.
-    let slash_modifiers = modifiers.is_empty() || modifiers == Modifiers::SHIFT;
-    if slash_modifiers && key.as_ref() == Key::Character("/") {
-        return Some(Message::FocusFilter);
-    }
-    if modifiers == Modifiers::SHIFT && key.as_ref() == Key::Named(Named::Tab) {
-        return Some(Message::PreviousArea);
-    }
-    if let Some(split) = context.area.split() {
-        return splitter_key(split, key, modifiers);
-    }
-    let selecting =
-        context.area == Area::Sidebar || (context.area == Area::Commits && !context.list_covered);
-    if modifiers == Modifiers::SHIFT && selecting {
-        match key.as_ref() {
-            Key::Named(Named::ArrowUp) => return Some(Message::Extend(-1)),
-            Key::Named(Named::ArrowDown) => return Some(Message::Extend(1)),
-            _ => {}
-        }
-    }
-    if !modifiers.is_empty() {
+    if !(modifiers.is_empty() && context.in_diff) {
         return None;
     }
     match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(Message::Up),
-        Key::Named(Named::ArrowDown) => Some(Message::Down),
-        Key::Named(Named::ArrowLeft) => Some(Message::Left),
-        Key::Named(Named::ArrowRight) => Some(Message::Right),
-        Key::Named(Named::Enter) => Some(Message::Enter),
-        Key::Named(Named::Tab) => Some(Message::NextArea),
-        Key::Named(Named::F3) if context.in_diff => Some(Message::ViewFile),
-        Key::Character("n") if context.in_diff => Some(Message::NextHunk),
-        Key::Character("p") if context.in_diff => Some(Message::PreviousHunk),
+        Key::Named(Named::F3) => Some(Message::ViewFile),
+        Key::Character("n") => Some(Message::NextHunk),
+        Key::Character("p") => Some(Message::PreviousHunk),
         _ => None,
     }
 }
 
-/// The clean-up dialog: arrows, Space, Tab and Enter. Esc is the app's.
-fn cleanup_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
-    use crate::cleanup::CleanupMessage as Clean;
-    let message = match (key.as_ref(), modifiers) {
-        (Key::Named(Named::Tab), m) if m == Modifiers::SHIFT => Clean::Tab(true),
-        (_, m) if !m.is_empty() => return None,
-        (Key::Named(Named::ArrowUp), _) => Clean::Up,
-        (Key::Named(Named::ArrowDown), _) => Clean::Down,
-        (Key::Named(Named::ArrowLeft), _) => Clean::Fold(false),
-        (Key::Named(Named::ArrowRight), _) => Clean::Fold(true),
-        (Key::Named(Named::Space), _) => Clean::Space,
-        (Key::Named(Named::Tab), _) => Clean::Tab(false),
-        (Key::Named(Named::Enter), _) => Clean::Confirm,
-        _ => return None,
-    };
-    Some(Message::Cleanup(message))
+/// The keys of a short list over the page: up and down, Enter, Escape and Space.
+fn short_list_key(key: &Key, modifiers: Modifiers) -> Option<PageKey> {
+    page_key(KeyMode::Menu, key, modifiers, false, || None, |found| found).filter(|found| {
+        matches!(
+            found,
+            PageKey::Move(_) | PageKey::Enter | PageKey::Escape | PageKey::Space
+        )
+    })
 }
 
-/// The open Pull or Push menu: arrows, Enter and the letter of an entry. Other
-/// keys, the chords of the menus themselves among them, go on to the shortcuts.
+/// The open Pull or Push menu: its list and the letter of an entry. Other keys, the chords of
+/// the menus themselves among them, go on to the shortcuts.
 fn sync_menu_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
-    if !modifiers.is_empty() {
-        return None;
+    if let Key::Character(typed) = key.as_ref() {
+        let mut letters = typed.chars();
+        return match (letters.next(), letters.next()) {
+            (Some(letter), None) if modifiers.is_empty() => Some(Message::SyncMenuLetter(letter)),
+            _ => None,
+        };
     }
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(Message::Up),
-        Key::Named(Named::ArrowDown) => Some(Message::Down),
-        Key::Named(Named::Enter) => Some(Message::Enter),
-        Key::Character(typed) => {
-            let mut letters = typed.chars();
-            match (letters.next(), letters.next()) {
-                (Some(letter), None) => Some(Message::SyncMenuLetter(letter)),
-                _ => None,
-            }
-        }
-        _ => None,
-    }
+    short_list_key(key, modifiers).map(Message::Key)
 }
 
-/// An open picker keeps the arrows, Enter and its own two keys; the search
-/// field gets the rest.
+/// An open picker keeps its list and its own two keys; the search field gets the rest.
 fn picker_key(keys: &GitKeys, key: &Key, modifiers: Modifiers) -> Option<Message> {
     if modifiers == Modifiers::COMMAND && key.as_ref() == Key::Named(Named::Enter) {
         return Some(Message::PickerEnterWithStash);
@@ -202,25 +146,10 @@ fn picker_key(keys: &GitKeys, key: &Key, modifiers: Modifiers) -> Option<Message
     if Shortcut::pressed(keys, key, modifiers) == Some(Shortcut::NewBranch) {
         return Some(Message::PickerNewBranch);
     }
-    if !modifiers.is_empty() {
-        return None;
-    }
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(Message::Up),
-        Key::Named(Named::ArrowDown) => Some(Message::Down),
-        Key::Named(Named::Enter) => Some(Message::PickerSubmit),
-        _ => None,
-    }
-}
-
-/// The arrows on a focused splitter move the bar, Home resets it, Tab goes on.
-fn splitter_key(split: Split, key: &Key, modifiers: Modifiers) -> Option<Message> {
-    if let Some(message) = key_message(split, split.axis(), split.side(), key, modifiers) {
-        return Some(Message::Split(message));
-    }
-    match key.as_ref() {
-        Key::Named(Named::Tab) if modifiers.is_empty() => Some(Message::NextArea),
-        _ => None,
+    match short_list_key(key, modifiers)? {
+        PageKey::Space => None,
+        PageKey::Enter => Some(Message::PickerSubmit),
+        found => Some(Message::Key(found)),
     }
 }
 
@@ -228,11 +157,8 @@ fn splitter_key(split: Split, key: &Key, modifiers: Modifiers) -> Option<Message
 /// commit keys and the jump to the title, and Tab, which would type a tab.
 pub fn commit_field_key(keys: &GitKeys, key: &Key, modifiers: Modifiers) -> Option<Message> {
     if key.as_ref() == Key::Named(Named::Tab) {
-        return match modifiers {
-            m if m.is_empty() => Some(Message::NextArea),
-            m if m == Modifiers::SHIFT => Some(Message::PreviousArea),
-            _ => None,
-        };
+        let back = modifiers == Modifiers::SHIFT;
+        return (back || modifiers.is_empty()).then_some(Message::Key(PageKey::NextStop { back }));
     }
     match Shortcut::pressed(keys, key, modifiers)? {
         shortcut @ (Shortcut::Commit | Shortcut::CommitAndPush | Shortcut::FocusCommitTitle) => {

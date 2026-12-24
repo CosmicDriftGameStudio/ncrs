@@ -12,10 +12,11 @@ use ncrs_ui_kit::header_picker::{
 use ncrs_ui_kit::kit::text_field;
 use ncrs_ui_kit::list_below::list_below_own_width;
 use ncrs_ui_kit::open_list::{window_start, OPEN_LIST_ROWS};
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
 use ncrs_ui_kit::theme::git::PickerLook;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
-use super::{toolbar, FILTER_ID};
+use super::toolbar;
 use crate::ctx::ViewCtx;
 use crate::git_keys::chord_label;
 use crate::message::{Chip, Message};
@@ -110,10 +111,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     };
     let filter = text_field(
         lang.text(Msg::GitViewFilterPlaceholder),
-        &state.filter,
+        state.commits.filter(),
         FILTER_ID,
-        Some(Message::FilterChanged),
-        Message::FilterSubmit,
+        Some(|typed| Message::Commits(PageMessage::Typed(typed))),
+        Message::Commits(PageMessage::Submitted),
         palette,
     );
     container(

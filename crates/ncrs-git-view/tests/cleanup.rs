@@ -17,10 +17,11 @@ use ncrs_git::{
     CleanupRow, CleanupTarget, CleanupWorktree,
 };
 use ncrs_git_view::actions::{Dialog, Operation};
-use ncrs_git_view::cleanup::{CleanupDialog, CleanupMessage, Phase, Pick};
+use ncrs_git_view::cleanup::{CleanupDialog, CleanupMessage, Line, Phase, Pick};
 use ncrs_git_view::job::{Done, Finished, Job};
 use ncrs_git_view::{git_view_key, update, Action, Ctx, GitKeys, KeyContext, Message, State};
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
 
 fn branch(name: &str) -> CleanupBranch {
     CleanupBranch {
@@ -104,12 +105,11 @@ fn the_list_comes_with_everything_ticked_and_the_remote_off() {
     open_and_scan(&mut state);
     let shown = dialog(&state);
     assert_eq!(shown.phase, Phase::Ready);
-    assert_eq!(shown.ticked.len(), 3);
-    assert!(!shown.delete_remote);
-    let with_remote = CleanupDialog {
-        delete_remote: true,
-        ..shown.clone()
-    };
+    let plan = shown.plan();
+    assert_eq!((plan.branches.len(), plan.worktrees.len()), (2, 1));
+    assert!(!plan.delete_remote);
+    let mut with_remote = shown.clone();
+    with_remote.press(Line::Remote);
     assert_eq!(
         shown.remote_count(),
         with_remote.plan().remote_branches().count()
@@ -134,6 +134,20 @@ fn a_worktree_with_ignored_files_is_not_ticked() {
     let plan = dialog(&state).plan();
     assert!(plan.worktrees.is_empty());
     assert_eq!(plan.branches.len(), 2);
+
+    let everything = git_view_key(
+        &GitKeys::default(),
+        &Key::Character("a".into()),
+        Modifiers::COMMAND,
+        state.key_context(),
+        false,
+    );
+    let _ = update(&mut state, everything.expect("a key of the list"), &ctx());
+    assert_eq!(
+        dialog(&state).plan(),
+        plan,
+        "only its own box ticks the worktree, and the remote box is not part of the list"
+    );
 }
 
 #[test]
@@ -141,11 +155,9 @@ fn space_unticks_and_only_what_is_ticked_goes_into_the_plan() {
     let mut state = tab();
     open_and_scan(&mut state);
     // The worktree comes first, then the branches.
-    let _ = update(&mut state, Message::Cleanup(CleanupMessage::Down), &ctx());
-    let _ = update(&mut state, Message::Cleanup(CleanupMessage::Space), &ctx());
-    assert!(!dialog(&state)
-        .ticked
-        .contains(&Pick::Branch("fix/a".to_owned())));
+    press(&mut state, Named::ArrowDown);
+    press(&mut state, Named::Space);
+    assert!(!dialog(&state).is_ticked(Line::Item(Pick::Branch("fix/a".to_owned()))));
     let plan = dialog(&state).plan();
     assert_eq!(plan.branches.len(), 1);
     assert_eq!(plan.worktrees.len(), 1);
@@ -159,7 +171,7 @@ fn confirming_starts_the_deletion_but_never_with_nothing_ticked() {
     for pick in dialog(&state).picks() {
         let _ = update(
             &mut state,
-            Message::Cleanup(CleanupMessage::Toggle(pick)),
+            Message::Cleanup(CleanupMessage::Press(Line::Item(pick))),
             &ctx(),
         );
     }
@@ -170,7 +182,7 @@ fn confirming_starts_the_deletion_but_never_with_nothing_ticked() {
     );
     assert_eq!(dialog(&state).phase, Phase::Ready);
     assert_eq!(state.actions.busy, None);
-    let _ = update(&mut state, Message::Cleanup(CleanupMessage::Space), &ctx());
+    press(&mut state, Named::Space);
     let _ = update(
         &mut state,
         Message::Cleanup(CleanupMessage::Confirm),
@@ -182,23 +194,16 @@ fn confirming_starts_the_deletion_but_never_with_nothing_ticked() {
 }
 
 #[test]
-fn the_remote_checkbox_is_on_the_last_line_and_tab_reaches_it() {
+fn the_remote_checkbox_is_on_the_last_line_and_end_reaches_it() {
     let mut state = tab();
     open_and_scan(&mut state);
-    let _ = update(
-        &mut state,
-        Message::Cleanup(CleanupMessage::Tab(false)),
-        &ctx(),
-    );
-    assert_eq!(dialog(&state).cursor, 3);
-    let _ = update(&mut state, Message::Cleanup(CleanupMessage::Space), &ctx());
-    assert!(dialog(&state).delete_remote);
-    let _ = update(
-        &mut state,
-        Message::Cleanup(CleanupMessage::Tab(true)),
-        &ctx(),
-    );
-    assert_eq!(dialog(&state).cursor, 0);
+    press(&mut state, Named::End);
+    assert_eq!(dialog(&state).line_at_cursor(), Some(Line::Remote));
+    press(&mut state, Named::Space);
+    assert!(dialog(&state).plan().delete_remote);
+    press(&mut state, Named::Home);
+    let worktree = Pick::Worktree(PathBuf::from("/repo-wt/fix-c"));
+    assert_eq!(dialog(&state).line_at_cursor(), Some(Line::Item(worktree)));
 }
 
 #[test]
@@ -275,13 +280,17 @@ fn it_does_not_open_where_the_actions_are_off() {
     assert!(state.actions.dialog.is_none());
 }
 
+/// The keys of a page whose list has them.
+fn list_keys() -> KeyContext {
+    State::default().key_context()
+}
+
 #[test]
 fn while_the_dialog_is_open_its_keys_apply() {
     let keys = GitKeys::default();
     let open = KeyContext {
         cleanup_open: true,
-        dialog_open: true,
-        ..KeyContext::default()
+        ..list_keys()
     };
     let press = |named: Named, modifiers: Modifiers| {
         git_view_key(&keys, &Key::Named(named), modifiers, open, false)
@@ -289,23 +298,22 @@ fn while_the_dialog_is_open_its_keys_apply() {
     let none = Modifiers::empty();
     assert_eq!(
         press(Named::ArrowDown, none),
-        Some(Message::Cleanup(CleanupMessage::Down))
+        Some(Message::Key(PageKey::Move(Step::Down)))
     );
     assert_eq!(
         press(Named::Space, none),
-        Some(Message::Cleanup(CleanupMessage::Space))
+        Some(Message::Key(PageKey::Space))
     );
     assert_eq!(
         press(Named::ArrowLeft, none),
-        Some(Message::Cleanup(CleanupMessage::Fold(false)))
-    );
-    assert_eq!(
-        press(Named::Tab, Modifiers::SHIFT),
-        Some(Message::Cleanup(CleanupMessage::Tab(true)))
+        Some(Message::Key(PageKey::Side {
+            right: false,
+            coarse: false
+        }))
     );
     assert_eq!(
         press(Named::Enter, none),
-        Some(Message::Cleanup(CleanupMessage::Confirm))
+        Some(Message::Key(PageKey::Enter))
     );
     assert_eq!(press(Named::F3, none), None);
 }
@@ -320,19 +328,15 @@ fn the_clean_up_key_is_alt_command_a_and_can_be_rebound() {
     assert_eq!(chord.1, Key::Character("a".into()));
 }
 
-/// A press as the app hands it to the tab; Escape comes from the app itself.
+/// A press as the app hands it to the tab.
 fn press(state: &mut State, named: Named) {
-    let found = if named == Named::Escape {
-        Some(Message::Escape)
-    } else {
-        git_view_key(
-            &GitKeys::default(),
-            &Key::Named(named),
-            Modifiers::empty(),
-            state.key_context(),
-            false,
-        )
-    };
+    let found = git_view_key(
+        &GitKeys::default(),
+        &Key::Named(named),
+        Modifiers::empty(),
+        state.key_context(),
+        false,
+    );
     if let Some(message) = found {
         let _ = update(state, message, &ctx());
     }
@@ -342,7 +346,7 @@ fn press(state: &mut State, named: Named) {
 fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
     let mut state = tab();
     open_and_scan(&mut state);
-    let ticked = dialog(&state).ticked.clone();
+    let ticked = dialog(&state).plan();
 
     press(&mut state, Named::Enter);
     assert!(matches!(dialog(&state).phase, Phase::Asking(_)));
@@ -353,7 +357,7 @@ fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
     press(&mut state, Named::Enter);
     press(&mut state, Named::Escape);
     assert_eq!(dialog(&state).phase, Phase::Ready);
-    assert_eq!(dialog(&state).ticked, ticked);
+    assert_eq!(dialog(&state).plan(), ticked);
     assert_eq!(state.actions.busy, None);
 
     press(&mut state, Named::Enter);
@@ -379,15 +383,15 @@ fn enter_alone_deletes_nothing_and_tab_then_enter_deletes() {
 
 #[test]
 fn a_dialog_with_a_field_the_picker_and_a_commit_field_take_text_a_question_does_not() {
-    let nothing = KeyContext::default;
+    let nothing = list_keys;
     let dialog = KeyContext {
-        dialog_open: true,
+        mode: KeyMode::Text,
         ..nothing()
     };
     for open in [
         dialog,
         KeyContext {
-            filter_focused: true,
+            mode: KeyMode::Field,
             ..nothing()
         },
         KeyContext {
@@ -405,12 +409,12 @@ fn a_dialog_with_a_field_the_picker_and_a_commit_field_take_text_a_question_does
     for closed in [
         nothing(),
         KeyContext {
-            question_open: true,
-            ..dialog
+            mode: KeyMode::Question,
+            ..nothing()
         },
         KeyContext {
             cleanup_open: true,
-            ..dialog
+            ..nothing()
         },
     ] {
         assert!(!closed.takes_text(), "{closed:?}");

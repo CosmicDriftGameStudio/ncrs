@@ -19,17 +19,17 @@ use crate::keys::commit_field_key;
 use crate::message::Message;
 use crate::panes::{COMMIT_BODY_MIN, COMMIT_NOTE_LINE, COMMIT_TITLE};
 use crate::shortcuts::Shortcut;
+use crate::state::{Area, State};
 
 pub const TITLE_ID: &str = "git-commit-title";
 pub const BODY_ID: &str = "git-commit-body";
 /// The length after which a title is shown in the warning color; it is not enforced.
 pub const TITLE_LIMIT: usize = 72;
 
-/// `has_keys`: the pane has the keyboard, so the stop of the Tab ring shows its focus.
 /// `growth`: how much taller than its least the box is dragged; the text field takes it.
 pub fn view<'a>(
+    state: &'a State,
     local: &'a LocalChanges,
-    has_keys: bool,
     growth: f32,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
@@ -53,7 +53,7 @@ pub fn view<'a>(
             ("{limit}", &TITLE_LIMIT.to_string()),
         ],
     );
-    let ring = |stop: WipFocus| has_keys && local.focus == stop;
+    let ring = |stop: WipFocus| state.has_keys(Area::Wip(stop));
     let resolve = move |key: &Key, _physical: Physical, modifiers: Modifiers| {
         commit_field_key(keys, key, modifiers)
     };

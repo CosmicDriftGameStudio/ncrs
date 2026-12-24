@@ -56,7 +56,7 @@ pub fn log(state: &mut State) -> Task<Message> {
     let Some(root) = root_of(state) else {
         return Task::none();
     };
-    let (limit, filter) = (state.limit, state.filter.clone());
+    let (limit, filter) = (state.limit, state.commits.filter().to_owned());
     let (generation, stop) = state.loads.log.begin();
     blocking(
         stop,

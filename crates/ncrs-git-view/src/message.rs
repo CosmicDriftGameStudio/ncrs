@@ -9,10 +9,11 @@ use ncrs_git::{
 use crate::commit_menu::CommitAction;
 use crate::file_views::FileAction;
 use crate::image_preview::LoadedDiff;
-use crate::state::Subject;
+use crate::state::{CommitRow, SideRow, Subject};
 
 use ncrs_ui_kit::git_rows::CommitColumn;
 use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::actions::{
@@ -22,7 +23,6 @@ use crate::job::Finished;
 use crate::panes::Split;
 use crate::picker::PickerKind;
 use crate::snapshot::Snapshot;
-use crate::state::Fold;
 use crate::sync_menu::{SyncAction, SyncKind};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,49 +39,34 @@ pub enum Message {
     ActionsLoaded(u64, Box<Result<Snapshot, ActionError>>),
     /// A call to git that was started by an action has ended.
     JobDone(Box<Finished>),
-    FilterChanged(String),
-    FocusFilter,
-    /// Enter in the filter field: back to the list.
-    FilterSubmit,
-    SidebarPressed(usize),
-    /// A double click on a sidebar row: a worktree row opens its tab.
-    SidebarDoublePressed(usize),
-    CommitPressed(usize),
-    FilePressed(usize),
+    /// A key that every page knows; what has the keys takes it.
+    Key(PageKey),
+    /// What the commit list, its filter and the row menu ask for.
+    Commits(PageMessage<CommitRow>),
+    Sidebar(PageMessage<SideRow>),
+    /// The files of the right side, while it does not show the changes.
+    Files(PageMessage<String>),
     /// A folder row of the file tree: the pane gets the focus.
     FolderPressed,
-    ToggleFold(Fold),
     /// The bar before a commit column: dragging changes its width.
     ColumnSplit(ncrs_ui_kit::splitter::SplitMessage<CommitColumn>),
     LoadMore,
     SetTreeMode(bool),
     SetUnified(bool),
     ToggleIgnoreWhitespace,
-    Up,
-    Down,
-    Left,
-    Right,
-    Enter,
-    NextArea,
-    PreviousArea,
     NextHunk,
     PreviousHunk,
     NextFile,
     PreviousFile,
     /// F3: show the file of the diff in the viewer.
     ViewFile,
-    /// Escape: leaves the filter, then the diff, then the tab.
-    Escape,
     Close,
     /// The disk warning in the status bar was pressed.
     AskWhyDiskFull,
     Refresh,
-    // The actions of #338.
     SelectChange(ChangeSide, usize),
     /// A right click on a file of the local changes.
     OpenChangeMenu(ChangeSide, usize),
-    /// Where the chosen file of the local changes lies in the page.
-    ChangeRowMeasured(Option<iced::Rectangle>),
     Stage(usize),
     Unstage(usize),
     StageAll,
@@ -121,16 +106,13 @@ pub enum Message {
     Undo,
     /// A right press on a row of the left list.
     OpenMenu(MenuTarget),
-    /// The menu key: opens the menu of the row the cursor is on.
-    OpenMenuKey,
+    /// Closes the menu behind Pull or Push.
     CloseMenu,
     MenuPressed(MenuAction),
     NewBranchNameChanged(String),
     ToggleNewBranchCheckout,
     CreateBranch,
     CloseDialog,
-    /// A key of an open question: it moves between the buttons or presses one.
-    QuestionKey(PageKey),
     Cleanup(crate::cleanup::CleanupMessage),
     /// Enter or the confirm button of a question or the rename dialog.
     ConfirmDialog,
@@ -175,20 +157,10 @@ pub enum Message {
     ChipPressed(Chip),
     /// An entry of the commit menu, or its key: it acts on the commit of the open menu or the cursor.
     CommitAction(CommitAction),
-    /// The pointer is over an entry of the commit menu.
-    MenuCursor(usize),
-    /// The pointer is over an entry of the reset submenu.
-    MenuSubmenuCursor(usize),
     /// Space in the commit list: marks the commit to compare with, or lifts the mark.
     MarkCommit,
-    /// Shift with an arrow: the range of selected commits, or the marked branches, grow by one row.
-    Extend(isize),
-    /// Space in the left list: marks the local branch under the cursor for deleting, or lifts the mark.
-    MarkBranch,
     /// The summed files of a range of commits: the generation of the read, what is summed.
     RangeLoaded(u64, Subject, Box<Result<Vec<ChangedFile>, String>>),
-    /// The user scrolled the commit list this far down.
-    CommitsScrolled(f32),
     TagNameChanged(String),
     CreateTag,
     /// What a hard reset to the commit would lose.

@@ -9,6 +9,8 @@ use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{estimated_text_width, estimated_width, fit_end, fit_middle};
 use ncrs_ui_kit::git_lines::{worktree_line, WorktreeLine, WorktreeState};
 use ncrs_ui_kit::kit::dim;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, with_room};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::{font_size, git, spacing};
@@ -16,11 +18,11 @@ use ncrs_ui_kit::tree_list::{
     tree_row, tree_row_strong, tree_row_tagged, TreeRow, ROW_OVERHEAD, TREE_INDENT,
 };
 
-use super::{sidebar_width, SIDEBAR_ID};
+use super::{line_for_a_list, sidebar_width, why_empty, SIDEBAR_ID};
 use crate::ctx::ViewCtx;
+use crate::menu::target_of;
 use crate::message::Message;
-use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, State};
-use crate::update::menu_target_of;
+use crate::state::{remote_groups, Area, Section, SideRow, SidebarItem, State};
 
 /// The margin at the left and right of the tree: the edge of a pane, plus what its rows keep from it.
 /// The rows pad their text by `CELL_PADDING_X`: the text starts on the page edge, and
@@ -60,83 +62,28 @@ fn label_budget(width: f32, depth: usize, trail: &str) -> f32 {
 }
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    if state.overview.is_none() {
+        let why = why_empty(state, false, Msg::GitViewLoading, ctx.lang);
+        return line_for_a_list(&why, ctx);
+    }
     let width = sidebar_width(ctx, state);
-    let rows = state
-        .sidebar_items()
-        .into_iter()
-        .enumerate()
-        .map(|(index, item)| {
-            let has_focus = state.area == Area::Sidebar && index == state.sidebar_cursor;
-            let chosen = has_focus;
-            if let SidebarItem::Header(section) = item {
-                return section_head(
-                    SectionHead {
-                        title: ctx.lang.text(section_title(section)),
-                        count: state.section_count(section),
-                        open: !state.collapsed.contains(&Fold::Section(section)),
-                        has_focus,
-                        on_toggle: Message::SidebarPressed(index),
-                    },
-                    ctx.palette,
-                );
-            }
-            if let (SidebarItem::Worktree(which), Some(overview)) = (item, &state.overview) {
-                if let Some(worktree) = overview.worktrees.get(which) {
-                    let row = worktree_row_of(worktree, chosen, index, width, ctx);
-                    return match menu_target_of(state, item) {
-                        Some(target) => context_area(row, Message::OpenMenu(target)),
-                        None => row,
-                    };
-                }
-            }
-            let (depth, open, label, trail) = match item {
-                SidebarItem::RemoteHeader(position) => {
-                    let (name, count) = remote_label(state, position);
-                    let folded = state.collapsed.contains(&Fold::Remote(name.clone()));
-                    (1, Some(!folded), format!("{name} ({count})"), String::new())
-                }
-                other => {
-                    let (label, trail) = child_label(state, other, ctx.lang);
-                    (
-                        if matches!(other, SidebarItem::Remote(_)) {
-                            2
-                        } else {
-                            1
-                        },
-                        None,
-                        label,
-                        trail,
-                    )
-                }
-            };
-            let current = is_current_branch(state, item);
-            let fitted = fit_end(&label, label_budget(width, depth, &trail), font_size::BODY);
-            let menu_target = menu_target_of(state, item);
-            let tree = TreeRow {
-                depth,
-                open,
-                label: fitted,
-                chosen,
-                dim: false,
-                lead: current.then(|| ("\u{2713}".to_owned(), git::purple(ctx.palette))),
-                trail: if trail.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![(trail, ctx.palette.dim_text)]
-                },
-                on_press: Message::SidebarPressed(index),
-            };
-            let row = if is_marked_branch(state, item) {
-                tree_row_tagged(tree, ctx.palette)
-            } else if current {
-                tree_row_strong(tree, ctx.palette)
-            } else {
-                tree_row(tree, ctx.palette)
-            };
-            match menu_target {
-                Some(target) => context_area(row, Message::OpenMenu(target)),
+    let has_keys = state.has_keys(Area::Sidebar);
+    let stops = state.sidebar_stops();
+    let list = state.sidebar.list();
+    let cursor = list.cursor(&stops).filter(|_| has_keys);
+    let items = state.sidebar_items().into_iter();
+    let rows = items
+        .filter_map(|item| Some((item, state.side_row(item)?)))
+        .map(|(item, side)| {
+            let chosen = cursor.is_some_and(|stop| stop.key == side);
+            let target =
+                target_of(&side).map(|_| Message::Sidebar(PageMessage::MenuAt(side.clone())));
+            let row = side_line(state, (item, side), chosen, width, ctx);
+            let with_menu = match target {
+                Some(open_menu) => context_area(row, open_menu),
                 None => row,
-            }
+            };
+            list_row(with_menu, chosen)
         });
     let mut tree = column(rows);
     if !state.actions.cleanable.is_empty() {
@@ -145,7 +92,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 .padding([spacing::M, spacing::L]),
         );
     }
-    page_scroll_padded(
+    let scrolling = page_scroll_padded(
         SIDEBAR_ID,
         tree.into(),
         Padding {
@@ -153,19 +100,84 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             right: TREE_RIGHT,
             ..Padding::from(spacing::XS)
         },
-    )
+    );
+    with_room(scrolling, Message::Sidebar)
 }
 
-/// A local branch Space marked for deleting.
-fn is_marked_branch(state: &State, item: SidebarItem) -> bool {
-    let SidebarItem::Local(index) = item else {
-        return false;
+/// A head, a worktree or a line of the tree, as wide as the pane allows.
+fn side_line<'a>(
+    state: &State,
+    (item, side): (SidebarItem, SideRow),
+    chosen: bool,
+    width: f32,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    if let SidebarItem::Header(section) = item {
+        return section_head(
+            SectionHead {
+                title: ctx.lang.text(section_title(section)),
+                count: state.section_count(section),
+                open: state.is_head_open(&side),
+                has_focus: chosen,
+                on_toggle: Message::Sidebar(PageMessage::Folded(side)),
+            },
+            ctx.palette,
+        );
+    }
+    if let (SidebarItem::Worktree(which), Some(overview)) = (item, &state.overview) {
+        if let Some(worktree) = overview.worktrees.get(which) {
+            return worktree_row_of(worktree, chosen, side, width, ctx);
+        }
+    }
+    let (depth, open, label, trail) = match item {
+        SidebarItem::RemoteHeader(position) => {
+            let (name, count) = remote_label(state, position);
+            let open = state.is_head_open(&side);
+            (1, Some(open), format!("{name} ({count})"), String::new())
+        }
+        other => {
+            let (label, trail) = child_label(state, other, ctx.lang);
+            (
+                if matches!(other, SidebarItem::Remote(_)) {
+                    2
+                } else {
+                    1
+                },
+                None,
+                label,
+                trail,
+            )
+        }
     };
-    state
-        .overview
-        .as_ref()
-        .and_then(|overview| overview.local.get(index))
-        .is_some_and(|branch| state.marked_branches.contains(&branch.name))
+    let current = is_current_branch(state, item);
+    let fitted = fit_end(&label, label_budget(width, depth, &trail), font_size::BODY);
+    let is_marked = state.sidebar.list().is_on(&state.side_stop(side.clone())) == Some(true);
+    let tree = TreeRow {
+        depth,
+        open,
+        label: fitted,
+        chosen,
+        dim: false,
+        lead: current.then(|| ("\u{2713}".to_owned(), git::purple(ctx.palette))),
+        trail: if trail.is_empty() {
+            Vec::new()
+        } else {
+            vec![(trail, ctx.palette.dim_text)]
+        },
+        on_press: Message::Sidebar(match item {
+            SidebarItem::RemoteHeader(_) => PageMessage::Folded(side),
+            // One click on a stash shows what is in it.
+            SidebarItem::Stash(_) => PageMessage::Opened(side),
+            _ => PageMessage::Pressed(side),
+        }),
+    };
+    if is_marked {
+        tree_row_tagged(tree, ctx.palette)
+    } else if current {
+        tree_row_strong(tree, ctx.palette)
+    } else {
+        tree_row(tree, ctx.palette)
+    }
 }
 
 fn is_current_branch(state: &State, item: SidebarItem) -> bool {
@@ -286,7 +298,7 @@ fn worktree_trail_room(notes: [usize; 4]) -> f32 {
 fn worktree_row_of<'a>(
     worktree: &WorktreeInfo,
     chosen: bool,
-    index: usize,
+    side: SideRow,
     width: f32,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
@@ -344,8 +356,8 @@ fn worktree_row_of<'a>(
             behind: worktree.upstream_behind,
             changes,
             chosen,
-            on_press: Message::SidebarPressed(index),
-            on_double_press: Message::SidebarDoublePressed(index),
+            on_press: Message::Sidebar(PageMessage::Pressed(side.clone())),
+            on_double_press: Message::Sidebar(PageMessage::Opened(side)),
         },
         ctx.lang,
         ctx.palette,

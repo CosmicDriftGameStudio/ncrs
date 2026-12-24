@@ -13,7 +13,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use std::sync::Once;
+use std::sync::{LazyLock, Once};
 
 use iced::Task;
 use iced_test::futures::futures::StreamExt as _;
@@ -21,16 +21,18 @@ use iced_test::runtime::{task, Action};
 use ncrs_git::{Integration, PullStrategy, ResetMode};
 use ncrs_git_view::actions::{
     ChangeSide, ConflictAction, ConflictLine, Dialog, MenuAction, MenuTarget, Notice, Question,
-    Side, Unavailable,
+    Side, Unavailable, WipFocus,
 };
 use ncrs_git_view::commit_menu::{branch_label, enabled, CommitAction};
 use ncrs_git_view::snapshot::view_lines;
 use ncrs_git_view::state::{Area, Subject};
 use ncrs_git_view::{open, update, Ctx, Message, State};
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 use tempfile::TempDir;
 
-const CTX: Ctx = Ctx::new(Language::English);
+static CTX: LazyLock<Ctx> = LazyLock::new(|| Ctx::new(Language::English));
 
 static ISOLATE: Once = Once::new();
 
@@ -119,17 +121,6 @@ async fn opened(dir: &Path) -> State {
     state
 }
 
-fn local_index(state: &State, branch: &str) -> usize {
-    state
-        .overview
-        .as_ref()
-        .unwrap()
-        .local
-        .iter()
-        .position(|found| found.name == branch)
-        .unwrap()
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn loading_fills_the_actions_from_the_repository() {
     let dir = repo();
@@ -177,11 +168,11 @@ async fn discarding_a_file_can_be_undone() {
         }))
     );
     assert_eq!(read(dir.path(), "a.txt"), two_hunks());
-    send(&mut state, Message::Escape).await;
+    send(&mut state, Message::Key(PageKey::Escape)).await;
     assert_eq!(state.actions.dialog, None);
     assert_eq!(read(dir.path(), "a.txt"), two_hunks());
     send(&mut state, Message::DiscardFile(0)).await;
-    send(&mut state, Message::Enter).await;
+    send(&mut state, Message::Key(PageKey::Enter)).await;
     assert_eq!(state.actions.dialog, None);
     assert_eq!(read(dir.path(), "a.txt"), numbered(30));
     assert!(state.actions.local.as_ref().unwrap().unstaged.is_empty());
@@ -223,10 +214,9 @@ async fn an_unmerged_branch_is_deleted_after_the_second_question() {
     commit_file(dir.path(), "t.txt", "t\n", "only on topic");
     sh(dir.path(), &["checkout", "-q", "main"]);
     let mut state = opened(dir.path()).await;
-    let topic = local_index(&state, "topic");
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch(topic)),
+        Message::OpenMenu(MenuTarget::LocalBranch("topic".to_owned())),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::Delete)).await;
@@ -294,10 +284,9 @@ async fn a_merge_with_conflicts_is_resolved_block_by_block_and_continued() {
     commit_file(dir.path(), "c.txt", &lines("M1", "M10"), "main side");
 
     let mut state = opened(dir.path()).await;
-    let feature = local_index(&state, "feature");
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch(feature)),
+        Message::OpenMenu(MenuTarget::LocalBranch("feature".to_owned())),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::MergeInto)).await;
@@ -336,10 +325,9 @@ async fn renaming_a_branch_asks_for_the_name_and_the_backend_checks_it() {
     let dir = repo();
     sh(dir.path(), &["branch", "topic"]);
     let mut state = opened(dir.path()).await;
-    let topic = local_index(&state, "topic");
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch(topic)),
+        Message::OpenMenu(MenuTarget::LocalBranch("topic".to_owned())),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::Rename)).await;
@@ -364,12 +352,12 @@ async fn renaming_a_branch_asks_for_the_name_and_the_backend_checks_it() {
 
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch(topic)),
+        Message::OpenMenu(MenuTarget::LocalBranch("topic".to_owned())),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::Rename)).await;
     send(&mut state, Message::RenameNameChanged("better".to_owned())).await;
-    send(&mut state, Message::Enter).await;
+    send(&mut state, Message::Key(PageKey::Enter)).await;
     assert_eq!(state.actions.dialog, None);
     assert_eq!(sh(dir.path(), &["branch", "--list", "topic"]), "");
     assert!(sh(dir.path(), &["branch", "--list", "better"]).contains("better"));
@@ -401,17 +389,9 @@ async fn dropping_a_stash_and_deleting_on_the_remote_ask_and_cannot_be_undone() 
     assert_eq!(sh(dir.path(), &["stash", "list"]), "");
     assert!(state.actions.sync.as_ref().unwrap().undo.is_none());
 
-    let remote = state
-        .overview
-        .as_ref()
-        .unwrap()
-        .remote
-        .iter()
-        .position(|name| name == "origin/topic")
-        .unwrap();
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::RemoteBranch(remote)),
+        Message::OpenMenu(MenuTarget::RemoteBranch("origin/topic".to_owned())),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::DeleteOnRemote)).await;
@@ -440,8 +420,11 @@ async fn in_a_rebase_both_puts_mine_first() {
     sh(dir.path(), &["checkout", "-q", "feature"]);
 
     let mut state = opened(dir.path()).await;
-    let main = local_index(&state, "main");
-    send(&mut state, Message::OpenMenu(MenuTarget::LocalBranch(main))).await;
+    send(
+        &mut state,
+        Message::OpenMenu(MenuTarget::LocalBranch("main".to_owned())),
+    )
+    .await;
     send(&mut state, Message::MenuPressed(MenuAction::RebaseOnto)).await;
     assert!(state.actions.rebasing);
     send(
@@ -465,10 +448,9 @@ async fn opening_a_conflict_in_the_editor_asks_the_app() {
     sh(dir.path(), &["checkout", "-q", "main"]);
     commit_file(dir.path(), "c.txt", &lines("M1", "M10"), "main side");
     let mut state = opened(dir.path()).await;
-    let feature = local_index(&state, "feature");
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch(feature)),
+        Message::OpenMenu(MenuTarget::LocalBranch("feature".to_owned())),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::MergeInto)).await;
@@ -522,10 +504,36 @@ async fn space_stages_the_chosen_file_and_takes_it_back() {
     send(&mut state, Message::ToggleStageSelected).await;
     let local = state.actions.local.as_ref().unwrap();
     assert_eq!((local.unstaged.len(), local.staged.len()), (0, 1));
-    assert_eq!(local.selected, Some((ChangeSide::Staged, 0)));
+    assert_eq!(
+        local.selected,
+        Some((ChangeSide::Staged, 0)),
+        "with no other file left the cursor goes to the staged one"
+    );
     send(&mut state, Message::ToggleStageSelected).await;
     let after = state.actions.local.as_ref().unwrap();
     assert_eq!((after.unstaged.len(), after.staged.len()), (1, 0));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn space_alone_stages_file_after_file() {
+    let dir = repo();
+    for name in ["n1.txt", "n2.txt", "n3.txt"] {
+        write(dir.path(), name, "new\n");
+    }
+    let mut state = opened(dir.path()).await;
+    state.focus.go_to(Area::Wip(WipFocus::Unstaged));
+    for left in [2, 1, 0] {
+        send(&mut state, Message::Key(PageKey::Space)).await;
+        assert_eq!(state.actions.local.as_ref().unwrap().unstaged.len(), left);
+    }
+    assert_eq!(
+        sh(dir.path(), &["diff", "--cached", "--name-only"]),
+        "n1.txt\nn2.txt\nn3.txt"
+    );
+    assert!(
+        state.has_keys(Area::Wip(WipFocus::Staged)),
+        "the keys follow the last file to the other list"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

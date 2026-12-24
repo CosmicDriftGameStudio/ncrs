@@ -4,7 +4,7 @@
 //! the fetch so a branch merged on the server differs from one that got new
 //! commits after its last push.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -15,16 +15,27 @@ use ncrs_git::{
     CleanupReport, CleanupResult, CleanupTarget, Git, RemoteState,
 };
 use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_model::{ListModel, Stop};
 use ncrs_ui_kit::page::question::Question as Buttons;
+use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
 
 use crate::actions::Dialog;
+use crate::ctx::Ctx;
 use crate::handlers;
 use crate::job::{Done, Job};
+use crate::message::Message;
 use crate::state::State;
 use crate::update::{quiet, Outcome};
 
+/// The scrollable with what can go and what stays.
+pub const LIST_ID: &str = "git-cleanup";
+
+/// How many rows PageUp and PageDown go: the list has a fixed height.
+const PAGE_ROWS: isize = 10;
+
 /// One thing the person can tick.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Pick {
     Branch(String),
     Worktree(PathBuf),
@@ -40,22 +51,22 @@ pub enum Phase {
     Done,
 }
 
-/// The line the keys are on: a row of the list or the checkbox for the remote branches.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// A line the keys stop on.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Line {
     Item(Pick),
+    /// The head of what stays.
+    Keep,
+    /// The box for the remote branches.
     Remote,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CleanupDialog {
     pub phase: Phase,
     pub list: CleanupList,
-    pub ticked: HashSet<Pick>,
-    pub cursor: usize,
-    pub delete_remote: bool,
-    /// The list of what stays is open.
-    pub keep_open: bool,
+    /// The cursor, the ticks, and whether the list of what stays is open.
+    pub rows: ListModel<Line>,
     pub fetch_error: Option<String>,
     pub report: Option<CleanupReport>,
     /// The default branch, for "in {main}".
@@ -65,16 +76,8 @@ pub struct CleanupDialog {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CleanupMessage {
     Open,
-    Toggle(Pick),
-    ToggleRemote,
-    ToggleKeep,
-    Up,
-    Down,
-    Space,
-    /// Left shuts the list of what stays, Right opens it.
-    Fold(bool),
-    /// Tab (`false`) and Shift+Tab (`true`) between the list and the remote checkbox.
-    Tab(bool),
+    /// A click: ticks the line, or folds the list of what stays.
+    Press(Line),
     Confirm,
 }
 
@@ -83,10 +86,7 @@ impl CleanupDialog {
         Self {
             phase: Phase::Fetching,
             list: CleanupList::default(),
-            ticked: HashSet::new(),
-            cursor: 0,
-            delete_remote: false,
-            keep_open: false,
+            rows: ListModel::default(),
             fetch_error: None,
             report: None,
             main,
@@ -117,16 +117,48 @@ impl CleanupDialog {
             .count()
     }
 
-    pub fn lines(&self) -> Vec<Line> {
-        let mut lines: Vec<Line> = self.picks().into_iter().map(Line::Item).collect();
-        if self.remote_count() > 0 {
-            lines.push(Line::Remote);
+    /// Everything starts ticked but the worktrees with ignored files, which no undo brings back,
+    /// and the remote branches.
+    fn stop(&self, line: Line) -> Stop<Line> {
+        let by_hand = match &line {
+            Line::Keep => return Stop::head(line, 0, self.keeps_open()),
+            Line::Remote => true,
+            Line::Item(Pick::Branch(_)) => false,
+            Line::Item(Pick::Worktree(path)) => {
+                let mut offered = self.list.worktrees.iter();
+                offered.any(|found| found.path == *path && !found.ignored_files.is_empty())
+            }
+        };
+        if by_hand {
+            Stop::row_by_hand(line, 0)
+        } else {
+            Stop::row(line, 0, Some(true))
         }
-        lines
+    }
+
+    /// The lines in the order of the screen.
+    pub fn stops(&self) -> Vec<Stop<Line>> {
+        let items = self.picks().into_iter().map(Line::Item);
+        let keep = (!self.list.kept.is_empty()).then_some(Line::Keep);
+        let remote = (self.remote_count() > 0).then_some(Line::Remote);
+        items
+            .chain(keep)
+            .chain(remote)
+            .map(|line| self.stop(line))
+            .collect()
     }
 
     pub fn line_at_cursor(&self) -> Option<Line> {
-        self.lines().into_iter().nth(self.cursor)
+        self.rows.cursor(&self.stops()).map(|stop| stop.key.clone())
+    }
+
+    pub fn is_ticked(&self, line: Line) -> bool {
+        self.rows.is_on(&self.stop(line)) == Some(true)
+    }
+
+    /// The list of what stays is open.
+    pub fn keeps_open(&self) -> bool {
+        self.rows.is_open(&Line::Keep, false)
     }
 
     /// The list is there to be chosen from, with or without the question over it.
@@ -134,12 +166,11 @@ impl CleanupDialog {
         matches!(self.phase, Phase::Ready | Phase::Asking(_))
     }
 
-    pub fn toggle(&mut self, pick: Pick) {
-        if self.phase != Phase::Ready {
-            return;
-        }
-        if !self.ticked.remove(&pick) {
-            self.ticked.insert(pick);
+    pub fn press(&mut self, line: Line) {
+        if line == Line::Keep {
+            self.rows.flip(line);
+        } else if self.phase == Phase::Ready {
+            self.rows.toggle_row(&self.stop(line));
         }
     }
 
@@ -149,17 +180,17 @@ impl CleanupDialog {
                 .list
                 .branches
                 .iter()
-                .filter(|found| self.ticked.contains(&Pick::Branch(found.name.clone())))
+                .filter(|found| self.is_ticked(Line::Item(Pick::Branch(found.name.clone()))))
                 .cloned()
                 .collect(),
             worktrees: self
                 .list
                 .worktrees
                 .iter()
-                .filter(|found| self.ticked.contains(&Pick::Worktree(found.path.clone())))
+                .filter(|found| self.is_ticked(Line::Item(Pick::Worktree(found.path.clone()))))
                 .cloned()
                 .collect(),
-            delete_remote: self.delete_remote,
+            delete_remote: self.remote_count() > 0 && self.is_ticked(Line::Remote),
         }
     }
 
@@ -206,8 +237,7 @@ pub fn scan(git: &Git) -> Result<Done, ActionError> {
     })
 }
 
-/// The fetch for the scan is done: the dialog shows the list, everything ticked
-/// but the worktrees with ignored files, which no undo brings back.
+/// The fetch for the scan is done: the dialog shows the list.
 pub fn scanned(state: &mut State, list: CleanupList, fetch_error: Option<String>) {
     let Some(Dialog::Cleanup(dialog)) = state.actions.dialog.as_mut() else {
         return;
@@ -217,13 +247,7 @@ pub fn scanned(state: &mut State, list: CleanupList, fetch_error: Option<String>
     }
     dialog.list = list;
     dialog.fetch_error = fetch_error;
-    dialog.ticked = dialog.picks().into_iter().collect();
-    for worktree in &dialog.list.worktrees {
-        if !worktree.ignored_files.is_empty() {
-            dialog.ticked.remove(&Pick::Worktree(worktree.path.clone()));
-        }
-    }
-    dialog.cursor = 0;
+    dialog.rows = ListModel::default();
     dialog.phase = Phase::Ready;
 }
 
@@ -322,52 +346,44 @@ pub fn is_deleting(state: &State) -> bool {
     matches!(&state.actions.dialog, Some(Dialog::Cleanup(dialog)) if dialog.phase == Phase::Deleting)
 }
 
-fn move_cursor(dialog: &mut CleanupDialog, down: bool) {
-    let last = dialog.lines().len().saturating_sub(1);
-    dialog.cursor = if down {
-        (dialog.cursor + 1).min(last)
-    } else {
-        dialog.cursor.saturating_sub(1)
-    };
-}
-
-pub fn update(state: &mut State, message: CleanupMessage) -> Outcome {
-    if message == CleanupMessage::Open {
-        return open(state);
-    }
-    if message == CleanupMessage::Confirm {
-        return confirm(state);
+pub fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    match key {
+        PageKey::Escape => return handlers::act(state, Message::CloseDialog, ctx),
+        PageKey::Enter => return confirm(state),
+        _ => {}
     }
     let Some(Dialog::Cleanup(dialog)) = state.actions.dialog.as_mut() else {
         return quiet(Task::none());
     };
-    match message {
-        CleanupMessage::Open | CleanupMessage::Confirm => {}
-        CleanupMessage::Toggle(pick) => dialog.toggle(pick),
-        CleanupMessage::ToggleRemote => {
-            if dialog.phase == Phase::Ready {
-                dialog.delete_remote = !dialog.delete_remote;
+    let stops = dialog.stops();
+    let ready = dialog.phase == Phase::Ready;
+    match key {
+        PageKey::Move(step) => dialog.rows.move_by(step.rows(PAGE_ROWS), &stops),
+        PageKey::Extend(step) if ready => dialog.rows.extend_by(step.rows(PAGE_ROWS), &stops),
+        PageKey::Side { right, .. } => dialog.rows.fold(right, &stops),
+        PageKey::MarkAll if ready => dialog.rows.mark_all(&stops),
+        PageKey::Space if ready => {
+            if let Some(stop) = dialog.rows.cursor(&stops) {
+                dialog.rows.toggle_row(stop);
             }
         }
-        CleanupMessage::ToggleKeep => dialog.keep_open = !dialog.keep_open,
-        CleanupMessage::Up => move_cursor(dialog, false),
-        CleanupMessage::Down => move_cursor(dialog, true),
-        CleanupMessage::Space => match dialog.line_at_cursor() {
-            Some(Line::Item(pick)) => dialog.toggle(pick),
-            Some(Line::Remote) if dialog.phase == Phase::Ready => {
-                dialog.delete_remote = !dialog.delete_remote;
+        _ => {}
+    }
+    // The box for the remote branches is under the list, not in it.
+    if dialog.line_at_cursor() == Some(Line::Remote) {
+        return quiet(Task::none());
+    }
+    quiet(row_into_view(LIST_ID, FOCUSED_ROW_ID))
+}
+
+pub fn update(state: &mut State, message: CleanupMessage) -> Outcome {
+    match message {
+        CleanupMessage::Open => return open(state),
+        CleanupMessage::Confirm => return confirm(state),
+        CleanupMessage::Press(line) => {
+            if let Some(Dialog::Cleanup(dialog)) = state.actions.dialog.as_mut() {
+                dialog.press(line);
             }
-            Some(Line::Remote) | None => {}
-        },
-        CleanupMessage::Fold(open) => dialog.keep_open = open,
-        CleanupMessage::Tab(_) => {
-            let remote_line = dialog.picks().len();
-            let on_remote = dialog.remote_count() > 0 && dialog.cursor == remote_line;
-            dialog.cursor = if on_remote || dialog.remote_count() == 0 {
-                0
-            } else {
-                remote_line
-            };
         }
     }
     quiet(Task::none())

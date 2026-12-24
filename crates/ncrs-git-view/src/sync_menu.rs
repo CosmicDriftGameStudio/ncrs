@@ -2,6 +2,7 @@
 //! which letter picks each.
 
 use ncrs_git::PullStrategy;
+use ncrs_ui_kit::page::keys::Step;
 
 /// The button whose menu is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,14 +72,11 @@ impl SyncMenu {
             .find(|entry| entry.letter() == Some(letter.to_ascii_lowercase()))
     }
 
-    /// One step with the arrow keys; the cursor stops at both ends.
-    pub fn step(&mut self, down: bool) {
-        let last = self.kind.entries().len().saturating_sub(1);
-        self.cursor = if down {
-            (self.cursor + 1).min(last)
-        } else {
-            self.cursor.saturating_sub(1)
-        };
+    /// The cursor stops at both ends.
+    pub fn step(&mut self, step: Step) {
+        let entries = self.kind.entries();
+        let page = isize::try_from(entries.len()).unwrap_or(isize::MAX);
+        self.cursor = crate::update::step(self.cursor, step.rows(page), entries.len());
     }
 }
 
@@ -103,10 +101,10 @@ mod tests {
     #[test]
     fn the_cursor_stops_at_the_ends() {
         let mut menu = SyncMenu::new(SyncKind::Push);
-        menu.step(false);
+        menu.step(Step::Up);
         assert_eq!(menu.cursor, 0);
-        menu.step(true);
-        menu.step(true);
+        menu.step(Step::Down);
+        menu.step(Step::Down);
         assert_eq!(menu.cursor, 1);
     }
 }

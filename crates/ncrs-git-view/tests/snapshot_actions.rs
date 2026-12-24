@@ -24,12 +24,12 @@ mod ui_tests {
     };
     use ncrs_git_view::actions::{
         ChangeSide, Conflict, ConflictLine, Dialog, ForceBlock, LocalChanges, MenuTarget,
-        MergeInProgress, NewBranch, Notice, OpenMenu, Question, RenameBranch, StashEntry, SyncBar,
-        Unavailable,
+        MergeInProgress, NewBranch, Notice, Question, RenameBranch, StashEntry, SyncBar,
+        Unavailable, WipFocus,
     };
     use ncrs_git_view::credentials::CredentialAsk;
     use ncrs_git_view::picker::Picker;
-    use ncrs_git_view::state::{Area, Detail, Fold, Section, Subject};
+    use ncrs_git_view::state::{Area, Detail, Section, SideRow, Subject};
     use ncrs_git_view::sync_menu::{SyncKind, SyncMenu};
     use ncrs_git_view::{
         update, view, Ctx, Message, PickerKind, RepoEntry, SavedPanes, Split, State, ViewCtx,
@@ -37,6 +37,7 @@ mod ui_tests {
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;
     use ncrs_ui_kit::git_rows::CommitColumns;
+    use ncrs_ui_kit::page::keys::{PageKey, Step};
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
     use ncrs_ui_kit::splitter::SplitMessage;
@@ -50,7 +51,7 @@ mod ui_tests {
     #[test]
     fn local_changes_picture() {
         let mut state = repository();
-        state.commit_cursor = 0;
+        on_row(&mut state, 0);
         picture(&state, "tests/snapshots/git-local-changes-cosmic");
     }
 
@@ -131,7 +132,7 @@ mod ui_tests {
         local.selected = Some((ChangeSide::Staged, 0));
         local.diff = Some(staged_diff());
         state.actions.local = Some(local);
-        state.commit_cursor = 0;
+        on_row(&mut state, 0);
         picture(&state, "tests/snapshots/git-local-changes-staged-cosmic");
     }
 
@@ -147,34 +148,35 @@ mod ui_tests {
         );
     }
 
-    fn with_menu(target: MenuTarget, cursor: usize) -> State {
+    fn with_menu(target: MenuTarget, row_top: f32) -> State {
         let mut state = repository();
         on_commit(&mut state);
         state.actions.sync = Some(sync());
-        state.area = Area::Sidebar;
-        state.sidebar_cursor = cursor;
-        state.actions.stash_ids = (0..state.actions.stashes.len())
-            .map(|index| format!("stash-{index}"))
-            .collect();
-        state.actions.menu = Some(OpenMenu::new(target));
+        open_menu(&mut state, target, 16.0, row_top);
         state
     }
 
     #[test]
     fn local_branch_menu_picture() {
-        let state = with_menu(MenuTarget::LocalBranch(1), 3);
+        let state = with_menu(
+            MenuTarget::LocalBranch("feature/rechnungs-export".to_owned()),
+            150.0,
+        );
         picture(&state, "tests/snapshots/git-branch-menu-local-cosmic");
     }
 
     #[test]
     fn remote_branch_menu_picture() {
-        let state = with_menu(MenuTarget::RemoteBranch(1), 15);
+        let state = with_menu(
+            MenuTarget::RemoteBranch("origin/feature/rechnungs-export".to_owned()),
+            500.0,
+        );
         picture(&state, "tests/snapshots/git-branch-menu-remote-cosmic");
     }
 
     #[test]
     fn stash_menu_picture() {
-        let state = with_menu(MenuTarget::Stash("stash-0".to_owned()), 24);
+        let state = with_menu(MenuTarget::Stash("stash-0".to_owned()), 760.0);
         picture(&state, "tests/snapshots/git-stash-menu-cosmic");
     }
 
@@ -337,7 +339,7 @@ mod ui_tests {
         let mut state = repository();
         state.actions.merge = Some(merge());
         let conflict = merge().conflicts.swap_remove(2).path;
-        state.actions.menu = Some(OpenMenu::new(MenuTarget::Conflict(conflict)));
+        open_menu(&mut state, MenuTarget::Conflict(conflict), 400.0, 200.0);
         picture(&state, "tests/snapshots/git-conflict-menu-cosmic");
     }
 
@@ -371,8 +373,7 @@ mod ui_tests {
         let mut state = repository();
         on_commit(&mut state);
         state.actions.sync = Some(sync());
-        state.area = Area::Sidebar;
-        state.sidebar_cursor = 23;
+        on_side(&mut state, 23);
         picture(&state, "tests/snapshots/git-stash-list-cosmic");
     }
 
@@ -472,7 +473,12 @@ mod ui_tests {
     fn splitter_resized_picture() {
         let mut state = repository();
         on_commit(&mut state);
-        state.area = Area::SidebarSplit;
+        state.focus.go_to(Area::Sidebar);
+        drop(update(
+            &mut state,
+            Message::Key(PageKey::NextStop { back: false }),
+            &CTX,
+        ));
         picture_in(
             &state,
             "tests/snapshots/git-splitter-resized-cosmic",
@@ -503,7 +509,7 @@ mod ui_tests {
         local.selected = None;
         local.diff = None;
         state.actions.local = Some(local);
-        state.commit_cursor = 0;
+        on_row(&mut state, 0);
         picture_in(
             &state,
             "tests/snapshots/git-changes-dragged-cosmic",
@@ -540,7 +546,7 @@ mod ui_tests {
         local.diff = None;
         local.amend = true;
         state.actions.local = Some(local);
-        state.commit_cursor = 0;
+        on_row(&mut state, 0);
         let lang = Language::German;
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {
@@ -639,7 +645,7 @@ mod ui_tests {
         if let Some(log) = state.log.as_mut() {
             log.head = log.commits.get(3).map(|head| head.id.clone());
         }
-        state.commit_cursor = 5;
+        on_row(&mut state, 5);
         picture(&state, "tests/snapshots/git-head-row-cosmic");
     }
 
@@ -668,7 +674,7 @@ mod ui_tests {
                 label("release/1.4", RefKind::Branch),
             ],
         ));
-        state.area = Area::Detail;
+        state.focus.go_to(Area::Files);
         picture(&state, "tests/snapshots/git-detail-full-cosmic");
     }
 
@@ -676,9 +682,8 @@ mod ui_tests {
     fn sidebar_sections_picture() {
         let mut state = repository();
         on_commit(&mut state);
-        state.area = Area::Sidebar;
-        state.sidebar_cursor = 7;
-        state.collapsed.insert(Fold::Section(Section::Tags));
+        on_side(&mut state, 7);
+        state.set_head_open(SideRow::Section(Section::Tags), false);
         picture(&state, "tests/snapshots/git-sidebar-sections-cosmic");
     }
 
@@ -700,8 +705,8 @@ mod ui_tests {
         let mut state = repository();
         state.actions.sync = Some(sync());
         state.actions.local = Some(local_changes());
-        state.commit_cursor = 0;
-        state.area = Area::Detail;
+        on_row(&mut state, 0);
+        state.focus.go_to(Area::Wip(WipFocus::Unstaged));
         picture(&state, "tests/snapshots/git-wip-row-cosmic");
     }
 
@@ -713,8 +718,8 @@ mod ui_tests {
         local.diff = Some(staged_diff());
         local.diff_open = true;
         state.actions.local = Some(local);
-        state.commit_cursor = 0;
-        state.area = Area::Detail;
+        on_row(&mut state, 0);
+        state.focus.go_to(Area::Wip(WipFocus::Unstaged));
         picture(&state, "tests/snapshots/git-wip-diff-cosmic");
     }
 
@@ -723,13 +728,12 @@ mod ui_tests {
         let mut state = repository();
         let mut local = local_changes();
         local.staged.clear();
-        local.focus = ncrs_git_view::actions::WipFocus::Title;
         local.title =
             "Rundung der Mehrwertsteuer auf Cent korrigiert und den Monatsabschluss ergänzt"
                 .to_owned();
         state.actions.local = Some(local);
-        state.commit_cursor = 0;
-        state.area = Area::Detail;
+        on_row(&mut state, 0);
+        state.focus.go_to(Area::Wip(WipFocus::Title));
         picture(&state, "tests/snapshots/git-commit-box-disabled-cosmic");
     }
 
@@ -750,7 +754,7 @@ mod ui_tests {
         state.actions.sync = None;
         state.actions.local = None;
         state.actions.unavailable = Some(Unavailable::Sandbox);
-        state.commit_cursor = 0;
+        on_row(&mut state, 0);
         state.detail = Some(Detail {
             subject: Subject::Working,
             info: None,
@@ -762,32 +766,18 @@ mod ui_tests {
         picture(&state, "tests/snapshots/git-sandbox-changes-cosmic");
     }
 
-    fn with_commit_menu(cursor: usize, submenu: Option<usize>) -> State {
-        let mut state = repository();
-        state.actions.sync = Some(sync());
-        state.area = Area::Commits;
-        state.commit_cursor = 3;
-        state.marked_commit = Some(commit(6).id);
-        let opened_on = state.commit_at(3).unwrap().id.clone();
-        state.actions.menu = Some(OpenMenu {
-            target: MenuTarget::Commit(opened_on),
-            cursor,
-            submenu,
-            row: None,
-        });
-        state
-    }
-
     #[test]
     fn commit_menu_picture() {
-        let state = with_commit_menu(2, None);
+        let mut state = repository();
+        state.actions.sync = Some(sync());
+        state.marked_commit = Some(commit(6).id);
+        let opened_on = state.commit_at(3).unwrap().id.clone();
+        open_menu(&mut state, MenuTarget::Commit(opened_on), 400.0, 160.0);
+        let down = Message::Key(PageKey::Move(Step::Down));
+        for message in [down.clone(), down] {
+            drop(update(&mut state, message, &CTX));
+        }
         picture(&state, "tests/snapshots/git-commit-menu-cosmic");
-    }
-
-    #[test]
-    fn commit_menu_reset_picture() {
-        let state = with_commit_menu(6, Some(2));
-        picture(&state, "tests/snapshots/git-commit-menu-reset-cosmic");
     }
 
     #[test]
@@ -815,7 +805,7 @@ mod ui_tests {
     fn compare_working_picture() {
         let mut state = repository();
         state.actions.sync = Some(sync());
-        state.area = Area::Detail;
+        state.focus.go_to(Area::Files);
         state.diff = Some(ncrs_git_view::state::DiffState {
             subject: Subject::Compare {
                 from: commit(5).id,

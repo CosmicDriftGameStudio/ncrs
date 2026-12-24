@@ -13,6 +13,7 @@ use ncrs_git_view::actions::{Dialog, Question};
 use ncrs_git_view::sync_menu::{SyncAction, SyncKind};
 use ncrs_git_view::{update, Ctx, Message, State};
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::PageKey;
 
 fn ask(kind: PromptKind) -> AskRequest {
     AskRequest {
@@ -48,7 +49,7 @@ fn the_arrow_again_and_escape_close_the_menu() {
     let _ = update(&mut state, Message::OpenSyncMenu(SyncKind::Push), &ctx);
     assert!(state.actions.sync_menu.is_none());
     let _ = update(&mut state, Message::OpenSyncMenu(SyncKind::Push), &ctx);
-    let _ = update(&mut state, Message::Escape, &ctx);
+    let _ = update(&mut state, Message::Key(PageKey::Escape), &ctx);
     assert!(state.actions.sync_menu.is_none());
 }
 
@@ -78,7 +79,7 @@ fn a_login_question_opens_the_dialog_and_enter_sends_what_was_typed() {
         Message::CredentialTyped(7, Secret::new("hunter2")),
         &ctx,
     );
-    let _ = update(&mut state, Message::Enter, &ctx);
+    let _ = update(&mut state, Message::Key(PageKey::Enter), &ctx);
     assert!(
         dialog_is_open(&state),
         "the field sends its own Enter, with the id"
@@ -136,7 +137,7 @@ fn enter_refuses_an_unknown_host_and_only_the_button_connects() {
         Message::CredentialAsked(ask(PromptKind::Confirm)),
         &ctx,
     );
-    let _ = update(&mut state, Message::Enter, &ctx);
+    let _ = update(&mut state, Message::Key(PageKey::Enter), &ctx);
     assert!(!dialog_is_open(&state), "Enter cancelled it");
     let _ = update(
         &mut state,
@@ -156,7 +157,7 @@ fn cancelling_the_login_closes_the_dialog() {
         Message::CredentialAsked(ask(PromptKind::Text)),
         &ctx,
     );
-    let _ = update(&mut state, Message::Escape, &ctx);
+    let _ = update(&mut state, Message::Key(PageKey::Escape), &ctx);
     assert!(!dialog_is_open(&state));
 }
 
@@ -172,7 +173,7 @@ fn a_second_question_waits_for_the_first() {
     let mut second = ask(PromptKind::Text);
     second.id = 8;
     let _ = update(&mut state, Message::CredentialAsked(second), &ctx);
-    let _ = update(&mut state, Message::Enter, &ctx);
+    let _ = update(&mut state, Message::Key(PageKey::Enter), &ctx);
     let Some(Dialog::Credential(next)) = &state.actions.dialog else {
         panic!("the second question should show");
     };

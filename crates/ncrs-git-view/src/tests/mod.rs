@@ -1,4 +1,5 @@
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
@@ -8,20 +9,25 @@ use ncrs_git::{
 };
 use ncrs_i18n::Language;
 
-use iced::Point;
-use ncrs_ui_kit::splitter::{Direction, Resized, SplitMessage, Step};
-use ncrs_ui_kit::theme::size;
+use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
 
 use crate::actions::{Dialog, Question};
 use crate::keys::KeyContext;
-use crate::panes::{Layout, SavedPanes, Split};
-use crate::state::{remote_groups, Area, Fold, Section, SidebarItem, Subject};
-use crate::{git_view_key, open, tab_title, update, Action, Ctx, GitKeys, Message, State};
-use ncrs_ui_kit::page::keys::PageKey;
+use crate::panes::Split;
+use crate::state::{remote_groups, Area, Section, SideRow, SidebarItem, Subject};
+use crate::{
+    git_view_key, open, tab_stops, tab_title, update, Action, Ctx, GitKeys, Message, State,
+};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step as Rows};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::tab_stops::BarKey;
+use ncrs_ui_kit::page::test_support::Rig;
 
+mod bars;
 mod columns;
+mod keyboard;
 
-const CTX: Ctx = Ctx::new(Language::English);
+static CTX: LazyLock<Ctx> = LazyLock::new(|| Ctx::new(Language::English));
 
 fn commit(id: &str) -> LogCommit {
     LogCommit {
@@ -123,6 +129,72 @@ pub fn send(state: &mut State, message: Message) -> Option<Action> {
     update(state, message, &CTX).1
 }
 
+/// Presses the keys of `chords`, as the app does; what the tab asks for.
+#[track_caller]
+pub fn press(state: &mut State, chords: &str) -> Vec<Action> {
+    let mut rig = Rig {
+        state: std::mem::take(state),
+        ctx: CTX.clone(),
+        key: |tab, _, key, held| {
+            let menu_pressed = *key == Key::Named(Named::ContextMenu);
+            git_view_key(
+                &GitKeys::default(),
+                key,
+                held,
+                tab.key_context(),
+                menu_pressed,
+            )
+        },
+        update: |tab, message, ctx| update(tab, message, ctx).1.into_iter().collect(),
+        answers: |_| None,
+    };
+    let asked = rig.press(chords);
+    *state = rig.state;
+    asked
+}
+
+/// The area that has the keys, or that gets them back from a bar.
+pub fn area(state: &State) -> Area {
+    state.focus.area(&tab_stops(state))
+}
+
+pub fn bar(state: &State) -> Option<Split> {
+    state.focus.bar(&tab_stops(state)).map(|(split, ..)| split)
+}
+
+/// Puts the keys into the commit list, onto the row at `place`.
+pub fn on_commit(state: &mut State, place: usize) {
+    state.focus.go_to(Area::Commits);
+    let row = state.row_at(place).expect("a row at this place");
+    state.commits.list_mut().move_to(row);
+}
+
+/// Puts the keys into the left list, onto `item`.
+pub fn on_side(state: &mut State, item: SidebarItem) {
+    state.focus.go_to(Area::Sidebar);
+    let row = state.side_row(item).expect("the item is listed");
+    state.sidebar.list_mut().move_to(row);
+}
+
+/// Opens a file of the commit, as a double click does.
+pub fn open_file(state: &mut State, path: &str) {
+    send(state, Message::Files(PageMessage::Opened(path.to_owned())));
+}
+
+pub fn filter(state: &mut State, text: &str) {
+    send(state, Message::Commits(PageMessage::Typed(text.to_owned())));
+}
+
+pub fn log_read(state: &mut State, commits: &[&str]) {
+    let (generation, _) = state.loads.log.begin();
+    let log = Log {
+        commits: commits.iter().map(|id| commit(id)).collect(),
+        lane_count: 1,
+        ..Log::default()
+    };
+    send(state, Message::LogLoaded(generation, Box::new(Ok(log))));
+}
+
 #[test]
 fn a_dirty_worktree_adds_a_working_copy_row_before_the_commits() {
     let state = opened(&["aaaaaaa", "bbbbbbb"], 2);
@@ -148,41 +220,40 @@ fn a_clean_worktree_has_no_working_copy_row() {
 #[test]
 fn the_arrows_move_the_cursor_in_the_shown_area_and_stop_at_the_ends() {
     let mut state = opened(&["aaaaaaa", "bbbbbbb"], 0);
-    send(&mut state, Message::Down);
-    send(&mut state, Message::Down);
-    assert_eq!(state.commit_cursor, 1);
-    send(&mut state, Message::Up);
-    send(&mut state, Message::Up);
-    assert_eq!(state.commit_cursor, 0);
+    press(&mut state, "down down");
+    assert_eq!(state.commit_place(), 1);
+    press(&mut state, "up up");
+    assert_eq!(state.commit_place(), 0);
 }
 
 #[test]
 fn tab_walks_through_the_areas_and_back() {
     let mut state = opened(&["aaaaaaa"], 0);
-    assert_eq!(state.area, Area::Commits);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::DetailSplit);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::Detail);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::Sidebar);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::SidebarSplit);
-    send(&mut state, Message::PreviousArea);
-    assert_eq!(state.area, Area::Sidebar);
+    let at = |shown: &State| (area(shown), bar(shown));
+    assert_eq!(at(&state), (Area::Commits, None));
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::Detail));
+    press(&mut state, "tab");
+    assert_eq!(at(&state), (Area::Files, None));
+    press(&mut state, "tab");
+    assert_eq!(at(&state), (Area::Sidebar, None));
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::Sidebar));
+    press(&mut state, "shift+tab");
+    assert_eq!(at(&state), (Area::Sidebar, None));
 }
 
 #[test]
 fn left_and_right_move_between_the_areas_without_wrapping() {
     let mut state = opened(&["aaaaaaa"], 0);
-    send(&mut state, Message::Right);
-    assert_eq!(state.area, Area::Detail);
-    send(&mut state, Message::Right);
-    assert_eq!(state.area, Area::Detail);
-    send(&mut state, Message::Left);
-    assert_eq!(state.area, Area::Commits);
-    send(&mut state, Message::Left);
-    assert_eq!(state.area, Area::Sidebar);
+    press(&mut state, "right");
+    assert_eq!(area(&state), Area::Files);
+    press(&mut state, "right");
+    assert_eq!(area(&state), Area::Files);
+    press(&mut state, "left");
+    assert_eq!(area(&state), Area::Commits);
+    press(&mut state, "left");
+    assert_eq!(area(&state), Area::Sidebar);
 }
 
 #[test]
@@ -210,17 +281,18 @@ fn an_answer_of_an_older_read_is_dropped() {
 fn enter_on_a_file_opens_the_diff_and_escape_leaves_it_before_the_tab() {
     let mut state = opened(&["aaaaaaa"], 0);
     show_detail(&mut state, "aaaaaaa", &["a.txt", "b.txt"]);
-    send(&mut state, Message::Enter);
-    assert_eq!(state.area, Area::Detail);
-    send(&mut state, Message::Down);
-    send(&mut state, Message::Enter);
+    press(&mut state, "enter");
+    assert_eq!(area(&state), Area::Files);
+    press(&mut state, "down enter");
     let shown = state.diff.as_ref().expect("diff opened");
     assert_eq!(shown.file, 1);
     assert_eq!(shown.files.len(), 2);
 
-    assert_eq!(send(&mut state, Message::Escape), None);
+    assert_eq!(press(&mut state, "esc"), []);
     assert!(state.diff.is_none());
-    assert_eq!(send(&mut state, Message::Escape), Some(Action::Close));
+    assert_eq!(press(&mut state, "esc"), []);
+    assert_eq!(area(&state), Area::Commits);
+    assert_eq!(press(&mut state, "esc"), [Action::Close]);
     assert!(!state.is_open());
 }
 
@@ -228,7 +300,7 @@ fn enter_on_a_file_opens_the_diff_and_escape_leaves_it_before_the_tab() {
 fn the_other_file_keys_stay_inside_the_commit() {
     let mut state = opened(&["aaaaaaa"], 0);
     show_detail(&mut state, "aaaaaaa", &["a.txt", "b.txt"]);
-    send(&mut state, Message::FilePressed(0));
+    open_file(&mut state, "a.txt");
     send(&mut state, Message::PreviousFile);
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(0));
     send(&mut state, Message::NextFile);
@@ -240,7 +312,7 @@ fn the_other_file_keys_stay_inside_the_commit() {
 fn f3_asks_for_the_file_of_the_diff_in_the_repository() {
     let mut state = opened(&["aaaaaaa"], 0);
     show_detail(&mut state, "aaaaaaa", &["src/a.txt"]);
-    send(&mut state, Message::FilePressed(0));
+    open_file(&mut state, "src/a.txt");
     assert_eq!(
         send(&mut state, Message::ViewFile),
         Some(Action::ViewFile(Path::new("/repo").join("src/a.txt")))
@@ -251,7 +323,7 @@ fn f3_asks_for_the_file_of_the_diff_in_the_repository() {
 fn the_diff_options_toggle_without_leaving_the_diff() {
     let mut state = opened(&["aaaaaaa"], 0);
     show_detail(&mut state, "aaaaaaa", &["a.txt"]);
-    send(&mut state, Message::FilePressed(0));
+    open_file(&mut state, "a.txt");
     send(&mut state, Message::SetUnified(true));
     send(&mut state, Message::ToggleIgnoreWhitespace);
     let shown = state.diff.as_ref().expect("diff");
@@ -263,7 +335,7 @@ fn the_diff_options_toggle_without_leaving_the_diff() {
 fn hunks_step_within_the_diff() {
     let mut state = opened(&["aaaaaaa"], 0);
     show_detail(&mut state, "aaaaaaa", &["a.txt"]);
-    send(&mut state, Message::FilePressed(0));
+    open_file(&mut state, "a.txt");
     let (generation, _) = state.loads.diff.begin();
     let hunk = |start| ncrs_git::DiffHunk {
         old_start: start,
@@ -293,16 +365,10 @@ fn hunks_step_within_the_diff() {
 #[test]
 fn enter_on_a_worktree_asks_to_open_it_as_a_git_tab() {
     let mut state = opened(&["aaaaaaa"], 0);
-    state.area = Area::Sidebar;
-    let items = state.sidebar_items();
-    let position = items
-        .iter()
-        .position(|item| *item == SidebarItem::Worktree(1))
-        .expect("second worktree listed");
-    state.sidebar_cursor = position;
+    on_side(&mut state, SidebarItem::Worktree(1));
     assert_eq!(
-        send(&mut state, Message::Enter),
-        Some(Action::OpenWorktreeTab(PathBuf::from("/repo-feature")))
+        press(&mut state, "enter"),
+        [Action::OpenWorktreeTab(PathBuf::from("/repo-feature"))]
     );
 }
 
@@ -310,26 +376,23 @@ fn enter_on_a_worktree_asks_to_open_it_as_a_git_tab() {
 fn a_section_header_folds_its_entries() {
     let mut state = opened(&["aaaaaaa"], 0);
     let before = state.sidebar_items().len();
-    state.area = Area::Sidebar;
-    let worktrees = state
-        .sidebar_items()
-        .iter()
-        .position(|item| matches!(item, SidebarItem::Header(crate::state::Section::Worktrees)))
-        .expect("header");
-    state.sidebar_cursor = worktrees;
-    send(&mut state, Message::Enter);
+    on_side(&mut state, SidebarItem::Header(Section::Worktrees));
+    press(&mut state, "enter");
     assert_eq!(state.sidebar_items().len(), before - 2);
-    send(&mut state, Message::Enter);
+    press(&mut state, "enter");
     assert_eq!(state.sidebar_items().len(), before);
 }
 
 #[test]
-fn a_new_filter_starts_the_list_over() {
+fn a_new_filter_keeps_the_commit_under_the_cursor_or_its_place() {
     let mut state = opened(&["aaaaaaa", "bbbbbbb"], 0);
-    send(&mut state, Message::Down);
-    send(&mut state, Message::FilterChanged("fix".to_owned()));
-    assert_eq!(state.commit_cursor, 0);
-    assert_eq!(state.filter, "fix");
+    press(&mut state, "down");
+    filter(&mut state, "fix");
+    assert_eq!(state.commits.filter(), "fix");
+    log_read(&mut state, &["ccccccc", "ddddddd", "bbbbbbb"]);
+    assert_eq!(state.commit_place(), 2, "its commit is still there");
+    log_read(&mut state, &["ccccccc"]);
+    assert_eq!(state.commit_place(), 0, "its commit is gone");
     assert!(state.detail.is_none());
 }
 
@@ -368,6 +431,18 @@ pub fn pressed(key: Key, held: Modifiers, context: KeyContext) -> Option<Message
     git_view_key(&GitKeys::default(), &key, held, context, false)
 }
 
+/// The commit list has the keys and nothing lies over it.
+pub const PLAIN: KeyContext = KeyContext {
+    mode: KeyMode::List,
+    area: Some(Area::Commits),
+    in_diff: false,
+    list_hidden: false,
+    picker_open: false,
+    sync_menu_open: false,
+    cleanup_open: false,
+    commit_field: false,
+};
+
 pub fn character(letter: &str) -> Key {
     Key::Character(letter.into())
 }
@@ -375,26 +450,26 @@ pub fn character(letter: &str) -> Key {
 #[test]
 fn keys_map_to_messages_and_the_filter_keeps_the_letters() {
     let none = Modifiers::empty();
-    let plain = KeyContext::default();
+    let plain = PLAIN;
     let in_diff = KeyContext {
         in_diff: true,
         ..plain
     };
     let typing = KeyContext {
-        filter_focused: true,
+        mode: KeyMode::Field,
         ..plain
     };
     let dialog = KeyContext {
-        dialog_open: true,
+        mode: KeyMode::Text,
         ..plain
     };
     assert_eq!(
         pressed(Key::Named(Named::ArrowDown), none, plain),
-        Some(Message::Down)
+        Some(Message::Key(PageKey::Move(Rows::Down)))
     );
     assert_eq!(
         pressed(character("/"), none, plain),
-        Some(Message::FocusFilter)
+        Some(Message::Key(PageKey::Find))
     );
     assert_eq!(pressed(character("n"), none, plain), None);
     assert_eq!(
@@ -405,17 +480,22 @@ fn keys_map_to_messages_and_the_filter_keeps_the_letters() {
         pressed(Key::Named(Named::ArrowDown), Modifiers::COMMAND, in_diff),
         Some(Message::NextFile)
     );
-    assert_eq!(pressed(Key::Named(Named::ArrowDown), none, typing), None);
+    // The arrows move the list also while the filter is typed.
+    assert_eq!(
+        pressed(Key::Named(Named::ArrowDown), none, typing),
+        Some(Message::Key(PageKey::Move(Rows::Down)))
+    );
+    assert_eq!(pressed(character("n"), none, typing), None);
     // A dialog over the tab takes every key but Enter.
     assert_eq!(
         pressed(Key::Named(Named::Enter), none, dialog),
-        Some(Message::Enter)
+        Some(Message::Key(PageKey::Enter))
     );
     assert_eq!(pressed(Key::Named(Named::ArrowDown), none, dialog), None);
     assert_eq!(pressed(Key::Named(Named::Tab), none, dialog), None);
     let question = KeyContext {
-        question_open: true,
-        ..dialog
+        mode: KeyMode::Question,
+        ..plain
     };
     let side = |right| PageKey::Side {
         right,
@@ -431,22 +511,21 @@ fn keys_map_to_messages_and_the_filter_keeps_the_letters() {
             PageKey::NextStop { back: true },
         ),
         (Named::Enter, none, PageKey::Enter),
+        (Named::Escape, none, PageKey::Escape),
     ] {
         assert_eq!(
             pressed(Key::Named(named), held, question),
-            Some(Message::QuestionKey(meant))
+            Some(Message::Key(meant))
         );
     }
-    // The app sends Escape itself; a second one would also close what lies under the question.
-    assert_eq!(pressed(Key::Named(Named::Escape), none, question), None);
 }
 
 #[test]
 fn the_jump_keys_do_not_fire_while_typing_and_work_otherwise() {
     let none = Modifiers::empty();
-    let plain = KeyContext::default();
+    let plain = PLAIN;
     let typing = KeyContext {
-        filter_focused: true,
+        mode: KeyMode::Field,
         ..plain
     };
     assert_eq!(
@@ -475,11 +554,11 @@ fn an_open_picker_keeps_the_arrows_enter_and_its_two_keys() {
     let none = Modifiers::empty();
     let open = KeyContext {
         picker_open: true,
-        ..KeyContext::default()
+        ..PLAIN
     };
     assert_eq!(
         pressed(Key::Named(Named::ArrowDown), none, open),
-        Some(Message::Down)
+        Some(Message::Key(PageKey::Move(Rows::Down)))
     );
     assert_eq!(
         pressed(Key::Named(Named::Enter), none, open),
@@ -496,38 +575,30 @@ fn an_open_picker_keeps_the_arrows_enter_and_its_two_keys() {
 
 #[test]
 fn a_focused_splitter_moves_by_16_and_with_shift_by_64() {
-    for (area, split) in [
-        (Area::SidebarSplit, Split::Sidebar),
-        (Area::DetailSplit, Split::Detail),
+    for (steps, split, right_means) in [
+        ("shift+tab", Split::Sidebar, Direction::Wider),
+        ("tab", Split::Detail, Direction::Narrower),
     ] {
-        let on_bar = KeyContext {
-            area,
-            ..KeyContext::default()
-        };
-        let right_means = if split == Split::Sidebar {
-            Direction::Wider
-        } else {
-            Direction::Narrower
+        let mut state = opened(&["aaaaaaa"], 0);
+        press(&mut state, steps);
+        let mut meant = |named, held| {
+            let on_bar = state.key_context();
+            let Some(Message::Key(key)) = pressed(Key::Named(named), held, on_bar) else {
+                panic!("a bar takes the keys every page knows");
+            };
+            state.focus.key(key, &tab_stops(&state))
         };
         assert_eq!(
-            pressed(Key::Named(Named::ArrowRight), Modifiers::empty(), on_bar),
-            Some(Message::Split(SplitMessage::Nudge(
-                split,
-                Step::Fine,
-                right_means
-            )))
+            meant(Named::ArrowRight, Modifiers::empty()),
+            BarKey::Split(SplitMessage::Nudge(split, Step::Fine, right_means))
         );
         assert_eq!(
-            pressed(Key::Named(Named::ArrowRight), Modifiers::SHIFT, on_bar),
-            Some(Message::Split(SplitMessage::Nudge(
-                split,
-                Step::Coarse,
-                right_means
-            )))
+            meant(Named::ArrowRight, Modifiers::SHIFT),
+            BarKey::Split(SplitMessage::Nudge(split, Step::Coarse, right_means))
         );
         assert_eq!(
-            pressed(Key::Named(Named::Home), Modifiers::empty(), on_bar),
-            Some(Message::Split(SplitMessage::Reset(split)))
+            meant(Named::Home, Modifiers::empty()),
+            BarKey::Split(SplitMessage::Reset(split))
         );
     }
 }
@@ -535,30 +606,21 @@ fn a_focused_splitter_moves_by_16_and_with_shift_by_64() {
 #[test]
 fn a_click_on_a_worktree_only_selects_it_and_a_double_click_opens_it() {
     let mut state = opened(&["aaaaaaa"], 0);
-    let position = state
-        .sidebar_items()
-        .iter()
-        .position(|item| *item == SidebarItem::Worktree(1))
-        .expect("second worktree listed");
-    assert_eq!(send(&mut state, Message::SidebarPressed(position)), None);
-    assert_eq!(state.sidebar_cursor, position);
-    let delete = pressed(
-        Key::Named(Named::Backspace),
-        Modifiers::COMMAND,
-        KeyContext {
-            area: Area::Sidebar,
-            ..KeyContext::default()
-        },
-    )
-    .expect("the delete key is bound");
-    send(&mut state, delete);
+    let row = SideRow::Worktree(PathBuf::from("/repo-feature"));
+    let pointed = |sent| Message::Sidebar(sent);
+    assert_eq!(
+        send(&mut state, pointed(PageMessage::Pressed(row.clone()))),
+        None
+    );
+    assert_eq!(state.sidebar.list().key(), Some(&row));
+    press(&mut state, "cmd+backspace");
     assert!(matches!(
         &state.actions.dialog,
         Some(Dialog::Ask(Question::RemoveWorktree { path, .. }, _))
             if path == Path::new("/repo-feature")
     ));
     assert_eq!(
-        send(&mut state, Message::SidebarDoublePressed(position)),
+        send(&mut state, pointed(PageMessage::Opened(row))),
         Some(Action::OpenWorktreeTab(PathBuf::from("/repo-feature")))
     );
 }
@@ -574,12 +636,9 @@ fn with_remotes(state: &mut State, remotes: &[&str]) {
     );
 }
 
-fn press_row(state: &mut State, wanted: SidebarItem) -> Option<Action> {
-    let position = state
-        .sidebar_items()
-        .iter()
-        .position(|item| *item == wanted)?;
-    send(state, Message::SidebarPressed(position))
+fn fold_row(state: &mut State, wanted: SidebarItem) -> Option<Action> {
+    let row = state.side_row(wanted)?;
+    send(state, Message::Sidebar(PageMessage::Folded(row)))
 }
 
 #[test]
@@ -611,7 +670,7 @@ fn remote_branches_are_listed_under_their_remote_without_its_prefix() {
     assert_eq!(groups[0].branches, [(0, "main"), (1, "dev")]);
     assert_eq!(groups[1].name, "upstream");
 
-    press_row(&mut state, SidebarItem::RemoteHeader(0));
+    fold_row(&mut state, SidebarItem::RemoteHeader(0));
     assert_eq!(
         remotes_at(&state),
         [
@@ -627,42 +686,37 @@ fn remote_branches_are_listed_under_their_remote_without_its_prefix() {
 fn the_arrow_keys_walk_every_visible_sidebar_row_once() {
     let mut state = opened(&["aaaaaaa"], 0);
     with_remotes(&mut state, &["origin/main", "origin/dev", "upstream/main"]);
-    press_row(&mut state, SidebarItem::RemoteHeader(1));
-    state.area = Area::Sidebar;
-    state.sidebar_cursor = 0;
+    fold_row(&mut state, SidebarItem::RemoteHeader(1));
     let items = state.sidebar_items();
-    let mut walked = vec![items[state.sidebar_cursor]];
+    on_side(&mut state, items[0]);
+    let place = |shown: &State| shown.sidebar.list().index(&shown.sidebar_stops());
+    let mut walked = vec![items[place(&state)]];
     for _ in 1..items.len() {
-        send(&mut state, Message::Down);
-        walked.push(state.sidebar_items()[state.sidebar_cursor]);
+        press(&mut state, "down");
+        walked.push(state.sidebar_items()[place(&state)]);
     }
     assert_eq!(walked, items);
-    send(&mut state, Message::Down);
-    assert_eq!(state.sidebar_cursor, items.len() - 1, "stops at the end");
+    press(&mut state, "down");
+    assert_eq!(place(&state), items.len() - 1, "stops at the end");
 }
 
 #[test]
 fn left_and_right_fold_a_remote_and_ask_the_app_to_remember_it() {
     let mut state = opened(&["aaaaaaa"], 0);
     with_remotes(&mut state, &["origin/main", "upstream/main"]);
-    state.area = Area::Sidebar;
-    state.sidebar_cursor = state
-        .sidebar_items()
-        .iter()
-        .position(|item| *item == SidebarItem::RemoteHeader(0))
-        .expect("origin");
-    let folded = send(&mut state, Message::Left);
+    on_side(&mut state, SidebarItem::Remote(0));
+    assert_eq!(press(&mut state, "left"), [], "to the remote of the branch");
     assert_eq!(
-        folded,
-        Some(Action::FoldsChanged {
+        press(&mut state, "left"),
+        [Action::FoldsChanged {
             root: PathBuf::from("/repo"),
             folded: vec!["remote:origin".to_owned()],
-        })
+        }]
     );
     assert!(!state.sidebar_items().contains(&SidebarItem::Remote(0)));
     assert!(matches!(
-        send(&mut state, Message::Right),
-        Some(Action::FoldsChanged { folded: now, .. }) if now.is_empty()
+        press(&mut state, "right").as_slice(),
+        [Action::FoldsChanged { folded: now, .. }] if now.is_empty()
     ));
     assert!(state.sidebar_items().contains(&SidebarItem::Remote(0)));
 }
@@ -671,9 +725,9 @@ fn left_and_right_fold_a_remote_and_ask_the_app_to_remember_it() {
 fn folded_groups_come_back_when_the_repository_is_opened_again() {
     let mut state = opened(&["aaaaaaa"], 0);
     with_remotes(&mut state, &["origin/main"]);
-    press_row(&mut state, SidebarItem::Header(Section::Tags));
+    fold_row(&mut state, SidebarItem::Header(Section::Tags));
     let Some(Action::FoldsChanged { root, folded }) =
-        press_row(&mut state, SidebarItem::RemoteHeader(0))
+        fold_row(&mut state, SidebarItem::RemoteHeader(0))
     else {
         panic!("folding asks the app to remember");
     };
@@ -685,9 +739,12 @@ fn folded_groups_come_back_when_the_repository_is_opened_again() {
     };
     let mut reopened = State::default();
     drop(open(&mut reopened, root, "repo".to_owned(), &remembered));
-    let mut expected = state.collapsed.clone();
-    expected.insert(Fold::Section(Section::Remotes));
-    assert_eq!(reopened.collapsed, expected);
+    let shut = |shown: &State, head: SideRow| !shown.is_head_open(&head);
+    let origin = SideRow::Remote("origin".to_owned());
+    assert!(shut(&reopened, origin.clone()));
+    assert!(shut(&reopened, SideRow::Section(Section::Tags)));
+    assert!(shut(&reopened, SideRow::Section(Section::Remotes)));
+    assert!(!shut(&reopened, SideRow::Section(Section::Local)));
 
     let mut other = State::default();
     drop(open(
@@ -696,10 +753,9 @@ fn folded_groups_come_back_when_the_repository_is_opened_again() {
         "elsewhere".to_owned(),
         &Ctx::new(Language::English),
     ));
-    assert_eq!(
-        other.collapsed,
-        [Fold::Section(Section::Remotes)].into_iter().collect()
-    );
+    assert!(shut(&other, SideRow::Section(Section::Remotes)));
+    assert!(!shut(&other, origin));
+    assert!(!shut(&other, SideRow::Section(Section::Tags)));
 }
 
 #[test]
@@ -712,7 +768,7 @@ fn remotes_start_shut_until_the_user_has_chosen() {
         Message::RefsLoaded(generation, Box::new(Ok(RefsOverview::default()))),
         &CTX,
     ));
-    assert!(fresh.collapsed.contains(&Fold::Section(Section::Remotes)));
+    assert!(!fresh.is_head_open(&SideRow::Section(Section::Remotes)));
 
     let chosen = Ctx {
         folded: vec!["seen:remotes".to_owned()],
@@ -725,11 +781,11 @@ fn remotes_start_shut_until_the_user_has_chosen() {
         "a".to_owned(),
         &chosen,
     ));
-    assert!(kept_open.collapsed.is_empty());
+    assert_eq!(kept_open.folded_keys(), ["seen:remotes"], "nothing is shut");
 
     with_remotes(&mut fresh, &["origin/main"]);
     let Some(Action::FoldsChanged { folded, .. }) =
-        press_row(&mut fresh, SidebarItem::Header(Section::Remotes))
+        fold_row(&mut fresh, SidebarItem::Header(Section::Remotes))
     else {
         panic!("opening a group asks the app to remember");
     };
@@ -825,133 +881,6 @@ fn the_repository_picker_opens_another_repository_but_not_the_same() {
     assert_eq!(picked, None);
 }
 
-fn split(state: &mut State, ctx: &Ctx, message: SplitMessage<Split>) -> Option<Action> {
-    update(state, Message::Split(message), ctx).1
-}
-
-fn drag(state: &mut State, ctx: &Ctx, split_id: Split, from: f32, to: f32) -> Option<Action> {
-    split(state, ctx, SplitMessage::Pressed(split_id));
-    split(state, ctx, SplitMessage::Moved(Point::new(from, 0.0)));
-    assert_eq!(
-        split(state, ctx, SplitMessage::Moved(Point::new(to, 0.0))),
-        None,
-        "moving reports nothing"
-    );
-    split(state, ctx, SplitMessage::Released)
-}
-
-fn resized(size: Option<u16>, id: Split) -> Option<Action> {
-    Some(Action::PaneResized(Resized { id, size }))
-}
-
-#[test]
-fn a_dragged_splitter_stays_in_bounds_and_reports_once_on_release() {
-    let mut state = opened(&["aaaaaaa"], 0);
-    let ctx = Ctx::new(Language::English);
-    let bound = Layout::of(&state, (ctx.window_width, ctx.window_height), ctx.panes)
-        .pane(Split::Sidebar)
-        .max();
-    let released = drag(&mut state, &ctx, Split::Sidebar, 100.0, 5_000.0);
-    assert_eq!(
-        released,
-        resized(Some(bound.round() as u16), Split::Sidebar)
-    );
-    assert_eq!(split(&mut state, &ctx, SplitMessage::Released), None);
-}
-
-#[test]
-fn the_detail_pane_can_be_dragged_past_720_up_to_the_minimum_of_the_middle() {
-    let mut state = opened(&["aaaaaaa"], 0);
-    let ctx = Ctx::new(Language::English);
-    assert_eq!(ctx.window_width, 1740.0);
-    let released = drag(&mut state, &ctx, Split::Detail, 1000.0, -500.0);
-    let wide = 1740.0 - 2.0 * size::SPLITTER - 300.0 - crate::panes::COMMIT_LIST_MIN;
-    assert_eq!(released, resized(Some(wide as u16), Split::Detail));
-    assert!(wide > 720.0);
-}
-
-#[test]
-fn the_sidebar_leaves_the_detail_pane_its_minimum() {
-    let state = opened(&["aaaaaaa"], 0);
-    let ctx = Ctx::new(Language::English);
-    let plain = Layout::of(&state, (ctx.window_width, ctx.window_height), ctx.panes);
-    let widest = plain.pane(Split::Sidebar).max();
-    assert_eq!(
-        widest,
-        1740.0 - 2.0 * size::SPLITTER - 280.0 - crate::panes::COMMIT_LIST_MIN
-    );
-    let with_widest_sidebar = Ctx {
-        panes: SavedPanes {
-            sidebar: Some(widest as u16),
-            detail: Some(900),
-            ..SavedPanes::NONE
-        },
-        ..ctx
-    };
-    let layout = Layout::of(
-        &state,
-        (
-            with_widest_sidebar.window_width,
-            with_widest_sidebar.window_height,
-        ),
-        with_widest_sidebar.panes,
-    );
-    assert_eq!(layout.pane(Split::Detail).size(), 280.0);
-}
-
-#[test]
-fn a_narrow_window_makes_the_detail_pane_start_narrow_but_not_a_dragged_one() {
-    let state = opened(&["aaaaaaa"], 0);
-    let narrow = Layout::of(&state, (1300.0, 1130.0), SavedPanes::NONE);
-    assert_eq!(narrow.pane(Split::Detail).size(), 300.0);
-    let dragged = Layout::of(
-        &state,
-        (1300.0, 1130.0),
-        SavedPanes {
-            sidebar: None,
-            detail: Some(400),
-            ..SavedPanes::NONE
-        },
-    );
-    assert_eq!(dragged.pane(Split::Detail).size(), 400.0);
-}
-
-#[test]
-fn a_double_click_resets_a_splitter_and_the_keys_nudge_it() {
-    let mut state = opened(&["aaaaaaa"], 0);
-    let wide = Ctx {
-        panes: SavedPanes {
-            sidebar: Some(400),
-            detail: None,
-            ..SavedPanes::NONE
-        },
-        ..Ctx::new(Language::English)
-    };
-    assert_eq!(
-        split(&mut state, &wide, SplitMessage::Reset(Split::Sidebar)),
-        resized(None, Split::Sidebar)
-    );
-    assert_eq!(
-        split(&mut state, &CTX, SplitMessage::Reset(Split::Sidebar)),
-        None,
-        "nothing saved, nothing to reset"
-    );
-    let nudged = split(
-        &mut state,
-        &CTX,
-        SplitMessage::Nudge(Split::Detail, Step::Fine, Direction::Wider),
-    );
-    assert_eq!(nudged, resized(Some(466), Split::Detail));
-}
-
-#[test]
-fn pressing_a_bar_leaves_the_keys_where_they_are() {
-    let mut state = opened(&["aaaaaaa"], 0);
-    let before = state.area;
-    split(&mut state, &CTX, SplitMessage::Pressed(Split::Detail));
-    assert_eq!(state.area, before);
-}
-
 #[test]
 fn the_jump_keys_find_the_head_and_the_parent() {
     let mut state = opened(&["aaaaaaa", "bbbbbbb", "ccccccc"], 0);
@@ -959,11 +888,11 @@ fn the_jump_keys_find_the_head_and_the_parent() {
         log.head = Some("ccccccc".to_owned());
     }
     send(&mut state, Message::JumpToHead);
-    assert_eq!(state.commit_cursor, 2);
+    assert_eq!(state.commit_place(), 2);
     send(&mut state, Message::JumpToCommit("aaaaaaa".to_owned()));
-    assert_eq!(state.commit_cursor, 0);
+    assert_eq!(state.commit_place(), 0);
     send(&mut state, Message::JumpToCommit("zzzzzzz".to_owned()));
-    assert_eq!(state.commit_cursor, 0, "an unknown commit changes nothing");
+    assert_eq!(state.commit_place(), 0, "an unknown commit changes nothing");
     assert_eq!(state.pending_jump, None);
 }
 

@@ -3,9 +3,13 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
+use ncrs_ui_kit::page::keys::PageKey;
+
+use crate::actions::{ChangeSide, WipFocus};
 use crate::keys::KeyContext;
+use crate::panes::Split;
 use crate::state::{Area, State};
-use crate::tests::{changed, character, opened, pressed, send};
+use crate::tests::{area, bar, changed, character, on_commit, opened, press, pressed, send, PLAIN};
 use std::path::PathBuf;
 
 use crate::{Action, GitKeys, Message};
@@ -17,13 +21,16 @@ fn with_local_changes(unstaged: &[&str], staged: &[&str]) -> State {
         staged: staged.iter().map(|path| changed(path)).collect(),
         ..crate::actions::LocalChanges::default()
     });
-    state.commit_cursor = 0;
-    state.area = Area::Detail;
+    if state.has_working_row() {
+        on_commit(&mut state, 0);
+    }
+    state.focus.go_to(Area::Wip(WipFocus::Unstaged));
     state
 }
 
-fn pane_focus(state: &State) -> crate::actions::WipFocus {
-    state.actions.local.as_ref().unwrap().focus
+/// Tab, also from a text field, where the app asks [`crate::commit_field_key`].
+fn next(state: &mut State, back: bool) {
+    send(state, Message::Key(PageKey::NextStop { back }));
 }
 
 #[test]
@@ -39,10 +46,10 @@ fn the_working_row_stays_in_the_log_while_there_are_actions() {
 fn the_pane_keys_belong_to_the_detail_area_only() {
     let none = Modifiers::empty();
     let detail = KeyContext {
-        area: Area::Detail,
-        ..KeyContext::default()
+        area: Some(Area::Wip(WipFocus::Unstaged)),
+        ..PLAIN
     };
-    let commits = KeyContext::default();
+    let commits = PLAIN;
     assert_eq!(
         pressed(Key::Named(Named::Space), none, detail),
         Some(Message::ToggleStageSelected)
@@ -79,7 +86,7 @@ fn the_commit_fields_hand_the_commit_keys_and_tab_to_the_tab() {
     );
     assert_eq!(
         crate::commit_field_key(&keys, &Key::Named(Named::Tab), Modifiers::SHIFT),
-        Some(Message::PreviousArea)
+        Some(Message::Key(PageKey::NextStop { back: true }))
     );
     assert_eq!(
         crate::commit_field_key(&keys, &character("x"), Modifiers::empty()),
@@ -91,11 +98,10 @@ fn the_commit_fields_hand_the_commit_keys_and_tab_to_the_tab() {
 fn the_arrows_walk_the_unstaged_files_then_the_staged_ones() {
     use crate::actions::ChangeSide;
     let mut state = with_local_changes(&["a.txt", "b.txt"], &["c.txt"]);
-    send(&mut state, Message::Down);
-    send(&mut state, Message::Down);
+    press(&mut state, "down down");
     let local = state.actions.local.as_ref().unwrap();
     assert_eq!(local.selected, Some((ChangeSide::Staged, 0)));
-    send(&mut state, Message::Down);
+    press(&mut state, "down");
     assert_eq!(
         state.actions.local.as_ref().unwrap().selected,
         Some((ChangeSide::Staged, 0))
@@ -104,15 +110,14 @@ fn the_arrows_walk_the_unstaged_files_then_the_staged_ones() {
 
 #[test]
 fn a_click_on_a_changed_file_opens_its_diff() {
-    use crate::actions::{ChangeSide, WipFocus};
+    use crate::actions::ChangeSide;
     let mut state = with_local_changes(&["a.txt"], &["c.txt"]);
-    state.area = Area::Commits;
+    state.focus.go_to(Area::Commits);
     send(&mut state, Message::SelectChange(ChangeSide::Staged, 0));
     let local = state.actions.local.as_ref().unwrap();
     assert_eq!(local.selected, Some((ChangeSide::Staged, 0)));
     assert!(local.diff_open);
-    assert_eq!(local.focus, WipFocus::Staged);
-    assert_eq!(state.area, Area::Detail);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Staged));
     assert_eq!(
         crate::file_views::middle(&state),
         crate::file_views::Middle::LocalDiff
@@ -121,15 +126,13 @@ fn a_click_on_a_changed_file_opens_its_diff() {
 
 #[test]
 fn tab_walks_the_stops_of_the_pane_before_it_leaves() {
-    use crate::actions::WipFocus;
     let mut state = with_local_changes(&["a.txt"], &["b.txt"]);
-    state.actions.local.as_mut().unwrap().focus = WipFocus::Unstaged;
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::UnstagedSplit);
-    send(&mut state, Message::NextArea);
-    assert_eq!(pane_focus(&state), WipFocus::Staged);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::CommitBoxSplit);
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::Unstaged));
+    press(&mut state, "tab");
+    assert_eq!(area(&state), Area::Wip(WipFocus::Staged));
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::CommitBox));
     for stop in [
         WipFocus::Title,
         WipFocus::Body,
@@ -137,32 +140,29 @@ fn tab_walks_the_stops_of_the_pane_before_it_leaves() {
         WipFocus::PushAfter,
         WipFocus::Commit,
     ] {
-        send(&mut state, Message::NextArea);
-        assert_eq!(pane_focus(&state), stop);
-        assert_eq!(state.area, Area::Detail);
+        next(&mut state, false);
+        assert_eq!(area(&state), Area::Wip(stop));
+        assert_eq!(bar(&state), None);
     }
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::Sidebar);
-    send(&mut state, Message::PreviousArea);
-    assert_eq!(state.area, Area::Detail);
-    assert_eq!(pane_focus(&state), WipFocus::Staged);
+    next(&mut state, false);
+    assert_eq!(area(&state), Area::Sidebar);
+    next(&mut state, true);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Commit));
 }
 
 #[test]
 fn escape_leaves_the_field_then_the_diff_then_the_pane_then_the_tab() {
-    use crate::actions::WipFocus;
     let mut state = with_local_changes(&["a.txt"], &[]);
-    let local = state.actions.local.as_mut().unwrap();
-    local.focus = WipFocus::Title;
-    local.diff_open = true;
-    send(&mut state, Message::Escape);
-    assert_eq!(pane_focus(&state), WipFocus::Unstaged);
+    state.focus.go_to(Area::Wip(WipFocus::Title));
+    state.actions.local.as_mut().unwrap().diff_open = true;
+    press(&mut state, "esc");
+    assert_eq!(area(&state), Area::Wip(WipFocus::Unstaged));
     assert!(state.actions.local.as_ref().unwrap().diff_open);
-    send(&mut state, Message::Escape);
+    press(&mut state, "esc");
     assert!(!state.actions.local.as_ref().unwrap().diff_open);
-    send(&mut state, Message::Escape);
-    assert_eq!(state.area, Area::Commits);
-    assert_eq!(send(&mut state, Message::Escape), Some(Action::Close));
+    press(&mut state, "esc");
+    assert_eq!(area(&state), Area::Commits);
+    assert_eq!(press(&mut state, "esc"), [Action::Close]);
 }
 
 #[test]
@@ -171,7 +171,7 @@ fn enter_opens_the_diff_of_the_chosen_change_and_f4_asks_for_the_editor() {
     state.root = Some(PathBuf::from("/repo"));
     state.actions.local.as_mut().unwrap().selected =
         Some((crate::actions::ChangeSide::Unstaged, 0));
-    send(&mut state, Message::Enter);
+    press(&mut state, "enter");
     assert!(state.actions.local.as_ref().unwrap().diff_open);
     assert_eq!(
         send(
@@ -257,4 +257,20 @@ fn hunks_are_not_applied_while_whitespace_is_ignored() {
         send(&mut state, message);
         assert!(state.actions.busy.is_none());
     }
+}
+
+#[test]
+fn an_arrow_leaves_the_shut_list_for_the_first_file_of_the_open_one() {
+    let mut state = with_local_changes(&["a.txt", "b.txt"], &["c.txt", "d.txt"]);
+    if let Some(local) = state.actions.local.as_mut() {
+        local.selected = Some((ChangeSide::Unstaged, 1));
+        local.folded.insert(ChangeSide::Unstaged);
+    }
+    press(&mut state, "down");
+    let chosen = state
+        .actions
+        .local
+        .as_ref()
+        .and_then(|local| local.selected);
+    assert_eq!(chosen, Some((ChangeSide::Staged, 0)));
 }

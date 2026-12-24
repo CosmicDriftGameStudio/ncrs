@@ -4,6 +4,7 @@
 use iced::Task;
 use ncrs_git::askpass::{AskRequest, Secret};
 use ncrs_git::ForcePushPlan;
+use ncrs_ui_kit::page::keys::Step;
 
 use crate::actions::{Dialog, Question};
 use crate::credentials::{self, CredentialAsk};
@@ -11,6 +12,7 @@ use crate::ctx::Ctx;
 use crate::handlers::start;
 use crate::job::Job;
 use crate::load;
+use crate::message::Message;
 use crate::state::State;
 use crate::sync_menu::{SyncAction, SyncKind, SyncMenu};
 use crate::update::{quiet, Outcome};
@@ -31,9 +33,9 @@ pub fn toggle_menu(state: &mut State, kind: SyncKind, ctx: &Ctx) -> Outcome {
             .position(|entry| *entry == default)
             .unwrap_or_default();
     }
-    state.actions.menu = None;
+    state.close_menu();
     state.actions.sync_menu = Some(menu);
-    quiet(Task::none())
+    quiet(state.commits.shut().map(Message::Commits))
 }
 
 pub fn close_menu(state: &mut State) {
@@ -47,9 +49,9 @@ pub fn hover(state: &mut State, entry: usize) -> Outcome {
     quiet(Task::none())
 }
 
-pub fn step_menu(state: &mut State, down: bool) -> Outcome {
+pub fn step_menu(state: &mut State, step: Step) -> Outcome {
     if let Some(menu) = state.actions.sync_menu.as_mut() {
-        menu.step(down);
+        menu.step(step);
     }
     quiet(Task::none())
 }

@@ -11,6 +11,7 @@
 // The CI runs `ui_tests` only on macOS, where the reference images were made.
 mod ui_tests {
     use std::path::{Path, PathBuf};
+    use std::sync::LazyLock;
 
     use iced::Size;
     use iced_test::Simulator;
@@ -25,7 +26,7 @@ mod ui_tests {
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
-    const CTX: Ctx = Ctx::new(Language::English);
+    static CTX: LazyLock<Ctx> = LazyLock::new(|| Ctx::new(Language::English));
     const SUMMARIES: [&str; 8] = [
         "Add the command palette",
         "Fix the crash when a folder is renamed while it is shown",
