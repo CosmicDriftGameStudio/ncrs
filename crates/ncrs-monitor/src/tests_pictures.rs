@@ -250,15 +250,7 @@ fn a_small_window_matches_its_picture() {
 #[cfg(feature = "sandbox")]
 #[test]
 fn the_app_store_page_matches_its_picture() {
-    // The sandbox lists no processes, so nothing was recorded about programs.
-    let mut recording = recorded();
-    recording.programs = ProgramHistory::default();
-    recording.trails = Default::default();
-    recording.grouped = Vec::new();
-    if let Some(latest) = &mut recording.latest {
-        latest.tasks = Vec::new();
-    }
-    let state = opened_on(recording, DRAFT);
+    let state = opened_on(recorded_in_the_sandbox(), DRAFT);
     assert!(state.head.cpu.names.is_empty());
     matches_image(&state, DRAFT, "monitor-store");
 }

@@ -423,6 +423,18 @@ pub fn recorded() -> Recording {
     recorded_with(building)
 }
 
+/// What the App Store build records: the sandbox lists no processes.
+pub fn recorded_in_the_sandbox() -> Recording {
+    let mut recording = recorded();
+    recording.programs = ProgramHistory::default();
+    recording.trails = Default::default();
+    recording.grouped = Vec::new();
+    if let Some(latest) = &mut recording.latest {
+        latest.tasks = Vec::new();
+    }
+    recording
+}
+
 pub fn recorded_with(busy: impl Fn(u64) -> bool) -> Recording {
     recorded_as(busy, |_, _| {})
 }
