@@ -130,7 +130,7 @@ pub fn warning_segment<'a, M: Clone + 'a>(
     }
 }
 
-/// The keys that fit in `width`, the rest given up for a closing `…`.
+/// The keys that fit, the ones in between given up for a `…`: the last is the way out and stays.
 fn key_line<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
     let owned: Vec<(String, String)> = keys
         .iter()
@@ -138,35 +138,51 @@ fn key_line<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, 
         .collect();
     let colors = *palette;
     iced::widget::responsive(move |bounds| {
-        let room = bounds.width - 2.0 * spacing::L - estimated_width("…", font_size::SMALL);
-        let mut used = 0.0;
-        let fitting = owned
-            .iter()
-            .take_while(|(key, label)| {
-                used += estimated_width(key, font_size::KEY_CAP)
-                    + estimated_width(label, font_size::SMALL)
-                    + 2.0 * spacing::XS
-                    + 2.0 * spacing::L;
-                used <= room
-            })
-            .count();
+        let room = bounds.width - 2.0 * spacing::L;
         let shown: Vec<(&str, &str)> = owned
             .iter()
-            .take(fitting)
             .map(|(key, label)| (key.as_str(), label.as_str()))
             .collect();
-        let mut line = key_row(&shown, &colors);
-        if fitting < owned.len() {
-            line = row![
-                line,
-                text("…").size(font_size::SMALL).color(colors.dim_text)
+        let line = match (fitting(&shown, room), shown.split_last()) {
+            (count, Some((last, before))) if count < before.len() => row![
+                key_row(before.get(..count).unwrap_or_default(), &colors),
+                text("…").size(font_size::SMALL).color(colors.dim_text),
+                key_row(&[*last], &colors),
             ]
             .align_y(alignment::Vertical::Center)
-            .into();
-        }
+            .into(),
+            _ => key_row(&shown, &colors),
+        };
         container(line).center_y(Length::Fill).into()
     })
     .into()
+}
+
+fn key_width((key, label): &(&str, &str)) -> f32 {
+    estimated_width(key, font_size::KEY_CAP)
+        + estimated_width(label, font_size::SMALL)
+        + 2.0 * spacing::XS
+        + 2.0 * spacing::L
+}
+
+/// How many keys before the last one fit into `room` beside it.
+fn fitting(keys: &[(&str, &str)], room: f32) -> usize {
+    let Some((last, before)) = keys.split_last() else {
+        return 0;
+    };
+    let all: f32 = keys.iter().map(key_width).sum();
+    if all <= room {
+        return before.len();
+    }
+    let mut used = key_width(last) + estimated_width("…", font_size::SMALL) + 2.0 * spacing::L;
+    before
+        .iter()
+        .take_while(|key| {
+            used += key_width(key);
+            used <= room
+        })
+        .count()
+        .min(before.len().saturating_sub(1))
 }
 
 fn key_row<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
@@ -297,5 +313,20 @@ mod tests {
         assert!(!disk_segment(warning.clone()).text.contains('\u{2318}'));
         let keyed = disk_segment(warning.with_key("\u{2318}\u{2325}P"));
         assert!(keyed.text.contains("\u{2318}\u{2325}P"), "{}", keyed.text);
+    }
+
+    #[test]
+    fn a_narrow_bar_gives_up_keys_in_between_and_keeps_the_way_out() {
+        let keys = [
+            ("a", "one"),
+            ("b", "two"),
+            ("c", "three"),
+            ("Esc", "closes"),
+        ];
+        assert_eq!(fitting(&keys, 1000.0), 3);
+        let all: f32 = keys.iter().map(key_width).sum();
+        assert_eq!(fitting(&keys, all), 3);
+        assert!((1..3).contains(&fitting(&keys, all - 1.0)));
+        assert_eq!(fitting(&keys, 0.0), 0);
     }
 }

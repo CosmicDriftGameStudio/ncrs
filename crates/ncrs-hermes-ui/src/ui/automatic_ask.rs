@@ -6,7 +6,7 @@ use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::UNCHANGED_OKS_FOR_AUTOMATIC;
 use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::confirm::{confirm_dialog, ConfirmFocus};
 use ncrs_ui_kit::kit::Tone;
 
 use crate::automatic_ask::AutomaticAsk;
@@ -35,7 +35,7 @@ pub fn dialog<'a>(
         lang.text(Msg::RulesAutomaticAskQuestion),
         &[("{rule}", &name), ("{times}", &times)],
     );
-    question::dialog(
+    confirm_dialog(
         question::confirm(
             lang.text(Msg::RulesAutomaticAskTitle).to_owned(),
             text,

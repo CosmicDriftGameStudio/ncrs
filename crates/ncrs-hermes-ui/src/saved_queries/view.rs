@@ -7,7 +7,7 @@ use iced::{alignment, Element, Length};
 use ncrs_filing::query_work::{copies_of, QueryHit};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{KindCatalog, QuerySpec};
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::confirm::{confirm_dialog, ConfirmFocus};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, MenuItem, RowAction, RowTwo, GAP_S, TEXT_BODY};
@@ -166,7 +166,7 @@ pub fn dialog<'a>(
                 ),
                 (focus, cx.window_size, ui.lang),
             );
-            return Some(question::dialog(asked, ui.palette));
+            return Some(confirm_dialog(asked, ui.palette));
         }
         Dialog::Export(folder) => {
             let export = page.can_export().then_some(Message::Export);

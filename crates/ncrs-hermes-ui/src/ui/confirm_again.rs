@@ -3,7 +3,7 @@
 use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::confirm::{Confirm, ConfirmFocus};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmFocus};
 use ncrs_ui_kit::format::grouped;
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::Tone;
@@ -38,7 +38,7 @@ pub fn dialog<'a>(
         ),
     };
     let title = fill_template(lang.text(title_text), &[("{count}", &shown_count)]);
-    question::dialog(
+    confirm_dialog(
         Confirm {
             size: DialogSize::Medium,
             ..question::confirm(

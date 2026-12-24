@@ -65,7 +65,7 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
     let enter = if is_head {
         None
     } else if answer_count > 0 {
-        state.marked_link().map(|_| Msg::PageKeyRun)
+        state.marked_link().map(|_| Msg::FilingViewKeyTakeAnswer)
     } else if facts.mail {
         is_row.then_some(Msg::FilingStatusShowMail)
     } else {

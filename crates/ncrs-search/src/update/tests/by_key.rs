@@ -535,6 +535,21 @@ fn the_bar_names_only_the_keys_that_work_where_the_keyboard_is() {
 }
 
 #[test]
+fn the_bar_offers_no_list_while_nothing_was_found() {
+    let lang = Language::English;
+    let tab = (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea);
+    let escape = (lang.text(Msg::SpaceKeyNameEscape), Msg::SpaceKeyBack);
+    let mut rig = with_files(&[]);
+    assert!(shown(&rig).is_empty_result());
+    assert_eq!(rig.state.key_mode(), KeyMode::Field);
+    assert_eq!(named(&rig), keys(&[tab, escape]));
+
+    shown_mut(&mut rig).error = Some(crate::engine::SearchError::Regex("error: bad".into()));
+    let to_buttons = ("\u{21b5}", Msg::SearchKeyToButtons);
+    assert_eq!(named(&rig), keys(&[to_buttons, tab, escape]));
+}
+
+#[test]
 fn the_menu_of_a_file_stays_with_it_when_a_hit_comes_in_above() {
     let mut rig = with_files(&["m.txt"]);
     rig.press("enter menu");

@@ -8,6 +8,7 @@ use super::support::acceptance_c_after::*;
 use crate::app::*;
 use ncrs_mail_view::{Job, Message as MailMessage, TargetPickMessage};
 use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 #[tokio::test]
 async fn after_action_a_deleted_mail_leaves_the_list_with_the_way_back() {
@@ -21,6 +22,15 @@ async fn after_action_a_deleted_mail_leaves_the_list_with_the_way_back() {
     let gone = app.mail.as_ref().unwrap().current().unwrap().reference();
     feed(&mut app, Job::Delete(gone));
     matches_board_snapshot(&app, "acceptance_c_after_action_deleted");
+}
+
+#[tokio::test]
+async fn the_filter_of_the_mail_list_counts_what_fits() {
+    let mut app = inboxes_app(Vec::new());
+    drop(app.update_mail(MailMessage::key(PageKey::Find)));
+    let typed = PageMessage::Typed("rechnung".to_owned());
+    drop(app.update_mail(MailMessage::Page(typed)));
+    matches_board_snapshot(&app, "acceptance_mail_filter");
 }
 
 #[tokio::test]

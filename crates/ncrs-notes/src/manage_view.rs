@@ -124,10 +124,7 @@ fn delete<'a>(state: &State, ask: &DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, M
             body,
             note,
             list: None,
-            cancel: ConfirmButton::new(
-                ctx.lang.text(Msg::DialogCancel),
-                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
-            ),
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
             confirm: ConfirmButton::new(
                 ctx.lang.text(if windows {
                     Msg::DeleteConfirmTrashWindows

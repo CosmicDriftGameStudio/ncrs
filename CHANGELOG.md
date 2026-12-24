@@ -38,7 +38,9 @@ All notable changes to this project are documented here. The format follows
   says why it is empty.
 - Every question starts on "Cancel" when undo cannot bring something back, and `Tab`,
   `←` and `→` change the button.
-- Mail: the list has a filter (`/`). `Space` marks without stepping on.
+- Every question shows `↵` on the button that `Enter` presses.
+- Mail: the list has a filter (`/`) that says how many of the loaded mails fit. `Space`
+  marks without stepping on.
 - Filing: `⌘Enter` files the plan, `⇧⌘Enter` copies instead of moving or the other way
   round. `Enter` only acts on the row under the cursor.
 - Sources and targets, activity: undoing a whole run asks first.

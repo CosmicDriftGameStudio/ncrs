@@ -258,10 +258,7 @@ pub fn dialog<'a>(
             body,
             note,
             list: Some(list.into()),
-            cancel: ConfirmButton::new(
-                ctx.lang.text(Msg::DialogCancel),
-                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
-            ),
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
             confirm: ConfirmButton {
                 label: ask.confirm_label(ctx.lang),
                 key: Some(ctx.keys.label(delete_key)).filter(|label| !label.is_empty()),

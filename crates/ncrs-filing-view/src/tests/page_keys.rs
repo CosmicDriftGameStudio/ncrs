@@ -490,7 +490,7 @@ fn the_key_line_names_only_what_works_at_that_moment() {
     assert_eq!(does(&rig, escape), Some(Msg::FilingViewKeyToPanels));
     assert!(does(&rig, menu_key_label()).is_some());
     rig.press("right");
-    assert_eq!(does(&rig, ENTER_KEY), Some(Msg::PageKeyRun));
+    assert_eq!(does(&rig, ENTER_KEY), Some(Msg::FilingViewKeyTakeAnswer));
     assert_eq!(does(&rig, escape), Some(Msg::SpaceKeyBack));
 
     let running = Some(Arc::new(RunProgress::new(4)));

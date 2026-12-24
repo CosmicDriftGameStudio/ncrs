@@ -6,11 +6,11 @@ use iced::Element;
 use ncrs_git::PullStrategy;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{banner, BannerTone};
-use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{
     button, dim, error_line, labelled_checkbox, paragraph, radio_choice, scrim, text_field, Check,
-    Tone, ENTER_KEY,
+    Tone,
 };
 use ncrs_ui_kit::page::question::Question as Buttons;
 use ncrs_ui_kit::popup_menu::{popup_layer, RightPress};
@@ -109,14 +109,8 @@ pub(in crate::view) fn asking<'a>(
             body: asked.body,
             note: None,
             list: asked.list,
-            cancel: ConfirmButton::new(
-                lang.text(Msg::GitViewDialogCancel),
-                Some(lang.text(Msg::SpaceKeyNameEscape)),
-            ),
-            confirm: ConfirmButton::new(
-                asked.confirm,
-                (focus == ConfirmFocus::Confirm).then_some(ENTER_KEY),
-            ),
+            cancel: ConfirmButton::new(lang.text(Msg::GitViewDialogCancel), None),
+            confirm: ConfirmButton::new(asked.confirm, None),
             tone: asked.tone,
             focus,
             on_cancel: Message::CloseDialog,

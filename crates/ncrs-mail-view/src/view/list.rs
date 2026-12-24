@@ -1,7 +1,7 @@
 //! The mail list: its title and counts, the box over it when an account is in trouble or still
 //! loading, and one kit row per mail.
 
-use iced::widget::{column, container, Column};
+use iced::widget::{column, container, row, Column};
 use iced::{Element, Length, Padding};
 use ncrs_core::Selection;
 use ncrs_i18n::Msg;
@@ -333,12 +333,26 @@ pub(in crate::view) fn filter_shown(state: &State) -> bool {
 
 fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     filter_shown(state).then(|| {
-        container(filter_field(
+        let field = filter_field(
             ctx.lang.text(Msg::MailViewFilterPlaceholder),
             state.page().filter(),
             Message::Page,
             ctx.palette,
-        ))
+        );
+        // The figures in the head stay those of the mailbox; this one is the filter's.
+        let count = fill(
+            ctx.lang,
+            Msg::MailViewFilterCount,
+            &[
+                ("{shown}", &state.shown_rows.len().to_string()),
+                ("{total}", &state.items().len().to_string()),
+            ],
+        );
+        container(
+            row![field, kit::dim_line(count, ctx.palette)]
+                .spacing(spacing::M)
+                .align_y(iced::alignment::Vertical::Center),
+        )
         .padding([spacing::XS, spacing::PANE_INSET])
         .into()
     })

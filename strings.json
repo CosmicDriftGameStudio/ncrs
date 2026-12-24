@@ -20030,9 +20030,9 @@
     },
     {
       "key": "space.delete_only_this",
-      "context": "Button and command in the Platz tab: deletes only the selected folder for good, not all safe ones. Verb phrase.",
-      "en": "Delete only this one",
-      "de": "Nur diesen löschen"
+      "context": "Button and command in the Platz tab: deletes only the selected folder for good, not all safe ones. Verb phrase; the dots say that a question follows.",
+      "en": "Delete only this one…",
+      "de": "Nur diesen löschen…"
     },
     {
       "key": "space.filter_placeholder",
@@ -21970,7 +21970,7 @@
       "key": "space.key_focused_button",
       "context": "Status bar hint of the delete question: the key after the Enter cap, it presses the button that has the focus.",
       "en": "focused button",
-      "de": "fokussierter Knopf"
+      "de": "gewählter Knopf"
     },
     {
       "key": "space.key_delete",
@@ -24269,6 +24269,12 @@
       "context": "Hint in the key bar while the search has the keys: Enter shows the file or mail under the cursor in the other panel. Only the phrase, the key cap is drawn separately.",
       "en": "show in the other panel",
       "de": "im anderen Panel zeigen"
+    },
+    {
+      "key": "search.key_to_buttons",
+      "context": "Hint in the key bar while the text field of the search has the keys and nothing was found: Enter goes to the buttons of the box. Only the phrase, the key cap is drawn separately.",
+      "en": "to the buttons",
+      "de": "zu den Knöpfen"
     },
     {
       "key": "mail.view.file_mail",
@@ -27559,6 +27565,12 @@
       "de": "Filter: Absender oder Betreff"
     },
     {
+      "key": "mail.view.filter_count",
+      "context": "Right of the filter field over the mail list: how many of the mails loaded so far match. {shown} and {total} are numbers. The filter does not search on the server, so say that these are the loaded mails.",
+      "en": "{shown} of {total} loaded mails",
+      "de": "{shown} von {total} geladenen Mails"
+    },
+    {
       "key": "permissions.dash_and_click_note",
       "context": "Dim line under the grid of the permissions dialog for several files when some box is a dash: what the dash means and what clicking it does. {count} is the number of files.",
       "en": "Dash: differs across the {count} files. Clicking cycles: all on → all off → as before.",
@@ -28001,6 +28013,12 @@
       "context": "Key line at the bottom of the filing tab, after the arrow keys or Enter: walks through the answers offered in the row under the cursor. Lower case, short.",
       "en": "choose an answer",
       "de": "Antwort wählen"
+    },
+    {
+      "key": "filing_view.key_take_answer",
+      "context": "Key line at the bottom of the filing tab, after the Enter cap: does what the marked answer in the row under the cursor says, for this file only. Lower case, short.",
+      "en": "take the answer",
+      "de": "Antwort nehmen"
     },
     {
       "key": "filing_view.key_file_all",

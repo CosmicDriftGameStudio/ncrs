@@ -15,7 +15,7 @@ use ncrs_intake::{
     block_label, closest_block, pattern_sentence, render_pattern_in, unknown_placeholder,
     FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS,
 };
-use ncrs_ui_kit::confirm::{Confirm, ConfirmFocus};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmFocus};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, GAP_S, GAP_XS};
@@ -125,7 +125,7 @@ fn delete_dialog<'a>(
             ask,
         )
     };
-    question::dialog(asked, palette)
+    confirm_dialog(asked, palette)
 }
 
 fn form_dialog<'a>(

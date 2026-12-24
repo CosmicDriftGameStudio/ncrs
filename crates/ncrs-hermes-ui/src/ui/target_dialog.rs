@@ -7,7 +7,7 @@ use iced::{alignment, Element, Size};
 use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::confirm::{confirm_dialog, ConfirmFocus};
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, GAP_S};
 use ncrs_ui_kit::kit::{self, Tone};
@@ -168,7 +168,7 @@ pub fn question<'a>(
             Tone::Primary,
         ),
     };
-    question::dialog(
+    confirm_dialog(
         question::confirm(
             lang.text(title).to_owned(),
             body,

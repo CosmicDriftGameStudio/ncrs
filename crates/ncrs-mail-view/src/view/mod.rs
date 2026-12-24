@@ -319,14 +319,13 @@ pub fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message
         (None, None) => PageStatusLine::Keys(&labelled),
     };
     let right = right_text(state, ctx);
-    let reading_key = ctx.keys.label(Shortcut::OpenBig);
     page_status_bar(
         PageStatusBar {
-            mode: if state.is_reading() {
-                &reading_key
+            mode: ctx.lang.text(if state.is_reading() {
+                Msg::MailViewMode
             } else {
-                ctx.lang.text(Msg::StatusModeLeft)
-            },
+                Msg::StatusModeLeft
+            }),
             line,
             right: right.as_deref(),
         },
@@ -426,10 +425,7 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
             },
             note: None,
             list: None,
-            cancel: ConfirmButton::new(
-                ctx.lang.text(Msg::DialogCancel),
-                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
-            ),
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
             confirm: ConfirmButton::new(
                 ctx.lang.text(if cfg!(target_os = "windows") {
                     Msg::DeleteConfirmTrashWindows
@@ -693,10 +689,7 @@ fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Elem
             ),
             note: None,
             list: None,
-            cancel: ConfirmButton::new(
-                ctx.lang.text(Msg::DialogCancel),
-                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
-            ),
+            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
             confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewSaveConfirm), None),
             tone: Tone::Primary,
             focus: ask.question.focus(),

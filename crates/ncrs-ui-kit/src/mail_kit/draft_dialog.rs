@@ -42,14 +42,21 @@ pub fn draft_dialog<'a, M: Clone + 'a>(
     let mut buttons: Vec<Element<'a, M>> = Vec::new();
     if let Some(keep) = dialog.keep {
         buttons.push(focus_ring(
-            dialog_button(keep, dialog.on_keep, Tone::Primary, palette),
+            dialog_button(
+                keep.with_enter_on(dialog.focus == DraftFocus::Keep),
+                dialog.on_keep,
+                Tone::Primary,
+                palette,
+            ),
             dialog.focus == DraftFocus::Keep,
             palette,
         ));
     }
     buttons.push(focus_ring(
         dialog_button(
-            dialog.discard,
+            dialog
+                .discard
+                .with_enter_on(dialog.focus == DraftFocus::Discard),
             dialog.on_discard,
             Tone::DangerOutline,
             palette,
@@ -59,7 +66,9 @@ pub fn draft_dialog<'a, M: Clone + 'a>(
     ));
     buttons.push(focus_ring(
         dialog_button(
-            dialog.cancel,
+            dialog
+                .cancel
+                .with_enter_on(dialog.focus == DraftFocus::Cancel),
             dialog.on_cancel.clone(),
             Tone::Secondary,
             palette,

@@ -8,7 +8,7 @@ use ncrs_core::CompareMark;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::compare_bar::{compare_bar, Tally};
 use ncrs_ui_kit::compare_cell::{mark_color, mark_message};
-use ncrs_ui_kit::confirm::{dialog_button, focus_ring, ConfirmButton, ConfirmFocus};
+use ncrs_ui_kit::confirm::{confirm_buttons, ConfirmButton};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{content_chars, DialogSize, Frame, KeyHints, PageHint, SPACE_BAR};
 use ncrs_ui_kit::kit::{
@@ -91,25 +91,18 @@ fn asked<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let on_confirm = question.focus() == ConfirmFocus::Confirm;
-    let cancel = ConfirmButton::new(
-        lang.text(Msg::DialogCancel),
-        Some(lang.text(Msg::SpaceKeyNameEscape)),
+    let buttons = confirm_buttons(
+        (
+            ConfirmButton::new(lang.text(Msg::DialogCancel), None),
+            Message::Cancel,
+        ),
+        (ConfirmButton::new(confirm, None), Message::Confirm, tone),
+        question.focus(),
+        lang,
+        palette,
     );
-    let confirm_button = ConfirmButton::new(confirm, on_confirm.then_some(kit::ENTER_KEY));
     frame
-        .buttons(vec![
-            focus_ring(
-                dialog_button(cancel, Message::Cancel, Tone::Secondary, palette),
-                !on_confirm,
-                palette,
-            ),
-            focus_ring(
-                dialog_button(confirm_button, Message::Confirm, tone, palette),
-                on_confirm,
-                palette,
-            ),
-        ])
+        .buttons(buttons.into())
         .on_close(Message::Cancel)
         .hints(KeyHints { tab: true })
         .tab_between_buttons()

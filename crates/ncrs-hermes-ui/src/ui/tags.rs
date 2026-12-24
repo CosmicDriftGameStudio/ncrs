@@ -10,7 +10,7 @@ use ncrs_config::palette::Palette;
 use ncrs_filing::tags_work::spec_without_tag;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{KindCatalog, RuleId, RuleSpec};
-use ncrs_ui_kit::confirm::{Confirm, ConfirmFocus};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmFocus};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::hermes_kit as page_kit;
@@ -368,7 +368,7 @@ pub fn dialog<'a>(
     };
     Some(match state.step()? {
         TagStep::Rename { tag, text } => rename_dialog(state, (tag, text), window, lang, palette),
-        TagStep::ConfirmDelete(tag) => question::dialog(
+        TagStep::ConfirmDelete(tag) => confirm_dialog(
             asked(
                 Msg::TagsDeleteConfirm,
                 counted(Msg::TagsDeleteQuestion, tag),
@@ -376,7 +376,7 @@ pub fn dialog<'a>(
             ),
             palette,
         ),
-        TagStep::ConfirmRelease(tag) => question::dialog(
+        TagStep::ConfirmRelease(tag) => confirm_dialog(
             Confirm {
                 list: Some(rules_before_and_after(state, tag, lang, palette)),
                 size: DialogSize::Wide,

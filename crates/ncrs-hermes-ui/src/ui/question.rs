@@ -5,12 +5,11 @@ use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::activity_rows::{stacked_question, InlineQuestion, QuestionTone};
-use ncrs_ui_kit::confirm::{confirm_dialog, focus_ring, Confirm, ConfirmButton, ConfirmFocus};
+use ncrs_ui_kit::confirm::{focus_ring, Confirm, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::{self, Tone};
 
 use crate::message::Message;
-use crate::page_list::ENTER_KEY;
 
 /// A small question of a title and a text; `no` and `yes` are the two buttons.
 pub fn confirm<'a>(
@@ -36,15 +35,6 @@ pub fn confirm<'a>(
         size: DialogSize::Small,
         hint: None,
     }
-}
-
-pub fn dialog<'a>(mut asked: Confirm<'a, Message>, palette: &Palette) -> Element<'a, Message> {
-    let focused = match asked.focus {
-        ConfirmFocus::Cancel => &mut asked.cancel,
-        ConfirmFocus::Confirm => &mut asked.confirm,
-    };
-    focused.key = Some(ENTER_KEY.to_owned());
-    confirm_dialog(asked, palette)
 }
 
 /// An answer of a question that is no dialog of its own form.
