@@ -10,12 +10,15 @@ use iced::Size;
 use iced_test::Simulator;
 use ncrs_core::{CompareMark, CompareMarks, FileEntry};
 use ncrs_i18n::Language;
+use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::question::Question;
+use ncrs_ui_kit::page::test_support;
 use ncrs_ui_kit::palette::{Palette, ThemePreset};
 use ncrs_ui_kit::APP_FONT;
 
 use crate::core::{Compared, Direction};
 use crate::message::Message;
-use crate::state::{Compare, Folders, Run, SyncDialog};
+use crate::state::{Compare, Folders, Run, StartDialog, SyncDialog};
 use crate::view;
 
 const WINDOW: Size = Size::new(1200.0, 800.0);
@@ -135,7 +138,7 @@ fn compared() -> Compared {
     }
 }
 
-fn with_run(sync: Option<SyncDialog>) -> Compare {
+fn with_run(result: Compared, sync: Option<SyncDialog>) -> Compare {
     Compare {
         run: Some(Run {
             folders: Folders {
@@ -144,7 +147,7 @@ fn with_run(sync: Option<SyncDialog>) -> Compare {
             },
             generation: 1,
             stop: Arc::new(AtomicBool::new(false)),
-            result: Some(compared()),
+            result: Some(result),
             only_differences: false,
         }),
         sync,
@@ -167,6 +170,21 @@ fn simulator<'a>(content: iced::Element<'a, Message>, size: Size) -> Simulator<'
     )
 }
 
+#[test]
+fn the_bar_counts_what_there_is_and_what_is_the_same() {
+    let only_here = |name: &str| (OsString::from(name), CompareMark::OnlyHere);
+    let three_left = Compared {
+        left: ["a", "b", "c"].map(only_here).into_iter().collect(),
+        ..Compared::default()
+    };
+    let compare = with_run(three_left, None);
+    let bar = view::bar(&compare, Language::English, &palette()).unwrap();
+    let mut simulator = simulator(bar, Size::new(test_support::WINDOW.width, 32.0));
+    assert!(simulator.find("3 only left").is_ok());
+    assert!(simulator.find("0 same").is_ok());
+    assert!(simulator.find("0 only right").is_err());
+}
+
 /// Named for CI, which compares pixels only on macOS.
 mod ui_tests {
     use super::*;
@@ -184,9 +202,12 @@ mod ui_tests {
     #[test]
     fn the_start_dialog_matches_its_image() {
         let compare = Compare {
-            start: Some(Folders {
-                left: PathBuf::from(LEFT),
-                right: PathBuf::from(RIGHT),
+            start: Some(StartDialog {
+                folders: Folders {
+                    left: PathBuf::from(LEFT),
+                    right: PathBuf::from(RIGHT),
+                },
+                question: Question::new(Tone::Primary),
             }),
             ..Compare::default()
         };
@@ -196,12 +217,16 @@ mod ui_tests {
 
     #[test]
     fn the_sync_dialog_with_the_delete_list_matches_its_image() {
-        let compare = with_run(Some(SyncDialog {
-            direction: Direction::ToRight,
-            delete: true,
-            copy_window: ncrs_ui_kit::list_window::ListWindow::default(),
-            delete_window: ncrs_ui_kit::list_window::ListWindow::default(),
-        }));
+        let compare = with_run(
+            compared(),
+            Some(SyncDialog {
+                direction: Direction::ToRight,
+                delete: true,
+                copy_window: ncrs_ui_kit::list_window::ListWindow::default(),
+                delete_window: ncrs_ui_kit::list_window::ListWindow::default(),
+                question: Question::new(Tone::Danger),
+            }),
+        );
         let (_, plan) = compare.plan().unwrap();
         assert_eq!(plan.copies.len(), 12);
         assert_eq!(plan.deletions.len(), 4);
@@ -211,11 +236,11 @@ mod ui_tests {
 
     #[test]
     fn the_compare_bar_matches_its_image() {
-        let compare = with_run(None);
+        let compare = with_run(compared(), None);
         let bar = view::bar(&compare, Language::English, &palette()).unwrap();
         matches_image(
             bar,
-            Size::new(1200.0, 32.0),
+            Size::new(test_support::WINDOW.width, 32.0),
             "tests/snapshots/compare-bar.png",
         );
     }

@@ -1,5 +1,7 @@
 //! What happens in the viewer tab.
 
+use ncrs_ui_kit::page::keys::Step;
+
 use crate::load::Loaded;
 
 /// How a file is shown.
@@ -10,14 +12,6 @@ pub enum Mode {
     Rendered,
     /// The text as on disk.
     Source,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Scroll {
-    Lines(i8),
-    Pages(i8),
-    Top,
-    End,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -33,5 +27,5 @@ pub enum Message {
     Close,
     /// The disk warning in the status bar was pressed.
     AskWhyDiskFull,
-    Scroll(Scroll),
+    Scroll(Step),
 }

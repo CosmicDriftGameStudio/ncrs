@@ -2,27 +2,33 @@
 //! [`Compare`]; what the buttons do is decided by `update`.
 
 use iced::widget::{column, container, row};
-use iced::{Element, Padding, Size};
+use iced::{alignment, Element, Padding, Size};
 use ncrs_core::CompareMark;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::compare_bar::{compare_bar, Tally};
 use ncrs_ui_kit::compare_cell::{mark_color, mark_message};
+use ncrs_ui_kit::confirm::{dialog_button, focus_ring, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{content_chars, DialogSize, EnterKey, Frame};
-use ncrs_ui_kit::kit::{self, dim, error_line, paragraph, Check, Columns, ListView, Tone};
+use ncrs_ui_kit::frame::{content_chars, DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::kit::{
+    self, check_line, dim, error_line, paragraph, Check, Columns, ListView, Tone,
+};
+use ncrs_ui_kit::list_window::ListWindow;
+use ncrs_ui_kit::page::question::Question;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
 
-use crate::core::{can_delete_in, Direction, SyncRow};
+use crate::core::{can_delete_in, sync_plan, Direction, SyncRow};
+use crate::keys::bar_key_label;
 use crate::message::Message;
-use crate::state::{Compare, Folders, SyncDialog};
-use crate::update::{COPY_ROWS, DELETE_ROWS};
+use crate::state::{Choice, Compare, Line, StartDialog, SyncDialog};
+use crate::update::{sync_tone, COPY_ROWS, DELETE_ROWS};
 
 /// The width of the Left and Right labels of the start dialog.
 const LABEL_WIDTH: f32 = 56.0;
 
 /// Where the note of the Content choice starts: under the label, not the box.
-const NOTE_INDENT: f32 = 22.0;
+const NOTE_INDENT: f32 = 22.0 + spacing::CELL_PADDING_X;
 
 /// The dialog on top, if there is one: the sync dialog before the start dialog.
 pub fn dialog<'a>(
@@ -34,24 +40,17 @@ pub fn dialog<'a>(
     if let Some(sync) = compare.sync.as_ref() {
         return sync_dialog(compare, sync, window, lang, palette);
     }
-    let folders = compare.start.as_ref()?;
-    Some(start_dialog(compare, folders, window, lang, palette))
+    let start = compare.start.as_ref()?;
+    Some(start_dialog(compare, start, window, lang, palette))
 }
 
-fn tick<'a>(
-    label: &str,
-    state: Check,
-    on_toggle: Option<Message>,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let text: Element<'a, Message> = if on_toggle.is_some() {
+fn tick<'a>(label: &str, on: bool, on_toggle: Message, palette: &Palette) -> Element<'a, Message> {
+    row![
+        kit::checkbox(check(on), Some(on_toggle), palette),
         paragraph(label.to_owned(), palette)
-    } else {
-        dim(label.to_owned(), palette)
-    };
-    row![kit::checkbox(state, on_toggle, palette), text]
-        .spacing(spacing::XS)
-        .into()
+    ]
+    .spacing(spacing::XS)
+    .into()
 }
 
 fn check(on: bool) -> Check {
@@ -62,14 +61,71 @@ fn check(on: bool) -> Check {
     }
 }
 
+const CHOOSE_KEYS: &[PageHint] = &[
+    PageHint {
+        key: "\u{2191} \u{2193}",
+        verb: Msg::SpaceKeyChoose,
+    },
+    TICK_KEY,
+];
+
+const SCROLL_KEY: PageHint = PageHint {
+    key: "\u{2191} \u{2193}",
+    verb: Msg::SpaceKeyScroll,
+};
+
+const TICK_KEY: PageHint = PageHint {
+    key: "\u{2423}",
+    verb: Msg::SpaceKeyCheck,
+};
+
+/// The two buttons of a dialog, with the yellow frame on the one Enter presses, and its keys under
+/// them.
+fn asked<'a>(
+    frame: Frame<'a, Message>,
+    question: Question,
+    confirm: &str,
+    tone: Tone,
+    keys: &'static [PageHint],
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let on_confirm = question.focus() == ConfirmFocus::Confirm;
+    let cancel = ConfirmButton::new(
+        lang.text(Msg::DialogCancel),
+        Some(lang.text(Msg::SpaceKeyNameEscape)),
+    );
+    let confirm = ConfirmButton::new(confirm, on_confirm.then_some(kit::ENTER_KEY));
+    frame
+        .buttons(vec![
+            focus_ring(
+                dialog_button(cancel, Message::Cancel, Tone::Secondary, palette),
+                !on_confirm,
+                palette,
+            ),
+            focus_ring(
+                dialog_button(confirm, Message::Confirm, tone, palette),
+                on_confirm,
+                palette,
+            ),
+        ])
+        .on_close(Message::Cancel)
+        .hints(KeyHints { tab: true })
+        .tab_between_buttons()
+        .under_keys(keys)
+        .into_element()
+}
+
 fn start_dialog<'a>(
     compare: &Compare,
-    folders: &Folders,
+    start: &StartDialog,
     window: Size,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let choices = compare.choices;
+    let stops = compare.stops();
+    let cursor = compare.list.cursor(&stops).map(|stop| stop.key);
     let path_row = |label: Msg, path: &std::path::Path| -> Element<'a, Message> {
         row![
             container(dim(lang.text(label).to_owned(), palette)).width(LABEL_WIDTH),
@@ -77,125 +133,87 @@ fn start_dialog<'a>(
         ]
         .into()
     };
+    let choice_line = |label: Msg, choice: Choice, on: bool| {
+        let line = Line::Choice(choice);
+        check_line(
+            lang.text(label),
+            check(on),
+            Some(Message::Pressed(line)),
+            cursor == Some(line),
+            palette,
+        )
+    };
     let content_note = container(dim(lang.text(Msg::CompareContentNote).to_owned(), palette))
         .padding(Padding::ZERO.left(NOTE_INDENT));
     let body = column![
         column![
-            path_row(Msg::CompareLeft, &folders.left),
-            path_row(Msg::CompareRight, &folders.right),
+            path_row(Msg::CompareLeft, &start.folders.left),
+            path_row(Msg::CompareRight, &start.folders.right),
         ]
         .spacing(spacing::XS),
         column![
             dim(lang.text(Msg::CompareCriteria).to_owned(), palette),
-            tick(lang.text(Msg::ColumnName), Check::On, None, palette),
-            tick(
-                lang.text(Msg::ColumnSize),
-                check(choices.size),
-                Some(Message::ToggleSize),
-                palette,
-            ),
-            tick(
-                lang.text(Msg::CompareCriterionDate),
-                check(choices.date),
-                Some(Message::ToggleDate),
-                palette,
-            ),
+            check_line(lang.text(Msg::ColumnName), Check::On, None, false, palette),
+            choice_line(Msg::ColumnSize, Choice::Size, choices.size),
+            choice_line(Msg::CompareCriterionDate, Choice::Date, choices.date),
             column![
-                tick(
-                    lang.text(Msg::CompareCriterionContent),
-                    check(choices.content),
-                    Some(Message::ToggleContent),
-                    palette,
+                choice_line(
+                    Msg::CompareCriterionContent,
+                    Choice::Content,
+                    choices.content
                 ),
                 content_note,
             ]
             .spacing(spacing::XS),
         ]
         .spacing(spacing::LINE_GAP),
-        tick(
-            lang.text(Msg::CompareSubfolders),
-            check(choices.subfolders),
-            Some(Message::ToggleSubfolders),
-            palette,
+        choice_line(
+            Msg::CompareSubfolders,
+            Choice::Subfolders,
+            choices.subfolders
         ),
     ]
     .spacing(spacing::M);
-    Frame::new(
+    let frame = Frame::new(
         lang.text(Msg::ActionCompareFolders),
         body,
         DialogSize::Medium,
         window,
         lang,
         palette,
+    );
+    asked(
+        frame,
+        start.question,
+        lang.text(Msg::CompareStart),
+        Tone::Primary,
+        CHOOSE_KEYS,
+        lang,
+        palette,
     )
-    .ask(
-        Msg::DialogCancel,
-        Message::Cancel,
-        (
-            lang.text(Msg::CompareStart),
-            Some(Message::Confirm),
-            Tone::Primary,
-        ),
-        EnterKey::Cap,
-    )
-    .into_element()
 }
 
 /// The portions of the name, size and mark columns of a sync list.
 const PORTIONS: [u16; 3] = [6, 1, 2];
 
-fn list_rows<'a>(
-    deletions: bool,
-    rows: &[SyncRow],
-    columns: &Columns<'_>,
-    offset: usize,
+/// One of the two lists of the sync dialog.
+struct SyncList<'r> {
+    rows: &'r [SyncRow],
+    window: ListWindow,
     visible: usize,
-    lang: Language,
-    palette: &Palette,
-) -> Vec<Element<'a, Message>> {
-    rows.iter()
-        .skip(offset)
-        .take(visible)
-        .map(|shown| {
-            let name = if shown.is_dir {
-                format!("/{}", shown.name.to_string_lossy())
-            } else {
-                shown.name.to_string_lossy().into_owned()
-            };
-            let size = if shown.is_dir {
-                String::new()
-            } else {
-                format::size_shown(shown.size, lang)
-            };
-            let name_color = if shown.is_dir {
-                palette.directory
-            } else {
-                palette.text
-            };
-            let mark = if deletions {
-                ""
-            } else {
-                lang.text(mark_message(shown.mark))
-            };
-            columns.row_colored(&[
-                (name.as_str(), name_color),
-                (size.as_str(), palette.dim_text),
-                (mark, mark_color(palette, shown.mark)),
-            ])
-        })
-        .collect()
+    deletions: bool,
+    /// The row under the cursor, if the cursor is in this list.
+    cursor: Option<usize>,
 }
 
 fn sync_list<'a>(
-    rows: &[SyncRow],
-    window: ncrs_ui_kit::list_window::ListWindow,
-    visible: usize,
-    deletions: bool,
+    list: &SyncList<'_>,
     columns: &Columns<'_>,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let offset = window.offset(rows.len(), visible);
+    let deletions = list.deletions;
+    let offset = list.window.offset(list.rows.len(), list.visible);
     let header = columns.header(
         &[
             lang.text(Msg::ColumnName),
@@ -208,12 +226,37 @@ fn sync_list<'a>(
         ],
         palette,
     );
+    let shown_rows = list.rows.iter().enumerate().skip(offset).take(list.visible);
+    let rows = shown_rows.map(|(at, shown)| {
+        let name = shown.name.to_string_lossy();
+        let (name, size, name_color) = if shown.is_dir {
+            (format!("/{name}"), String::new(), palette.directory)
+        } else {
+            let size = format::size_shown(shown.size, lang);
+            (name.into_owned(), size, palette.text)
+        };
+        let (mark, line) = if deletions {
+            ("", Line::Deletion(at))
+        } else {
+            (lang.text(mark_message(shown.mark)), Line::Copy(at))
+        };
+        columns.list_row(
+            &[
+                (name.as_str(), name_color),
+                (size.as_str(), palette.dim_text),
+                (mark, mark_color(palette, shown.mark)),
+            ],
+            Message::Pressed(line),
+            list.cursor == Some(at),
+            palette,
+        )
+    });
     kit::scroll_list(
         header,
-        list_rows(deletions, rows, columns, offset, visible, lang, palette),
+        rows.collect(),
         ListView {
-            len: rows.len(),
-            visible,
+            len: list.rows.len(),
+            visible: list.visible,
             offset,
         },
         move |delta| Message::SyncScrolled { deletions, delta },
@@ -246,28 +289,29 @@ fn sync_dialog<'a>(
             ("{source}", &source_text),
         ],
     );
+    let cursor = compare.list.index(&compare.stops());
+    let copies_shown = SyncList {
+        rows: &plan.copies,
+        window: sync.copy_window,
+        visible: COPY_ROWS,
+        deletions: false,
+        cursor: (cursor < plan.copies.len()).then_some(cursor),
+    };
     let mut body = column![
         dim(intro, palette),
-        sync_list(
-            &plan.copies,
-            sync.copy_window,
-            COPY_ROWS,
-            false,
-            &columns,
-            lang,
-            palette,
-        ),
+        sync_list(&copies_shown, &columns, lang, palette),
     ]
     .spacing(spacing::M);
-    if can_delete_in(target) {
+    let can_delete = can_delete_in(target);
+    if can_delete {
         let label = match direction {
             Direction::ToRight => Msg::CompareSyncDeleteRight,
             Direction::ToLeft => Msg::CompareSyncDeleteLeft,
         };
         body = body.push(tick(
             lang.text(label),
-            check(sync.delete),
-            Some(Message::ToggleDelete),
+            sync.delete,
+            Message::ToggleDelete,
             palette,
         ));
     } else {
@@ -284,11 +328,15 @@ fn sync_dialog<'a>(
                 ("{path}", &target_text),
             ],
         );
+        let deletions_shown = SyncList {
+            rows: &plan.deletions,
+            window: sync.delete_window,
+            visible: DELETE_ROWS,
+            deletions: true,
+            cursor: cursor.checked_sub(plan.copies.len()),
+        };
         body = body.push(error_line(heading, palette)).push(sync_list(
-            &plan.deletions,
-            sync.delete_window,
-            DELETE_ROWS,
-            true,
+            &deletions_shown,
             &columns,
             lang,
             palette,
@@ -298,24 +346,17 @@ fn sync_dialog<'a>(
         plan.copies.len().to_string(),
         plan.deletions.len().to_string(),
     );
-    let (label, tone) = if plan.deletions.is_empty() {
-        (
-            fill_template(
-                lang.text(Msg::CompareSyncCopyOnly),
-                &[("{copies}", &copies)],
-            ),
-            Tone::Primary,
+    let label = if plan.deletions.is_empty() {
+        fill_template(
+            lang.text(Msg::CompareSyncCopyOnly),
+            &[("{copies}", &copies)],
         )
     } else {
-        (
-            fill_template(
-                lang.text(Msg::CompareSyncCopyAndDelete),
-                &[("{copies}", &copies), ("{deletions}", &deletions)],
-            ),
-            Tone::Danger,
+        fill_template(
+            lang.text(Msg::CompareSyncCopyAndDelete),
+            &[("{copies}", &copies), ("{deletions}", &deletions)],
         )
     };
-    let nothing_to_do = plan.copies.is_empty() && plan.deletions.is_empty();
     let title = fill_template(
         lang.text(Msg::CompareSyncTitle),
         &[(
@@ -326,16 +367,20 @@ fn sync_dialog<'a>(
             ),
         )],
     );
-    Some(
-        Frame::new(title, body, DialogSize::Large, window, lang, palette)
-            .ask(
-                Msg::DialogCancel,
-                Message::Cancel,
-                (&label, (!nothing_to_do).then_some(Message::Confirm), tone),
-                EnterKey::Cap,
-            )
-            .into_element(),
-    )
+    let keys: &[PageHint] = if can_delete {
+        &[SCROLL_KEY, TICK_KEY]
+    } else {
+        &[SCROLL_KEY]
+    };
+    Some(asked(
+        Frame::new(title, body, DialogSize::Large, window, lang, palette),
+        sync.question,
+        &label,
+        sync_tone(&plan),
+        keys,
+        lang,
+        palette,
+    ))
 }
 
 /// The bar under the favourites bar while a comparison is running or done.
@@ -345,48 +390,49 @@ pub fn bar<'a>(
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
     let run = compare.run.as_ref()?;
-    let figure = |count: usize, words: Msg, mark: CompareMark| Tally {
-        text: fill_template(lang.text(words), &[("{count}", &count.to_string())]),
-        color: mark_color(palette, mark),
-    };
     let (tallies, left_copies, right_copies) = match run.result.as_ref() {
         Some(compared) => {
             let tally = compared.tally();
+            let figures = [
+                (
+                    tally.only_left,
+                    Msg::CompareTallyOnlyLeft,
+                    CompareMark::OnlyHere,
+                ),
+                (
+                    tally.newer_left,
+                    Msg::CompareTallyNewerLeft,
+                    CompareMark::NewerHere,
+                ),
+                (
+                    tally.only_right,
+                    Msg::CompareTallyOnlyRight,
+                    CompareMark::OnlyHere,
+                ),
+                (
+                    tally.newer_right,
+                    Msg::CompareTallyNewerRight,
+                    CompareMark::NewerHere,
+                ),
+                (
+                    tally.different,
+                    Msg::CompareTallyDifferent,
+                    CompareMark::Different,
+                ),
+                (tally.same, Msg::CompareTallySame, CompareMark::Same),
+            ];
+            let shown = figures
+                .into_iter()
+                .filter(|(count, _, mark)| *count > 0 || *mark == CompareMark::Same)
+                .map(|(count, words, mark)| Tally {
+                    text: format!("{count} {}", lang.text(words)),
+                    color: mark_color(palette, mark),
+                });
+            let copies = |direction| sync_plan(compared, direction, false).copies.len();
             (
-                vec![
-                    figure(
-                        tally.only_left,
-                        Msg::CompareTallyOnlyLeft,
-                        CompareMark::OnlyHere,
-                    ),
-                    figure(
-                        tally.newer_left,
-                        Msg::CompareTallyNewerLeft,
-                        CompareMark::NewerHere,
-                    ),
-                    figure(
-                        tally.only_right,
-                        Msg::CompareTallyOnlyRight,
-                        CompareMark::OnlyHere,
-                    ),
-                    figure(
-                        tally.newer_right,
-                        Msg::CompareTallyNewerRight,
-                        CompareMark::NewerHere,
-                    ),
-                    figure(
-                        tally.different,
-                        Msg::CompareTallyDifferent,
-                        CompareMark::Different,
-                    ),
-                    figure(tally.same, Msg::CompareTallySame, CompareMark::Same),
-                ],
-                crate::core::sync_plan(compared, Direction::ToRight, false)
-                    .copies
-                    .len(),
-                crate::core::sync_plan(compared, Direction::ToLeft, false)
-                    .copies
-                    .len(),
+                shown.collect(),
+                copies(Direction::ToRight),
+                copies(Direction::ToLeft),
             )
         }
         None => (
@@ -398,37 +444,39 @@ pub fn bar<'a>(
             0,
         ),
     };
-    let done = run.result.is_some() && compare.after_sync.is_none();
-    let sync_button = |label: Msg, count: usize, direction: Direction| {
-        let text = fill_template(lang.text(label), &[("{count}", &count.to_string())]);
-        kit::button(
-            &text,
-            (done && count > 0).then_some(Message::OpenSync(direction)),
+    let is_ready = compare.is_ready();
+    let control = |label: &str, message: Message, enabled: bool| {
+        kit::key_button(
+            label,
+            &bar_key_label(&message),
+            enabled.then_some(message),
             Tone::Secondary,
             palette,
         )
     };
+    let sync_button = |label: Msg, count: usize, direction: Direction| {
+        let text = fill_template(lang.text(label), &[("{count}", &count.to_string())]);
+        control(&text, Message::OpenSync(direction), is_ready && count > 0)
+    };
     let controls = vec![
         row![
-            kit::checkbox(
-                check(run.only_differences),
-                Some(Message::ToggleOnlyDifferences),
+            tick(
+                lang.text(Msg::CompareOnlyDifferences),
+                run.only_differences,
+                Message::ToggleOnlyDifferences,
                 palette,
             ),
-            paragraph(lang.text(Msg::CompareOnlyDifferences).to_owned(), palette),
+            kit::key_cap(&bar_key_label(&Message::ToggleOnlyDifferences), palette),
         ]
         .spacing(spacing::XS)
+        .align_y(alignment::Vertical::Center)
         .into(),
         sync_button(Msg::CompareSyncRight, left_copies, Direction::ToRight),
         sync_button(Msg::CompareSyncLeft, right_copies, Direction::ToLeft),
-        kit::button(
-            lang.text(Msg::CompareAgain),
-            done.then_some(Message::Again),
-            Tone::Secondary,
-            palette,
-        ),
-        kit::button(
+        control(lang.text(Msg::CompareAgain), Message::Again, is_ready),
+        kit::key_button(
             lang.text(Msg::DialogDone),
+            lang.text(Msg::SpaceKeyNameEscape),
             Some(Message::Done),
             Tone::Primary,
             palette,

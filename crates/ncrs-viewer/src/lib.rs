@@ -14,7 +14,7 @@ pub use action::Action;
 pub use ctx::{Ctx, ViewCtx};
 pub use keys::viewer_key;
 pub use load::{is_markdown, MAX_BYTES};
-pub use message::{Message, Mode, Scroll};
+pub use message::{Message, Mode};
 pub use state::State;
 pub use update::{open, update};
 pub use view::view;

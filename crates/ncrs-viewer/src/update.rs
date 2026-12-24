@@ -6,12 +6,13 @@ use iced::Task;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::markdown_view::{classify, Link};
+use ncrs_ui_kit::page::keys::Step;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
 
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::load::{load, Loaded, MAX_BYTES};
-use crate::message::{Message, Mode, Scroll};
+use crate::message::{Message, Mode};
 use crate::state::State;
 use crate::view::PAGE_ID;
 
@@ -23,6 +24,7 @@ const PAGE_SHARE: f32 = 0.9;
 /// Reads `path` on a blocking thread; the answer is [`Message::Loaded`].
 pub fn open(state: &mut State, path: PathBuf) -> Task<Message> {
     state.requested = Some(path.clone());
+    state.requested_by_link = false;
     let fallback = path.clone();
     Task::perform(
         tokio::task::spawn_blocking(move || load(path)),
@@ -37,6 +39,10 @@ pub fn open(state: &mut State, path: PathBuf) -> Task<Message> {
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
     let nothing = (Task::none(), None);
+    if matches!(&message, Message::Loaded(loaded) if is_stale(state, loaded)) {
+        return nothing;
+    }
+    state.failure = None;
     match message {
         Message::Loaded(loaded) => loaded_file(state, *loaded, ctx),
         Message::SetMode(mode) => {
@@ -59,7 +65,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message>,
             state.close();
             (Task::none(), Some(Action::Close))
         }
-        Message::Scroll(scroll) => (scrolled(scroll, ctx), None),
+        Message::Scroll(step) => (scrolled(step, ctx), None),
     }
 }
 
@@ -81,21 +87,26 @@ fn link_clicked(state: &mut State, target: &str) -> (Task<Message>, Option<Actio
     match classify(target, base) {
         Link::Ignore => (Task::none(), None),
         Link::Url(url) => (Task::none(), Some(Action::OpenUrl(url))),
-        Link::Markdown(next) => (open(state, next), None),
+        Link::Markdown(next) => {
+            let read = open(state, next);
+            state.requested_by_link = true;
+            (read, None)
+        }
         Link::File(file) => (Task::none(), Some(Action::Reveal(file))),
     }
 }
 
-fn loaded_file(state: &mut State, loaded: Loaded, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
-    let answered = match &loaded {
+fn is_stale(state: &State, loaded: &Loaded) -> bool {
+    let answered = match loaded {
         Loaded::Doc(doc) => &doc.path,
         Loaded::TooLarge { path, .. }
         | Loaded::Failed { path, .. }
         | Loaded::NotRegular { path } => path,
     };
-    if state.requested.as_ref() != Some(answered) {
-        return (Task::none(), None);
-    }
+    state.requested.as_ref() != Some(answered)
+}
+
+fn loaded_file(state: &mut State, loaded: Loaded, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
     match loaded {
         Loaded::Doc(doc) => {
             state.mode = if doc.markdown {
@@ -124,15 +135,26 @@ fn loaded_file(state: &mut State, loaded: Loaded, ctx: &Ctx) -> (Task<Message>, 
                 ctx.lang.text(Msg::ViewerNotRegular),
                 &[("{name}", &name_of(&path))],
             );
-            (Task::none(), Some(Action::Error(text)))
+            (Task::none(), failed(state, text))
         }
         Loaded::Failed { path, reason } => {
             let text = fill_template(
                 ctx.lang.text(Msg::ViewerReadFailed),
                 &[("{name}", &name_of(&path)), ("{reason}", &reason)],
             );
-            (Task::none(), Some(Action::Error(text)))
+            (Task::none(), failed(state, text))
         }
+    }
+}
+
+/// A link that fails is told in the viewer, whose text hides the status bar of the app. A file
+/// opened from the panels is told there, also with a document left open in the tab.
+fn failed(state: &mut State, text: String) -> Option<Action> {
+    if state.is_open() && state.requested_by_link {
+        state.failure = Some(text);
+        None
+    } else {
+        Some(Action::Error(text))
     }
 }
 
@@ -142,14 +164,14 @@ fn name_of(path: &Path) -> String {
         .into_owned()
 }
 
-fn scrolled(scroll: Scroll, ctx: &Ctx) -> Task<Message> {
-    match scroll {
-        Scroll::Lines(count) => scroll_page_by(PAGE_ID, f32::from(count) * LINE_PX),
-        Scroll::Pages(count) => scroll_page_by(
-            PAGE_ID,
-            f32::from(count) * ctx.window_size.height * PAGE_SHARE,
-        ),
-        Scroll::Top => scroll_page_to_edge(PAGE_ID, false),
-        Scroll::End => scroll_page_to_edge(PAGE_ID, true),
+fn scrolled(step: Step, ctx: &Ctx) -> Task<Message> {
+    let page = ctx.window_size.height * PAGE_SHARE;
+    match step {
+        Step::Up => scroll_page_by(PAGE_ID, -LINE_PX),
+        Step::Down => scroll_page_by(PAGE_ID, LINE_PX),
+        Step::PageUp => scroll_page_by(PAGE_ID, -page),
+        Step::PageDown => scroll_page_by(PAGE_ID, page),
+        Step::First => scroll_page_to_edge(PAGE_ID, false),
+        Step::Last => scroll_page_to_edge(PAGE_ID, true),
     }
 }

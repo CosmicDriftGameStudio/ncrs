@@ -1,20 +1,21 @@
 use iced::mouse::ScrollDelta;
+use ncrs_ui_kit::page::keys::PageKey;
 
 use crate::core::{Compared, Direction};
 use crate::scan::ScanError;
+use crate::state::Line;
 
 /// Everything the start dialog, the bar and the sync dialog send.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     /// The key action and the command: opens the start dialog.
     Open,
-    ToggleSize,
-    ToggleDate,
-    ToggleContent,
-    ToggleSubfolders,
-    /// Enter of a dialog: starts the comparison, or the sync.
+    /// A press while a dialog is open.
+    Key(PageKey),
+    /// A click on a line of a dialog.
+    Pressed(Line),
+    /// The answer button of a dialog: starts the comparison, or the sync.
     Confirm,
-    /// Esc of a dialog.
     Cancel,
     /// A comparison ended; `generation` tells which one.
     Finished {
