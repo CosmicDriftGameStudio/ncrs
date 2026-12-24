@@ -62,6 +62,8 @@ All notable changes to this project are documented here. The format follows
 
 - Mail read big: the green row is the earlier mail that `Enter` opens. It used to stand on
   the attachment, where no key did anything.
+- Mail read big: deleting, moving and filing act on the mail you read, also while other
+  mails are marked in the list.
 - The Enter key and the space bar are written the same way in every key hint, and the window with the
   suggestions for mails names the space bar in the language of the app.
 - Buttons, ticks and choices on the row under the cursor can be read in every theme.

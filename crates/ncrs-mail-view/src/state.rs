@@ -427,14 +427,14 @@ impl State {
     }
 
     /// What F5, F6 and F8 act on: the marked mails that are in the list, else the one under
-    /// the cursor.
+    /// the cursor. While a mail is read big it is that mail, the marks are out of sight.
     pub fn targets(&self) -> Vec<&MailItem> {
         let marked: Vec<&MailItem> = self
             .items
             .iter()
             .filter(|item| self.is_marked(item.id))
             .collect();
-        if marked.is_empty() {
+        if marked.is_empty() || self.is_reading() {
             self.current().into_iter().collect()
         } else {
             marked

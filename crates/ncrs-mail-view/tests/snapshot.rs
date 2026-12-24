@@ -34,7 +34,7 @@ mod ui_tests {
 
     use crate::common::{
         all_inboxes, answer, ctx_of, go_to, id, key, now, read_current, send, since, tab_on, Fake,
-        DOWN, FIRMA, GMAIL, INBOX, INVOICES, PRIVAT, TAB,
+        DOWN, FIRMA, GMAIL, INBOX, INVOICES, PRIVAT,
     };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);

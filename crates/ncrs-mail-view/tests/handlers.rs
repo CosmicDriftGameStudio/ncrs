@@ -366,6 +366,20 @@ fn reading_big_goes_to_the_next_and_the_previous_mail() {
 }
 
 #[test]
+fn a_mail_read_big_is_the_one_deleted_also_while_others_are_marked() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    go_to(&mut state, 3, &fake, &ctx);
+    key(&mut state, PageKey::Space, &ctx);
+    go_to(&mut state, 5, &fake, &ctx);
+    send(&mut state, Message::OpenBig, &ctx);
+    assert_eq!(marked(&state), [id(3)]);
+    let open = state.current().unwrap().reference();
+    send(&mut state, Message::Delete, &ctx);
+    assert_eq!(state.confirm().unwrap().mails, [open]);
+}
+
+#[test]
 fn delete_asks_first_and_cancel_leaves_everything() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
