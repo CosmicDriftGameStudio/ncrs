@@ -1,5 +1,4 @@
-//! The Notes page: where the notes are kept, the copy in a second folder,
-//! the encryption and what Hermes may do with the notes.
+//! The Notes page: where the notes are kept, the copy in a second folder and the encryption.
 
 use ncrs_core::notes_sync::{NotesSettings, NotesSyncDirection, NotesSyncWhen, NOTES_LOCK_MINUTES};
 
@@ -25,10 +24,6 @@ pub fn notes_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         view.group(
             Msg::SettingsNotesTitleEncryption,
             encryption_rows(view, &current),
-        ),
-        view.group(
-            Msg::SettingsNotesTitleHermes,
-            vec![hermes_row(view, &current)],
         ),
     ]
 }
@@ -203,13 +198,4 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
         ),
     );
     vec![encrypt_all, listed(lock), recovery, restore]
-}
-
-fn hermes_row<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> SettingRow<'a> {
-    view.switch_row(
-        Msg::SettingsRowNotesHermes,
-        Some(Msg::SettingsRowNotesHermesNote),
-        current.hermes_access,
-        with(current, |next| next.hermes_access = !current.hermes_access),
-    )
 }

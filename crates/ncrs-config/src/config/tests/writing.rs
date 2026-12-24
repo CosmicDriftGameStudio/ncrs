@@ -892,3 +892,18 @@ fn what_hermes_does_with_the_files_of_a_read_folder_is_written_and_read_back() {
         .unwrap()
         .contains("transfer = \"copy\""));
 }
+
+#[test]
+fn the_dropped_hermes_switch_of_the_notes_still_loads_and_goes_with_the_next_write() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("config.toml");
+    std::fs::write(&path, "[notes]\nhermes = true\nencrypt_all = true\n").unwrap();
+
+    let settings = load_with_home(&path, None).unwrap().notes.settings();
+    assert!(settings.encrypt_all);
+    write_notes_settings(&path, &settings).unwrap();
+
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(!text.contains("hermes"), "{text}");
+    assert!(text.contains("encrypt_all = true"), "{text}");
+}

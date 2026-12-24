@@ -751,7 +751,7 @@ pub fn notes_settings(settings: &ncrs_core::notes_sync::NotesSettings) -> [Setti
             Some(i64::from(settings.lock_minutes).into()),
         ),
         setting("encrypt_all", Some(settings.encrypt_all.into())),
-        setting("hermes", Some(settings.hermes_access.into())),
+        setting("hermes", None),
     ]
 }
 

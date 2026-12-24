@@ -13591,12 +13591,6 @@
       "de": "Verschlüsselung"
     },
     {
-      "key": "settings.notes_title_hermes",
-      "context": "Heading of a section on the Notes page of the settings: what the assistant Hermes may do with the notes. Short, a name, not translated.",
-      "en": "Hermes",
-      "de": "Hermes"
-    },
-    {
       "key": "settings.row_notes_folder",
       "context": "Row label on the Notes page of the settings: the folder the notes are stored in. Its value is shown beside it.",
       "en": "Notes folder",
@@ -13685,18 +13679,6 @@
       "context": "Note under the enter-recovery-key row on the Notes page of the settings: use it on a new computer, then press Enter.",
       "en": "For a new computer. Paste the key and press Enter.",
       "de": "Für einen neuen Computer. Schlüssel einfügen und Enter drücken."
-    },
-    {
-      "key": "settings.row_notes_hermes",
-      "context": "Row label on the Notes page of the settings: a switch that lets the assistant Hermes search, read and write notes. Encrypted notes only while unlocked.",
-      "en": "Hermes may read and write notes",
-      "de": "Hermes darf Notizen lesen und schreiben"
-    },
-    {
-      "key": "settings.row_notes_hermes_note",
-      "context": "Note under the Hermes row on the Notes page of the settings: encrypted notes are left out while they are locked.",
-      "en": "Encrypted notes are left out while they are locked.",
-      "de": "Verschlüsselte Notizen bleiben außen vor, solange sie gesperrt sind."
     },
     {
       "key": "settings.notes_one_way",
