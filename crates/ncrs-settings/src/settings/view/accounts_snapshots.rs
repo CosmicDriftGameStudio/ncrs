@@ -17,8 +17,9 @@ mod ui_tests {
     use crate::accounts::{AccountCard, AccountField};
     use crate::facts::{
         DocumentsFacts, FavouritesFacts, MailAccountFacts, MailFacts, MailFolderFact, MailLearning,
-        MailSyncState, ReposScanFacts,
+        MailSyncState, ModelKind, ReposScanFacts,
     };
+    use crate::question::Asking;
     use crate::settings::view::{page, SettingsView};
     use crate::settings::SettingsState;
 
@@ -484,8 +485,25 @@ folders = [\"INBOX\", \"Rechnungen\"]
         facts.mail.accounts[2].rules = 3;
         facts.mail.accounts[2].filed_files = 12;
         let mut state = state_of(THREE_ACCOUNTS);
-        state.account_to_remove = Some("rechnungen@firma.example".to_owned());
+        state.ask(Asking::RemoveAccount("rechnungen@firma.example".to_owned()));
         shot_with(&state, &[], facts, true, "settings-accounts-remove");
+    }
+
+    #[test]
+    fn the_question_before_a_model_goes_names_its_file_and_folder() {
+        let mut state = state_of("");
+        state.ask(Asking::RemoveModel {
+            kind: ModelKind::Ai,
+            folder: Some("/home/test/models".into()),
+        });
+        shot(&state, &[], true, "settings-question-remove-model");
+    }
+
+    #[test]
+    fn the_question_before_the_own_colors_go_counts_them() {
+        let mut state = state_of("[theme]\ntext = \"#ffffff\"\nerror = \"#ff0000\"\n");
+        state.ask(Asking::ResetColors);
+        shot(&state, &[], true, "settings-question-reset-colors");
     }
 
     #[test]

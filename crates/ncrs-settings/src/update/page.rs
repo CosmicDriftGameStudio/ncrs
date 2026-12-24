@@ -5,15 +5,18 @@ use ncrs_fs::runs_in_app_sandbox;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::font;
+use ncrs_ui_kit::page::question::Answer;
 
 use super::{accounts, documents, keys, models, notes, own_server, theme};
 use crate::action::Action;
 use crate::ai_model::InstallOutcome;
 use crate::ctx::Ctx;
+use crate::focus::{Area, Focus, FocusKey};
 use crate::message::{
     ColumnsEdit, KeyBindingsMessage, Message, OcrModelsMessage, SettingChange, SettingsMessage,
     ThemeFetchMessage,
 };
+use crate::question::Asking;
 use crate::settings::TypeRuleEdit;
 use crate::settings::{columns, SettingsState};
 use crate::state::Settings;
@@ -134,7 +137,7 @@ pub fn update(
                 if let Some(state) = held.page.as_mut() {
                     state.feature = feature;
                     state.marked_row = None;
-                    state.focus = crate::focus::Focus::default();
+                    state.focus = Focus::default();
                 }
                 Task::none()
             });
@@ -142,6 +145,7 @@ pub fn update(
         }
         SettingsMessage::Select(_) => in_settings(settings, ctx, |state| {
             state.marked_row = None;
+            state.focus = Focus::default();
             None
         }),
         SettingsMessage::SetFocus(focus) => in_settings(settings, ctx, |state| {
@@ -151,10 +155,9 @@ pub fn update(
         }),
         SettingsMessage::FocusThen(row, then) => {
             let focused = in_settings(settings, ctx, |state| {
-                let same_row =
-                    state.focus.area == crate::focus::Area::Rows && state.focus.row == row;
+                let same_row = state.focus.area == Area::Rows && state.focus.row == row;
                 if !same_row {
-                    state.focus = crate::focus::Focus::in_rows(row);
+                    state.focus = Focus::in_rows(row);
                     super::documents::track_space_selection(state, ctx.home);
                 }
                 None
@@ -164,11 +167,38 @@ pub fn update(
                 None => focused,
             }
         }
-        // Needs the rows of the page; the app turns it into a step.
-        SettingsMessage::FocusKey(_) => Task::none(),
+        // Without a question it needs the rows of the page; the app turns it into a step.
+        SettingsMessage::FocusKey(key) => {
+            let question = settings
+                .page
+                .as_mut()
+                .and_then(|state| state.question.as_mut());
+            let (Some(open), FocusKey::Page(key)) = (question, key) else {
+                return Task::none();
+            };
+            match open.buttons.key(key) {
+                Answer::Yes => answered(settings, true, ctx, actions),
+                Answer::No => answered(settings, false, ctx, actions),
+                Answer::Open => Task::none(),
+            }
+        }
+        SettingsMessage::Answer(yes) => answered(settings, yes, ctx, actions),
         SettingsMessage::SearchChanged(query) => in_settings(settings, ctx, |state| {
             state.query = query;
             state.marked_row = None;
+            state.focus = Focus::SEARCH;
+            None
+        }),
+        SettingsMessage::SearchDone => {
+            if let Some(state) = settings.page.as_mut() {
+                state.focus = Focus::default();
+            }
+            release_focus()
+        }
+        SettingsMessage::ClearSearch => in_settings(settings, ctx, |state| {
+            state.query.clear();
+            state.marked_row = None;
+            state.focus = Focus::default();
             None
         }),
         SettingsMessage::Edit { field, text } => in_settings(settings, ctx, |state| {
@@ -264,8 +294,6 @@ pub fn update(
         | SettingsMessage::MailFactsLoaded(_)
         | SettingsMessage::OpenAiModel
         | SettingsMessage::AskRemoveModel(_)
-        | SettingsMessage::CancelRemoveModel
-        | SettingsMessage::ConfirmRemoveModel
         | SettingsMessage::ModelRemoved { .. }) => {
             documents::update(settings, forwarded, ctx, actions)
         }
@@ -301,6 +329,26 @@ pub fn update(
         SettingsMessage::Written { change, result } => {
             written(settings, change, result, ctx, actions)
         }
+    }
+}
+
+/// Closes the open question; a yes does what it asked about.
+fn answered(
+    settings: &mut Settings,
+    yes: bool,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    let question = settings
+        .page
+        .as_mut()
+        .and_then(|state| state.question.take());
+    match question.filter(|_| yes).map(|open| open.asking) {
+        None => Task::none(),
+        Some(Asking::RemoveModel { kind, .. }) => documents::remove_model(kind, ctx),
+        Some(Asking::RemoveAccount(id)) => accounts::remove(settings, &id, ctx),
+        Some(Asking::LeaveFolders(leave)) => accounts::leave_folders(settings, leave, ctx, actions),
+        Some(Asking::ResetColors) => in_settings(settings, ctx, |state| Some(state.reset_colors())),
     }
 }
 

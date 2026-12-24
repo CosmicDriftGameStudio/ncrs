@@ -14,6 +14,7 @@ use crate::message::{AiModelMessage, Message, OcrModelsMessage, SettingChange};
 use crate::ocr_models::view::CANCEL_FOCUS as OCR_CANCEL_FOCUS;
 use crate::ocr_models::{DownloadError, OcrModelsCard};
 use crate::open_vsx::FetchError;
+use crate::question::Asking;
 use crate::state::Settings;
 use crate::write::write_setting;
 
@@ -201,8 +202,7 @@ fn ask_to_remove(settings: &mut Settings, kind: ModelKind, folder: Option<PathBu
     let Some(state) = settings.page.as_mut() else {
         return false;
     };
-    state.model_to_remove = Some(kind);
-    state.model_to_remove_in = folder;
+    state.ask(Asking::RemoveModel { kind, folder });
     true
 }
 

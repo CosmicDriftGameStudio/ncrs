@@ -1,8 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::facts::{LoadedFacts, ModelKind};
+use crate::accounts::connect_view::shows_sign_in_row;
+use crate::accounts::AccountCard;
+use crate::facts::LoadedFacts;
+use crate::focus::Area;
 use crate::message::{DriveRow, SettingChange, SettingField, TerminalChoice};
+use crate::question::OpenQuestion;
 use ncrs_ai::{ConsentPurpose, ConsentedOrigins};
 use ncrs_config::config::{
     check_ai_endpoint, AiEndpointProblem, AiProviderChoice, AiProviderName, AiSection, Config,
@@ -15,6 +19,7 @@ use ncrs_config::SettingsFeature;
 use ncrs_core::PanelSide;
 use ncrs_fs::{KnownTerminal, OpenKind};
 use ncrs_ui_kit::font::SystemFont;
+use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::palette::{parse_color, ColorRole};
 use ncrs_ui_kit::theme::spacing;
 
@@ -120,18 +125,12 @@ pub struct SettingsState {
     /// "Own command" was picked in the terminal list but nothing is saved
     /// for it yet.
     pub terminal_own: bool,
-    /// The model the user is asked about removing.
-    pub model_to_remove: Option<ModelKind>,
-    /// The folder the question names; `None` without a data folder.
-    pub model_to_remove_in: Option<std::path::PathBuf>,
+    /// What the user is asked before it goes for good.
+    pub question: Option<OpenQuestion>,
     /// The kinds of data on the AI page whose list of what is sent is unfolded.
     pub consent_details_open: Vec<ConsentPurpose>,
     /// The mailbox dialog of the Accounts page, while it is open.
-    pub account: Option<crate::accounts::AccountCard>,
-    /// The id of the mailbox the user is asked about removing.
-    pub account_to_remove: Option<String>,
-    /// Folders the user left out whose mails are in the index: asked once before they go.
-    pub folders_to_leave: Option<FolderLeave>,
+    pub account: Option<AccountCard>,
     /// The row of the table of mailboxes whose settings are shown below it.
     pub selected_account: Option<String>,
     /// The menu of the button "Add" under the table of mailboxes is open.
@@ -181,7 +180,7 @@ pub struct SettingsState {
     /// What the Notes page shows besides the config: typed text, the sync
     /// and the recovery key.
     pub notes: NotesPage,
-    /// The sections, the question and the color picker of the Appearance page.
+    /// The sections and the color picker of the Appearance page.
     pub look: crate::look::LookState,
     /// The bar between the list of pages and the page.
     pub split: ncrs_ui_kit::splitter::SplitState<crate::panes::Split>,
@@ -235,12 +234,9 @@ impl SettingsState {
             space_selected: None,
             integration: ncrs_handoff::integration::State::default(),
             terminal_own: false,
-            model_to_remove: None,
-            model_to_remove_in: None,
+            question: None,
             consent_details_open: Vec::new(),
             account: None,
-            account_to_remove: None,
-            folders_to_leave: None,
             selected_account: None,
             add_menu_open: false,
             account_folders_open: false,
@@ -270,19 +266,33 @@ impl SettingsState {
         }
     }
 
-    /// The question before a model is removed is up; Escape closes it and not
-    /// the page.
+    /// A question or the mailbox dialog is up; Escape closes it and not the page.
     pub fn dialog_is_open(&self) -> bool {
-        self.model_to_remove.is_some()
-            || self.account.as_ref().is_some_and(|card| !card.inline)
-            || self.account_to_remove.is_some()
-            || self.folders_to_leave.is_some()
+        self.question.is_some() || self.account.as_ref().is_some_and(|card| !card.inline)
+    }
+
+    /// The mailbox dialog, while it is drawn: the sign-in of a table row stands in the page.
+    pub fn account_dialog(&self) -> Option<&AccountCard> {
+        self.account
+            .as_ref()
+            .filter(|card| !card.inline && !shows_sign_in_row(card))
+    }
+
+    /// Who gets the keys.
+    pub fn key_mode(&self) -> KeyMode {
+        if self.question.is_some() {
+            KeyMode::Question
+        } else if self.account_dialog().is_some() {
+            KeyMode::Text
+        } else if self.focus.area == Area::Pages && self.focus.field {
+            KeyMode::Field
+        } else {
+            KeyMode::List
+        }
     }
 
     pub fn close_dialog(&mut self) {
-        self.model_to_remove = None;
-        self.account_to_remove = None;
-        self.folders_to_leave = None;
+        self.question = None;
         if let Some(card) = self.account.as_mut() {
             card.cancel_wait();
         }
@@ -716,7 +726,7 @@ impl SettingsState {
         }
         if matches!(change, SettingChange::MailAccounts(_)) {
             self.mail_facts_requested = false;
-            self.account_to_remove = None;
+            self.question = None;
             match self.account.as_mut() {
                 Some(card) if card.announce.is_some() => {
                     card.connected = true;

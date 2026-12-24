@@ -16,6 +16,7 @@ use crate::facts::ModelKind;
 use crate::folders::{self, AddAs};
 use crate::message::{AiModelMessage, Message, SettingChange, SettingsMessage};
 use crate::model_removal::remove_model_files;
+use crate::question::Asking;
 use crate::settings::view::{space_list_target, space_without, ListTarget};
 use crate::settings::{SettingsState, SpaceSelection};
 use crate::state::Settings;
@@ -155,14 +156,9 @@ pub fn update(
                 ModelKind::Ai => ctx.ai_models_dir.clone(),
             };
             page_flag(settings, |state| {
-                state.model_to_remove = Some(kind);
-                state.model_to_remove_in = folder;
+                state.ask(Asking::RemoveModel { kind, folder });
             })
         }
-        SettingsMessage::CancelRemoveModel => {
-            page_flag(settings, |state| state.model_to_remove = None)
-        }
-        SettingsMessage::ConfirmRemoveModel => confirm_removal(settings, ctx),
         SettingsMessage::ModelRemoved { kind, result } => {
             model_removed(settings, kind, result, ctx, actions)
         }
@@ -362,14 +358,7 @@ fn change_space(
     write_setting(settings, SettingChange::Space(edit(&current)), ctx)
 }
 
-fn confirm_removal(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(kind) = settings
-        .page
-        .as_mut()
-        .and_then(|state| state.model_to_remove.take())
-    else {
-        return Task::none();
-    };
+pub fn remove_model(kind: ModelKind, ctx: &Ctx<'_>) -> Task<Message> {
     let configured_dir = match kind {
         ModelKind::Ocr => ctx.ocr_models_dir.clone(),
         ModelKind::Ai => ctx.ai_models_dir.clone(),

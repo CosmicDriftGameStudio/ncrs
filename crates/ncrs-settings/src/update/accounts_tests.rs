@@ -21,6 +21,7 @@ use crate::accounts::{
 use crate::ctx::{Ctx, Services};
 use crate::facts::{MailAccountFacts, MailFacts};
 use crate::message::{Message, SettingChange, SettingsMessage};
+use crate::question::Asking;
 use crate::settings::SettingsState;
 use crate::state::Settings;
 
@@ -234,7 +235,7 @@ async fn removing_a_mailbox_deletes_its_secrets_after_the_file_is_written() {
         .unwrap();
     world.send(AccountsMessage::AskRemove(ADDRESS.to_owned()));
     assert!(world.settings.page.as_ref().unwrap().dialog_is_open());
-    world.send(AccountsMessage::ConfirmRemove);
+    world.send_settings(SettingsMessage::Answer(true));
     assert!(
         world
             .secrets
@@ -359,15 +360,10 @@ async fn typing_into_the_repair_row_keeps_the_account_in_its_details() {
 async fn the_remove_question_carries_the_counts() {
     let mut world = World::saved(GMAIL_ACCOUNT);
     world.send(AccountsMessage::AskRemove(ADDRESS.to_owned()));
+    let question = &world.settings.page.as_ref().unwrap().question;
     assert_eq!(
-        world
-            .settings
-            .page
-            .as_ref()
-            .unwrap()
-            .account_to_remove
-            .as_deref(),
-        Some(ADDRESS)
+        question.as_ref().map(|open| &open.asking),
+        Some(&Asking::RemoveAccount(ADDRESS.to_owned()))
     );
     let facts = MailFacts {
         accounts: vec![MailAccountFacts {

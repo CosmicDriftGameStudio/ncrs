@@ -19,6 +19,8 @@ use crate::accounts::{
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, SettingChange, SettingsMessage};
+use crate::question::Asking;
+use crate::settings::FolderLeave;
 use crate::state::Settings;
 use crate::write::write_setting;
 
@@ -63,7 +65,7 @@ pub fn update(
             }
             Task::none()
         }
-        AccountsMessage::Close | AccountsMessage::CancelRemove => {
+        AccountsMessage::Close => {
             if let Some(state) = settings.page.as_mut() {
                 state.close_dialog();
             }
@@ -151,11 +153,10 @@ pub fn update(
         AccountsMessage::Save => save(settings, ctx),
         AccountsMessage::AskRemove(id) => {
             if let Some(state) = settings.page.as_mut() {
-                state.account_to_remove = Some(id);
+                state.ask(Asking::RemoveAccount(id));
             }
             Task::none()
         }
-        AccountsMessage::ConfirmRemove => remove(settings, ctx),
         AccountsMessage::CopyLink => copy_link(settings),
         AccountsMessage::OpenAccount(id) => {
             if let Some(state) = settings.page.as_mut() {
@@ -176,22 +177,6 @@ pub fn update(
             Task::none()
         }
         AccountsMessage::AskFolders(id, folders) => ask_folders(settings, id, folders, ctx),
-        AccountsMessage::ConfirmLeaveFolders => {
-            let Some(leave) = settings
-                .page
-                .as_mut()
-                .and_then(|state| state.folders_to_leave.take())
-            else {
-                return Task::none();
-            };
-            actions.push(Action::RemoveFolderMails {
-                account: leave.account.clone(),
-                folders: leave.leaving,
-            });
-            change_account(settings, &leave.account, ctx, |account| {
-                account.folders = leave.keep;
-            })
-        }
         AccountsMessage::SetFolders(id, folders) => {
             change_account(settings, &id, ctx, |account| account.folders = folders)
         }
@@ -520,22 +505,35 @@ fn ask_folders(
     }
     let leaving: Vec<String> = going.iter().map(|folder| folder.name.clone()).collect();
     if let Some(open) = settings.page.as_mut() {
-        open.folders_to_leave = Some(crate::settings::FolderLeave {
+        open.ask(Asking::LeaveFolders(FolderLeave {
             account: id,
             keep,
             leaving,
             mails,
-        });
+        }));
     }
     Task::none()
 }
 
+/// The account stops reading the folders, and their mails leave the index.
+pub fn leave_folders(
+    settings: &mut Settings,
+    leave: FolderLeave,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    actions.push(Action::RemoveFolderMails {
+        account: leave.account.clone(),
+        folders: leave.leaving,
+    });
+    change_account(settings, &leave.account, ctx, |account| {
+        account.folders = leave.keep;
+    })
+}
+
 /// Takes the mailbox out of the config; its secrets go once the file is written.
-fn remove(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(state) = settings.page.as_mut() else {
-        return Task::none();
-    };
-    let Some(id) = state.account_to_remove.take() else {
+pub fn remove(settings: &mut Settings, id: &str, ctx: &Ctx<'_>) -> Task<Message> {
+    let Some(state) = settings.page.as_ref() else {
         return Task::none();
     };
     let kept: Vec<MailAccount> = saved_accounts(state)

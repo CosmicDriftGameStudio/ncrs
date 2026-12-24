@@ -8,6 +8,8 @@ mod accounts_tests;
 mod consent_tests;
 mod documents;
 mod keys;
+#[cfg(test)]
+mod keys_tests;
 mod models;
 mod notes;
 mod own_server;

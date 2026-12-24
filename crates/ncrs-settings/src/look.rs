@@ -1,9 +1,10 @@
 //! What the Appearance page remembers besides the config: which sections are
-//! open, the question before the own colors go and the color picker.
+//! open and the color picker.
 
 use ncrs_config::palette::{hex, parse_color, ColorRole};
 
 use crate::message::SettingChange;
+use crate::question::Asking;
 use crate::settings::SettingsState;
 
 /// The folding sections of the page.
@@ -26,7 +27,6 @@ pub struct LookState {
     /// `None`: the section opens by itself when it has something to show.
     pub colors_open: Option<bool>,
     pub advanced_open: Option<bool>,
-    pub reset_asked: bool,
     pub picker: Option<ColorPickerState>,
     /// The page is scrolled past the rows in front of the colors (scheme, font, size, tags).
     pub front_rows_hidden: bool,
@@ -36,8 +36,6 @@ pub struct LookState {
 pub enum LookEdit {
     Toggle(LookSection, bool),
     AskReset,
-    CancelReset,
-    ConfirmReset,
     OpenPicker(ColorRole),
     /// A tone, a scheme color or typing in the hex field.
     Draft(String),
@@ -57,6 +55,12 @@ impl SettingsState {
             .collect()
     }
 
+    /// The change that takes every own color out of the theme.
+    pub fn reset_colors(&mut self) -> SettingChange {
+        self.look.picker = None;
+        SettingChange::ColorsCleared(self.own_color_roles())
+    }
+
     /// Applies `edit`; a change to write comes back.
     pub fn look_edit(&mut self, edit: LookEdit) -> Option<SettingChange> {
         match edit {
@@ -71,17 +75,8 @@ impl SettingsState {
                 None
             }
             LookEdit::AskReset => {
-                self.look.reset_asked = true;
+                self.ask(Asking::ResetColors);
                 None
-            }
-            LookEdit::CancelReset => {
-                self.look.reset_asked = false;
-                None
-            }
-            LookEdit::ConfirmReset => {
-                self.look.reset_asked = false;
-                self.look.picker = None;
-                Some(SettingChange::ColorsCleared(self.own_color_roles()))
             }
             LookEdit::OpenPicker(role) => {
                 if self
@@ -170,17 +165,11 @@ mod tests {
     fn reset_asks_first_and_clears_only_the_own_roles() {
         let mut state = state_with("[theme]\ntext = \"#ffffff\"\nerror = \"#ff0000\"\n");
         assert_eq!(state.look_edit(LookEdit::AskReset), None);
-        assert!(state.look.reset_asked);
+        let asked = state.question.as_ref().map(|open| &open.asking);
+        assert_eq!(asked, Some(&Asking::ResetColors));
         assert_eq!(
-            state.look_edit(LookEdit::ConfirmReset),
-            Some(SettingChange::ColorsCleared(vec![
-                ColorRole::Text,
-                ColorRole::Error
-            ]))
+            state.reset_colors(),
+            SettingChange::ColorsCleared(vec![ColorRole::Text, ColorRole::Error])
         );
-        assert!(!state.look.reset_asked);
-        assert_eq!(state.look_edit(LookEdit::AskReset), None);
-        assert_eq!(state.look_edit(LookEdit::CancelReset), None);
-        assert!(!state.look.reset_asked);
     }
 }

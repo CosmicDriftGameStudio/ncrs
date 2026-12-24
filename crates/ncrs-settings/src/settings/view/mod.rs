@@ -30,7 +30,7 @@ use git_page::git_groups;
 use groups::*;
 use index_page::index_groups;
 pub use index_setup_page::has_no_index;
-pub use look_page::first_hit_row;
+pub use look_page::reset_question_text;
 use look_page::{look_groups, look_pinned, missing_theme_roles};
 use notes_page::notes_groups;
 pub use page::focus_facts;
@@ -49,8 +49,8 @@ use std::path::Path;
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::text::Wrapping;
-use iced::widget::{container, row, scrollable, text, Column};
-use iced::{Color, Element, Length};
+use iced::widget::{container, row, scrollable, sensor, text, Column};
+use iced::{Color, Element, Length, Size};
 
 use crate::facts::{DocumentsFacts, FavouritesFacts, ReposScanFacts};
 use crate::message::{SettingChange, SettingField, SettingsMessage};
@@ -62,9 +62,11 @@ use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::frame::{SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::layout::{SETTINGS_PAGE_MAX_WIDTH, SETTINGS_WIDE_PAGE_MAX_WIDTH};
+use ncrs_ui_kit::page::status_keys::KeyHint;
 use ncrs_ui_kit::page_status_bar::{
     page_status_bar_with_trouble, DiskWarning, PageStatusBar, PageStatusLine,
 };
+use ncrs_ui_kit::row_scroll::{focused_row_into_view, SETTINGS_SCROLL_ID};
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
@@ -493,15 +495,27 @@ pub fn shown_feature(view: &SettingsView<'_>) -> Option<SettingsFeature> {
 
 /// The window area under the title bar and above the status bar.
 pub fn view<'a>(view: &SettingsView<'a>) -> Element<'a, Message> {
-    view_with(view, |message| message, |_| None)
+    laid_out(view, |message| message, |scrolled| scrolled, |_| None)
 }
 
 /// Like [`view`], with the rows of the pages the app fills (see
 /// `SettingsFeature::is_filled_by_app`) put in by `app_page`, whose messages
-/// are the caller's own.
+/// are the caller's own. `on_room` hears how much room the page has.
 pub fn view_with<'a, M: Clone + 'a>(
     view: &SettingsView<'a>,
     wrap: impl Fn(Message) -> M + Copy + 'a,
+    on_room: impl Fn(Size) -> M + Copy + 'a,
+    app_page: impl FnOnce(SettingsFeature) -> Option<Element<'a, M>>,
+) -> Element<'a, M> {
+    let sensed =
+        move |scrolled: Element<'a, M>| sensor(scrolled).on_show(on_room).on_resize(on_room).into();
+    laid_out(view, wrap, sensed, app_page)
+}
+
+fn laid_out<'a, M: Clone + 'a>(
+    view: &SettingsView<'a>,
+    wrap: impl Fn(Message) -> M + Copy + 'a,
+    sensed: impl FnOnce(Element<'a, M>) -> Element<'a, M>,
     app_page: impl FnOnce(SettingsFeature) -> Option<Element<'a, M>>,
 ) -> Element<'a, M> {
     let palette = view.palette;
@@ -546,7 +560,7 @@ pub fn view_with<'a, M: Clone + 'a>(
             .margin(SCROLLBAR_MARGIN)
             .spacing(0.0),
     ))
-    .id(PAGE_SCROLL_ID)
+    .id(SETTINGS_SCROLL_ID)
     .width(Length::Fill)
     .height(Length::Fill);
     let scrolled = if shown == Some(SettingsFeature::Look) {
@@ -558,6 +572,7 @@ pub fn view_with<'a, M: Clone + 'a>(
     } else {
         page_scroll
     };
+    let scrolled = sensed(scrolled.into());
     let content: Element<'a, M> = match pinned_look {
         Some(top) => iced::widget::column![
             container(top.map(wrap))
@@ -569,7 +584,7 @@ pub fn view_with<'a, M: Clone + 'a>(
             scrolled
         ]
         .into(),
-        None => scrolled.into(),
+        None => scrolled,
     };
     let page = row![
         Element::from(nav(&listed, shown, view)).map(wrap),
@@ -599,19 +614,10 @@ pub fn view_with<'a, M: Clone + 'a>(
 /// How far the Appearance page scrolls before its rows in front of the colors are out of sight.
 const FRONT_ROWS_HEIGHT: f32 = 200.0;
 
-const PAGE_SCROLL_ID: &str = "settings-page-scroll";
-
 /// Scrolls the page just far enough that the row the keyboard is on shows
 /// whole.
 pub fn scroll_to_row<T: Send + 'static>() -> iced::Task<T> {
-    ncrs_ui_kit::row_scroll::focused_row_into_view(PAGE_SCROLL_ID)
-}
-
-/// Which keys the status bar names on the tags page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TagsKeys {
-    Table,
-    InUse,
+    focused_row_into_view(SETTINGS_SCROLL_ID)
 }
 
 /// A page or dialog of the tab whose keys the status bar names.
@@ -623,7 +629,8 @@ pub enum PageKeys {
     ReportDialog,
 }
 
-/// The row of the Appearance page the keyboard is on, which decides the keys the status line shows.
+/// The row the keyboard is on, which decides the keys the status line shows: the first ones for
+/// the Appearance page, [`LookKeys::Page`] for every other.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LookKeys {
     Scheme,
@@ -644,29 +651,50 @@ pub enum LookKeys {
     Picker {
         back: Option<String>,
     },
+    /// What Left and Right do, where they do something, and what Enter does.
+    Page {
+        sideways: Option<Msg>,
+        enter: Msg,
+    },
+    /// The keyboard is in the list of pages and there is no row to enter; without
+    /// `pages_found` there is no page either.
+    NoRows {
+        pages_found: bool,
+    },
 }
 
-/// The keys of the focused row on the Appearance page, `None` while the keyboard is not in the rows.
+/// The keys of the focused row, `None` while the keyboard is not in the rows of a page the crate
+/// draws and for a list of pages whose page has rows. The Appearance page has words of its own.
 pub fn look_keys(view: &SettingsView<'_>) -> Option<LookKeys> {
-    use ncrs_ui_kit::setting_rows::RowKey;
-    if view.state.feature != SettingsFeature::Look
-        || view.state.focus.area != crate::focus::Area::Rows
-    {
+    let focus = view.state.focus;
+    if focus.area == crate::focus::Area::Bar {
         return None;
     }
-    let (_, _, rows) = focus_facts(view)?;
-    let at = view.state.focus.row;
-    Some(match rows.get(at)? {
-        RowKey::Dropdown { .. } => LookKeys::Dropdown {
-            open: view.state.focus.open.is_some(),
+    let (shown, rows) = focus_facts(view);
+    if focus.area == crate::focus::Area::Pages {
+        let filled_by_app = shown.current.is_some_and(SettingsFeature::is_filled_by_app);
+        return (rows.is_empty() && !filled_by_app).then_some(LookKeys::NoRows {
+            pages_found: shown.current.is_some(),
+        });
+    }
+    // A list that got shorter leaves the keyboard on its last row, as the step takes it.
+    let at = focus.row.min(rows.len().saturating_sub(1));
+    let row = rows.get(at)?;
+    let on_look = shown.current == Some(SettingsFeature::Look);
+    let fallback = || {
+        look_page::focused_color_role(view).map_or_else(
+            || look_page::scheme_name(view),
+            |role| look_page::fallback_name(role, view),
+        )
+    };
+    Some(match row {
+        RowKey::Dropdown { .. } if on_look || focus.open.is_some() => LookKeys::Dropdown {
+            open: focus.open.is_some(),
         },
-        RowKey::Choice { .. } => LookKeys::Scheme,
-        RowKey::Fold { .. } | RowKey::Buttons(_) => LookKeys::Bar,
+        RowKey::Choice { .. } if on_look => LookKeys::Scheme,
+        RowKey::Fold { .. } | RowKey::Buttons(_) if on_look => LookKeys::Bar,
         RowKey::Color { press, reset } => LookKeys::Color {
-            back: look_page::focused_color_role(view).map_or_else(
-                || look_page::scheme_name(view),
-                |role| look_page::fallback_name(role, view),
-            ),
+            back: fallback(),
             own: reset.is_some(),
             rescue: reset.as_ref() == Some(press),
         },
@@ -675,41 +703,45 @@ pub fn look_keys(view: &SettingsView<'_>) -> Option<LookKeys> {
                 .checked_sub(1)
                 .and_then(|above| rows.get(above))
                 .is_some_and(|key| matches!(key, RowKey::Color { reset: Some(_), .. }))
-                .then(|| {
-                    look_page::focused_color_role(view).map_or_else(
-                        || look_page::scheme_name(view),
-                        |role| look_page::fallback_name(role, view),
-                    )
-                }),
+                .then(fallback),
         },
-        _ => LookKeys::Row,
+        _ if on_look => LookKeys::Row,
+        _ if focus.field => LookKeys::Page {
+            sideways: None,
+            enter: Msg::SettingsLookKeyApply,
+        },
+        RowKey::Dropdown { .. } | RowKey::Choice { .. } => LookKeys::Page {
+            sideways: Some(Msg::SettingsLookKeyDropdownChange),
+            enter: Msg::SettingsConfigKeyChangeOpen,
+        },
+        RowKey::Buttons(buttons) | RowKey::Removable { buttons, .. } => LookKeys::Page {
+            sideways: (buttons.len() > 1).then_some(Msg::SpaceKeyNextButton),
+            enter: Msg::SpaceKeyFocusedButton,
+        },
+        _ => LookKeys::Page {
+            sideways: None,
+            enter: Msg::SettingsConfigKeyChangeOpen,
+        },
     })
 }
 
 /// What the status bar shows while the tab is open.
 #[derive(Debug)]
 pub struct StatusBar<'a> {
-    /// The Appearance page is open: the line shows the keys of the row that has the focus.
+    pub state: &'a SettingsState,
+    /// The keys of the row that has the focus.
     pub look_keys: Option<LookKeys>,
-    pub changed: usize,
     /// A failed write, which takes the place of the hint.
     pub failure: Option<&'a str>,
     pub notice: Option<&'a str>,
-    /// The Platz page is open: the line shows its keys.
-    pub platz_keys: bool,
-    /// The mailbox dialog is open: the line shows the keys of its fields.
-    pub dialog_keys: bool,
+    /// The keys of a page the app fills, named by that page.
+    pub page_hints: Option<Vec<KeyHint>>,
     /// The Accounts page is open: how many mailboxes and servers it holds; the line shows its keys.
     pub accounts_count: Option<(usize, usize)>,
-    /// The tags page is open: the line shows the keys of the table, or of the box about a tag in use.
-    pub tags_keys: Option<TagsKeys>,
     /// The Index setup or the dialog of a report is up: the line shows its keys.
     pub page_keys: Option<PageKeys>,
-    /// The read errors page is open: how many documents the index holds. The line shows the keys
-    /// of the page and the count at the right end.
+    /// The read errors page is open: how many documents the index holds, at the right end.
     pub read_errors_documents: Option<u64>,
-    /// The handle between the page list and the page has the keyboard: the line shows its keys.
-    pub handle_keys: bool,
     /// The free space of the home drive, dim at the right end.
     pub space_free: Option<String>,
     /// "Abgleich 14:19 · Privat · Gmail", the state of the mail accounts, dim at the right end.
@@ -718,8 +750,6 @@ pub struct StatusBar<'a> {
     pub mail_trouble: Option<String>,
     /// config.toml cannot be read: nothing is saved, which the hint says.
     pub config_broken: bool,
-    /// The page that is open.
-    pub feature: SettingsFeature,
     /// The used share of the drive, once it is past the warn level.
     pub disk_warning: Option<u8>,
     /// The key that opens the Platz tab, resolved; empty when it has none.

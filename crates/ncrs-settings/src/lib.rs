@@ -22,6 +22,7 @@ pub mod model_removal;
 pub mod ocr_models;
 pub mod open_vsx;
 pub mod panes;
+pub mod question;
 pub mod settings;
 pub mod state;
 pub mod theme_fetch;

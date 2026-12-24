@@ -5,9 +5,11 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_config::keymap::recorded_binding;
+use ncrs_ui_kit::page::keys::{page_key, KeyMode};
 
+use crate::focus::FocusKey;
 use crate::key_bindings::VISIBLE_ROWS;
-use crate::message::{KeyBindingsMessage, ThemeFetchMessage};
+use crate::message::{KeyBindingsMessage, SettingsMessage, SpaceListKey, ThemeFetchMessage};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ThemeFetchKey {
@@ -71,6 +73,23 @@ pub fn key_bindings_key(
         }
         _ => Some(Shortcuts::SearchByKey(recorded_binding(key, modifiers)?)),
     }
+}
+
+/// The keys of the settings tab itself; `mode` is [`crate::settings::SettingsState::key_mode`].
+pub fn settings_page_key(mode: KeyMode, key: &Key, held: Modifiers) -> Option<SettingsMessage> {
+    let own = || match key.as_ref() {
+        Key::Named(Named::Backspace) if held.is_empty() => {
+            Some(SettingsMessage::FocusKey(FocusKey::Back))
+        }
+        // Caps Lock makes it a capital.
+        Key::Character("n" | "N") if held == Modifiers::COMMAND => {
+            Some(SettingsMessage::SpaceListKey(SpaceListKey::Add))
+        }
+        _ => None,
+    };
+    page_key(mode, key, held, false, own, |found| {
+        SettingsMessage::FocusKey(FocusKey::Page(found))
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

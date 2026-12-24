@@ -2,7 +2,9 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, row, text, Column};
 use iced::{alignment, Element, Length, Padding};
 
+use super::look_page::first_hit_row;
 use super::*;
+use crate::focus::Shown;
 use crate::message::SettingsMessage;
 use crate::panes::{nav_pane, Split};
 use crate::settings::*;
@@ -12,6 +14,7 @@ use ncrs_i18n::fill_template;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::nav_list::{nav_list, NavGroup, NavItem};
+use ncrs_ui_kit::setting_rows::{keyed_rows, RowKey};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 /// The rows of `feature` the search found, shown after its name; none when the name itself matches.
@@ -43,13 +46,12 @@ pub fn nav<'a>(
         .state
         .split
         .size_of(Split::Nav, nav_pane(view.window_width, view.nav_width));
-    let message = |query: String| SettingsMessage::SearchChanged(query);
     let search = kit::text_field(
         lang.text(Msg::SettingsSearchPlaceholder),
         &view.state.query,
         SEARCH_FIELD_ID,
-        Some(message),
-        message(view.state.query.clone()),
+        Some(SettingsMessage::SearchChanged),
+        SettingsMessage::SearchDone,
         palette,
     );
     let mut groups: Vec<NavGroup<SettingsMessage>> = Vec::new();
@@ -137,7 +139,11 @@ pub fn page<'a>(shown: Option<SettingsFeature>, view: &SettingsView<'a>) -> Elem
     let palette = view.palette;
     let lang = view.lang;
     let Some(feature) = shown else {
-        return kit::dim(lang.text(Msg::SettingsNothingFound).to_owned(), palette);
+        let typed = view.state.query.trim();
+        return kit::dim(
+            fill_template(lang.text(Msg::SettingsNoMatch), &[("{filter}", typed)]),
+            palette,
+        );
     };
     if feature == SettingsFeature::Usage {
         return usage_sections(view)
@@ -214,28 +220,33 @@ pub fn page<'a>(shown: Option<SettingsFeature>, view: &SettingsView<'a>) -> Elem
 
 /// The pages in the list, the one shown and its rows that have a key: what the
 /// keyboard moves through, from the same groups and filter the page draws.
-pub fn focus_facts(
-    view: &SettingsView<'_>,
-) -> Option<(
-    Vec<SettingsFeature>,
-    SettingsFeature,
-    Vec<ncrs_ui_kit::setting_rows::RowKey<Message>>,
-)> {
-    let shown = shown_feature(view)?;
-    let query = view.state.query.trim().to_lowercase();
-    let whole_feature = query.is_empty() || feature_name_matches(shown, &query, view.lang);
-    let rows = if shown == SettingsFeature::Usage {
+pub fn focus_facts(view: &SettingsView<'_>) -> (Shown, Vec<RowKey<Message>>) {
+    let current = shown_feature(view);
+    let shown = Shown {
+        listed: listed_features(view),
+        current,
+        searched: !view.state.query.is_empty(),
+        first_hit: (current == Some(SettingsFeature::Look))
+            .then(|| first_hit_row(view))
+            .flatten(),
+    };
+    let rows = match current {
+        None => Vec::new(),
         // The page draws its own sections; the arrow keys choose the day of the chart.
-        vec![ncrs_ui_kit::setting_rows::RowKey::Choice {
+        Some(SettingsFeature::Usage) => vec![RowKey::Choice {
             previous: SettingsMessage::UsageSelectDay(-1),
             next: SettingsMessage::UsageSelectDay(1),
-        }]
-    } else {
-        ncrs_ui_kit::setting_rows::keyed_rows(groups_of(shown, view), |setting| {
-            whole_feature || row_matches(setting, &query)
-        })
+        }],
+        Some(feature) => {
+            let query = view.state.query.trim().to_lowercase();
+            let whole_feature =
+                query.is_empty() || feature_name_matches(feature, &query, view.lang);
+            keyed_rows(groups_of(feature, view), |setting| {
+                whole_feature || row_matches(setting, &query)
+            })
+        }
     };
-    Some((listed_features(view), shown, rows))
+    (shown, rows)
 }
 
 pub fn config_broken_text(broken: &ConfigError, view: &SettingsView<'_>) -> String {

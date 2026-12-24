@@ -118,11 +118,10 @@ fn origin_of(role: ColorRole, view: &SettingsView<'_>) -> RoleOrigin {
         .map_or(RoleOrigin::Preset, |config| config.role_origins.of(role))
 }
 
-/// What "Back to" returns to for `role`: the theme when it has a color, else the scheme.
 /// The row the search puts the keyboard on: the first color row it finds, a faulty one first.
-pub fn first_hit_row(view: &SettingsView<'_>) -> Option<usize> {
+pub(in crate::settings::view) fn first_hit_row(view: &SettingsView<'_>) -> Option<usize> {
     let query = query_of(view);
-    if query.is_empty() || view.state.feature != SettingsFeature::Look {
+    if query.is_empty() {
         return None;
     }
     let whole = super::feature_name_matches(SettingsFeature::Look, &query, view.lang);
@@ -160,6 +159,7 @@ pub(in crate::settings::view) fn focused_color_role(view: &SettingsView<'_>) -> 
     }
 }
 
+/// What "Back to" returns to for `role`: the theme when it has a color, else the scheme.
 pub(in crate::settings::view) fn fallback_name(role: ColorRole, view: &SettingsView<'_>) -> String {
     let in_theme = !missing_theme_roles_all(view).contains(&role);
     match theme_name(view) {
@@ -365,12 +365,31 @@ fn bar_search_key(view: &SettingsView<'_>) -> Option<String> {
         .then(|| query_of(view))
 }
 
+fn own_colors(view: &SettingsView<'_>) -> usize {
+    view.state
+        .config()
+        .map_or(0, |config| config.role_origins.count(RoleOrigin::Own))
+}
+
+/// The words of the question before the own colors go.
+pub fn reset_question_text(view: &SettingsView<'_>) -> String {
+    let own = own_colors(view);
+    fill_template(
+        view.lang.text(if own == 1 {
+            Msg::SettingsLookResetAskOne
+        } else {
+            Msg::SettingsLookResetAsk
+        }),
+        &[
+            ("{count}", &own.to_string()),
+            ("{source}", &reset_source(view)),
+        ],
+    )
+}
+
 fn colors_head<'a>(view: &SettingsView<'a>, open: bool) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
-    let own = view
-        .state
-        .config()
-        .map_or(0, |config| config.role_origins.count(RoleOrigin::Own));
+    let own = own_colors(view);
     let toggle = SettingsMessage::Look(LookEdit::Toggle(LookSection::Colors, !open));
     let mut buttons = Vec::new();
     if own > 0 {
@@ -407,38 +426,6 @@ fn colors_head<'a>(view: &SettingsView<'a>, open: bool) -> Vec<SettingRow<'a>> {
             view.palette,
         )
     }];
-    if view.state.look.reset_asked {
-        let asked = fill_template(
-            lang.text(if own == 1 {
-                Msg::SettingsLookResetAskOne
-            } else {
-                Msg::SettingsLookResetAsk
-            }),
-            &[
-                ("{count}", &own.to_string()),
-                ("{source}", &reset_source(view)),
-            ],
-        );
-        let mut cancel = RowButton::new(
-            lang.text(Msg::DialogCancel),
-            Some(SettingsMessage::Look(LookEdit::CancelReset)),
-            Tone::Secondary,
-        );
-        cancel.key = Some("Esc".to_owned());
-        rows.push(SettingRow::adding_buttons(
-            Some(asked),
-            None,
-            vec![
-                cancel,
-                RowButton::new(
-                    lang.text(Msg::SettingsLookResetConfirm),
-                    Some(SettingsMessage::Look(LookEdit::ConfirmReset)),
-                    Tone::DangerOutline,
-                ),
-            ],
-            view.palette,
-        ));
-    }
     if open {
         let layers = match theme_name(view) {
             Some(theme) => fill_template(

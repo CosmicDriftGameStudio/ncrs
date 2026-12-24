@@ -197,7 +197,7 @@ pub enum SettingsMessage {
     Select(SettingsFeature),
     /// The bar between the list of pages and the page.
     Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
-    /// A key of the keyboard focus; the app turns it into a step.
+    /// A key of the keyboard focus: an open question takes it, else the app turns it into a step.
     FocusKey(crate::focus::FocusKey),
     /// Where the keyboard is now.
     SetFocus(crate::focus::Focus),
@@ -205,11 +205,16 @@ pub enum SettingsMessage {
     /// on its control: the control's message goes along and is handled too.
     FocusThen(usize, Option<Box<SettingsMessage>>),
     SearchChanged(String),
+    /// Enter in the search field: the list of pages gets the keys, the text stays.
+    SearchDone,
+    ClearSearch,
+    /// The answer to the open question; only `true` does what it asks about.
+    Answer(bool),
     Change(SettingChange),
     Columns(ColumnsEdit),
     Favourites(FavouritesEdit),
     Notes(NotesEdit),
-    /// A section, the reset question or the color picker of the Appearance page.
+    /// A section, the button for the reset or the color picker of the Appearance page.
     Look(crate::look::LookEdit),
     Store(StoreButton),
     Edit {
@@ -340,8 +345,6 @@ pub enum SettingsMessage {
     OpenAiModel,
     /// Asks before this model is removed from the computer.
     AskRemoveModel(ModelKind),
-    CancelRemoveModel,
-    ConfirmRemoveModel,
     ModelRemoved {
         kind: ModelKind,
         result: Result<(), String>,

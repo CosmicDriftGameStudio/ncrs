@@ -58,7 +58,7 @@ mod ui_tests {
         assert!(matches, "{name} differs from its image");
     }
 
-    fn shot(state: &SettingsState, feature: SettingsFeature, name: &str) {
+    fn shot(state: &SettingsState, shown: impl Into<Option<SettingsFeature>>, name: &str) {
         let filing = Filing::default();
         let palette = ThemePreset::DEFAULT.palette();
         let view = SettingsView {
@@ -81,7 +81,7 @@ mod ui_tests {
             window_width: 1200.0,
             nav_width: None,
         };
-        matches_image(page(Some(feature), &view), name);
+        matches_image(page(shown.into(), &view), name);
     }
 
     /// The list of pages dragged wide: the page keeps its width and the bar sits between them.
@@ -114,6 +114,13 @@ mod ui_tests {
             crate::settings::view::view(&view),
             "settings-nav-dragged-wide",
         );
+    }
+
+    #[test]
+    fn a_search_that_finds_nothing_says_for_what() {
+        let mut state = state_of("");
+        state.query = " drucker ".to_owned();
+        shot(&state, None, "settings-search-no-match");
     }
 
     #[test]

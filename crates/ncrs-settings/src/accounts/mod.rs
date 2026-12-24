@@ -67,8 +67,6 @@ pub enum AccountsMessage {
     },
     Save,
     AskRemove(String),
-    CancelRemove,
-    ConfirmRemove,
     /// Puts the address of the browser sign-in on the clipboard.
     CopyLink,
     /// After connecting: shows the settings of the new account.
@@ -82,8 +80,6 @@ pub enum AccountsMessage {
     SetFolders(String, Vec<String>),
     /// The same, from the grid: asks first when a folder that leaves holds mails of the index.
     AskFolders(String, Vec<String>),
-    /// "Aus dem Index nehmen": the folders go, and their mails with them.
-    ConfirmLeaveFolders,
     /// How far back an account reads, set from its row.
     SetSince(String, MailSince),
     /// Whether an account leaves the attachments out of the index, set from its row.

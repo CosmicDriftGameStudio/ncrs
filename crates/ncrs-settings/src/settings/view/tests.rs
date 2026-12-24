@@ -914,30 +914,57 @@ fn the_accounts_summary_counts_in_singular_and_plural() {
     );
 }
 
-#[test]
-fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
-    let palette = Palette::default();
-    let bar = |trouble: Option<&str>| StatusBar {
-        changed: 0,
+fn plain_bar<'a>(state: &'a SettingsState, palette: &'a Palette) -> StatusBar<'a> {
+    StatusBar {
+        state,
         failure: None,
         notice: None,
-        platz_keys: false,
-        dialog_keys: false,
+        page_hints: None,
         accounts_count: None,
-        tags_keys: None,
         page_keys: None,
         look_keys: None,
         read_errors_documents: None,
-        handle_keys: false,
         space_free: None,
         mail_sync: None,
-        mail_trouble: trouble.map(str::to_owned),
+        mail_trouble: None,
         config_broken: false,
-        feature: SettingsFeature::Activity,
         disk_warning: None,
         space_key: "",
         lang: Language::German,
-        palette: &palette,
+        palette,
+    }
+}
+
+#[test]
+fn the_page_list_names_enter_and_the_arrows_only_where_they_lead_somewhere() {
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let caps = |query: &str| {
+        let mut state = state_of("");
+        state.feature = SettingsFeature::Space;
+        state.query = query.to_owned();
+        let look_keys = look_keys(&ai_view(&state, &filing, &palette, Language::German));
+        let bar = StatusBar {
+            look_keys,
+            ..plain_bar(&state, &palette)
+        };
+        let (_, keys) = status_bar::key_line(&bar);
+        keys.into_iter().map(|(cap, _)| cap).collect::<Vec<_>>()
+    };
+    for cap in ["\u{2191}\u{2193}", "\u{21b5}"] {
+        assert!(caps("").iter().any(|shown| shown == cap), "{cap}");
+        assert!(!caps("zzzzzz").iter().any(|shown| shown == cap), "{cap}");
+    }
+    assert!(caps("zzzzzz").iter().any(|shown| shown == "/"));
+}
+
+#[test]
+fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
+    let palette = Palette::default();
+    let mut state = state_of("");
+    state.feature = SettingsFeature::Activity;
+    let bar = |trouble: Option<&str>| StatusBar {
+        mail_trouble: trouble.map(str::to_owned),
+        ..plain_bar(&state, &palette)
     };
     let shown = |trouble: Option<&str>| {
         let mut simulator = iced_test::Simulator::with_size(
