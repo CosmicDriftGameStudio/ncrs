@@ -19,6 +19,7 @@ mod ui_tests {
 
     use iced::Size;
     use iced_test::Simulator;
+    use ncrs_config::keymap::Keymap;
     use ncrs_i18n::Language;
     use ncrs_index::{RuleId, RuleStage, TargetId};
     use ncrs_mail_view::{
@@ -59,6 +60,7 @@ mod ui_tests {
         let panel = Size::new(1000.0, 1130.0);
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
+        let keymap = Keymap::default();
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
@@ -66,6 +68,7 @@ mod ui_tests {
             list_width: (panel.width - 1.0) / 2.0,
             other_width: (panel.width - 1.0) / 2.0,
             keys: &keys,
+            keymap: &keymap,
             now: now(),
             since: since(),
             disk_warning: None,
@@ -112,6 +115,7 @@ mod ui_tests {
     ) -> bool {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
+        let keymap = Keymap::default();
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
@@ -119,6 +123,7 @@ mod ui_tests {
             list_width: (WINDOW.width - 1.0) / 2.0,
             other_width: (WINDOW.width - 1.0) / 2.0,
             keys: &keys,
+            keymap: &keymap,
             now: now(),
             since: since(),
             disk_warning: None,
@@ -167,6 +172,7 @@ mod ui_tests {
     ) -> Option<iced::Rectangle> {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
+        let keymap = Keymap::default();
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
@@ -174,6 +180,7 @@ mod ui_tests {
             list_width: (WINDOW.width - 1.0) / 2.0,
             other_width: (WINDOW.width - 1.0) / 2.0,
             keys: &keys,
+            keymap: &keymap,
             now: now(),
             since: since(),
             disk_warning: None,

@@ -25,7 +25,7 @@ use moves::{
     remember_undo, undo,
 };
 use ncrs_i18n::Msg;
-use page::{holds_hidden_keys, open_big, open_earlier, previewing};
+use page::{earlier_reached, holds_hidden_keys, open_big, open_earlier, previewing};
 pub use target_pick::TargetPick;
 
 use crate::message::{Done, Message, Scope};
@@ -267,7 +267,7 @@ fn body_loaded(
     match result {
         Ok(body) => {
             state.body = Some(body);
-            state.earlier_cursor = 0;
+            state.earlier_cursor = None;
             match mark_seen_locally(state, id) {
                 Some(mail) => quiet(job_task(ctx, Job::Seen(mail))),
                 None => nothing(),
@@ -482,16 +482,18 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         // It was about the mail the user has left.
         state.failure = None;
     }
+    // Before the cursor is followed: while the filter has the keys no text is fetched.
+    let field_shut = holds_hidden_keys(state).then(|| state.page.shut().map(Message::Page));
     tasks.push(follow_cursor(state, ctx));
     crate::texts::refresh(state, ctx);
     compose::refresh(state, ctx.lang);
     let batched = Task::batch(tasks);
-    if holds_hidden_keys(state) {
-        // Before the rest: a form that opened focuses its own field.
-        let shut = state.page.shut().map(Message::Page);
-        return (shut.chain(batched), actions);
-    }
-    (batched, actions)
+    // Before the rest: a form that opened focuses its own field.
+    let in_order = match field_shut {
+        Some(shut) => shut.chain(batched),
+        None => batched,
+    };
+    (in_order, actions)
 }
 
 /// The text of the mail under the cursor. While the filter is typed the cursor only passes by:
@@ -504,7 +506,7 @@ fn follow_cursor(state: &mut State, ctx: &Ctx) -> Task<Message> {
     state.body = None;
     state.stored_shown = false;
     state.attachment_cursor = 0;
-    state.earlier_cursor = 0;
+    state.earlier_cursor = None;
     state.asked_for = current.filter(|_| state.page.mode() != PageKeyMode::Field);
     state
         .asked_for
@@ -625,6 +627,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::OutboxOpenDraft => compose::open_draft(state),
         Message::ShowActivity => ask(Action::ShowActivity),
         Message::OpenEarlier(place) => open_earlier(state, place),
+        Message::EarlierReached => earlier_reached(state),
         Message::OpenSpace => ask(Action::OpenSpace),
         Message::StartHermes => ask(Action::StartHermes),
         Message::OpenMailboxes => ask(Action::OpenMailboxMenu),

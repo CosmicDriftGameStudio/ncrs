@@ -19,7 +19,7 @@ use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, Sett
 
 use crate::message::{Message, RulesMessage, SuggestMessage};
 use crate::page_list::{
-    entry, heard, menu_with_removal, Board, BoardLine, Item, Line, PageList, ENTER_KEY,
+    danger_entry, entry, heard, menu_with_removal, Board, BoardLine, Item, Line, PageList,
 };
 use crate::rules_page::{conditions_short, hits_text, rule_title, RulesPage};
 use crate::source_dialog::MailAccountChoice;
@@ -368,6 +368,7 @@ fn rule_row<'a>(
     };
     let toggle = idle.then(|| send_rule(RulesMessage::ToggleAt(at)));
     let edit = idle.then(|| send_rule(RulesMessage::Edit(at)));
+    let remove = idle.then(|| send_rule(RulesMessage::AskDelete(at)));
     let step = |can_step: bool, delta| {
         (idle && can_step).then(|| send_rule(RulesMessage::ReorderAt { index: at, delta }))
     };
@@ -383,12 +384,15 @@ fn rule_row<'a>(
         .enter(edit.clone())
         .button(before_edit)
         .space(toggle.clone())
-        .menu(vec![vec![
-            entry(Msg::SortingChange, ENTER_KEY, edit.clone()),
-            entry(switch, lang.text(Msg::SpaceKeyNameSpace), toggle.clone()),
-            entry(Msg::RulesMoveUp, "", up.clone()),
-            entry(Msg::RulesMoveDown, "", down.clone()),
-        ]]);
+        .menu(vec![
+            vec![
+                entry(Msg::SortingChange, kit::ENTER_KEY, edit.clone()),
+                entry(switch, lang.text(Msg::SpaceKeyNameSpace), toggle.clone()),
+                entry(Msg::RulesMoveUp, "", up.clone()),
+                entry(Msg::RulesMoveDown, "", down.clone()),
+            ],
+            vec![danger_entry(Msg::RulesFormRemove, remove)],
+        ]);
     let row = SettingRow::listed_rule(
         RowButton::check(if spec.enabled { Check::On } else { Check::Off }, toggle),
         &cells,
@@ -415,7 +419,7 @@ mod tests {
     use crate::rules_page::fixtures::{page, rule_id};
 
     #[test]
-    fn enter_changes_a_rule_space_switches_it_and_the_menu_moves_it_and_does_not_remove_it() {
+    fn enter_changes_a_rule_space_switches_it_and_the_menu_moves_and_removes_it() {
         let rules = page();
         let filing = Filing {
             targets: vec![TargetSetting {
@@ -461,6 +465,11 @@ mod tests {
             .flatten()
             .map(|item| item.message.clone())
             .collect();
-        assert_eq!(offered, [Some(edit), Some(switch), Some(up), Some(down)]);
+        let remove = send_rule(RulesMessage::AskDelete(1));
+        assert_eq!(
+            offered,
+            [edit, switch, up, down, remove].map(Some),
+            "the question before removing stands last"
+        );
     }
 }

@@ -168,7 +168,7 @@ fn enter_runs_the_last_entry_of_the_menu_on_every_page() {
             Line::Tag(_, name) => assert_eq!(asking(&page.state), Some(Asking::DeleteTag(name))),
             Line::Report(_) => assert_eq!(asking(&page.state), Some(Asking::DeleteReport)),
             Line::Run(run) => assert_eq!(asking(&page.state), Some(Asking::Undo(run))),
-            _ => assert!(acted(&page, &actions), "the rule is not moved"),
+            _ => assert_eq!(asking(&page.state), Some(Asking::DeleteRule)),
         }
     }
 }

@@ -8,7 +8,7 @@ use ncrs_filing::sorting::RowPlace;
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::TargetId;
 use ncrs_ui_kit::confirm::focus_ring;
-use ncrs_ui_kit::frame::{content_width, DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::frame::{content_width, DialogSize, Frame, PageHint};
 use ncrs_ui_kit::hermes_kit::{target_place_row, TargetPlace};
 use ncrs_ui_kit::kit::{button, enter_button, scrim, Check, Tone};
 use ncrs_ui_kit::page::keys::PageKey;
@@ -20,6 +20,12 @@ use crate::message::Message;
 use crate::run::file_name;
 use crate::state::{place_of, Session};
 use crate::texts::{count, say};
+
+/// Under the buttons: beside them there is only room for Esc.
+const KEYS: &[PageHint] = &[PageHint {
+    key: "Tab",
+    verb: Msg::DialogHintTabButton,
+}];
 
 /// Up to this many places the answer is one button per place.
 const PLACES_AS_BUTTONS: usize = 2;
@@ -157,7 +163,7 @@ pub fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<
     )
     .buttons(buttons(question, ctx))
     .on_close(Message::Page(PageMessage::Key(PageKey::Escape)))
-    .hints(KeyHints { tab: true });
+    .under_keys(KEYS);
     match question.places.len() {
         0 | 1 => {}
         2 => frame = frame.subtitle(lang.text(Msg::SortingQuestionMatches)),

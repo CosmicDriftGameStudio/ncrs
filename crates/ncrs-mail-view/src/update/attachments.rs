@@ -4,6 +4,7 @@ use iced::Task;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::page::question::Question;
 
+use super::moves::hidden_by_filter;
 use super::{ask, nothing, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
@@ -171,7 +172,7 @@ fn ask_copy(
     };
     state.confirm = Some(DeleteAsk {
         mails: with_files.iter().map(|item| item.reference()).collect(),
-        hidden: 0,
+        hidden: hidden_by_filter(state, &with_files),
         subject: first.subject.clone(),
         account_label: first.account_label.clone(),
         question: Question::undoable(),

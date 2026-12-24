@@ -9,7 +9,7 @@ use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_kit;
-use ncrs_ui_kit::info_card::{card_note, card_text, dot_line, info_card, key_row};
+use ncrs_ui_kit::info_card::{card_note, card_text, dot_line, info_card};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, spacing};
@@ -234,11 +234,8 @@ pub(in crate::view) fn empty_box<'a>(
         }
     }
     lines.push(buttons.into());
-    if fix.is_some() {
+    if fix.is_some() && search.focused != SearchField::List {
         lines.push(card_note(lang.text(Msg::SearchEmptyKeys), palette));
-        for step in [Msg::SearchEmptyKeyJump, Msg::SearchEmptyKeyPress] {
-            lines.push(key_row(ENTER_CAP, lang.text(step), palette));
-        }
     }
     if matches!(fix, Some(EmptyFix::DropFacet(_) | EmptyFix::DropAllFilters)) {
         lines.push(card_note(lang.text(Msg::SearchEmptyRemoveOne), palette));

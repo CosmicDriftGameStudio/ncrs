@@ -96,7 +96,10 @@ fn own_key(
                 return Some(Message::Key(PageKey::Space))
             }
             Shortcut::ToggleStage => on_the_right,
-            Shortcut::PreviousFile | Shortcut::NextFile => context.in_diff || on_the_right,
+            // A field keeps the keyboard: the cursor must not go to the files without it.
+            Shortcut::PreviousFile | Shortcut::NextFile => {
+                !context.commit_field && (context.in_diff || on_the_right)
+            }
             Shortcut::CherryPick => in_commits,
             _ => true,
         };

@@ -6,7 +6,7 @@ use ncrs_index::DocumentId;
 use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
 use ncrs_ui_kit::page::list_page::{Asked, PageMessage};
 use ncrs_ui_kit::page::question::Answer;
-use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
+use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_down_or, scroll_page_to_edge};
 use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
 
 use super::attachments::{ask_save, conflict_side, conflict_toggle_all};
@@ -142,19 +142,42 @@ fn picker_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
     }
 }
 
-/// The mail read big: the arrows walk the earlier mails of the sender, or scroll without any.
+/// The mail read big: the arrows scroll its text and go on from its end to the earlier mails of
+/// the sender; Up from the first of them goes back to the text.
 fn reading_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
     let earlier = state.body().map_or(0, |body| body.earlier.len());
-    match key {
-        PageKey::Move(step @ (Step::Up | Step::Down)) if earlier > 0 => {
-            state.earlier_cursor = state
-                .earlier_cursor
-                .saturating_add_signed(step.rows(1))
-                .min(earlier - 1);
+    match (key, state.earlier_cursor) {
+        (PageKey::Move(Step::Down), None) if earlier > 0 => quiet(scroll_page_down_or(
+            READ_ID,
+            SCROLL_STEP,
+            Message::EarlierReached,
+        )),
+        (PageKey::Move(step @ (Step::Up | Step::Down)), Some(at)) => {
+            state.earlier_cursor = at
+                .checked_add_signed(step.rows(1))
+                .map(|next| next.min(earlier.saturating_sub(1)));
             quiet(row_into_view(READ_ID, FOCUSED_ROW_ID))
         }
-        PageKey::Move(step) => scroll(READ_ID, step, ctx),
-        PageKey::Enter => open_earlier(state, state.earlier_cursor),
+        (PageKey::Move(step), _) => {
+            state.earlier_cursor = None;
+            scroll(READ_ID, step, ctx)
+        }
+        (PageKey::Enter, Some(at)) => open_earlier(state, at),
+        (other, _) => reading_page_key(state, other, ctx),
+    }
+}
+
+/// The text is at its end: the first earlier mail takes the cursor.
+pub(in crate::update) fn earlier_reached(state: &mut State) -> Outcome {
+    let has_earlier = state.body().is_some_and(|body| !body.earlier.is_empty());
+    if state.mode == Mode::Reading && has_earlier && state.earlier_cursor.is_none() {
+        state.earlier_cursor = Some(0);
+    }
+    quiet(row_into_view(READ_ID, FOCUSED_ROW_ID))
+}
+
+fn reading_page_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    match key {
         PageKey::NextStop { .. } => {
             state.show_source = !state.show_source;
             nothing()

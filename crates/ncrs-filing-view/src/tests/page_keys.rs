@@ -8,7 +8,7 @@ use ncrs_filing::sorting::{
 use ncrs_index::{
     ContentHash, DocumentFields, DocumentId, MailFacts, MailPlace, RuleId, RuleMail, RuleStage,
 };
-use ncrs_intake::MailSortSource;
+use ncrs_intake::{LocationTransfer, MailSortSource};
 use ncrs_ui_kit::format::menu_key_label;
 use ncrs_ui_kit::kit::ENTER_KEY;
 use ncrs_ui_kit::page::keys::KeyMode;
@@ -18,7 +18,7 @@ use crate::mail::{
     AutomaticQuestion, Change as MailChange, Decided as MailDecided, FiledMail, MailMessage,
     MailSession, NotFiled, NotFiledCause, Outcome, Reread,
 };
-use crate::status::key_hints;
+use crate::status::{file_all_key, key_hints};
 use crate::Group;
 
 const FIRST_OF_PLAN: i64 = 101;
@@ -484,6 +484,13 @@ fn the_key_line_names_only_what_works_at_that_moment() {
     };
     let escape = LANG.text(Msg::SpaceKeyNameEscape);
     assert_eq!(does(&rig, ENTER_KEY), Some(Msg::PageKeyRename));
+    for (transfer, files_all) in [
+        (LocationTransfer::Copy, Msg::FilingViewKeyCopyAll),
+        (LocationTransfer::Move, Msg::FilingViewKeyMoveAll),
+    ] {
+        rig.state.session.as_mut().unwrap().source.transfer = transfer;
+        assert_eq!(does(&rig, &file_all_key()), Some(files_all));
+    }
 
     rig.press("end");
     assert_eq!(does(&rig, ENTER_KEY), None, "it only marks an answer");
@@ -516,7 +523,7 @@ fn the_key_line_names_folding_once_and_a_plan_only_while_there_is_one() {
         assert!(hints.contains(&(escape.to_owned(), escape_does)));
         let files_all = hints
             .iter()
-            .any(|(_, does)| *does == Msg::FilingViewKeyFileAll);
+            .any(|(_, does)| matches!(does, Msg::FilingViewKeyCopyAll | Msg::FilingViewKeyMoveAll));
         assert_eq!(files_all, plan > 0);
     }
 }

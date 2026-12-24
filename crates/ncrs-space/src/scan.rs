@@ -21,7 +21,7 @@ use crate::worktrees::{
     judge_worktrees, worktree_roots, KeptWorktree, MeasuredWorktree, WorktreeRoot, WorktreeSpace,
 };
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Group {
     Safe,
     Worktrees,

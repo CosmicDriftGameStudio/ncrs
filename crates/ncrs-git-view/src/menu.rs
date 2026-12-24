@@ -207,16 +207,22 @@ fn of_commit(state: &State, row: usize, ctx: &Ctx) -> Groups {
             entry(Msg::GitViewCommitMenuRevert.into(), CommitAction::Revert),
         ],
         vec![
+            MenuItem {
+                label: on_branch(Msg::GitViewCommitMenuResetHead),
+                key: String::new(),
+                message: None,
+                is_danger: false,
+            },
             entry(
-                on_branch(Msg::GitViewCommitMenuResetSoft),
+                Msg::GitViewCommitMenuResetSoft.into(),
                 CommitAction::Reset(ResetMode::Soft),
             ),
             entry(
-                on_branch(Msg::GitViewCommitMenuResetMixed),
+                Msg::GitViewCommitMenuResetMixed.into(),
                 CommitAction::Reset(ResetMode::Mixed),
             ),
             danger(entry(
-                on_branch(Msg::GitViewCommitMenuResetHard),
+                Msg::GitViewCommitMenuResetHard.into(),
                 CommitAction::Reset(ResetMode::Hard),
             )),
         ],

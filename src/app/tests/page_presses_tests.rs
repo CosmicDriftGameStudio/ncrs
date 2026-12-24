@@ -376,3 +376,37 @@ async fn an_arrow_in_the_settings_search_shows_the_next_page_and_keeps_the_field
     assert!(app.settings.page.as_ref().unwrap().query.is_empty());
     assert_eq!(state(&app), (second, Focus::default()));
 }
+
+#[tokio::test]
+async fn tab_in_a_form_over_the_settings_stays_in_the_form() {
+    let mut app = page("settings, tags, keys in the rows");
+    let rename = ncrs_hermes_ui::TagsMessage::StartRename("steuer".to_owned());
+    drop(app.update(Message::Tags(rename)));
+    let focus = |current: &App| current.settings.page.as_ref().map(|page| page.focus);
+    let before = focus(&app);
+    let tab = app.update(tab_with_a_field_focused());
+    assert_eq!(focused_after(tab, &["name", "next"]).await, ["next"]);
+    assert_eq!(focus(&app), before);
+}
+
+#[tokio::test]
+async fn a_group_keeps_its_state_while_the_filter_holds_all_open() {
+    use crate::file_list_tags::TagGroup;
+    use ncrs_hermes_ui::page_list::Line;
+    use ncrs_hermes_ui::ListMessage;
+    use ncrs_ui_kit::page::list_page::PageMessage;
+
+    let list = |message| Message::HermesList(ListMessage::Page(message));
+    let folded = || list(PageMessage::Folded(Line::TagGroup(TagGroup::Own)));
+    let is_open = |app: &App| {
+        let head = Line::TagGroup(TagGroup::Own);
+        app.hermes.list.list().is_open(&head, true)
+    };
+    let mut app = page("settings, tags, keys in the rows");
+    drop(app.update(list(PageMessage::Typed("steuer".to_owned()))));
+    drop(app.update(folded()));
+    assert!(is_open(&app));
+    drop(app.update(list(PageMessage::Typed(String::new()))));
+    drop(app.update(folded()));
+    assert!(!is_open(&app));
+}

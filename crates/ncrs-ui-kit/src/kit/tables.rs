@@ -8,7 +8,7 @@ use iced::{alignment, Background, Color, Element, Length, Padding, Theme};
 
 use crate::format;
 use crate::frame::{AVERAGE_GLYPH_WIDTH, SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
-use crate::kit::{checkbox, checkbox_unavailable, Check};
+use crate::kit::{checkbox, checkbox_on_cursor, checkbox_unavailable, Check};
 use crate::palette::Palette;
 use crate::theme::{self, font_size, git, size, spacing};
 
@@ -60,6 +60,8 @@ pub fn check_line<'a, M: Clone + 'a>(
     };
     let tick = if on_press.is_none() && state == Check::Off {
         checkbox_unavailable(palette)
+    } else if cursor {
+        checkbox_on_cursor(state, None, palette)
     } else {
         checkbox(state, None, palette)
     };

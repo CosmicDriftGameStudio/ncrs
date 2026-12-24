@@ -349,7 +349,6 @@ fn head_box<'a>(group: Group, state: &State, ctx: ViewCtx<'a>) -> Option<Element
     let on_press = match group {
         _ if has_box => Some(tick),
         Group::InUse | Group::Decide => None,
-        Group::Safe | Group::Worktrees if state.result().is_none() => Some(tick),
         Group::Safe | Group::Worktrees => return None,
     };
     let shown = marks.check(&rows);

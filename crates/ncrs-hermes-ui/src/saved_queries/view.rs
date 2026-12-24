@@ -20,7 +20,7 @@ use super::{
     templates, totals, Dialog, EditFocus, Message, Problem, SavedQueries, NAME_ID, VISIBLE_HITS,
 };
 use crate::message::Message as PageMessage;
-use crate::page_list::{danger_entry, entry, Board, BoardLine, Item, Line, ENTER_KEY};
+use crate::page_list::{danger_entry, entry, Board, BoardLine, Item, Line};
 use crate::ui::question;
 use crate::view::ViewCtx;
 
@@ -57,7 +57,7 @@ pub fn board<'a>(page: &SavedQueries, ui: Ui<'_>) -> Board<'a> {
             .enter(edit.clone())
             .menu(vec![
                 vec![
-                    entry(Msg::HermesPagesChange, ENTER_KEY, edit),
+                    entry(Msg::HermesPagesChange, kit::ENTER_KEY, edit),
                     entry(Msg::SavedQueriesExport, "", export),
                 ],
                 vec![danger_entry(Msg::SettingsRemove, remove)],
@@ -486,7 +486,7 @@ fn remove_missing_box<'a>(page: &SavedQueries, ui: Ui<'_>) -> Element<'a, Messag
         .push(ui.hint(Msg::SavedQueriesRemoveMissingNote))
         .push(around_key(mark, space_bar, Msg::SavedQueriesMarkHint))
         .spacing(GAP_S);
-    let look = around_key("", "\u{21b5}", Msg::SavedQueriesLookFirst);
+    let look = around_key("", kit::ENTER_KEY, Msg::SavedQueriesLookFirst);
     let rows = Column::new()
         .push(page_kit::sentence(title, palette))
         .push(ui.row(Msg::SavedQueriesLookLabel, look))

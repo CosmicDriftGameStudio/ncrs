@@ -421,16 +421,16 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                     None => opened_control,
                 };
                 let row_palette = ink(palette, (has_focus || owns_picker) && !on_picker);
-                let error_palette = on_cursor(palette, has_focus && !on_picker);
+                let below_palette = on_cursor(palette, has_focus && !on_picker);
                 let lines_below: Vec<Element<'a, M>> = setting
                     .problem
                     .iter()
-                    .map(|wrong| kit::error_line(wrong.clone(), &error_palette))
+                    .map(|wrong| kit::error_line(wrong.clone(), &below_palette))
                     .chain(
                         setting
                             .warning
                             .iter()
-                            .map(|caution| kit::warning_line(caution.clone(), palette)),
+                            .map(|caution| kit::warning_line(caution.clone(), &below_palette)),
                     )
                     .chain(setting_below)
                     .collect();

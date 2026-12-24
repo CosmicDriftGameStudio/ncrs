@@ -212,7 +212,11 @@ async fn the_keys_walk_the_menu_and_the_three_resets_are_entries_of_it() {
     for _ in 0..6 {
         send(&mut state, Message::Key(PageKey::Move(Step::Down))).await;
     }
-    assert_eq!(menu_cursor(&state), Some(6));
+    assert_eq!(
+        menu_cursor(&state),
+        Some(7),
+        "the line over the resets is skipped"
+    );
     let entries = state.commits.menu().unwrap().groups().iter().flatten();
     let resets: Vec<_> = entries
         .filter_map(|entry| match entry.message {
@@ -232,10 +236,10 @@ async fn the_pointer_and_the_keys_share_the_cursor_of_the_menu() {
     let mut state = opened(dir.path()).await;
     on_commit(&mut state, "second");
     send(&mut state, Message::Key(PageKey::Menu)).await;
-    send(&mut state, Message::Commits(PageMessage::MenuHovered(6))).await;
-    assert_eq!(menu_cursor(&state), Some(6));
-    send(&mut state, Message::Key(PageKey::Move(Step::Down))).await;
+    send(&mut state, Message::Commits(PageMessage::MenuHovered(7))).await;
     assert_eq!(menu_cursor(&state), Some(7));
+    send(&mut state, Message::Key(PageKey::Move(Step::Down))).await;
+    assert_eq!(menu_cursor(&state), Some(8));
 }
 
 #[tokio::test(flavor = "multi_thread")]

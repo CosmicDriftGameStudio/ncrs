@@ -1640,21 +1640,9 @@
     },
     {
       "key": "search.empty_keys",
-      "context": "Hint under the buttons in the box of an empty Search result: the focus stays in the fields. Two lines with a key each follow it.",
-      "en": "Typing still changes the search.",
-      "de": "Tippen ändert weiter die Suche."
-    },
-    {
-      "key": "search.empty_key_jump",
-      "context": "Words beside the key cap of Enter, under the buttons in the box of an empty Search result: pressed in a text field, Enter moves from the fields to the buttons.",
-      "en": "jumps to the buttons",
-      "de": "springt zu den Knöpfen"
-    },
-    {
-      "key": "search.empty_key_press",
-      "context": "Words beside the key cap of Enter, under the buttons in the box of an empty Search result: once on the buttons it presses the green one.",
-      "en": "on the buttons presses the green one",
-      "de": "auf den Knöpfen löst den grünen aus"
+      "context": "Line under the buttons in the box of an empty Search result, while the cursor is in a text field: the first Enter goes to the buttons, the second presses the green one. ↵ is the key cap of Enter, keep it.",
+      "en": "Press ↵ twice for the green button.",
+      "de": "Zweimal ↵ drückt den grünen Knopf."
     },
     {
       "key": "search.empty_skip_mailbox_password",
@@ -17564,7 +17552,7 @@
     },
     {
       "key": "splitter.escape_closes",
-      "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
+      "context": "After the Esc cap in the key line at the bottom of a page: Esc closes the tab. Lower case, no full stop.",
       "en": "closes",
       "de": "schließt"
     },
@@ -19475,6 +19463,12 @@
       "context": "Git tab, context menu of a commit: makes a new commit that takes this commit's changes back.",
       "en": "Create revert commit",
       "de": "Revert-Commit anlegen"
+    },
+    {
+      "key": "git_view.commit_menu_reset_head",
+      "context": "Git tab, context menu of a commit: a dim line that cannot be picked, over the three entries that reset. {branch} is the branch that moves to this commit.",
+      "en": "Reset {branch} to here:",
+      "de": "{branch} hierher zurücksetzen:"
     },
     {
       "key": "git_view.commit_menu_reset_soft",
@@ -24511,6 +24505,12 @@
       "de": "Aus der Mail „{subject}“ in den Ordner {folder}. Bei einer Datei mit gleichem Namen wird gefragt."
     },
     {
+      "key": "mail.view.save_hidden",
+      "context": "Added to mail.view.save_body when the filter of the list hides some of the marked mails whose attachments are copied. {count} is how many mails are hidden.",
+      "en": "Mails among them that the filter hides right now: {count}.",
+      "de": "Mails darunter, die der Filter gerade verdeckt: {count}."
+    },
+    {
       "key": "mail.view.save_confirm",
       "context": "Button of the question before F5 copies attachments: does it.",
       "en": "Copy",
@@ -24551,6 +24551,12 @@
       "context": "Verb after a key in the status bar and name in the command list: moves the mail to the trash.",
       "en": "Delete",
       "de": "Löschen"
+    },
+    {
+      "key": "mail.view.key_delete_this",
+      "context": "Status bar while a mail is read big, after the F8 cap: moves the mail that is open to the trash, not the earlier mail under the cursor in the list below it. Lower case.",
+      "en": "delete this mail",
+      "de": "diese Mail löschen"
     },
     {
       "key": "mail.view.key_reply",
@@ -25221,8 +25227,8 @@
     {
       "key": "settings.no_match",
       "context": "Text on the settings tab when the search matches no page and no setting. {filter} is the text typed in the search field.",
-      "en": "No setting matches \"{filter}\". Without the search you see all of them again.",
-      "de": "Keine Einstellung passt zu „{filter}“. Ohne Suche siehst du wieder alle."
+      "en": "No setting matches \"{filter}\". Esc clears the search, then you see all of them again.",
+      "de": "Keine Einstellung passt zu „{filter}“. Esc leert die Suche, dann siehst du wieder alle."
     },
     {
       "key": "rules.sentence_subject",
@@ -27230,9 +27236,9 @@
     },
     {
       "key": "mail_view.read_earlier_all_filed",
-      "context": "Hint next to the title of the sender's earlier mails when all of them were filed.",
-      "en": "all filed the same way · Enter opens",
-      "de": "alle eingeordnet · Enter öffnet"
+      "context": "Hint next to the title of the sender's earlier mails when all of them were filed. The arrow keys scroll the text of the mail first and go on into this list at its end.",
+      "en": "all filed the same way · ↓ at the end of the text leads here",
+      "de": "alle eingeordnet · ↓ am Ende des Textes führt hierher"
     },
     {
       "key": "mail_view.read_earlier_gone",
@@ -27569,6 +27575,12 @@
       "context": "Right of the filter field over the mail list: how many of the mails loaded so far match. {shown} and {total} are numbers. The filter does not search on the server, so say that these are the loaded mails.",
       "en": "{shown} of {total} loaded mails",
       "de": "{shown} von {total} geladenen Mails"
+    },
+    {
+      "key": "mail.view.filter_older",
+      "context": "After the count beside the filter field over the mail list: the filter only looks at the loaded mails, this names the key of the search that finds older ones too. {key} is that key.",
+      "en": "Search older ones: {key}",
+      "de": "Ältere suchen: {key}"
     },
     {
       "key": "permissions.dash_and_click_note",
@@ -28022,15 +28034,21 @@
     },
     {
       "key": "filing_view.key_unmark",
-      "context": "Key line at the bottom of the filing tab, after the Esc cap while an action in the row under the cursor is marked: marks none again, the plan stays. Lower case, short.",
-      "en": "choose none",
-      "de": "keine Aktion"
+      "context": "Key line at the bottom of the filing tab, after the Esc cap while an action in the row under the cursor is marked: no action is marked any more, the plan stays. Lower case, short.",
+      "en": "unmark the action",
+      "de": "Auswahl aufheben"
     },
     {
-      "key": "filing_view.key_file_all",
-      "context": "Key line at the bottom of the filing tab, after the key cap of Cmd+Enter: files everything the plan has a place for. Lower case, short.",
-      "en": "file everything",
-      "de": "alles einsortieren"
+      "key": "filing_view.key_copy_all",
+      "context": "Key line at the bottom of the filing tab, after the key cap of Cmd+Enter where the green button copies: copies everything the plan has a place for. Lower case, short.",
+      "en": "copy all",
+      "de": "alle kopieren"
+    },
+    {
+      "key": "filing_view.key_move_all",
+      "context": "Key line at the bottom of the filing tab, after the key cap of Cmd+Enter where the green button moves: moves everything the plan has a place for. Lower case, short.",
+      "en": "move all",
+      "de": "alle verschieben"
     },
     {
       "key": "filing_view.key_to_panels",

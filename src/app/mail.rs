@@ -286,6 +286,7 @@ impl App {
             list_width: self.panel_side_width(self.mail_side),
             other_width: self.panel_side_width(self.mail_side.other()),
             keys: &self.mail_keys,
+            keymap: &self.keymap,
             now,
             since: since_of(&self.mail_accounts, now),
             disk_warning: self.disk_warning_percent(),

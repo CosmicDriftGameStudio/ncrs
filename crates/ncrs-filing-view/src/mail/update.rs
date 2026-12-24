@@ -502,10 +502,7 @@ fn answer_question(session: &mut MailSession, yes: bool) -> Step {
     session.ask = Question::starting_on(ConfirmFocus::Cancel);
     (
         Task::none(),
-        yes.then_some(Action::MakeAutomatic {
-            rule: asked.rule,
-            oks: asked.oks,
-        }),
+        yes.then_some(Action::MakeAutomatic(asked.rule)),
     )
 }
 

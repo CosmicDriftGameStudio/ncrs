@@ -5,6 +5,7 @@ use iced::keyboard::{Key, Modifiers};
 use iced::Element;
 use ncrs_config::keymap::chord_label;
 use ncrs_i18n::{Language, Msg};
+use ncrs_intake::LocationTransfer;
 use ncrs_ui_kit::format::menu_key_label;
 use ncrs_ui_kit::kit::ENTER_KEY;
 use ncrs_ui_kit::page::keys::KeyMode;
@@ -96,7 +97,7 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
         sides.and_then(|does| hint("\u{2190}/\u{2192}", does)),
         enter.and_then(|does| hint(ENTER_KEY, does)),
         hint(&digits, Msg::FilingViewMailHintAnswer).filter(|_| facts.mail_taken),
-        hint(&file_all_key(), Msg::FilingViewKeyFileAll).filter(|_| can_file),
+        hint(&file_all_key(), files_all(state)).filter(|_| can_file),
         hint(PICK_FOLDER_KEY, Msg::FilingViewMailPickTargetShort)
             .filter(|_| can_pick_folder(state)),
         stay_does(state).and_then(|does| hint(STAY_KEY, does)),
@@ -106,6 +107,15 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
         hint(lang.text(Msg::SpaceKeyNameEscape), escape),
     ];
     shown.into_iter().flatten().collect()
+}
+
+/// What the key does that files the plan, as on the green button.
+fn files_all(state: &State) -> Msg {
+    let transfer = state.session.as_ref().map(|files| files.source.transfer);
+    match transfer.filter(|_| state.mail.is_none()) {
+        Some(LocationTransfer::Copy) => Msg::FilingViewKeyCopyAll,
+        Some(LocationTransfer::Move) | None => Msg::FilingViewKeyMoveAll,
+    }
 }
 
 /// Whether Space marks the row under the cursor.

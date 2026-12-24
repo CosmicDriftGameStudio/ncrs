@@ -525,13 +525,7 @@ mod mail_ui_tests {
         let mut state = state_with_question();
         assert_eq!(mail_of(&state).questions.len(), 1);
         let action = send(&mut state, MailMessage::Automatic(true));
-        assert_eq!(
-            action,
-            Some(Action::MakeAutomatic {
-                rule: rules()[0],
-                oks: 3
-            })
-        );
+        assert_eq!(action, Some(Action::MakeAutomatic(rules()[0])));
         assert!(mail_of(&state).questions.is_empty());
     }
 

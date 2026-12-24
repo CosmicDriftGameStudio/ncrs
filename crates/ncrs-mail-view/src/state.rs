@@ -181,7 +181,7 @@ pub struct State {
     /// Esc leaves the mail read big for the list it was opened from.
     pub back_to_list: bool,
     /// The row of "Frühere Mails" that Enter opens on the page of a mail read big.
-    pub earlier_cursor: usize,
+    pub earlier_cursor: Option<usize>,
     pub focus: Pane,
     /// The mail under the cursor is open in the other panel, which shows it instead of its files.
     pub preview_open: bool,
@@ -218,7 +218,7 @@ impl State {
             list_failed: None,
             asked_for: None,
             body: None,
-            earlier_cursor: 0,
+            earlier_cursor: None,
             stored_shown: false,
             generation: 0,
             notice: None,
@@ -288,7 +288,7 @@ impl State {
         &self.mailboxes
     }
 
-    pub fn earlier_cursor(&self) -> usize {
+    pub fn earlier_cursor(&self) -> Option<usize> {
         self.earlier_cursor
     }
 

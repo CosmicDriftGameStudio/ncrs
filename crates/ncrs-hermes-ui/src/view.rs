@@ -225,7 +225,7 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
     if activity.is_some_and(|page| page.detail_focus().is_some()) {
         return named(vec![
             ("\u{2191}\u{2193}", Msg::SpaceKeyNextButton),
-            ("\u{21b5}", Msg::SpaceKeyFocusedButton),
+            (ncrs_ui_kit::kit::ENTER_KEY, Msg::SpaceKeyFocusedButton),
             (escape, Msg::SettingsKeyHandleBack),
         ]);
     }
@@ -255,7 +255,7 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
     }
     let enter = under_cursor.and_then(|line| Some((&line.stop.key, enter_of(hermes, line, ctx)?)));
     if let Some((key, message)) = enter {
-        hints.push(("\u{21b5}", enter_does(key, message)));
+        hints.push((ncrs_ui_kit::kit::ENTER_KEY, enter_does(key, message)));
     }
     if keys.page == HermesPage::Inspection {
         let read_error = line_key.and_then(|key| error_file_at(hermes, key));

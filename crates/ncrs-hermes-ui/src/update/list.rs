@@ -123,6 +123,9 @@ fn page(
             return done;
         }
     }
+    if matches!(message, PageMessage::Folded(_)) && shows_all_open(hermes) {
+        return Task::none();
+    }
     let stops = stops(&lines);
     let line_of = |wanted: &Line| lines.iter().find(|line| line.stop.key == *wanted);
     let (task, asked) = hermes.list.update(message, &stops);
@@ -174,6 +177,11 @@ fn page(
     Task::batch([task.map(heard), then])
 }
 
+/// While a filter is set every group is drawn open: folding one would only show once it is gone.
+fn shows_all_open(hermes: &Hermes) -> bool {
+    !hermes.list.filter().trim().is_empty()
+}
+
 /// What these pages do with a key before the list gets it.
 fn own_key(
     hermes: &mut Hermes,
@@ -197,6 +205,12 @@ fn own_key(
         return Some(Task::batch([shut, next_stop(hermes, back, ctx, actions)]));
     }
     let focused = line.filter(|_| mode == KeyMode::List)?;
+    if focused.is_open_head()
+        && shows_all_open(hermes)
+        && matches!(key, PageKey::Enter | PageKey::Side { .. })
+    {
+        return Some(Task::none());
+    }
     let is_outer = focused.stop.level == 0;
     let message = match (key, &focused.stop.key) {
         (PageKey::Space, _) => focused.space.clone()?,

@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use iced::Size;
+use ncrs_config::keymap::Keymap;
 use ncrs_i18n::Language;
 use ncrs_intake::MailSortSource;
 use ncrs_ui_kit::palette::Palette;
@@ -87,6 +88,8 @@ pub struct ViewCtx<'a> {
     pub other_width: f32,
     /// The keys of the actions, `[keys.mail]` applied.
     pub keys: &'a MailKeys,
+    /// The keys of the app: the filter names the one of the search, which finds older mails too.
+    pub keymap: &'a Keymap,
     pub now: SystemTime,
     pub since: SystemTime,
     /// The used share of the drive, once it is past the warn level.

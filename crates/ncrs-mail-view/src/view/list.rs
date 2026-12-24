@@ -3,6 +3,7 @@
 
 use iced::widget::{column, container, row, Column};
 use iced::{Element, Length, Padding};
+use ncrs_config::keymap::KeyAction;
 use ncrs_core::Selection;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
@@ -340,7 +341,7 @@ fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mes
             ctx.palette,
         );
         // The figures in the head stay those of the mailbox; this one is the filter's.
-        let count = fill(
+        let mut count = fill(
             ctx.lang,
             Msg::MailViewFilterCount,
             &[
@@ -348,6 +349,14 @@ fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mes
                 ("{total}", &state.items().len().to_string()),
             ],
         );
+        if let Some(key) = ctx.keymap.shortcut_label_of(KeyAction::Search) {
+            count.push_str(" \u{b7} ");
+            count.push_str(&fill(
+                ctx.lang,
+                Msg::MailViewFilterOlder,
+                &[("{key}", &key)],
+            ));
+        }
         container(
             row![field, kit::dim_line(count, ctx.palette)]
                 .spacing(spacing::M)

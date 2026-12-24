@@ -206,6 +206,33 @@ fn the_filter_gives_the_keys_to_what_a_click_opens_over_it() {
 }
 
 #[test]
+fn a_mail_opened_out_of_the_filter_reads_its_text() {
+    let (mut tab, _fake) = inbox();
+    type_filter(&mut tab, "hetzner");
+    assert_eq!(tab.state.asked_for, None, "typing fetches nothing");
+    tab.send(Message::OpenBig);
+    assert_eq!(tab.state.asked_for, Some(id(7)));
+}
+
+#[test]
+fn the_question_before_copying_counts_the_mails_the_filter_hides() {
+    let (mut tab, _fake) = inbox();
+    tab.ctx.save_folder = Some("/Users/marc/Documents".into());
+    tab.press("cmd+a");
+    tab.send(Message::SaveAttachments);
+    let all = tab.state.confirm().unwrap();
+    assert_eq!(all.hidden, 0);
+    let count = all.mails.len();
+    tab.press("esc");
+    type_filter(&mut tab, "hetzner");
+    tab.press("enter");
+    tab.send(Message::SaveAttachments);
+    let asked = tab.state.confirm().unwrap();
+    assert_eq!(asked.mails.len(), count);
+    assert!(asked.hidden > 0 && asked.hidden <= count);
+}
+
+#[test]
 fn typing_in_the_filter_takes_the_keys_from_the_mail_beside_it() {
     let (mut tab, _fake) = inbox();
     tab.press("enter");

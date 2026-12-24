@@ -12,6 +12,7 @@ use crate::kit::{self, icon, Check};
 use crate::layout::SIZE_COLUMN_WIDTH;
 use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
+use crate::setting_rows::row_tone;
 use crate::theme::git;
 use crate::theme::{self, font_size, size, spacing};
 use crate::APP_FONT_BOLD;
@@ -233,6 +234,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     let has_tick = item.check.is_some();
     let tick: Element<'a, M> = match item.check {
         Some(_) if ext.unavailable => kit::checkbox_unavailable(palette),
+        Some(state) if item.cursor => kit::checkbox_on_cursor(state, item.on_toggle, palette),
         Some(state) => kit::checkbox(state, item.on_toggle, palette),
         None => Space::new().into(),
     };
@@ -384,17 +386,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
         if ext.action_column {
-            let cell: Element<'a, M> = match ext.action {
-                Some((label, message)) => {
-                    kit::button(&label, Some(message), kit::Tone::Secondary, palette)
-                }
-                None => Space::new().into(),
-            };
-            cells = cells.push(
-                container(cell)
-                    .width(size::SIZE_ACTION_WIDTH)
-                    .align_x(alignment::Horizontal::Right),
-            );
+            cells = cells.push(action_cell(ext.action, item.cursor, palette));
         }
         return finish_row(
             cells,
@@ -458,17 +450,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             .align_x(alignment::Horizontal::Right),
     );
     if ext.action_column {
-        let cell: Element<'a, M> = match ext.action {
-            Some((label, message)) => {
-                kit::button(&label, Some(message), kit::Tone::Secondary, palette)
-            }
-            None => Space::new().into(),
-        };
-        cells = cells.push(
-            container(cell)
-                .width(size::SIZE_ACTION_WIDTH)
-                .align_x(alignment::Horizontal::Right),
-        );
+        cells = cells.push(action_cell(ext.action, item.cursor, palette));
     }
     finish_row(
         cells,
@@ -536,7 +518,7 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     if slim.action_column {
-        cells = cells.push(action_cell(slim.action, palette));
+        cells = cells.push(action_cell(slim.action, slim.cursor, palette));
     }
     finish_row(
         cells,
@@ -550,10 +532,12 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
 
 fn action_cell<'a, M: Clone + 'a>(
     action: Option<(String, M)>,
+    on_cursor_row: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let tone = row_tone(kit::Tone::Secondary, on_cursor_row, false);
     let cell: Element<'a, M> = match action {
-        Some((label, message)) => kit::button(&label, Some(message), kit::Tone::Secondary, palette),
+        Some((label, message)) => kit::button(&label, Some(message), tone, palette),
         None => Space::new().into(),
     };
     container(cell)

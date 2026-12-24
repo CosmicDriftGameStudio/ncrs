@@ -1117,6 +1117,8 @@ HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
 Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
 Monitor(Toggle) <- F12, Shift+F12
+Notes(NewFolder) <- F7
+Notes(NewNote) <- Cmd+n
 Notes(Page(Key(Enter))) <- Enter
 Notes(Page(Key(Escape))) <- Escape, Shift+Escape
 Notes(Page(Key(Move(Down)))) <- Down
@@ -1125,10 +1127,11 @@ Notes(Page(Key(Move(PageUp)))) <- PageUp
 Notes(Page(Key(Move(Up)))) <- Up
 Notes(Page(Key(NextStop { back: false }))) <- Tab
 Notes(Page(Key(NextStop { back: true }))) <- Shift+Tab
+Notes(ToggleLock) <- Cmd+l
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
 captured: Notes(Page(Key(Escape))) <- Escape, Shift+Escape
-nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Space, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- true
 
 == notes, folder choice
@@ -1711,10 +1714,8 @@ GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
 GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
 GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
 GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
-GitView(GitTabId(0), NextFile) <- Cmd+Down
 GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
 GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
-GitView(GitTabId(0), PreviousFile) <- Cmd+Up
 GitView(GitTabId(0), Pull) <- Cmd+Shift+l
 GitView(GitTabId(0), Push) <- Cmd+Shift+u
 GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
@@ -1730,7 +1731,7 @@ Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
 captured: GitView(GitTabId(0), Key(Escape)) <- Escape, Shift+Escape
-nothing <- Option tap, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Alt+Up, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+nothing <- Option tap, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, *, 1, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
 text field has the keys <- true
 
 == Git, diff

@@ -210,7 +210,7 @@ fn summary_row_of<'a>(
 
 fn enter_button_of(label: &str, message: ActivityMessage) -> RowButton<Message> {
     RowButton {
-        key: Some(crate::page_list::ENTER_KEY.to_owned()),
+        key: Some(ncrs_ui_kit::kit::ENTER_KEY.to_owned()),
         ..RowButton::new(label, Some(send(message)), Tone::Secondary)
     }
 }

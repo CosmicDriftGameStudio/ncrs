@@ -425,6 +425,7 @@ pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Eleme
     let cells = responsive(move |size| {
         let columns = Columns::for_width(size.width);
         let tick: Element<'a, M> = match check {
+            Some(state) if has_keys => kit::checkbox_on_cursor(state, on_toggle.clone(), &colors),
             Some(state) => kit::checkbox(state, on_toggle.clone(), &colors),
             None => Space::new().into(),
         };

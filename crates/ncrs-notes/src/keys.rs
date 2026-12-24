@@ -21,6 +21,11 @@ pub fn notes_key(
             return Some(message);
         }
     }
+    if mode == KeyMode::Field {
+        if let Some(message) = key_everywhere(key, held) {
+            return Some(message);
+        }
+    }
     page_key(
         mode,
         key,
@@ -42,7 +47,7 @@ fn text_key(key: &Key, held: Modifiers) -> Option<Message> {
     }
 }
 
-/// The chords that work in the text and in the list.
+/// The keys that work in the text, in the search field and in the list.
 fn key_everywhere(key: &Key, held: Modifiers) -> Option<Message> {
     match (key.as_ref(), held) {
         (Key::Character("n"), Modifiers::COMMAND) => Some(Message::NewNote),

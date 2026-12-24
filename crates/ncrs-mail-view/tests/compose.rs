@@ -109,6 +109,12 @@ fn sending_files_goes_out_with_the_attachment_and_ends_sent() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].attachments.len(), 1);
     assert_eq!(sent[0].to[0].address, "kanzlei@lange.example");
+
+    // Files for another mail while the sent one is on show: closing that form leads to the list.
+    let _next = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(&mut state, ComposeMessage::Discard, &ctx);
+    assert!(state.compose().is_none());
+    assert_eq!(state.mode, Mode::List);
 }
 
 #[test]

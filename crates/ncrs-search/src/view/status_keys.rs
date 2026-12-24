@@ -19,7 +19,7 @@ impl Search {
         );
         if let Some(mut hints) = keys_over_the_list(view.key_mode(), None, lang) {
             // Without a hit there is no list to go to, only the green button of the box.
-            if view.invalid_regex().is_some() || view.is_empty_result() {
+            if view.row_count() == 0 {
                 hints.retain(|(_, does)| *does == Msg::SpaceKeyBack);
                 if view.empty_fix().is_some() {
                     hints.insert(0, ("\u{21b5}".to_owned(), Msg::SearchKeyToButtons));

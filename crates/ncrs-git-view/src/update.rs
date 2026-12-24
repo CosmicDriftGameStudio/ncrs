@@ -496,6 +496,10 @@ pub fn failed(state: &mut State, ctx: &Ctx, reason: &str) -> Outcome {
 /// Reads the detail of the row under the cursor unless it is the one shown.
 pub fn ensure_detail(state: &mut State) -> Task<Message> {
     let Some(subject) = subject_of(state) else {
+        // A filter without a hit: no commit that is not in the list stays beside it.
+        state.loads.detail.cancel();
+        state.detail = None;
+        state.containing = None;
         return Task::none();
     };
     if state

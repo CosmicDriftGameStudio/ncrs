@@ -209,7 +209,9 @@ pub fn start_files(state: &mut State, files: Vec<PathBuf>, ctx: &Ctx) -> Task<Me
         touch(form);
         return Task::none();
     }
-    let mut form = Compose::new(state.mode);
+    // A sent mail still on show gives way: the new form goes back to where that one came from.
+    let back = state.compose.as_ref().map_or(state.mode, |sent| sent.back);
+    let mut form = Compose::new(back);
     form.account = default_account(state);
     add_files(&mut form, files);
     form.dirty = !form.attachments.is_empty();

@@ -51,6 +51,11 @@ fn enter_on_the_read_page_and_a_click_open_an_earlier_mail_of_the_sender() {
         .map(|mail| mail.id)
         .collect();
     assert!(earlier.len() > 1);
+    assert!(
+        key(&mut state, PageKey::Enter, &ctx).is_empty(),
+        "no earlier mail has the cursor while the text is read"
+    );
+    send(&mut state, Message::EarlierReached, &ctx);
     assert_eq!(
         key(&mut state, PageKey::Enter, &ctx),
         vec![Action::ShowMail(earlier[0])]
@@ -64,7 +69,8 @@ fn enter_on_the_read_page_and_a_click_open_an_earlier_mail_of_the_sender() {
 }
 
 #[test]
-fn the_arrows_walk_the_earlier_mails_and_enter_opens_the_row_under_the_cursor() {
+fn the_arrows_go_from_the_end_of_the_text_to_the_earlier_mails_and_enter_opens_the_row_under_the_cursor(
+) {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = all_inboxes(&fake);
     go_to(&mut state, 12, &fake, &ctx);
@@ -80,7 +86,15 @@ fn the_arrows_walk_the_earlier_mails_and_enter_opens_the_row_under_the_cursor() 
     let reading = place(&state);
 
     assert!(key(&mut state, DOWN, &ctx).is_empty());
-    assert_eq!(state.earlier_cursor(), 1);
+    assert_eq!(
+        state.earlier_cursor(),
+        None,
+        "the text is not read to its end"
+    );
+    send(&mut state, Message::EarlierReached, &ctx);
+    assert_eq!(state.earlier_cursor(), Some(0));
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(state.earlier_cursor(), Some(1));
     assert_eq!(place(&state), reading, "the arrows leave the mail alone");
     assert_eq!(
         key(&mut state, PageKey::Enter, &ctx),
@@ -92,13 +106,13 @@ fn the_arrows_walk_the_earlier_mails_and_enter_opens_the_row_under_the_cursor() 
     }
     assert_eq!(
         state.earlier_cursor(),
-        earlier.len() - 1,
+        Some(earlier.len() - 1),
         "it stops at the last row"
     );
     key(&mut state, UP, &ctx);
-    assert_eq!(state.earlier_cursor(), earlier.len() - 2);
+    assert_eq!(state.earlier_cursor(), Some(earlier.len() - 2));
     for _ in 0..earlier.len() {
         key(&mut state, UP, &ctx);
     }
-    assert_eq!(state.earlier_cursor(), 0, "and at the first");
+    assert_eq!(state.earlier_cursor(), None, "and leads back to the text");
 }

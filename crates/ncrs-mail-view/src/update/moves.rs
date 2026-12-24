@@ -28,6 +28,13 @@ pub(in crate::update) fn refusal(state: &State, item: &MailItem) -> Failure {
     offline_failure(state, &item.account).unwrap_or(Failure::Source(SourceError::NotFound))
 }
 
+/// How many of `mails` the filter of the list hides right now.
+pub(in crate::update) fn hidden_by_filter(state: &State, mails: &[&MailItem]) -> usize {
+    let listed: HashSet<DocumentId> = state.stops.iter().map(|stop| stop.key).collect();
+    let hidden = mails.iter().filter(|item| !listed.contains(&item.id));
+    hidden.count()
+}
+
 pub(in crate::update) fn ask_delete(state: &mut State, mails: &[MailItem]) -> Outcome {
     let actionable: Vec<&MailItem> = mails
         .iter()
@@ -37,13 +44,9 @@ pub(in crate::update) fn ask_delete(state: &mut State, mails: &[MailItem]) -> Ou
         state.failure = mails.first().map(|item| refusal(state, item));
         return nothing();
     };
-    let listed: HashSet<DocumentId> = state.stops.iter().map(|stop| stop.key).collect();
     let question = DeleteAsk {
         mails: actionable.iter().map(|item| item.reference()).collect(),
-        hidden: actionable
-            .iter()
-            .filter(|item| !listed.contains(&item.id))
-            .count(),
+        hidden: hidden_by_filter(state, &actionable),
         subject: first.subject.clone(),
         account_label: first.account_label.clone(),
         question: Question::new(Tone::Danger),

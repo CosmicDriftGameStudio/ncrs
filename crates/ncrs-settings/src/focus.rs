@@ -251,6 +251,12 @@ fn step_in_pages<M: Clone>(
                 ..Step::to(focus)
             })
         }
+        // No page is left to go to: one press is enough to see all of them again.
+        PageKey::Escape if focus.field && shown.searched && shown.listed.is_empty() => Some(Step {
+            select: shown.current,
+            clear_search: true,
+            ..to_the_list
+        }),
         PageKey::Enter | PageKey::Escape if focus.field => Some(to_the_list),
         PageKey::Enter | PageKey::Space | RIGHT if !rows.is_empty() => {
             Some(Step::to(into_the_rows(shown, rows)))
@@ -661,6 +667,22 @@ mod tests {
         let back = in_rows(2, ESCAPE);
         assert_eq!(back.focus, Focus::default());
         assert!(back.release_field);
+    }
+
+    #[test]
+    fn escape_in_the_search_clears_it_at_once_when_nothing_was_found() {
+        let search = |listed: Vec<SettingsFeature>| Shown {
+            current: listed.first().copied(),
+            listed,
+            searched: true,
+            first_hit: None,
+        };
+        let press =
+            |shown: &Shown| step_in_pages(Focus::SEARCH, PageKey::Escape, shown, &rows()).unwrap();
+        let nothing = press(&search(Vec::new()));
+        assert!(nothing.clear_search && nothing.release_field);
+        let found = press(&search(vec![Look]));
+        assert!(!found.clear_search && found.release_field);
     }
 
     #[test]

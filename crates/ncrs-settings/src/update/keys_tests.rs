@@ -216,7 +216,7 @@ fn escape_clears_a_search_without_a_hit_and_keeps_the_tab_open() {
     rig.press("/");
     type_in_search(&mut rig, "zzzzzz");
     assert_eq!(facts(&rig.state).0.current, None);
-    rig.press("esc esc");
+    rig.press("esc");
     let state = page(&rig.state);
     assert_eq!((state.query.as_str(), state.feature), ("", before));
 }

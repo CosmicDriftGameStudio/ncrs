@@ -22,7 +22,7 @@ use ncrs_ui_kit::theme::spacing;
 
 use crate::message::{Message, TagsMessage};
 use crate::page_list::{
-    danger_entry, entry, heard, menu_of, Board, BoardLine, Item, Line, PageList, ENTER_KEY,
+    danger_entry, entry, heard, menu_of, Board, BoardLine, Item, Line, PageList,
 };
 use crate::rules_page::{rule_sentence, rule_title};
 use crate::tags_page::{starts_open, TagRow, TagStep, TagsPage, TagsProblem};
@@ -286,7 +286,7 @@ fn in_use_box<'a>(
             Some(send(TagsMessage::OpenRules(tag.to_owned()))),
             Tone::Primary,
         )
-        .with_key(ENTER_KEY),
+        .with_key(kit::ENTER_KEY),
         RowButton::new(
             release,
             Some(send(TagsMessage::AskRelease(tag.to_owned()))),
@@ -300,7 +300,11 @@ fn in_use_box<'a>(
         .with_key(ESCAPE_KEY),
     ];
     let mut menu = menu_of(&buttons);
-    for (item, key) in menu.iter_mut().flatten().zip([ENTER_KEY, "", ESCAPE_KEY]) {
+    for (item, key) in menu
+        .iter_mut()
+        .flatten()
+        .zip([kit::ENTER_KEY, "", ESCAPE_KEY])
+    {
         key.clone_into(&mut item.key);
     }
     let line = BoardLine::row(Line::TagInUse(tag.to_owned()), 1)

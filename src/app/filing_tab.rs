@@ -163,7 +163,7 @@ impl App {
                 Task::none()
             }
             // The tab asked and got a yes: the rule goes through the same answer as on the activity page.
-            Ask::MakeAutomatic { rule, .. } => self.run_hermes_flow(|hermes, ctx| {
+            Ask::MakeAutomatic(rule) => self.run_hermes_flow(|hermes, ctx| {
                 let message = ncrs_hermes_ui::RulesMessage::MakeAutomatic(rule);
                 ncrs_hermes_ui::update_rules(hermes, message, ctx)
             }),

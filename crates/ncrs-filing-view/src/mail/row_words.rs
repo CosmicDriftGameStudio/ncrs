@@ -67,7 +67,6 @@ fn path_words(relative: &Path) -> String {
         .join(" \u{203a} ")
 }
 
-/// The folder of the target stands in the tree on the right already; the line keeps the name.
 /// `Z5 Reisen`: the number of the target and its name.
 pub fn target_label(session: &MailSession, target: &TargetId, lang: Language) -> String {
     let name = session

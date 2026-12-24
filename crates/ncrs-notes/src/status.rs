@@ -6,6 +6,7 @@ use iced::Element;
 use ncrs_config::keymap::chord_label;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::menu_key_label;
+use ncrs_ui_kit::kit::ENTER_KEY;
 use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 
@@ -17,7 +18,6 @@ use crate::store::Kind;
 use crate::tree::RowKey;
 
 const UP_DOWN: &str = "\u{2191}\u{2193}";
-const ENTER: &str = "\u{21b5}";
 const LEFT_RIGHT: &str = "\u{2190}\u{2192}";
 
 pub fn status_bar<'a>(state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -80,7 +80,7 @@ pub fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
     } else {
         Msg::SplitterEscapeCloses
     });
-    let enter = |does| (ENTER.to_owned(), does);
+    let enter = |does| (ENTER_KEY.to_owned(), does);
     let edit_or_unlock = if state.shown_is_locked() {
         Msg::NotesKeyUnlock
     } else {

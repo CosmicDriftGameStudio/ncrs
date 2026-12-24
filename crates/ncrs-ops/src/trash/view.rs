@@ -13,7 +13,9 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::file_mail_box::mail_box_keys;
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::chars_that_fit;
-use ncrs_ui_kit::kit::{cells_row, panel_frame, scroll_list, Columns, ListView, RowMarks};
+use ncrs_ui_kit::kit::{
+    cells_row, panel_frame, scroll_list, Columns, ListView, RowMarks, ENTER_KEY,
+};
 use ncrs_ui_kit::layout::{ROW_HEIGHT, TAG_COLUMN_WIDTH};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, spacing};
@@ -163,7 +165,7 @@ pub fn view<'a>(props: Props<'a>) -> Element<'a, OpsMessage> {
     let keys = mail_box_keys(
         vec![
             (
-                "\u{21b5}".to_owned(),
+                ENTER_KEY.to_owned(),
                 lang.text(Msg::TrashFooterPutBack).to_owned(),
             ),
             (

@@ -44,7 +44,7 @@ pub enum Action {
     /// Show the mail of the row in the mail tab.
     ShowMail(DocumentId),
     /// The user said yes to the question whether this rule may run by itself from now on.
-    MakeAutomatic { rule: RuleId, oks: u32 },
+    MakeAutomatic(RuleId),
     /// Files were filed or trashed; the tab stays.
     Filed {
         source: PathBuf,

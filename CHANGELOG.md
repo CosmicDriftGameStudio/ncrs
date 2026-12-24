@@ -40,7 +40,11 @@ All notable changes to this project are documented here. The format follows
   `←` and `→` change the button.
 - Every question shows `↵` on the button that `Enter` presses.
 - Mail: the list has a filter (`/`) that says how many of the loaded mails fit. `Space`
-  marks without stepping on.
+  marks without stepping on. Beside the count stands the key of the search that finds
+  older mails.
+- Mail read big: `↑` and `↓` scroll the text and go on from its end to the earlier mails
+  of the sender.
+- Settings: the menu of a rule can remove it, after a question.
 - Filing: `⌘Enter` files the plan, `⇧⌘Enter` copies instead of moving or the other way
   round. `Enter` only acts on the row under the cursor.
 - Sources and targets, activity: undoing a whole run asks first.

@@ -81,8 +81,8 @@ pub fn dialog_button<'a, M: Clone + 'a>(
     }
 }
 
-/// The 1 px focus outline around the button that has the keys; the other keeps the
-/// room of the outline, so the buttons do not move.
+/// The 1 px focus outline around the button that has the keys, with a gap, so it can be told from
+/// the fill of a green or red button; the other keeps the room, so the buttons do not move.
 pub fn focus_ring<'a, M: 'a>(
     button: Element<'a, M>,
     focused: bool,
@@ -90,7 +90,7 @@ pub fn focus_ring<'a, M: 'a>(
 ) -> Element<'a, M> {
     let ring = focus_border(palette);
     container(button)
-        .padding(theme::spacing::BORDER_WIDTH)
+        .padding(2.0 * theme::spacing::BORDER_WIDTH)
         .style(move |_theme: &iced::Theme| container::Style {
             border: if focused {
                 ring

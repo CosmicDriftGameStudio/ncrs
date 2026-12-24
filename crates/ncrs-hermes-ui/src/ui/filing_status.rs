@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use crate::filing_status::FilingStatus;
 use crate::message::{FilingStatusMessage, Message};
-use crate::page_list::{entry, heard, Board, BoardLine, Item, Line, PageList, ENTER_KEY};
+use crate::page_list::{entry, heard, Board, BoardLine, Item, Line, PageList};
 use crate::read_errors::{ReadErrorFile, ReadErrorGroup};
 
 /// The searched place of the PDF library in the notice: the middle goes, the file name at the
@@ -351,7 +351,7 @@ fn file_actions(
     if is_stored_file(file) {
         actions.push(action(
             lang.text(Msg::FilingStatusShowFile).to_owned(),
-            ENTER_KEY,
+            kit::ENTER_KEY,
             FilingStatusMessage::ErrorActivated(file.clone()),
             Msg::ReadErrorsNoteShow,
             true,

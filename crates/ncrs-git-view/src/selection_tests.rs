@@ -497,6 +497,17 @@ fn the_branch_keys_leave_a_row_alone_whose_cursor_is_not_shown() {
 }
 
 #[test]
+fn the_branch_keys_take_the_row_drawn_as_the_cursor_before_it_ever_moved() {
+    let mut state = with_branches(&["a", "main"]);
+    state.focus.go_to(Area::Sidebar);
+    let stops = state.sidebar_stops();
+    let drawn = state.sidebar.list().cursor(&stops).unwrap().key.clone();
+    assert_eq!(drawn, SideRow::Local("a".to_owned()));
+    press(&mut state, "cmd+backspace");
+    assert!(state.actions.dialog.is_some());
+}
+
+#[test]
 fn the_menu_of_a_branch_stays_open_without_a_commit_in_the_list() {
     let mut state = with_branches(&["main", "a"]);
     log_read(&mut state, &[]);

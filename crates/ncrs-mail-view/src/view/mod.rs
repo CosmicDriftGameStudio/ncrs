@@ -87,7 +87,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
     }
     if state.is_reading() {
         let pages = ctx.lang.text(Msg::PageKeyNamePages);
-        let scrolling = if state.body().is_some_and(|body| !body.earlier.is_empty()) {
+        let scrolling = if state.earlier_cursor().is_some() {
             vec![
                 (ARROWS.to_owned(), Msg::SpaceKeyChoose),
                 (ENTER_KEY.to_owned(), Msg::MonitorHintKeyOpen),
@@ -105,7 +105,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
                 ),
                 Msg::MailViewKeyStep,
             ),
-            own(Shortcut::Delete),
+            (ctx.keys.label(Shortcut::Delete), Msg::MailViewKeyDeleteThis),
             own(Shortcut::Move),
             (
                 ctx.keys.label(Shortcut::SaveAttachments),
@@ -383,11 +383,15 @@ fn delete_many_body(ask: &DeleteAsk, lang: Language) -> String {
             ("{account}", &ask.account_label),
         ],
     );
+    with_hidden(body, ask, Msg::MailViewDeleteManyHidden, lang)
+}
+
+/// `body`, and `words` about how many of the mails the filter hides.
+fn with_hidden(body: String, ask: &DeleteAsk, words: Msg, lang: Language) -> String {
     if ask.hidden == 0 {
         return body;
     }
-    let hidden = ask.hidden.to_string();
-    let covered = fill(lang, Msg::MailViewDeleteManyHidden, &[("{count}", &hidden)]);
+    let covered = fill(lang, words, &[("{count}", &ask.hidden.to_string())]);
     format!("{body} {covered}")
 }
 
@@ -672,6 +676,11 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 /// F5: the question before attachments are copied; it names the folder they go to.
 fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let folder = save.folder.display().to_string();
+    let body = fill(
+        ctx.lang,
+        Msg::MailViewSaveBody,
+        &[("{subject}", &ask.subject), ("{folder}", &folder)],
+    );
     confirm_dialog(
         Confirm {
             title: if save.files > 1 {
@@ -683,11 +692,7 @@ fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Elem
             } else {
                 ctx.lang.text(Msg::MailViewSaveTitleOne).to_owned()
             },
-            body: fill(
-                ctx.lang,
-                Msg::MailViewSaveBody,
-                &[("{subject}", &ask.subject), ("{folder}", &folder)],
-            ),
+            body: with_hidden(body, ask, Msg::MailViewSaveHidden, ctx.lang),
             note: None,
             list: None,
             cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),

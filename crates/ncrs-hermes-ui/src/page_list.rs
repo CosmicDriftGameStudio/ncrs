@@ -11,7 +11,7 @@ use iced::Element;
 use ncrs_config::file_list_tags::TagGroup;
 use ncrs_config::palette::Palette;
 use ncrs_index::{BatchId, RuleId, SavedQueryId, TargetId};
-use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::kit::{Tone, ENTER_KEY};
 use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::page::list_model::{Stop, StopKind};
 use ncrs_ui_kit::page::list_page::{ListPage, MenuItem, MenuLabel, PageMessage};
@@ -50,8 +50,6 @@ impl DerefMut for PageList {
 
 /// The rows are 25 to 45 px high; the highest one, so that a page step never skips a row.
 const ROW: f32 = 45.0;
-
-pub const ENTER_KEY: &str = "\u{21b5}";
 
 /// What a stop of the keyboard on one of the pages stands for.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

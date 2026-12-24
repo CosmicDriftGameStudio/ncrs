@@ -111,6 +111,8 @@ pub enum Message {
     ShowActivity,
     /// A row of "Frühere Mails von …" (the place in the list): the mail is read in this tab.
     OpenEarlier(usize),
+    /// An arrow down at the end of the text of a mail read big.
+    EarlierReached,
     /// The button of the notice about the missing index.
     StartHermes,
     /// Alt+F1: the drive menu, whose Mailboxes group chooses what the list shows.

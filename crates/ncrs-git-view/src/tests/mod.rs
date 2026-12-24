@@ -11,7 +11,7 @@ use ncrs_i18n::Language;
 
 use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
 
-use crate::actions::{Dialog, Question};
+use crate::actions::{Dialog, Question, WipFocus};
 use crate::keys::KeyContext;
 use crate::panes::Split;
 use crate::state::{remote_groups, Area, Section, SideRow, SidebarItem, Subject};
@@ -394,6 +394,10 @@ fn a_new_filter_keeps_the_commit_under_the_cursor_or_its_place() {
     log_read(&mut state, &["ccccccc"]);
     assert_eq!(state.commit_place(), 0, "its commit is gone");
     assert!(state.detail.is_none());
+    show_detail(&mut state, "ccccccc", &["a.txt"]);
+    assert!(state.detail.is_some());
+    log_read(&mut state, &[]);
+    assert!(state.detail.is_none(), "no commit is left to show");
 }
 
 #[test]
@@ -498,6 +502,16 @@ fn keys_map_to_messages_and_the_filter_keeps_the_letters() {
     assert_eq!(
         pressed(Key::Named(Named::ArrowDown), Modifiers::COMMAND, in_diff),
         Some(Message::NextFile)
+    );
+    let title = KeyContext {
+        area: Some(Area::Wip(WipFocus::Title)),
+        commit_field: true,
+        ..plain
+    };
+    assert_eq!(
+        pressed(Key::Named(Named::ArrowDown), Modifiers::COMMAND, title),
+        None,
+        "the field keeps the keyboard"
     );
     // The arrows move the list also while the filter is typed.
     assert_eq!(

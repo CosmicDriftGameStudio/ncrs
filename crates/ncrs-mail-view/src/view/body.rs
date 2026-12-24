@@ -107,7 +107,7 @@ pub(in crate::view) fn earlier<'a>(
                 file,
                 link: None,
                 on_open: Message::OpenEarlier(position),
-                is_cursor: position == state.earlier_cursor(),
+                is_cursor: state.earlier_cursor() == Some(position),
             },
         )
         .collect();

@@ -945,6 +945,12 @@ fn keys_lock_search_new_folder_and_edit() {
             Some(Message::NewFolder)
         );
     }
+    let in_the_search = |key: &Key, held| notes_key(KeyMode::Field, false, key, held, false);
+    assert_eq!(
+        in_the_search(&Key::Character("n".into()), Modifiers::COMMAND),
+        Some(Message::NewNote)
+    );
+    assert_eq!(in_the_search(&Key::Character("n".into()), none), None);
     let edit = Key::Named(Named::F4);
     assert_eq!(in_the_list(&edit, none), Some(Message::SetMode(Mode::Edit)));
     assert_eq!(in_the_text(&edit, none), None);

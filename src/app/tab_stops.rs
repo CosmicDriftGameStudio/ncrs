@@ -143,7 +143,11 @@ impl App {
             return Task::none();
         };
         let next_stop = PageKey::NextStop { back: backward };
-        if self.hermes_list_keys().is_some() {
+        if let Some(keys) = self.hermes_list_keys() {
+            // A form over the page: its fields come before the areas behind it.
+            if keys.mode == KeyMode::Text {
+                return in_widgets();
+            }
             return self.update(hermes_list_message(next_stop));
         }
         let mode = page.key_mode();

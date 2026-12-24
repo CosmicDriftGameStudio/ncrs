@@ -415,6 +415,10 @@ fn enter_opens_a_mail_listed_next_to_a_pattern_that_does_not_compile() {
     broken.regex = true;
     broken.error = Some(SearchError::Regex("unclosed group".to_owned()));
 
+    let offered = |shown: Msg| named(&rig).iter().any(|(_, does)| *does == shown);
+    assert!(!offered(Msg::SearchKeyToButtons));
+    assert!(offered(Msg::SpaceKeyChoose), "the mails can be walked");
+
     let mail = ncrs_index::DocumentId::from_number(5);
     assert_eq!(rig.press("enter enter"), [Action::ShowMail(mail)]);
     assert!(shown(&rig).regex);
