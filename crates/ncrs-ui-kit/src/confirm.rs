@@ -53,7 +53,7 @@ pub struct Confirm<'a, M> {
     pub note: Option<String>,
     /// What goes: the names, a count, the sizes.
     pub list: Option<Element<'a, M>>,
-    pub cancel: ConfirmButton,
+    pub cancel: String,
     pub confirm: ConfirmButton,
     /// The look of the confirm button; `Tone::Danger` for a delete.
     pub tone: Tone,
@@ -107,7 +107,7 @@ pub fn focus_ring<'a, M: 'a>(
 
 /// Cancel and the button that does it, with the ring and the keys of the focus.
 pub fn confirm_buttons<'a, M: Clone + 'a>(
-    (cancel, on_cancel): (ConfirmButton, M),
+    (cancel, on_cancel): (String, M),
     (accept, on_accept, tone): (ConfirmButton, M, Tone),
     focus: ConfirmFocus,
     lang: Language,
@@ -115,7 +115,7 @@ pub fn confirm_buttons<'a, M: Clone + 'a>(
 ) -> [Element<'a, M>; 2] {
     let cancels = focus == ConfirmFocus::Cancel;
     let escape = lang.text(Msg::SpaceKeyNameEscape);
-    let cancel_keyed = ConfirmButton::new(cancel.label, Some(escape)).with_enter_on(cancels);
+    let cancel_keyed = ConfirmButton::new(cancel, Some(escape)).with_enter_on(cancels);
     let accept_keyed = accept.with_enter_on(!cancels);
     [
         focus_ring(

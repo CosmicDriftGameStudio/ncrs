@@ -26,7 +26,8 @@ pub struct ListEntry<M> {
 
 /// The row of an entry of a list the user switches on and off and puts in
 /// order: the switch, then the two arrows. The arrows an entry cannot use are
-/// left blank so the switches stay in one column. Enter and Space press the switch.
+/// left blank so the switches stay in one column. Enter and Space press the switch; an entry
+/// without one is skipped by the keyboard.
 pub fn list_entry_row<'a, M: Clone + 'a>(
     entry: ListEntry<M>,
     lang: Language,
@@ -41,7 +42,8 @@ pub fn list_entry_row<'a, M: Clone + 'a>(
                 .into(),
         }
     };
-    SettingRow {
+    let has_no_switch = entry.always.is_some();
+    let built = SettingRow {
         list_indent: Some(0.0),
         ..SettingRow::text(entry.label, Some(entry.description), Space::new().into())
     }
@@ -65,5 +67,9 @@ pub fn list_entry_row<'a, M: Clone + 'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center)
         .into()
-    })
+    });
+    SettingRow {
+        key: built.key.filter(|_| !has_no_switch),
+        ..built
+    }
 }

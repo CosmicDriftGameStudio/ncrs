@@ -229,7 +229,8 @@ fn conflict_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<Hint> {
         act(Shortcut::TakeTheirs, Msg::GitViewConflictTakeTheirs),
         act(Shortcut::TakeBoth, Msg::GitViewConflictTakeBoth),
         act(Shortcut::OpenEditor, Msg::GitViewConflictOpenEditor),
-        act(Shortcut::MarkResolved, Msg::GitViewConflictMarkResolved),
+        act(Shortcut::MarkResolved, Msg::GitViewConflictMarkResolved)
+            .filter(|_| chosen.is_some_and(|conflict| conflict.edited)),
         menu().filter(|_| chosen.is_some()),
         next_area(ctx),
         escape(ctx, back),

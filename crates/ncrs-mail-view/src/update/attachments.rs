@@ -153,6 +153,7 @@ fn ask_copy(
     let Some(folder) = ctx.save_folder.clone().filter(|_| !mails.is_empty()) else {
         return nothing();
     };
+    state.failure = None;
     let with_files: Vec<&MailItem> = mails
         .iter()
         .filter(|item| mails.len() == 1 || (item.attachments > 0 && item.gone_since.is_none()))

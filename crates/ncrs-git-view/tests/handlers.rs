@@ -222,7 +222,7 @@ async fn an_unmerged_branch_is_deleted_after_the_second_question() {
     let mut state = opened(dir.path()).await;
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch("topic".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Local("topic".to_owned()))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::Delete)).await;
@@ -292,7 +292,7 @@ async fn a_merge_with_conflicts_is_resolved_block_by_block_and_continued() {
     let mut state = opened(dir.path()).await;
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch("feature".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Local("feature".to_owned()))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::MergeInto)).await;
@@ -333,7 +333,7 @@ async fn renaming_a_branch_asks_for_the_name_and_the_backend_checks_it() {
     let mut state = opened(dir.path()).await;
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch("topic".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Local("topic".to_owned()))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::Rename)).await;
@@ -358,7 +358,7 @@ async fn renaming_a_branch_asks_for_the_name_and_the_backend_checks_it() {
 
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch("topic".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Local("topic".to_owned()))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::Rename)).await;
@@ -384,7 +384,11 @@ async fn dropping_a_stash_and_deleting_on_the_remote_ask_and_cannot_be_undone() 
     let mut state = opened(dir.path()).await;
 
     let stash = state.actions.stash_ids[0].clone();
-    send(&mut state, Message::OpenMenu(MenuTarget::Stash(stash))).await;
+    send(
+        &mut state,
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Stash(stash))),
+    )
+    .await;
     send(&mut state, Message::MenuPressed(MenuAction::StashDrop)).await;
     let Some(Dialog::Ask(question, _)) = state.actions.dialog.clone() else {
         panic!("no question: {:?}", state.actions.dialog);
@@ -398,7 +402,9 @@ async fn dropping_a_stash_and_deleting_on_the_remote_ask_and_cannot_be_undone() 
     open_remotes(&mut state).await;
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::RemoteBranch("origin/topic".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::RemoteBranch(
+            "origin/topic".to_owned(),
+        ))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::DeleteOnRemote)).await;
@@ -429,7 +435,7 @@ async fn in_a_rebase_both_puts_mine_first() {
     let mut state = opened(dir.path()).await;
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch("main".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Local("main".to_owned()))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::RebaseOnto)).await;
@@ -457,7 +463,7 @@ async fn opening_a_conflict_in_the_editor_asks_the_app() {
     let mut state = opened(dir.path()).await;
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::LocalBranch("feature".to_owned())),
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Local("feature".to_owned()))),
     )
     .await;
     send(&mut state, Message::MenuPressed(MenuAction::MergeInto)).await;

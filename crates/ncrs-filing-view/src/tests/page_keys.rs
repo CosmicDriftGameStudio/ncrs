@@ -633,6 +633,49 @@ fn a_digit_answers_a_taken_name_and_goes_on_to_the_next_mail_that_waits() {
     assert!(is_at_mail(&rig, 2));
 }
 
+#[test]
+fn the_move_button_files_and_leaves_the_question_of_a_rule_open() {
+    let setup = setup();
+    let mut rig = mail_rig(&setup, 0, 2);
+    rig.state.mail.as_mut().unwrap().questions = vec![AutomaticQuestion {
+        rule: RuleId::from_number(1),
+        oks: 5,
+        name: "Invoices".to_owned(),
+        example: String::new(),
+    }];
+    rig.send(Message::File(LocationTransfer::Move));
+    let no_server = LANG.text(Msg::FilingViewMailNoServer);
+    assert_eq!(mail_of(&rig).error.as_deref(), Some(no_server));
+    assert_eq!(mail_of(&rig).questions.len(), 1);
+}
+
+#[test]
+fn the_menu_of_a_taken_name_offers_to_leave_it_once() {
+    let setup = setup();
+    let mut rig = mail_rig(&setup, 0, 0);
+    let shown = mail_of(&rig).id;
+    let place = RowPlace {
+        target: id("t1"),
+        rule: RuleId::from_number(1),
+        relative: Path::new("2026").join("1.pdf"),
+        fields: DocumentFields::default(),
+    };
+    let by = Taken::OnDisk;
+    let row = mail_row(1, RowState::NameTaken { place, by });
+    rig.send(mail_plan(&setup, shown, vec![row]));
+    let leaving = crate::menu::menu_items(&rig.state, LANG)
+        .into_iter()
+        .flatten()
+        .filter(|item| {
+            matches!(
+                item.message,
+                Some(Message::Stay | Message::Mail(MailMessage::Leave(_)))
+            )
+        })
+        .count();
+    assert_eq!(leaving, 1);
+}
+
 /// Not `QuestionConfirm`: that one is an answer, which the app holds back once the trial is over.
 #[test]
 fn enter_on_leave_sends_what_the_button_sends() {

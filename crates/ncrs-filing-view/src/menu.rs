@@ -150,7 +150,15 @@ pub fn menu_items(state: &State, lang: Language) -> Vec<Vec<MenuItem<Message>>> 
         let label = Msg::FilingViewMailPickTargetShort.into();
         own.push(entry(label, PICK_FOLDER_KEY, Message::PickFolder, false));
     }
-    if let Some(does) = stay_does(state).filter(|_| !is_answer(STAY_KEY)) {
+    // A taken name gives leaving a digit instead of F8. With marked mails F8 means those.
+    let row_offers_leave = state
+        .mail
+        .as_ref()
+        .is_some_and(|session| session.marked().is_empty())
+        && of_row
+            .iter()
+            .any(|answer| matches!(answer.message, Message::Mail(MailMessage::Leave(_))));
+    if let Some(does) = stay_does(state).filter(|_| !is_answer(STAY_KEY) && !row_offers_leave) {
         own.push(entry(does.into(), STAY_KEY, Message::Stay, false));
     }
     let show = state.mail.as_ref().map(|_| {

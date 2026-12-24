@@ -369,20 +369,25 @@ fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mes
 
 /// Why no mail is listed, and what helps.
 fn nothing_listed<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let words = if let Some(error) = &state.list_failed {
-        failure_text(&Failure::Source(error.clone()), ctx.lang)
-    } else if state.is_loading() {
-        ctx.lang.text(Msg::MailViewLoading).to_owned()
-    } else if state.items().is_empty() {
-        ctx.lang.text(Msg::MailViewEmptyFolder).to_owned()
-    } else {
+    // A filter without a match also ends up here, with mails listed: they outrank an old error.
+    let failed = state
+        .list_failed
+        .as_ref()
+        .filter(|_| state.items().is_empty());
+    let words = if !state.items().is_empty() {
         fill(
             ctx.lang,
             Msg::MailViewEmptyFilter,
             &[("{filter}", state.page().filter())],
         )
+    } else if let Some(error) = failed {
+        failure_text(&Failure::Source(error.clone()), ctx.lang)
+    } else if state.is_loading() {
+        ctx.lang.text(Msg::MailViewLoading).to_owned()
+    } else {
+        ctx.lang.text(Msg::MailViewEmptyFolder).to_owned()
     };
-    let retry = state.list_failed.is_some().then(|| {
+    let retry = failed.is_some().then(|| {
         kit::button(
             ctx.lang.text(Msg::MailViewRetry),
             Some(Message::Retry),

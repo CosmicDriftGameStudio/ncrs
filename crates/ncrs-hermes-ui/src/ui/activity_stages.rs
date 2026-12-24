@@ -31,7 +31,7 @@ pub(in crate::ui) fn stage_rows<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Vec<Item<'a>> {
-    let needle = filter.to_lowercase();
+    let needle = filter.trim().to_lowercase();
     let mut rows = Vec::new();
     for stage in state.stages().iter().filter(|stage| {
         needle.is_empty()

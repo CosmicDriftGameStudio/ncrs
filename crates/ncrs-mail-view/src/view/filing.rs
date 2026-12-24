@@ -136,7 +136,7 @@ pub fn dialog<'a>(ask: &'a FilingAsk, state: &'a State, ctx: ViewCtx<'a>) -> Ele
             body,
             note: None,
             list: Some(rows(ask, state, ctx)),
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
+            cancel: ctx.lang.text(Msg::DialogCancel).to_owned(),
             confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewFilingConfirm), None),
             tone: Tone::Primary,
             focus: ConfirmFocus::Confirm,

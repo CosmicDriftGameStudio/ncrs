@@ -122,6 +122,7 @@ pub fn jump_to(state: &mut State, sha: String) -> Task<Message> {
         return Task::none();
     }
     state.focus.go_to(Area::Commits);
+    state.commit_anchor = None;
     state.commits.list_mut().move_to(CommitRow::Commit(sha));
     let shut = state.commits.shut().map(Message::Commits);
     Task::batch([shut, scroll_to_cursor(state)])
@@ -131,6 +132,7 @@ fn jump_to_working_copy(state: &mut State) -> Task<Message> {
     if state.has_working_row() {
         state.close_layers();
         state.focus.go_to(Area::Commits);
+        state.commit_anchor = None;
         state.commits.list_mut().move_to(CommitRow::Working);
         return scroll_to_cursor(state);
     }

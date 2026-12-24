@@ -105,12 +105,13 @@ pub fn ask_force_push(state: &mut State, plan: ForcePushPlan) -> Outcome {
 
 /// Git asked for a login in a job of this tab.
 pub fn credential_asked(state: &mut State, request: AskRequest) -> Outcome {
-    if state.actions.dialog.is_none() {
-        state.actions.dialog = Some(Dialog::Credential(CredentialAsk::of(&request)));
-    } else {
+    if state.actions.dialog.is_some() {
         state.actions.waiting_credentials.push(request);
+        return quiet(Task::none());
     }
-    quiet(Task::none())
+    state.actions.dialog = Some(Dialog::Credential(CredentialAsk::of(&request)));
+    // A filter field that keeps the keyboard would show the password.
+    quiet(state.commits.shut().map(Message::Commits))
 }
 
 pub fn credential_typed(state: &mut State, id: u64, typed: Secret) -> Outcome {

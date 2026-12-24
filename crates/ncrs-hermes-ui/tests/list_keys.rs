@@ -92,6 +92,13 @@ fn the_marked_files_are_read_again_together() {
 }
 
 #[test]
+fn the_menu_of_a_marked_file_reads_all_marked_ones_again() {
+    let mut page = three_errors();
+    let actions = page.press("space shift+down menu down enter");
+    assert_eq!(read_again(&actions), paths(&["/a.pdf", "/b.pdf"]));
+}
+
+#[test]
 fn a_mark_goes_with_its_file() {
     let mut page = three_errors();
     drop(page.press("space shift+down"));
@@ -736,4 +743,35 @@ fn the_menu_of_a_mail_rule_names_no_key_for_editing_it() {
             .map(|item| item.key)
     });
     assert_eq!(key.as_deref(), Some(""));
+}
+
+#[test]
+fn the_other_view_of_the_activity_starts_without_the_filter() {
+    let mut page = activity();
+    type_filter(&mut page, "4-1.pdf");
+    switch_to(&mut page, ActivityView::Rules);
+    assert_eq!(page.state.list.filter(), "");
+}
+
+#[test]
+fn a_space_after_the_filter_text_changes_nothing() {
+    let mut page = activity();
+    stages_read(&mut page);
+    type_filter(&mut page, "4-1.pdf ");
+    assert!(shown(&page).contains(&run(4)));
+    switch_to(&mut page, ActivityView::Rules);
+    let typed = PageMessage::Typed("rule 1 ".to_owned());
+    drop(page.send(Message::List(ListMessage::Page(typed))));
+    assert!(shown(&page).contains(&Line::Stage(RuleId::from_number(1))));
+}
+
+#[test]
+fn the_status_bar_names_folding_only_while_no_filter_holds_the_groups_open() {
+    let fold = "\u{2190}/\u{2192}";
+    let mut page = tags();
+    assert_eq!(hint(&mut page, tag("offen"), fold), Some(Msg::SpaceKeyFold));
+    type_filter(&mut page, "o");
+    drop(page.press("down enter"));
+    assert_eq!(mode(&page), KeyMode::List);
+    assert_eq!(hint(&mut page, tag("offen"), fold), None);
 }

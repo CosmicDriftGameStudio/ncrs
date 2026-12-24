@@ -53,9 +53,12 @@ fn modal_key(
         }
         Modal::HermesDialog => hermes_dialog_key(prompt.hermes_dialog, &key, key_modifiers)
             .or_else(|| {
-                (prompt.hermes_dialog == HermesDialogKeys::Report)
-                    .then(|| quit_past_dialog(prompt, &key, key_modifiers, scope))
-                    .flatten()
+                matches!(
+                    prompt.hermes_dialog,
+                    HermesDialogKeys::Report | HermesDialogKeys::Question
+                )
+                .then(|| quit_past_dialog(prompt, &key, key_modifiers, scope))
+                .flatten()
             }),
         Modal::FavouriteMenu => {
             ncrs_files::favourites_bar::menu_key(&key).map(Message::FavouritesBar)

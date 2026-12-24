@@ -561,6 +561,19 @@ pub fn delete_confirm(state: &mut State, ctx: &Ctx) -> Outcome {
         return (Task::none(), Some(failure(ctx, &reason)));
     }
     forget_written(state, &place);
+    let search_began_here = match &state.nav.before_search {
+        Some(RowKey::Note(path)) => path.starts_with(&place),
+        Some(RowKey::Folder(folder)) => state.root.join(folder).starts_with(&place),
+        Some(RowKey::Files) | None => false,
+    };
+    let above = match &ask.target {
+        RowKey::Note(path) => state.note(path).map(|note| match note.kind {
+            Kind::Topic => RowKey::Folder(note.folder.clone()),
+            Kind::File { .. } => RowKey::Files,
+        }),
+        RowKey::Folder(folder) => folder.parent().map(|up| RowKey::Folder(up.to_owned())),
+        RowKey::Files => None,
+    };
     state.notes.retain(|note| !note.path.starts_with(&place));
     if let RowKey::Folder(folder) = &ask.target {
         let (gone, left): (Vec<_>, _) = std::mem::take(&mut state.folders)
@@ -581,6 +594,13 @@ pub fn delete_confirm(state: &mut State, ctx: &Ctx) -> Outcome {
         state.auto_title = false;
         state.dirty = false;
         state.refresh_shown();
+    }
+    if search_began_here {
+        // The top level has no folder row, and the last note on a file takes its group along.
+        let rows = state.rows();
+        state.nav.before_search = above
+            .filter(|key| rows.iter().any(|row| row.key == *key))
+            .or_else(|| rows.first().map(|row| row.key.clone()));
     }
     finished(state, ctx, None)
 }

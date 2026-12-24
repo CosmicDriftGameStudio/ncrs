@@ -210,7 +210,19 @@ pub fn on_side(state: &mut State, place: usize) {
 /// Opens the menu under its row, which the picture shows at `left` and `row_top`; the page itself
 /// would measure them.
 pub fn open_menu(state: &mut State, target: MenuTarget, left: f32, row_top: f32) {
-    open_menu_with(state, Message::OpenMenu(target), left, row_top);
+    let side = |row| Message::Sidebar(PageMessage::MenuAt(row));
+    let opening = match target {
+        MenuTarget::Commit(sha) => Message::Commits(PageMessage::MenuAt(
+            ncrs_git_view::state::CommitRow::Commit(sha),
+        )),
+        MenuTarget::LocalBranch(name) => side(SideRow::Local(name)),
+        MenuTarget::RemoteBranch(name) => side(SideRow::RemoteBranch(name)),
+        MenuTarget::Worktree(path) => side(SideRow::Worktree(path)),
+        MenuTarget::Stash(id) => side(SideRow::Stash(id)),
+        MenuTarget::File { path, .. } => Message::Files(PageMessage::MenuAt(path)),
+        MenuTarget::Conflict(path) => Message::OpenConflictMenu(path),
+    };
+    open_menu_with(state, opening, left, row_top);
 }
 
 pub fn open_menu_with(state: &mut State, opening: Message, left: f32, row_top: f32) {

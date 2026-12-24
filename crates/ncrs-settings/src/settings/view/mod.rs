@@ -330,7 +330,7 @@ fn mono<'a>(content: String, color: Color) -> Element<'a, Message> {
 }
 
 use ncrs_ui_kit::setting_rows::{
-    button_row, pressable, simple_row, status_text, wrapped_value_text, RowButton, RowKey,
+    button_row, simple_row, status_text, wrapped_value_text, RowButton, RowKey,
 };
 
 /// The keyboard on a dropdown that offers `items`.

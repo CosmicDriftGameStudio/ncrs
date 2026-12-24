@@ -250,7 +250,9 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
     if toggles {
         hints.push((lang.text(Msg::SpaceKeyNameSpace), Msg::SpaceKeyToggle));
     }
-    if board.lines.iter().any(|line| !line.stop.is_row()) {
+    // A filter draws every group open, and nothing folds.
+    let folds = hermes.list.filter().trim().is_empty();
+    if folds && board.lines.iter().any(|line| !line.stop.is_row()) {
         hints.push(("\u{2190}/\u{2192}", Msg::SpaceKeyFold));
     }
     let enter = under_cursor.and_then(|line| Some((&line.stop.key, enter_of(hermes, line, ctx)?)));

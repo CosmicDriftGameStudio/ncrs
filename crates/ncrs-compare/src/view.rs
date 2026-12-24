@@ -92,10 +92,7 @@ fn asked<'a>(
     palette: &Palette,
 ) -> Element<'a, Message> {
     let buttons = confirm_buttons(
-        (
-            ConfirmButton::new(lang.text(Msg::DialogCancel), None),
-            Message::Cancel,
-        ),
+        (lang.text(Msg::DialogCancel).to_owned(), Message::Cancel),
         (ConfirmButton::new(confirm, None), Message::Confirm, tone),
         question.focus(),
         lang,

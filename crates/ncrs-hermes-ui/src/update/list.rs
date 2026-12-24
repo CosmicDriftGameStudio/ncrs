@@ -1,6 +1,9 @@
 //! What the keyboard and the pointer do in the list of the open page, and what the page does after
 //! every change: the cursor keeps its line, a link reaches its row, a question gets the keyboard.
 
+use std::collections::HashSet;
+use std::path::Path;
+
 use iced::Task;
 use ncrs_config::file_list_tags::FileListTags;
 use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
@@ -302,6 +305,8 @@ pub fn switch_view(hermes: &mut Hermes, view: ActivityView, ctx: &Ctx<'_>) -> Ta
         return Task::none();
     };
     page.switch_view(view);
+    // Each view filters other things.
+    hermes.list.clear_filter();
     match view {
         ActivityView::Journal => {
             let _not_now = hermes.automatic.take_current();
@@ -375,8 +380,9 @@ fn follow_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Task<Mes
         }
         let files = hermes.filing_status.read_error_files();
         // A mark on a file that left the page would have it read without anyone seeing it.
+        let listed: HashSet<&Path> = files.iter().map(|listed| listed.file.as_path()).collect();
         hermes.list.list_mut().retain(|line| match line {
-            Line::ErrorFile(marked) => files.iter().any(|listed| listed.file == *marked),
+            Line::ErrorFile(marked) => listed.contains(marked.as_path()),
             _ => true,
         });
     }

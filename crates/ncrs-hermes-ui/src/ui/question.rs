@@ -24,7 +24,7 @@ pub fn confirm<'a>(
         body,
         note: None,
         list: None,
-        cancel: ConfirmButton::new(lang.text(no.0), None),
+        cancel: lang.text(no.0).to_owned(),
         confirm: ConfirmButton::new(lang.text(yes.0), None),
         tone: yes.2,
         focus,

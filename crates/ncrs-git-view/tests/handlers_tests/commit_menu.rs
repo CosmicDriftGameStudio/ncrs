@@ -1,6 +1,7 @@
 //! The menu of a commit (#369).
 
 use super::*;
+use ncrs_git_view::state::CommitRow;
 use ncrs_ui_kit::page::list_page::RowMenu;
 
 /// main: base, second, third. side (from base): "on side", "clash" (which
@@ -38,7 +39,11 @@ fn menu_cursor(state: &State) -> Option<usize> {
 async fn run(state: &mut State, summary: &str, action: CommitAction) {
     let row = row_of(state, summary);
     let sha = state.commit_at(row).unwrap().id.clone();
-    send(state, Message::OpenMenu(MenuTarget::Commit(sha))).await;
+    send(
+        state,
+        Message::Commits(PageMessage::MenuAt(CommitRow::Commit(sha))),
+    )
+    .await;
     send(state, Message::CommitAction(action)).await;
 }
 
@@ -299,7 +304,11 @@ async fn a_right_click_on_a_commit_moves_the_cursor_to_it() {
         .unwrap()
         .id
         .clone();
-    send(&mut state, Message::OpenMenu(MenuTarget::Commit(sha))).await;
+    send(
+        &mut state,
+        Message::Commits(PageMessage::MenuAt(CommitRow::Commit(sha))),
+    )
+    .await;
     assert_eq!(state.commit_place(), row_of(&state, "second"));
     assert!(state.has_keys(Area::Commits));
 }
@@ -315,7 +324,7 @@ async fn a_commit_menu_closes_when_its_commit_is_gone_after_a_reload() {
         .clone();
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::Commit(sha.clone())),
+        Message::Commits(PageMessage::MenuAt(CommitRow::Commit(sha.clone()))),
     )
     .await;
     state
@@ -355,7 +364,11 @@ async fn a_stash_menu_acts_on_nothing_once_its_stash_is_gone() {
     sh(dir.path(), &["stash", "push", "-q", "-m", "work"]);
     let mut state = opened(dir.path()).await;
     let stash = state.actions.stash_ids[0].clone();
-    send(&mut state, Message::OpenMenu(MenuTarget::Stash(stash))).await;
+    send(
+        &mut state,
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Stash(stash))),
+    )
+    .await;
     sh(dir.path(), &["stash", "drop", "-q"]);
     send(&mut state, Message::Refresh).await;
     send(&mut state, Message::MenuPressed(MenuAction::StashDrop)).await;

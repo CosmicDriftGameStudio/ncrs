@@ -63,10 +63,12 @@ pub(in crate::update) fn press(search: &mut Search, key: PageKey, ctx: &Ctx) -> 
         }
         PageKey::Menu if !on_the_hits => {}
         PageKey::Menu => {
-            let on_a_file = view.cursor_target().is_some();
+            let Some(cursor) = view.cursor.filter(|_| view.cursor_target().is_some()) else {
+                return (Task::none(), None);
+            };
             // The menu is about this file, whatever hits still come in above it.
-            view.cursor_moved_by_user |= on_a_file;
-            return (Task::none(), on_a_file.then_some(Action::OpenMenuAtCursor));
+            view.select_row(cursor, rows);
+            return (Task::none(), Some(Action::OpenMenuAtCursor));
         }
         PageKey::NextStop { back } => {
             let Some(stop) = view.next_stop(back, ctx.side_is_remote) else {

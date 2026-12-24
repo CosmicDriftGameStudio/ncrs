@@ -330,6 +330,17 @@ fn the_same_question_brings_the_cursor_back_to_its_file() {
 }
 
 #[test]
+fn the_menu_opened_while_the_search_runs_again_keeps_its_file() {
+    let mut rig = with_files(&["b", "c"]);
+    rig.press("enter down");
+    restart(&mut rig);
+    arrive(&mut rig, &["d"]);
+    rig.press("menu");
+    arrive(&mut rig, &["a", "c"]);
+    assert_eq!(cursor_name(&rig).as_deref(), Some("d"));
+}
+
+#[test]
 fn a_file_that_is_gone_leaves_the_cursor_on_its_row_number() {
     let mut rig = with_files(&["a", "b", "c", "d"]);
     rig.press("enter down");

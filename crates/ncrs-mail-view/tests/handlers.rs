@@ -919,3 +919,17 @@ fn deleting_an_unread_mail_lowers_the_unread_count_at_once() {
     }
     assert_eq!(state.scope_unread(), before - 1);
 }
+
+#[test]
+fn saving_again_takes_the_old_failure_from_the_status_bar() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    ctx.save_folder = Some("/tmp/Downloads".into());
+    go_to(&mut state, 8, &fake, &ctx);
+    let refused = SourceError::Failed("folder is read only".to_owned());
+    send(&mut state, Message::Saved(Err(refused)), &ctx);
+    assert!(state.failure().is_some());
+
+    send(&mut state, Message::SaveAttachments, &ctx);
+    assert_eq!(state.failure(), None);
+}

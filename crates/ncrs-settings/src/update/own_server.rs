@@ -1,7 +1,7 @@
 //! The own server of the AI page (key, test, save, agreement) and the Usage page's log.
 
 use iced::Task;
-use ncrs_ai::Secret;
+use ncrs_ai::{ConsentPurpose, Secret};
 use ncrs_config::config::check_ai_endpoint;
 use ncrs_i18n::{fill_template, Msg};
 
@@ -21,9 +21,14 @@ pub fn update(settings: &mut Settings, message: SettingsMessage, ctx: &Ctx<'_>) 
         SettingsMessage::WithdrawAiConsent(purpose) => {
             in_settings(settings, ctx, |state| state.withdraw_from_server(purpose))
         }
-        SettingsMessage::WithdrawAllAiConsent => {
-            in_settings(settings, ctx, SettingsState::withdraw_all_from_server)
-        }
+        SettingsMessage::WithdrawAllAiConsent => in_settings(settings, ctx, |state| {
+            let any_given = ConsentPurpose::ALL
+                .into_iter()
+                .any(|purpose| state.server_agreed(purpose) == Some(true));
+            any_given
+                .then(|| state.withdraw_all_from_server())
+                .flatten()
+        }),
         SettingsMessage::SetConsentDetails { purpose, open } => in_page(settings, |state| {
             state.set_consent_details(purpose, open);
         }),
@@ -75,6 +80,9 @@ fn test_server(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     };
     if let Some(problem) = endpoint_problem {
         state.problems.insert(SettingField::AiEndpoint, problem);
+        return Task::none();
+    }
+    if state.ai_check == AiCheck::Asking {
         return Task::none();
     }
     state.ai_check = AiCheck::Asking;

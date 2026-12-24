@@ -711,6 +711,25 @@ fn the_keyboard_starts_the_ai_page_on_the_hermes_switch() {
 }
 
 #[test]
+fn the_keyboard_skips_the_column_that_cannot_be_switched_off() {
+    let state = state_of("");
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let view = ai_view(&state, &filing, &palette, Language::English);
+    let pressed: Vec<_> =
+        ncrs_ui_kit::setting_rows::keyed_rows(groups_of(SettingsFeature::Columns, &view), |_| true)
+            .into_iter()
+            .filter_map(|key| match key {
+                ncrs_ui_kit::setting_rows::RowKey::Press(SettingsMessage::Columns(
+                    crate::message::ColumnsEdit::Toggle(column),
+                )) => Some(column),
+                _ => None,
+            })
+            .collect();
+    assert!(!pressed.is_empty());
+    assert!(!pressed.contains(&ncrs_core::Column::Name));
+}
+
+#[test]
 fn the_keyboard_reaches_every_tile_that_adds_the_first_mailbox() {
     let state = state_of("");
     let (filing, palette) = (Filing::default(), Palette::default());

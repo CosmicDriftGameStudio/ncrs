@@ -51,6 +51,17 @@ fn the_working_row_stays_in_the_log_while_there_are_actions() {
 }
 
 #[test]
+fn the_title_key_ends_a_range_so_the_title_field_shows() {
+    let mut state = with_local_changes(&["a.txt"], &[]);
+    state.focus.go_to(Area::Commits);
+    press(&mut state, "shift+down");
+    assert!(state.commit_anchor.is_some());
+    send(&mut state, Message::FocusCommitTitle);
+    assert_eq!(state.commit_anchor, None);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Title));
+}
+
+#[test]
 fn the_pane_keys_belong_to_the_detail_area_only() {
     let none = Modifiers::empty();
     let detail = KeyContext {

@@ -18,7 +18,7 @@ use ncrs_ui_kit::color_picker::{
 use ncrs_ui_kit::format::with_decimal_mark;
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
 use ncrs_ui_kit::palette::hex;
-use ncrs_ui_kit::setting_rows::RowLayout;
+use ncrs_ui_kit::setting_rows::{on_cursor, row_tone, RowLayout};
 use ncrs_ui_kit::theme::{size, spacing};
 
 const SURFACE_ROLES: [ColorRole; 7] = [
@@ -469,7 +469,8 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
         reset: own.then(|| back_to_base.clone()),
     };
     let control = |on_cursor_row: bool| -> Element<'a, SettingsMessage> {
-        let mut parts = row![status_text(origin_text(role, view), palette.dim_text)]
+        let colors = on_cursor(palette, on_cursor_row);
+        let mut parts = row![status_text(origin_text(role, view), colors.dim_text)]
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center);
         if own {
@@ -485,7 +486,12 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
                     kit::key_button(&back_label, kit::ENTER_KEY, back, Tone::Focused, &readable)
                 }
                 (true, false) => kit::button(&back_label, back, Tone::Secondary, &readable),
-                (false, _) => kit::button(&back_label, back, Tone::Secondary, palette),
+                (false, _) => kit::button(
+                    &back_label,
+                    back,
+                    row_tone(Tone::Secondary, on_cursor_row, false),
+                    palette,
+                ),
             });
         }
         parts

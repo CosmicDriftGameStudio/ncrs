@@ -16,9 +16,7 @@ use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::splitter::SplitMessage;
 
-use crate::actions::{
-    ChangeSide, ConflictAction, IgnoreChoice, MenuAction, MenuTarget, Side, WipFocus,
-};
+use crate::actions::{ChangeSide, ConflictAction, IgnoreChoice, MenuAction, Side, WipFocus};
 use crate::job::Finished;
 use crate::panes::Split;
 use crate::picker::PickerKind;
@@ -104,8 +102,8 @@ pub enum Message {
     Push,
     Stash,
     Undo,
-    /// A right press on a row of the left list.
-    OpenMenu(MenuTarget),
+    /// A right press on a conflict, by its path.
+    OpenConflictMenu(String),
     /// Closes the menu behind Pull or Push.
     CloseMenu,
     MenuPressed(MenuAction),

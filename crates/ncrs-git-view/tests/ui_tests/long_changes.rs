@@ -37,7 +37,7 @@ fn many_changes() -> State {
     state
 }
 
-fn shown(state: &State) -> Shown<'_> {
+pub fn shown(state: &State) -> Shown<'_> {
     // Leaked once per test step: the view borrows them for as long as it lives.
     let palette: &'static ncrs_ui_kit::palette::Palette =
         Box::leak(Box::new(ThemePreset::Cosmic.palette()));

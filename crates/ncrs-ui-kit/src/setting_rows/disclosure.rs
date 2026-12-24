@@ -18,12 +18,13 @@ pub fn arrow_gutter<'a, M: Clone + 'a>() -> Element<'a, M> {
 }
 
 /// A row of a card that folds. `summary` stands under the label, `content` is what the row shows
-/// (the short form when closed, the whole when open) and `hint` is the key's words at the right.
+/// (the short form when closed, the whole when open), drawn in the colours it gets, and `hint` is
+/// the key's words at the right.
 pub fn disclosure_row<'a, M: Clone + 'a>(
     open: bool,
     label: String,
     summary: Option<String>,
-    content: Element<'a, M>,
+    content: impl Fn(&Palette) -> Element<'a, M>,
     hint: String,
     on_toggle: M,
     palette: &Palette,
@@ -31,21 +32,25 @@ pub fn disclosure_row<'a, M: Clone + 'a>(
     let arrow = text(if open { "\u{25be}" } else { "\u{25b8}" })
         .size(font_size::SMALL)
         .width(ARROW_WIDTH);
-    let control = row![
-        container(content).width(Length::Fill),
-        status_text(hint, palette.dim_text),
-    ]
-    .spacing(spacing::L)
-    .align_y(alignment::Vertical::Top);
+    let control = |on_cursor_row: bool| -> Element<'a, M> {
+        let colors = super::on_cursor(palette, on_cursor_row);
+        row![
+            container(content(&colors)).width(Length::Fill),
+            status_text(hint.clone(), colors.dim_text),
+        ]
+        .spacing(spacing::L)
+        .align_y(alignment::Vertical::Top)
+        .into()
+    };
     SettingRow {
         layout: RowLayout::CardDetail,
         in_command_list: true,
         label_action: Some(on_toggle.clone()),
-        key: Some(RowKey::Press(on_toggle)),
         leading: Some(arrow.into()),
         control_width: None,
-        ..SettingRow::text(label, summary, control.into())
+        ..SettingRow::text(label, summary, Space::new().into())
     }
+    .pressed_as(on_toggle, control)
 }
 
 /// Running text in bold, for the line of a row that says what it is about.
@@ -85,7 +90,7 @@ pub fn grid_disclosure_row<'a, M: Clone + 'a>(
         true,
         label,
         summary,
-        Space::new().into(),
+        |_| Space::new().into(),
         String::new(),
         on_toggle.clone(),
         palette,

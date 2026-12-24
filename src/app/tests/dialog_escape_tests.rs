@@ -161,17 +161,22 @@ async fn one_escape_closes_an_empty_new_report_and_keeps_a_named_one() {
 
 #[tokio::test]
 async fn quitting_reaches_past_the_dialog_of_a_report() {
-    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
-    drop(app.update(Message::SavedQueries(SavedQueriesMessage::Edit(0))));
+    for asked in [
+        SavedQueriesMessage::Edit(0),
+        SavedQueriesMessage::AskDelete(0),
+    ] {
+        let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+        drop(app.update(Message::SavedQueries(asked)));
 
-    assert_eq!(
-        crate::app::keys::route_key(
-            &app.prompt_key_state(),
-            Key::Named(Named::F10),
-            Modifiers::empty(),
-        ),
-        Some(Message::Quit)
-    );
+        assert_eq!(
+            crate::app::keys::route_key(
+                &app.prompt_key_state(),
+                Key::Named(Named::F10),
+                Modifiers::empty(),
+            ),
+            Some(Message::Quit)
+        );
+    }
 }
 
 #[tokio::test]

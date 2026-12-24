@@ -18,9 +18,7 @@ use iced::Rectangle;
 use iced_test::selector::Candidate;
 use iced_test::Simulator;
 use ncrs_git::PullStrategy;
-use ncrs_git_view::actions::{
-    ChangeSide, ConflictAction, Dialog, MenuTarget, Notice, Question, Side,
-};
+use ncrs_git_view::actions::{ChangeSide, ConflictAction, Dialog, Notice, Question, Side};
 use ncrs_git_view::state::SidebarItem;
 use ncrs_git_view::{CommitRow, Message as View, SideRow};
 use ncrs_ui_kit::page::list_page::PageMessage;
@@ -738,7 +736,7 @@ fn a_merge_with_conflicts_is_resolved_block_by_block_and_by_file() {
     );
 
     let conflicted = "docs/guide.md".to_owned();
-    flow.send(View::OpenMenu(MenuTarget::Conflict(conflicted.clone())));
+    flow.send(View::OpenConflictMenu(conflicted.clone()));
     assert!(flow.view().actions.menu.is_some());
     flow.shoot("11-konflikt-datei-menue");
     flow.send(View::ConflictPressed(

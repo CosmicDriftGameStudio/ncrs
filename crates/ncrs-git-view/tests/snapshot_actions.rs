@@ -327,6 +327,29 @@ mod ui_tests {
     }
 
     #[test]
+    fn the_bar_offers_mark_resolved_only_for_an_edited_conflict() {
+        let mut state = repository();
+        state.actions.sync = Some(sync());
+        state.actions.merge = Some(merge());
+        state.focus.go_to(Area::Files);
+        let label = Language::German.text(ncrs_i18n::Msg::GitViewConflictMarkResolved);
+        // The first conflict of the fixture is untouched, the third one was edited.
+        for (selected, offered) in [(0, false), (2, true)] {
+            state.actions.merge.as_mut().expect("a merge").selected = selected;
+            let mut simulator = Simulator::with_size(
+                iced::Settings {
+                    default_font: ncrs_ui_kit::APP_FONT,
+                    ..iced::Settings::default()
+                },
+                // Wide enough that the bar gives up no key.
+                Size::new(2400.0, 900.0),
+                long_changes::shown(&state),
+            );
+            assert_eq!(simulator.find(label).is_ok(), offered, "{selected}");
+        }
+    }
+
+    #[test]
     fn rebase_conflicts_picture() {
         let mut state = repository();
         state.actions.sync = Some(sync());

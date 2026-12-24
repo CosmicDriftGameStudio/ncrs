@@ -419,18 +419,19 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
             body: if ask.mails.len() > 1 {
                 delete_many_body(ask, ctx.lang)
             } else {
-                fill(
+                let body = fill(
                     ctx.lang,
                     Msg::MailViewDeleteBody,
                     &[
                         ("{subject}", &ask.subject),
                         ("{account}", &ask.account_label),
                     ],
-                )
+                );
+                with_hidden(body, ask, Msg::MailViewDeleteOneHidden, ctx.lang)
             },
             note: None,
             list: None,
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
+            cancel: ctx.lang.text(Msg::DialogCancel).to_owned(),
             confirm: ConfirmButton::new(
                 ctx.lang.text(if cfg!(target_os = "windows") {
                     Msg::DeleteConfirmTrashWindows
@@ -695,7 +696,7 @@ fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Elem
             body: with_hidden(body, ask, Msg::MailViewSaveHidden, ctx.lang),
             note: None,
             list: None,
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
+            cancel: ctx.lang.text(Msg::DialogCancel).to_owned(),
             confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewSaveConfirm), None),
             tone: Tone::Primary,
             focus: ask.question.focus(),

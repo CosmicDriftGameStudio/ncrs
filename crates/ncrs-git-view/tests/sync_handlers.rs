@@ -13,7 +13,8 @@ use ncrs_git_view::actions::{Dialog, Question};
 use ncrs_git_view::sync_menu::{SyncAction, SyncKind};
 use ncrs_git_view::{update, Ctx, Message, State};
 use ncrs_i18n::Language;
-use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 fn ask(kind: PromptKind) -> AskRequest {
     AskRequest {
@@ -86,6 +87,21 @@ fn a_login_question_opens_the_dialog_and_enter_sends_what_was_typed() {
     );
     let _ = update(&mut state, Message::CredentialSend(7), &ctx);
     assert!(!dialog_is_open(&state));
+}
+
+#[test]
+fn a_login_question_takes_the_keyboard_from_the_filter_field() {
+    let ctx = Ctx::new(Language::English);
+    let mut state = State::default();
+    let filter = Message::Commits(PageMessage::FilterPressed);
+    let _ = update(&mut state, filter, &ctx);
+    assert!(state.commits.mode() == KeyMode::Field);
+    let _ = update(
+        &mut state,
+        Message::CredentialAsked(ask(PromptKind::Secret)),
+        &ctx,
+    );
+    assert!(state.commits.mode() != KeyMode::Field);
 }
 
 #[test]

@@ -137,7 +137,8 @@ fn consent_summary_row<'a>(shown: &[ConsentPurpose], view: &SettingsView<'a>) ->
         layout: RowLayout::Bare,
         ..SettingRow::text(String::new(), None, build(None))
     }
-    .with_buttons(pressable(&withdraw_all), build)
+    // Keyed also with nothing to withdraw: else a second Enter would grant the row below.
+    .with_buttons(vec![SettingsMessage::WithdrawAllAiConsent], build)
 }
 
 /// The keys of the agreements, named under them.
@@ -472,10 +473,10 @@ fn connection_status(view: &SettingsView<'_>) -> (Option<String>, Option<String>
 
 fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
-    let asking = view.state.ai_check == AiCheck::Asking;
+    // Stays on while the answer is out: a button that goes off moves the keyboard to another row.
     let test = RowButton::new(
         lang.text(Msg::SettingsAiTest),
-        (!asking).then_some(SettingsMessage::TestAiServer),
+        Some(SettingsMessage::TestAiServer),
         Tone::Secondary,
     );
     let unsaved = view.state.server_unsaved();

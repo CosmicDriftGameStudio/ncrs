@@ -307,6 +307,15 @@ fn a_search_left_without_opening_a_hit_goes_back_to_where_it_began() {
 }
 
 #[test]
+fn a_deleted_hit_leaves_the_end_of_the_search_on_its_folder() {
+    let mut tab = tab();
+    tab.search("4 about car");
+    tab.press("enter enter f8 tab enter esc");
+    assert!(!tab.path("Car/Car 4.md").exists());
+    assert_eq!(tab.cursor(), Some(folder("Car")));
+}
+
+#[test]
 fn a_hit_is_renamed_moved_and_deleted() {
     let mut tab = tab();
     tab.search("4 about car");

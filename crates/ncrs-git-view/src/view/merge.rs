@@ -12,7 +12,7 @@ use ncrs_ui_kit::kit::{button, icon_button, Icon, Tone};
 use ncrs_ui_kit::page::view::list_row;
 use ncrs_ui_kit::page_scroll::{page_scroll, page_scroll_padded};
 
-use crate::actions::{Conflict, ConflictLine, MenuTarget, MergeInProgress, Side};
+use crate::actions::{Conflict, ConflictLine, MergeInProgress, Side};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::state::{Area, State};
@@ -156,7 +156,7 @@ fn conflict_row<'a>(
         },
         palette,
     );
-    let open_menu = Message::OpenMenu(MenuTarget::Conflict(conflict.path.clone()));
+    let open_menu = Message::OpenConflictMenu(conflict.path.clone());
     list_row(context_area(row, open_menu), chosen && has_keys)
 }
 

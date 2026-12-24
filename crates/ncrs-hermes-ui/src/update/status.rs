@@ -17,6 +17,7 @@ use crate::filing_status::SourceQuestions;
 use crate::message::{FilingStatusMessage, HermesPage, Message};
 use crate::read_errors::ReadErrorGroup;
 use crate::state::Hermes;
+use crate::ui::filing_status::marked_files;
 
 /// Reads the counts of Hermes and the questions of the sources on the blocking
 /// pool: the intake may hold the index for as long as it hashes a large file.
@@ -242,6 +243,11 @@ fn filing_status_step(
         FilingStatusMessage::ProcessFilesAgain(files) => {
             actions.push(Action::ReadPathsAgain(files))
         }
+        FilingStatusMessage::ProcessMarkedAgain => {
+            let listed = hermes.filing_status.read_error_files();
+            let files = marked_files(&listed, &hermes.list);
+            actions.push(Action::ReadPathsAgain(files));
+        }
         FilingStatusMessage::ProcessAllAgain => {
             read_errors_again(hermes, |group| group.is_in_read_all(), actions)
         }
@@ -252,6 +258,11 @@ fn filing_status_step(
             hermes.filing_status.read_errors_mut().toggle_technical()
         }
         FilingStatusMessage::ExcludeFiles(files) => {
+            return super::hermes_file::exclude_from_hermes(hermes, files, actions);
+        }
+        FilingStatusMessage::ExcludeMarked => {
+            let listed = hermes.filing_status.read_error_files();
+            let files = marked_files(&listed, &hermes.list);
             return super::hermes_file::exclude_from_hermes(hermes, files, actions);
         }
         FilingStatusMessage::IncludeFile(file) => {

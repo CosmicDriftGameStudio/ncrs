@@ -26791,6 +26791,12 @@
       "de": "{count} markiert"
     },
     {
+      "key": "mail.view.delete_one_hidden",
+      "context": "Added to mail.view.delete_body when the filter of the list hides the one mail that is about to be deleted.",
+      "en": "The filter hides this mail right now.",
+      "de": "Der Filter verdeckt diese Mail gerade."
+    },
+    {
       "key": "mail.view.delete_many_hidden",
       "context": "Added to mail.view.delete_many_body when the filter of the list hides some of the marked mails. {count} is how many of them are hidden.",
       "en": "The filter hides {count} of them right now.",

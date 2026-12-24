@@ -32,7 +32,7 @@ pub struct FileLine {
 }
 
 /// The head of a group: its title, how many files it holds and an optional button for the whole
-/// group; `toggle`, `open` and `close` are what the keyboard and a click on the title send.
+/// group; `toggle` is what the keyboard and a click on the title send.
 #[derive(Debug)]
 pub struct FileGroupHead<M> {
     pub is_open: bool,
@@ -40,8 +40,6 @@ pub struct FileGroupHead<M> {
     pub count: String,
     pub button: Option<(String, M)>,
     pub toggle: M,
-    pub open: M,
-    pub close: M,
 }
 
 fn columns<'a, M: Clone + 'a>(
@@ -165,8 +163,6 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
             count,
             button,
             toggle,
-            open,
-            close,
         } = head;
         let arrow = if is_open { "\u{25be}" } else { "\u{25b8}" };
         let build = |colors: &Palette| -> Element<'a, M> {
@@ -194,12 +190,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         Self {
             layout: RowLayout::Bare,
             list_indent: Some(0.0),
-            key: Some(RowKey::Fold {
-                is_open,
-                press: toggle.clone(),
-                open,
-                close,
-            }),
+            key: Some(RowKey::Press(toggle.clone())),
             ..Self::text(String::new(), None, build(palette))
         }
         .drawn_by(build, palette)

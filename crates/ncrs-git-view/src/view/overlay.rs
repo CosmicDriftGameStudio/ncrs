@@ -109,7 +109,7 @@ pub(in crate::view) fn asking<'a>(
             body: asked.body,
             note: None,
             list: asked.list,
-            cancel: ConfirmButton::new(lang.text(Msg::GitViewDialogCancel), None),
+            cancel: lang.text(Msg::GitViewDialogCancel).to_owned(),
             confirm: ConfirmButton::new(asked.confirm, None),
             tone: asked.tone,
             focus,

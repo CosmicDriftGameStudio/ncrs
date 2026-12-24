@@ -26,10 +26,10 @@ use crate::page_keys::{self, tab_stops};
 use crate::panes::Layout;
 use crate::range_select;
 use crate::state::{
-    remotes_were_chosen, Area, CommitRow, Detail, DiffState, Section, SideRow, State, Subject, PAGE,
+    remotes_were_chosen, Area, Detail, DiffState, Section, SideRow, State, Subject, PAGE,
 };
 use crate::sync_handlers;
-use crate::view::{CONFLICTS_ID, DETAIL_ID, DIFF_ID};
+use crate::view::{CONFLICTS_ID, DIFF_ID};
 use crate::wip;
 
 pub type Outcome = (Task<Message>, Option<Action>);
@@ -231,7 +231,7 @@ pub fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.close();
             (Task::none(), Some(Action::Close))
         }
-        Message::OpenMenu(target) => open_menu(state, target, ctx),
+        Message::OpenConflictMenu(path) => open_conflict_menu(state, path, ctx),
         Message::OpenChangeMenu(side, index) => {
             let Some((path, reading)) = wip::choose_for_menu(state, side, index) else {
                 return quiet(Task::none());
@@ -448,41 +448,17 @@ fn diff_loaded(
     })
 }
 
-/// A right click on a row, or its button "...": the row gets the cursor and the keys.
-fn open_menu(state: &mut State, target: MenuTarget, ctx: &Ctx) -> Outcome {
-    let row = match target {
-        MenuTarget::Commit(sha) => {
-            let heard = PageMessage::MenuAt(CommitRow::Commit(sha));
-            return page_keys::commits(state, heard, ctx);
-        }
-        MenuTarget::LocalBranch(name) => SideRow::Local(name),
-        MenuTarget::RemoteBranch(name) => SideRow::RemoteBranch(name),
-        MenuTarget::Worktree(path) => SideRow::Worktree(path),
-        MenuTarget::Stash(sha) => SideRow::Stash(sha),
-        MenuTarget::File { path, at } => {
-            state.focus.go_to(Area::Files);
-            state.files.list_mut().move_to(path.clone());
-            return quiet(menu::show_menu(
-                state,
-                DETAIL_ID,
-                MenuTarget::File { path, at },
-                ctx,
-            ));
-        }
-        MenuTarget::Conflict(path) => {
-            state.focus.go_to(Area::Files);
-            let merge = state.actions.merge.as_ref();
-            let Some(place) =
-                merge.and_then(|it| it.conflicts.iter().position(|one| one.path == path))
-            else {
-                return quiet(Task::none());
-            };
-            let (read, action) = handlers::act(state, Message::SelectConflict(place), ctx);
-            let shown = menu::show_menu(state, CONFLICTS_ID, MenuTarget::Conflict(path), ctx);
-            return (Task::batch([read, shown]), action);
-        }
+/// A right click on a conflict: its row gets the cursor and the keys.
+fn open_conflict_menu(state: &mut State, path: String, ctx: &Ctx) -> Outcome {
+    state.focus.go_to(Area::Files);
+    let merge = state.actions.merge.as_ref();
+    let Some(place) = merge.and_then(|it| it.conflicts.iter().position(|one| one.path == path))
+    else {
+        return quiet(Task::none());
     };
-    page_keys::sidebar(state, PageMessage::MenuAt(row), ctx)
+    let (read, action) = handlers::act(state, Message::SelectConflict(place), ctx);
+    let shown = menu::show_menu(state, CONFLICTS_ID, MenuTarget::Conflict(path), ctx);
+    (Task::batch([read, shown]), action)
 }
 
 pub fn failed(state: &mut State, ctx: &Ctx, reason: &str) -> Outcome {

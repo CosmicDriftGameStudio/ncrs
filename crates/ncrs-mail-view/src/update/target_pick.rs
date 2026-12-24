@@ -81,6 +81,7 @@ pub fn open(state: &mut State, ask: FilingAsk, ctx: &Ctx) -> Outcome {
     let Some(first) = ask.mails.first().cloned() else {
         return nothing();
     };
+    state.failure = None;
     if ctx.filing_targets.is_empty() {
         let mails: Vec<MailItem> = state
             .items

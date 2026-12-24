@@ -575,8 +575,9 @@ fn the_settings_keys_toggle_the_type_column() {
         session.press(Key::Named(Named::ArrowDown));
     }
     session.press(Key::Named(Named::ArrowRight));
-    // Rows: same in both, then the list: icon, name, size, modified, created, type.
-    press_times(&mut session, Named::ArrowDown, 6);
+    // Rows: same in both, then the list: icon, size, modified, created, type. The name has no
+    // switch, the keys skip it.
+    press_times(&mut session, Named::ArrowDown, 5);
     session.press(Key::Named(Named::Space));
     session.settle();
 

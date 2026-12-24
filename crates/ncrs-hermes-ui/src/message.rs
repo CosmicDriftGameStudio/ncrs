@@ -90,6 +90,8 @@ pub enum FilingStatusMessage {
     ErrorMailActivated(PathBuf),
     /// The button of the detail: these files are read again.
     ProcessFilesAgain(Vec<PathBuf>),
+    /// The same for every marked file.
+    ProcessMarkedAgain,
     /// The button under the list: every file of the list is read again.
     ProcessAllAgain,
     /// The button of a group: its files are read again.
@@ -98,6 +100,8 @@ pub enum FilingStatusMessage {
     ToggleTechnical,
     /// The files Hermes leaves alone from now on.
     ExcludeFiles(Vec<PathBuf>),
+    /// The same for every marked file.
+    ExcludeMarked,
     /// The file is part of Hermes again.
     IncludeFile(PathBuf),
     /// The technical message of the file goes to the clipboard.

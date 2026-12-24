@@ -18,7 +18,7 @@ use iced::Task;
 use iced_test::futures::futures::StreamExt as _;
 use iced_test::runtime::{task, Action};
 use ncrs_git::{Blame, BlameLimit, ChangeKind, FileHistory};
-use ncrs_git_view::actions::{MenuTarget, Unavailable};
+use ncrs_git_view::actions::{ChangeSide, Unavailable};
 use ncrs_git_view::file_views::{menu_entries, FileAction};
 use ncrs_git_view::state::{Area, Subject};
 use ncrs_git_view::{git_view_key, open, update, Ctx, GitKeys, Message, State};
@@ -295,11 +295,8 @@ async fn the_menu_of_a_file_opens_its_history_with_the_keys() {
     let mut state = opened(dir.path()).await;
     state.actions.unavailable = Some(Unavailable::Sandbox);
     press_first_commit(&mut state).await;
-    let target = MenuTarget::File {
-        path: "new.txt".to_owned(),
-        at: None,
-    };
-    send(&mut state, Message::OpenMenu(target)).await;
+    let path = "new.txt".to_owned();
+    send(&mut state, Message::Files(PageMessage::MenuAt(path))).await;
     assert!(state.has_keys(Area::Files));
     assert!(state.actions.menu.is_some());
     send(&mut state, Message::Key(PageKey::Enter)).await;
@@ -312,12 +309,7 @@ async fn the_menu_of_an_untracked_file_starts_on_an_entry_that_works() {
     let dir = repo();
     fs::write(dir.path().join("junk.log"), "x").unwrap();
     let mut state = opened(dir.path()).await;
-    let path = "junk.log".to_owned();
-    send(
-        &mut state,
-        Message::OpenMenu(MenuTarget::File { path, at: None }),
-    )
-    .await;
+    send(&mut state, Message::OpenChangeMenu(ChangeSide::Unstaged, 0)).await;
     let cursor = state.commits.menu().unwrap().cursor();
     let entries = menu_entries(&state, "junk.log");
     assert!(entries[cursor].1, "{:?} is greyed out", entries[cursor].0);
@@ -329,12 +321,7 @@ async fn a_file_menu_closes_when_its_file_is_gone() {
     let dir = repo();
     fs::write(dir.path().join("junk.log"), "x").unwrap();
     let mut state = opened(dir.path()).await;
-    let path = "junk.log".to_owned();
-    send(
-        &mut state,
-        Message::OpenMenu(MenuTarget::File { path, at: None }),
-    )
-    .await;
+    send(&mut state, Message::OpenChangeMenu(ChangeSide::Unstaged, 0)).await;
     assert!(state.actions.menu.is_some(), "the new file has a menu");
     let entries = menu_entries(&state, "junk.log");
     assert!(entries.contains(&(FileAction::History, false)));

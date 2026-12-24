@@ -92,7 +92,7 @@ pub fn cleanup_question<'a, M: Clone + 'a>(
             ),
             note: (!lasting.is_empty()).then(|| lasting.join(" ")),
             list: None,
-            cancel: ConfirmButton::new(lang.text(Msg::GitViewDialogCancel), None),
+            cancel: lang.text(Msg::GitViewDialogCancel).to_owned(),
             confirm: ConfirmButton::new(filled(confirm), None),
             tone: Tone::Danger,
             focus,

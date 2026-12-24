@@ -582,7 +582,7 @@ pub(in crate::ui::activity) fn journal_items<'a>(
             Vec::new(),
         ))];
     }
-    let needle = list.filter().to_lowercase();
+    let needle = list.filter().trim().to_lowercase();
     let open_at_first = state.default_open_days();
     let mut items = vec![Item::plain(legend_row(lang, palette))];
     let mut days: Vec<(i64, Vec<&ActivityBatch>)> = Vec::new();
@@ -614,15 +614,16 @@ pub(in crate::ui::activity) fn journal_items<'a>(
                     title: state.short_day(first_at, lang),
                     date: day_full_date(state, first_at, lang),
                     detail: day_detail(runs, lang),
-                    key_word: lang
-                        .text(if is_open {
+                    // A filter holds every day open.
+                    key_word: needle.is_empty().then(|| {
+                        lang.text(if is_open {
                             Msg::ActivityPageDayKeyShut
                         } else {
                             Msg::ActivityPageDayKeyOpen
                         })
-                        .to_owned(),
-                    on_fold: fold.clone(),
-                    on_unfold: fold,
+                        .to_owned()
+                    }),
+                    on_press: fold,
                 },
                 palette,
             ),
@@ -649,9 +650,8 @@ pub(in crate::ui::activity) fn journal_items<'a>(
                     ),
                     date: String::new(),
                     detail: String::new(),
-                    key_word: lang.text(Msg::ActivityPageDayKeyOpen).to_owned(),
-                    on_fold: send(ActivityMessage::Pick),
-                    on_unfold: send(ActivityMessage::ShowAll),
+                    key_word: Some(lang.text(Msg::ActivityPageDayKeyOpen).to_owned()),
+                    on_press: send(ActivityMessage::ShowAll),
                 },
                 palette,
             ),

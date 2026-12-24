@@ -88,7 +88,6 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
         Message::PickFolder => pick_folder(session),
         Message::FolderPicked(folder) => folder_picked(session, folder, ctx),
         Message::Stay => stay(session),
-        Message::File(_) if !session.questions.is_empty() => answer_question(session, false),
         Message::File(_) => only(file(session, ctx)),
         _ => nothing(),
     }

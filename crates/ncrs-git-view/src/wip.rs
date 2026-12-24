@@ -76,6 +76,8 @@ pub fn focus_title(state: &mut State) -> Task<Message> {
         return Task::none();
     }
     state.close_layers();
+    // A range from the anchor to the working copy would hide the title field.
+    state.commit_anchor = None;
     state.commits.list_mut().move_to(CommitRow::Working);
     state.focus.go_to(Area::Wip(WipFocus::Title));
     let shut = state.commits.shut().map(Message::Commits);

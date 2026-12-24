@@ -187,6 +187,43 @@ fn the_arrows_move_the_pages_found_while_the_search_keeps_the_keys() {
     assert!(rig.state.settings.failure.is_none(), "nothing is written");
 }
 
+const FAR_SERVER: &str = "[modules.filing.ai]\nenabled = true\nprovider = \"http\"\n\
+                          endpoint = \"https://ai.example.com/v1\"\nmodel = \"m\"\n";
+
+/// The AI page of a far server with the keyboard on the row `wanted` names.
+fn on_ai_row(wanted: impl Fn(&SettingsMessage) -> bool) -> (SettingsRig, Focus) {
+    let mut rig = rig(FAR_SERVER);
+    send(&mut rig, SettingsMessage::Select(SettingsFeature::Ai));
+    let row = facts(&rig.state)
+        .1
+        .iter()
+        .position(|key| matches!(key, RowKey::Buttons(all) if all.first().is_some_and(&wanted)))
+        .unwrap();
+    send(&mut rig, SettingsMessage::SetFocus(Focus::in_rows(row)));
+    (rig, Focus::in_rows(row))
+}
+
+#[tokio::test]
+async fn enter_twice_on_test_gives_takes_and_saves_nothing() {
+    let (mut rig, on_test) = on_ai_row(|message| matches!(message, SettingsMessage::TestAiServer));
+
+    rig.press("enter enter");
+
+    assert_eq!(focus(&rig), on_test);
+    assert!(rig.state.settings.failure.is_none(), "nothing is written");
+}
+
+#[test]
+fn enter_on_withdraw_all_with_nothing_given_stays_and_writes_nothing() {
+    let (mut rig, on_withdraw) =
+        on_ai_row(|message| matches!(message, SettingsMessage::WithdrawAllAiConsent));
+
+    rig.press("enter enter");
+
+    assert_eq!(focus(&rig), on_withdraw);
+    assert!(rig.state.settings.failure.is_none(), "nothing is written");
+}
+
 #[test]
 fn escape_leaves_the_search_then_clears_it_then_closes_the_tab() {
     let mut rig = rig("");

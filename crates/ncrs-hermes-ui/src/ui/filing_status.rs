@@ -252,6 +252,8 @@ pub fn board<'a>(
         palette,
     ))];
     let first = status.first_group(&files);
+    // Counted once for the page: per row it would make every key press quadratic.
+    let marked = marked_files(&files, list).len();
     for group in ReadErrorGroup::ALL {
         let members: Vec<&ReadErrorFile> = files
             .iter()
@@ -273,9 +275,7 @@ pub fn board<'a>(
                 title: lang.text(group_title(group)).to_owned(),
                 count: members.len().to_string(),
                 button,
-                toggle: fold.clone(),
-                open: fold.clone(),
-                close: fold,
+                toggle: fold,
             },
             palette,
         );
@@ -291,6 +291,8 @@ pub fn board<'a>(
         }
         for listed in members {
             let file_line = BoardLine::markable(Line::ErrorFile(listed.file.clone()), 1);
+            let is_marked = list.list().is_on(&file_line.stop) == Some(true);
+            let together = if is_marked { marked } else { 1 };
             let file_row = SettingRow::file_line(
                 FileLine {
                     name: ellipsize_end(&file_name_of(&listed.file), NAME_CHARS),
@@ -304,13 +306,13 @@ pub fn board<'a>(
                     } else {
                         String::new()
                     },
-                    marked: list.list().is_on(&file_line.stop) == Some(true),
+                    marked: is_marked,
                 },
                 heard(PageMessage::Pressed(file_line.stop.key.clone())),
                 heard(PageMessage::Ticked(file_line.stop.key.clone())),
                 palette,
             );
-            let actions = file_actions(status, list, listed, lang);
+            let actions = file_actions(status, together, listed, lang);
             let shown = actions.iter().find(|action| action.shows);
             let reachable = file_line
                 .enter(shown.map(|action| action.message.clone()))
@@ -332,14 +334,16 @@ struct FileAction {
     shows: bool,
 }
 
+/// `together` is how many files an action takes: all marked ones when this file is one of them.
 fn file_actions(
     status: &FilingStatus,
-    list: &PageList,
+    together: usize,
     listed: &ReadErrorFile,
     lang: Language,
 ) -> Vec<FileAction> {
     let file = &listed.file;
-    let targets = targets_of(status, list, file);
+    // Several are named and not listed: every row would carry a copy of all of them.
+    let several = together > 1;
     let action = |label: String, key, message, note, shows| FileAction {
         label,
         key,
@@ -368,9 +372,13 @@ fn file_actions(
     }
     if listed.group.retry_helps() {
         actions.push(action(
-            with_count(lang.text(Msg::FilingStatusProcessAgain), targets.len()),
+            with_count(lang.text(Msg::FilingStatusProcessAgain), together),
             KEY_AGAIN,
-            FilingStatusMessage::ProcessFilesAgain(targets.clone()),
+            if several {
+                FilingStatusMessage::ProcessMarkedAgain
+            } else {
+                FilingStatusMessage::ProcessFilesAgain(vec![file.clone()])
+            },
             Msg::ReadErrorsNoteAgain,
             false,
         ));
@@ -385,9 +393,13 @@ fn file_actions(
         )
     } else {
         action(
-            with_count(lang.text(Msg::ReadErrorsExclude), targets.len()),
+            with_count(lang.text(Msg::ReadErrorsExclude), together),
             "",
-            FilingStatusMessage::ExcludeFiles(targets),
+            if several {
+                FilingStatusMessage::ExcludeMarked
+            } else {
+                FilingStatusMessage::ExcludeFiles(vec![file.clone()])
+            },
             Msg::ReadErrorsNoteExclude,
             false,
         )
@@ -417,20 +429,26 @@ fn file_menu(actions: &[FileAction], listed: &ReadErrorFile) -> Vec<Vec<MenuItem
     ]
 }
 
+fn is_marked(list: &PageList, file: &Path) -> bool {
+    let stop = Stop::row(Line::ErrorFile(file.to_path_buf()), 1, Some(false));
+    list.list().is_on(&stop) == Some(true)
+}
+
+/// The marked files of the page, in its order.
+pub fn marked_files(files: &[ReadErrorFile], list: &PageList) -> Vec<PathBuf> {
+    let paths = files.iter().map(|listed| &listed.file);
+    paths
+        .filter(|path| is_marked(list, path))
+        .cloned()
+        .collect()
+}
+
 /// The files an action of the pane is for: all marked ones when the file is one of them.
 pub fn targets_of(status: &FilingStatus, list: &PageList, file: &Path) -> Vec<PathBuf> {
-    let is_marked = |path: &Path| {
-        let stop = Stop::row(Line::ErrorFile(path.to_path_buf()), 1, Some(false));
-        list.list().is_on(&stop) == Some(true)
-    };
-    if !is_marked(file) {
+    if !is_marked(list, file) {
         return vec![file.to_path_buf()];
     }
-    let files = status.read_error_files().into_iter();
-    files
-        .map(|listed| listed.file)
-        .filter(|path| is_marked(path))
-        .collect()
+    marked_files(&status.read_error_files(), list)
 }
 
 fn with_count(label: &str, count: usize) -> String {
@@ -518,7 +536,12 @@ pub fn detail<'a>(
         lang.text(Msg::ReadErrorsDoHead),
         palette.dim_text,
     ));
-    for offered in file_actions(status, list, listed, lang) {
+    let together = if is_marked(list, &listed.file) {
+        marked_files(&status.read_error_files(), list).len()
+    } else {
+        1
+    };
+    for offered in file_actions(status, together, listed, lang) {
         let send = Some(offered.message);
         let button = if offered.key.is_empty() {
             kit::button(&offered.label, send, Tone::Secondary, palette)
