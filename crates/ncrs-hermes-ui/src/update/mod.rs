@@ -7,6 +7,7 @@ mod filing_job;
 mod hermes_file;
 mod index_setup;
 mod lifecycle;
+mod list;
 mod mail_runs;
 mod overview;
 mod rules;
@@ -15,21 +16,21 @@ mod status;
 mod suggest;
 mod tags;
 mod targets;
+#[cfg(test)]
+mod test_ctx;
 mod watching;
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use ncrs_config::config::FilingWriteError;
+use ncrs_i18n::Msg;
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::{Action, ProtectionStep};
-use crate::activity_page::ActivityPage;
+use crate::activity_page::{ActivityPage, ActivityView};
 use crate::ctx::Ctx;
-use crate::message::{
-    ActivityMessage, HermesColumnMessage, HermesFileMessage, HermesOverviewMessage, HermesPage,
-    Message, RulesMessage, SortingMessage, TagsMessage, TargetsMessage,
-};
+use crate::message::{ActivityMessage, FilingStatusMessage, HermesPage, Message, RulesMessage};
 use crate::rule_form::RuleForm;
 use crate::rules_page::RulesPage;
 use crate::saved_queries::{self, SavedQueries};
@@ -38,15 +39,13 @@ use crate::state::Hermes;
 use crate::tags_page::TagsPage;
 use crate::watching::SourceRun;
 use ncrs_config::config::Filing;
-use ncrs_filing::filing::FilingMessage;
 use ncrs_index::{DocumentId, TargetId};
 
-pub use self::activity::enter_has_work;
 pub use self::column::{refresh_hermes_column, request_hermes_column};
 pub use self::filing_job::{run_filing_work, run_filing_work_after};
 pub use self::lifecycle::SavedFilingApplies;
 pub use self::mail_runs::mail_changed;
-pub use self::status::{open_filing_status_page, request_hermes_counts, update_filing_status};
+pub use self::status::{open_filing_status_page, request_hermes_counts};
 pub use self::suggest::{
     open_mail as open_suggest_mail, open_rule as open_suggest_rule,
     open_scheme as open_suggest_scheme,
@@ -71,16 +70,50 @@ where
     })
 }
 
+/// Changes the page that is up, if there is one.
+fn on_page<P, R>(page: &mut Option<P>, change: impl FnOnce(&mut P) -> R) {
+    if let Some(open) = page.as_mut() {
+        change(open);
+    }
+}
+
+/// Writes the config off the UI thread; that it broke off is an error like its own.
+fn writing<T: Send + 'static>(
+    write: impl FnOnce() -> Result<T, FilingWriteError> + Send + 'static,
+    answer: impl FnOnce(Result<T, FilingWriteError>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(tokio::task::spawn_blocking(write), |joined| {
+        answer(joined.unwrap_or_else(|join| {
+            Err(FilingWriteError::Io {
+                path: PathBuf::new(),
+                reason: join.to_string(),
+            })
+        }))
+    })
+}
+
+fn config_path(ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Option<PathBuf> {
+    if ctx.config_path.is_none() {
+        actions.push(Action::ShowError(
+            ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned(),
+        ));
+    }
+    ctx.config_path.map(PathBuf::from)
+}
+
 /// The settings show `page`: what the other Hermes pages held is dropped and
 /// the data of this one is read.
 pub fn show_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
     hermes.close_pages();
+    if hermes.reveal.as_ref().and_then(list::page_of) != Some(page) {
+        hermes.reveal = None;
+    }
     let task = match page {
         HermesPage::SavedQueries => saved_queries::open(hermes, ctx, &mut actions),
         HermesPage::Sorting => {
             let rules_task = rules::open(hermes, ctx, &mut actions);
-            Task::batch([sorting::open(hermes, ctx, &mut actions), rules_task])
+            Task::batch([sorting::open(hermes, ctx), rules_task])
         }
         HermesPage::Tags => tags::open(hermes, ctx, &mut actions),
         HermesPage::Activity => activity::open(hermes, ctx, &mut actions),
@@ -90,7 +123,8 @@ pub fn show_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Outcom
             task
         }
     };
-    (Task::batch([release_focus(), task]), actions)
+    let followed = list::follow(hermes, ctx, &actions);
+    (Task::batch([release_focus(), task, followed]), actions)
 }
 
 /// The settings show none of the Hermes pages any more.
@@ -109,11 +143,15 @@ pub fn closing(hermes: &Hermes) {
 /// A dialog of the page is up, and the next Escape closes it.
 pub fn dialog_is_open(hermes: &Hermes) -> bool {
     hermes.index_setup.is_some()
-        || hermes.automatic.is_asking()
+        || automatic_is_on_screen(hermes)
         || hermes
             .activity
             .as_ref()
             .is_some_and(ActivityPage::dialog_is_open)
+        || hermes
+            .sorting
+            .as_ref()
+            .is_some_and(|page| page.asked_run().is_some())
         || hermes.source_dialog.is_some()
         || hermes.target_dialog.is_some()
         || hermes.target_removal.is_some()
@@ -124,6 +162,12 @@ pub fn dialog_is_open(hermes: &Hermes) -> bool {
             .saved_queries
             .as_ref()
             .is_some_and(|page| page.dialog().is_some())
+}
+
+/// A question about a rule waits unseen while the activity shows its journal.
+fn automatic_is_on_screen(hermes: &Hermes) -> bool {
+    let shows_rules = |page: &ActivityPage| page.view() == ActivityView::Rules;
+    hermes.automatic.is_asking() && hermes.activity.as_ref().is_none_or(shows_rules)
 }
 
 /// Closing the dialog that is up would throw away typed input.
@@ -162,7 +206,8 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
         }
     }
     // The question about a rule running by itself lies over everything.
-    if hermes.automatic.take_current().is_some() {
+    if automatic_is_on_screen(hermes) {
+        hermes.automatic.take_current();
         return Some(Task::none());
     }
     // The dialog of a target opens over the one of a source and goes first.
@@ -180,6 +225,7 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
     if dialog_holds_unsaved_input(hermes) {
         return Some(Task::none());
     }
+    sorting::cancel_undo(hermes);
     let closed = Task::batch([rules::close_dialog(hermes), tags::close_dialog(hermes)]);
     if let Some(page) = hermes.saved_queries.as_mut() {
         page.cancel_step();
@@ -189,57 +235,74 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
 }
 
 /// The one entry of the Hermes pages for the messages that need nothing but
-/// the state and the context. `None` for the messages the app answers itself:
-/// the file messages that need the cursor and the settings switch.
+/// the state and the context. `None` for the message the app answers itself:
+/// the settings switch.
 pub fn update(hermes: &mut Hermes, message: Message, ctx: &Ctx<'_>) -> Option<Outcome> {
-    Some(match message {
-        Message::Filing(inner) => update_filing(hermes, inner, ctx),
-        Message::FilingStatus(inner) => update_filing_status(hermes, inner, ctx),
-        Message::HermesOverview(inner) => update_hermes_overview(hermes, inner, ctx),
-        Message::Rules(inner) => update_rules(hermes, inner, ctx),
-        Message::Sorting(inner) => update_sorting(hermes, inner, ctx),
-        Message::Targets(inner) => update_targets(hermes, inner, ctx),
-        Message::Suggest(inner) => suggest::update(hermes, inner, ctx),
-        Message::SavedQueries(inner) => saved_queries::update(hermes, inner, ctx),
-        Message::Tags(inner) => update_tags(hermes, inner, ctx),
-        Message::Activity(inner) => update_activity(hermes, inner, ctx),
-        Message::ContinuousFiled(result) => continuous_filed(hermes, result, ctx),
+    let (task, actions) = dispatch(hermes, message, ctx)?;
+    let followed = list::follow(hermes, ctx, &actions);
+    Some((Task::batch([task, followed]), actions))
+}
+
+fn dispatch(hermes: &mut Hermes, message: Message, ctx: &Ctx<'_>) -> Option<Outcome> {
+    let mut actions = Vec::new();
+    let task = match message {
+        Message::Filing(inner) => {
+            let task = lifecycle::update_filing(hermes, inner, ctx, &mut actions);
+            Task::batch([task, suggest::resume(hermes, ctx)])
+        }
+        Message::FilingStatus(inner) => {
+            return Some(status::update_filing_status(hermes, inner, ctx))
+        }
+        Message::HermesOverview(inner) => overview::update(hermes, inner, ctx, &mut actions),
+        Message::Rules(inner) => {
+            let task = rules::update(hermes, inner, ctx, &mut actions);
+            let marking = suggest::after_rules_marking(hermes, ctx);
+            Task::batch([task, marking])
+        }
+        Message::Sorting(inner) => sorting::update(hermes, inner, ctx, &mut actions),
+        Message::Targets(inner) => {
+            sorting::tick_new_targets(hermes, &inner);
+            targets::update(hermes, inner, ctx, &mut actions)
+        }
+        Message::Suggest(inner) => return Some(suggest::update(hermes, inner, ctx)),
+        Message::SavedQueries(inner) => return Some(saved_queries::update(hermes, inner, ctx)),
+        Message::Tags(inner) => tags::update(hermes, inner, ctx, &mut actions),
+        Message::Activity(inner) => activity::update(hermes, inner, ctx, &mut actions),
+        Message::ContinuousFiled(result) => return Some(continuous_filed(hermes, result, ctx)),
         Message::MailAutomaticDone {
             account,
             folder,
             result,
-        } => {
-            let mut actions = Vec::new();
-            let task = mail_runs::done(hermes, &(account, folder), result, ctx, &mut actions);
-            (task, actions)
+        } => mail_runs::done(hermes, &(account, folder), result, ctx, &mut actions),
+        Message::HermesColumn(inner) => {
+            column::update_hermes_column(hermes, inner, ctx, &mut actions)
         }
-        Message::HermesColumn(inner) => update_hermes_column(hermes, inner, ctx),
-        Message::HermesFile(inner) => update_hermes_file(hermes, inner, ctx),
+        Message::HermesFile(inner) => hermes_file::update(hermes, inner, ctx, &mut actions),
+        Message::List(inner) => list::update(hermes, inner, ctx, &mut actions),
         Message::ToggleFileListTags => return None,
-    })
+    };
+    Some((task, actions))
 }
 
-pub fn update_hermes_overview(
-    hermes: &mut Hermes,
-    message: HermesOverviewMessage,
-    ctx: &Ctx<'_>,
-) -> Outcome {
-    let mut actions = Vec::new();
-    let task = overview::update(hermes, message, ctx, &mut actions);
-    (task, actions)
-}
-
-fn update_hermes_file(hermes: &mut Hermes, message: HermesFileMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    let task = hermes_file::update(hermes, message, ctx, &mut actions);
-    (task, actions)
+/// `update` for the messages of one page.
+fn updated(hermes: &mut Hermes, message: Message, ctx: &Ctx<'_>) -> Outcome {
+    update(hermes, message, ctx).unwrap_or_else(|| (Task::none(), Vec::new()))
 }
 
 pub fn update_rules(hermes: &mut Hermes, message: RulesMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    let task = rules::update(hermes, message, ctx, &mut actions);
-    let marking = suggest::after_rules_marking(hermes, ctx);
-    (Task::batch([task, marking]), actions)
+    updated(hermes, Message::Rules(message), ctx)
+}
+
+pub fn update_activity(hermes: &mut Hermes, message: ActivityMessage, ctx: &Ctx<'_>) -> Outcome {
+    updated(hermes, Message::Activity(message), ctx)
+}
+
+pub fn update_filing_status(
+    hermes: &mut Hermes,
+    message: FilingStatusMessage,
+    ctx: &Ctx<'_>,
+) -> Outcome {
+    updated(hermes, Message::FilingStatus(message), ctx)
 }
 
 /// Opens the rule dialog over whatever is shown; see `rules::open_rule_form`.
@@ -263,31 +326,6 @@ pub fn open_source_dialog(
     kind: SourceDialogKind,
 ) -> Task<Message> {
     sorting::open_dialog(hermes, folder, kind)
-}
-
-fn update_targets(hermes: &mut Hermes, message: TargetsMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    sorting::tick_new_targets(hermes, &message);
-    let task = targets::update(hermes, message, ctx, &mut actions);
-    (task, actions)
-}
-
-pub fn update_sorting(hermes: &mut Hermes, message: SortingMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    let task = sorting::update(hermes, message, ctx, &mut actions);
-    (task, actions)
-}
-
-pub fn update_activity(hermes: &mut Hermes, message: ActivityMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    let task = activity::update(hermes, message, ctx, &mut actions);
-    (task, actions)
-}
-
-pub fn update_tags(hermes: &mut Hermes, message: TagsMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    let task = tags::update(hermes, message, ctx, &mut actions);
-    (task, actions)
 }
 
 pub fn exclude_from_hermes(hermes: &Hermes, paths: Vec<PathBuf>) -> Outcome {
@@ -318,16 +356,6 @@ pub fn runs_changed(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     Task::batch(history.into_iter().chain(activity).chain([counts]))
 }
 
-pub fn update_hermes_column(
-    hermes: &mut Hermes,
-    message: HermesColumnMessage,
-    ctx: &Ctx<'_>,
-) -> Outcome {
-    let mut actions = Vec::new();
-    let task = column::update_hermes_column(hermes, message, ctx, &mut actions);
-    (task, actions)
-}
-
 pub fn read_paths_again(hermes: &mut Hermes, paths: Vec<PathBuf>, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
     hermes_file::read_paths_again(hermes, paths, ctx, &mut actions);
@@ -338,12 +366,6 @@ pub fn role_save_failed(hermes: &Hermes, error: &FilingWriteError, ctx: &Ctx<'_>
     let mut actions = Vec::new();
     hermes_file::role_save_failed(hermes, error, ctx, &mut actions);
     (Task::none(), actions)
-}
-
-pub fn update_filing(hermes: &mut Hermes, message: FilingMessage, ctx: &Ctx<'_>) -> Outcome {
-    let mut actions = Vec::new();
-    let task = lifecycle::update_filing(hermes, message, ctx, &mut actions);
-    (Task::batch([task, suggest::resume(hermes, ctx)]), actions)
 }
 
 pub fn start_filing_module(hermes: &mut Hermes, filing: &Filing, ctx: &Ctx<'_>) -> Outcome {

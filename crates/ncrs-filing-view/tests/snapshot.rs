@@ -183,7 +183,7 @@ mod ui_tests {
         session.rule_names = rules.into_iter().collect();
         session.planned = true;
         session.trash_can_restore = true;
-        session.selected = Some(PathBuf::from("scan-006.pdf"));
+        session.select(PathBuf::from("scan-006.pdf"));
         session.existing.insert(
             (id("documents"), PathBuf::from("Versicherung/Muster AG")),
             (0..5)
@@ -204,9 +204,7 @@ mod ui_tests {
     fn picture_saved(session: Session, lang: Language, image: &str, saved_left: Option<u16>) {
         let state = State {
             session: Some(session),
-            mail: None,
-            split: Default::default(),
-            bar_has_focus: false,
+            ..State::default()
         };
         let palette = ThemePreset::Cosmic.palette();
         let ctx = ViewCtx {
@@ -334,7 +332,7 @@ mod ui_tests {
             PathBuf::from("scan-013.pdf"),
             Change::Places(vec![(id("company"), PathBuf::from("Eingang/Heizung.pdf"))]),
         );
-        session.selected = Some(PathBuf::from("scan-015.pdf"));
+        session.select(PathBuf::from("scan-015.pdf"));
         session.renaming = Some("202604_Gehalt.pdf".to_owned());
         picture(session, "tests/snapshots/filing-plan-problems-cosmic");
     }
@@ -371,7 +369,7 @@ mod ui_tests {
         let RowState::Several(places) = &asked.state else {
             panic!("expected a file for several targets, got {asked:?}");
         };
-        session.selected = Some(asked.relative.clone());
+        session.select(asked.relative.clone());
         let question = Question::new(session, asked.relative.clone(), places, Language::German);
         session.question = Some(question);
     }
@@ -417,7 +415,7 @@ mod ui_tests {
                 RowState::NoRule | RowState::NoText | RowState::Several(_)
             )
         });
-        session.selected = Some(PathBuf::from("scan-017.pdf"));
+        session.select(PathBuf::from("scan-017.pdf"));
         picture(session, "tests/snapshots/filing-questions-cosmic");
     }
 }

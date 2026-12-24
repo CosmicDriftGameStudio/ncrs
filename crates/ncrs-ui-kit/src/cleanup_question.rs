@@ -92,14 +92,8 @@ pub fn cleanup_question<'a, M: Clone + 'a>(
             ),
             note: (!lasting.is_empty()).then(|| lasting.join(" ")),
             list: None,
-            cancel: ConfirmButton::new(
-                lang.text(Msg::GitViewDialogCancel),
-                Some(lang.text(Msg::SpaceKeyNameEscape)),
-            ),
-            confirm: ConfirmButton::new(
-                filled(confirm),
-                (focus == ConfirmFocus::Confirm).then_some("\u{21b5}"),
-            ),
+            cancel: lang.text(Msg::GitViewDialogCancel).to_owned(),
+            confirm: ConfirmButton::new(filled(confirm), None),
             tone: Tone::Danger,
             focus,
             on_cancel: on_answer(false),

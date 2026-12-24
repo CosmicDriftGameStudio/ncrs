@@ -6,6 +6,7 @@ use crate::app::*;
 use crate::messages::SettingsFeature;
 use ncrs_settings::accounts::AccountsMessage;
 use ncrs_settings::facts::{MailAccountFacts, MailFolderFact};
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::setting_rows::RowKey;
 
 const SOURCE: &str = "\
@@ -65,9 +66,14 @@ fn folders_of_account(app: &App) -> Vec<String> {
 fn row_keys(app: &App) -> Vec<RowKey<SettingsMessage>> {
     let state = app.settings.page.as_ref().unwrap();
     let view = app.settings_view(state);
-    crate::ui::settings::focus_facts(&view)
-        .map(|(_, _, rows)| rows)
-        .unwrap_or_default()
+    crate::ui::settings::focus_facts(&view).1
+}
+
+fn folders_to_leave(app: &App) -> Option<ncrs_settings::settings::FolderLeave> {
+    match &app.settings.page.as_ref()?.question.as_ref()?.asking {
+        ncrs_settings::question::Asking::LeaveFolders(leave) => Some(leave.clone()),
+        _ => None,
+    }
 }
 
 fn folders_row(app: &App) -> usize {
@@ -82,8 +88,8 @@ fn folders_row(app: &App) -> usize {
         .expect("the folder row has a key")
 }
 
-async fn key(app: &mut App, pressed: ncrs_settings::focus::FocusKey) {
-    let task = app.settings_focus_key(pressed);
+async fn key(app: &mut App, pressed: PageKey) {
+    let task = app.settings_focus_key(ncrs_settings::focus::FocusKey::Page(pressed));
     settle_task(app, task).await;
 }
 
@@ -107,13 +113,13 @@ async fn settle_task(app: &mut App, task: Task<Message>) {
 
 #[tokio::test]
 async fn enter_on_the_folder_row_opens_the_grid_and_space_switches_a_folder() {
-    use ncrs_settings::focus::{Focus, FocusKey};
+    use ncrs_settings::focus::Focus;
     let dir = tempfile::tempdir().unwrap();
     let mut app = app_on_the_account(&dir).await;
     let row = folders_row(&app);
     drop(app.update(settings(SettingsMessage::SetFocus(Focus::in_rows(row)))));
 
-    key(&mut app, FocusKey::Press).await;
+    key(&mut app, PageKey::Enter).await;
     assert!(
         app.settings.page.as_ref().unwrap().account_folders_open,
         "Enter opens the grid"
@@ -121,11 +127,14 @@ async fn enter_on_the_folder_row_opens_the_grid_and_space_switches_a_folder() {
     let keys = row_keys(&app);
     assert!(matches!(keys.get(row), Some(RowKey::Grid { cells, .. }) if cells.len() == 3));
 
-    key(&mut app, FocusKey::Right).await;
-    key(&mut app, FocusKey::Space).await;
-    let asked = app.settings.page.as_ref().unwrap().folders_to_leave.clone();
+    let right = PageKey::Side {
+        right: true,
+        coarse: false,
+    };
+    key(&mut app, right).await;
+    key(&mut app, PageKey::Space).await;
     assert_eq!(
-        asked.map(|leave| leave.mails),
+        folders_to_leave(&app).map(|leave| leave.mails),
         Some(2),
         "Archiv holds 2 mails of the index"
     );
@@ -134,13 +143,7 @@ async fn enter_on_the_folder_row_opens_the_grid_and_space_switches_a_folder() {
         folders_of_account(&app).is_empty(),
         "nothing changes before the answer"
     );
-    settle(
-        &mut app,
-        settings(SettingsMessage::Accounts(
-            AccountsMessage::ConfirmLeaveFolders,
-        )),
-    )
-    .await;
+    settle(&mut app, settings(SettingsMessage::Answer(true))).await;
     assert_eq!(
         folders_of_account(&app),
         ["INBOX", "Rechnungen"],
@@ -156,7 +159,7 @@ async fn enter_on_the_folder_row_opens_the_grid_and_space_switches_a_folder() {
         "the grid stays open"
     );
 
-    key(&mut app, FocusKey::Space).await;
+    key(&mut app, PageKey::Space).await;
     assert!(
         folders_of_account(&app).is_empty(),
         "all three again reads everything"
@@ -187,25 +190,10 @@ async fn cancelling_the_question_keeps_the_folder_and_the_buttons_set_every_fold
         ))),
     )
     .await;
-    assert!(app
-        .settings
-        .page
-        .as_ref()
-        .unwrap()
-        .folders_to_leave
-        .is_some());
-    settle(
-        &mut app,
-        settings(SettingsMessage::Accounts(AccountsMessage::CancelRemove)),
-    )
-    .await;
-    assert!(app
-        .settings
-        .page
-        .as_ref()
-        .unwrap()
-        .folders_to_leave
-        .is_none());
+    assert!(folders_to_leave(&app).is_some());
+    settle(&mut app, settings(SettingsMessage::Answer(false))).await;
+    assert!(folders_to_leave(&app).is_none());
+    assert!(!app.page_dialog_is_open());
     assert_eq!(folders_of_account(&app), ["INBOX", "Archiv"], "cancelled");
     settle(
         &mut app,

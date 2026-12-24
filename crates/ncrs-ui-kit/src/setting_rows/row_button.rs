@@ -6,6 +6,9 @@ use iced::{alignment, Element};
 use crate::kit::{self, Check, Tone};
 use crate::palette::Palette;
 use crate::theme::{self, spacing};
+use ncrs_i18n::{Language, Msg};
+
+use super::{on_cursor, status_text};
 
 /// What the keyboard can do on a row; a row without one is skipped by it.
 #[derive(Debug, Clone, PartialEq)]
@@ -142,6 +145,18 @@ pub struct RowButton<M> {
     pub tip: Option<String>,
 }
 
+impl<M: Clone> RowKey<M> {
+    /// Left and Right step through `messages`, one per value, and stop at the ends.
+    pub fn choice(messages: &[M], selected: usize) -> Option<Self> {
+        let last = messages.len().saturating_sub(1);
+        let at = |index: usize| messages.get(index.min(last)).cloned();
+        Some(Self::Choice {
+            previous: at(selected.saturating_sub(1))?,
+            next: at(selected + 1)?,
+        })
+    }
+}
+
 impl<M> RowButton<M> {
     pub fn new(label: impl Into<String>, message: Option<M>, tone: Tone) -> Self {
         Self {
@@ -189,15 +204,76 @@ pub fn pressable<M: Clone>(buttons: &[RowButton<M>]) -> Vec<M> {
         .collect()
 }
 
+/// The look of a button of `tone` in a row: on the cursor row every button is drawn in the ink of
+/// that row, the marked one filled with it.
+pub const fn row_tone(tone: Tone, on_cursor_row: bool, is_marked: bool) -> Tone {
+    match (on_cursor_row, is_marked) {
+        (true, true) => Tone::OnAccentMarked,
+        (true, false) => Tone::OnAccent,
+        (false, _) => tone,
+    }
+}
+
+/// A tick box and the words `after` it. On the cursor row the box is the thing Enter presses and
+/// drawn like the marked button of a row.
+pub(in crate::setting_rows) fn tick<'a, M: Clone + 'a>(
+    on: bool,
+    on_press: M,
+    after: Option<Element<'a, M>>,
+    on_cursor_row: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let state = if on { Check::On } else { Check::Off };
+    let checkbox = RowButton::check(state, Some(on_press));
+    let marked = on_cursor_row.then_some(0);
+    Row::new()
+        .push(button_row(None, &[checkbox], marked, palette))
+        .extend(after)
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
+}
+
+/// The tick box with the word "on" or "off", as the cursor row or a plain one draws it.
+pub fn switch_on_row<'a, M: Clone + 'a>(
+    on: bool,
+    on_press: M,
+    lang: Language,
+    on_cursor_row: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let word = lang.text(if on {
+        Msg::SettingsOn
+    } else {
+        Msg::SettingsOff
+    });
+    let ink = on_cursor(palette, on_cursor_row).dim_text;
+    let after = Some(status_text(word.to_owned(), ink));
+    tick(on, on_press, after, on_cursor_row, palette)
+}
+
 /// `leading` and the buttons side by side; the `marked`th of those that are
-/// on is highlighted.
+/// on is highlighted. With `marked` the row has the cursor.
 pub fn button_row<'a, M: Clone + 'a>(
     leading: Option<Element<'a, M>>,
     buttons: &[RowButton<M>],
     marked: Option<usize>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut on = 0;
+    button_row_after(0, leading, buttons, marked, palette)
+}
+
+/// [`button_row`] for a row whose first `before` keys are not among `buttons` (a tick, the name
+/// that folds): `marked` counts the keys of the whole row.
+pub fn button_row_after<'a, M: Clone + 'a>(
+    before: usize,
+    leading: Option<Element<'a, M>>,
+    buttons: &[RowButton<M>],
+    marked: Option<usize>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let on_cursor_row = marked.is_some();
+    let mut on = before;
     let mut strip = Row::new()
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
@@ -207,24 +283,20 @@ pub fn button_row<'a, M: Clone + 'a>(
     for button in buttons {
         let is_marked = button.reachable() && marked == Some(on);
         on += usize::from(button.reachable());
-        let tone = match (marked, is_marked, button.tone) {
-            (_, true, _) => Tone::Primary,
-            // The mark is the only Primary button while the keyboard is here.
-            (Some(_), false, Tone::Primary) => Tone::Secondary,
-            _ => button.tone,
-        };
+        let tone = row_tone(button.tone, on_cursor_row, is_marked);
         let drawn: Element<'a, M> = match button.check {
-            Some(state) => {
-                let tick = kit::checkbox(state, button.message.clone(), palette);
+            Some(state) if on_cursor_row => {
+                let tick = kit::checkbox_on_cursor(state, button.message.clone(), palette);
                 if is_marked {
                     container(tick)
                         .padding(spacing::XS)
-                        .style(theme::focused_setting(palette))
+                        .style(theme::cursor_row_marked_box(palette))
                         .into()
                 } else {
                     tick
                 }
             }
+            Some(state) => kit::checkbox(state, button.message.clone(), palette),
             None => match &button.key {
                 Some(key) => {
                     kit::key_button(&button.label, key, button.message.clone(), tone, palette)

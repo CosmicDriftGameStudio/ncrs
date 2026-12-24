@@ -1,319 +1,30 @@
-//! What lies over the Git tab: the context menus, the dialog for a new branch
+//! What lies over the Git tab: the dialogs, the one for a new branch
 //! and the notice about a push or login that failed.
 
-use iced::widget::{column, stack, Space};
-use iced::{Element, Point};
+use iced::widget::{column, Space, Stack};
+use iced::Element;
 use ncrs_git::PullStrategy;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{banner, BannerTone};
-use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus};
+use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{
     button, dim, error_line, labelled_checkbox, paragraph, radio_choice, scrim, text_field, Check,
-    Tone, ENTER_KEY,
+    Tone,
 };
 use ncrs_ui_kit::page::question::Question as Buttons;
-use ncrs_ui_kit::popup_menu::{
-    menu_rows_height, popup_layer, popup_menu_rows_in, MenuRow, PopupEntry, RightPress,
-};
+use ncrs_ui_kit::popup_menu::{popup_layer, RightPress};
 use ncrs_ui_kit::theme::{size, spacing};
-use ncrs_ui_kit::tree_list::{LIST_INSET, ROW_OVERHEAD, TREE_INDENT};
 
-use super::file_menu;
-use crate::actions::{
-    ConflictAction, Dialog, IgnoreChoice, MenuAction, MenuTarget, NewBranch, Notice, OpenMenu,
-    Question, RenameBranch, Side,
-};
+use crate::actions::{Dialog, IgnoreChoice, NewBranch, Notice, Question, RenameBranch};
 use crate::cleanup::Phase;
 use crate::ctx::ViewCtx;
-use crate::file_views::{self, FileAction};
-use crate::git_keys::GitKeys;
 use crate::message::Message;
 use crate::notice::not_restored_text;
-use crate::shortcuts::Shortcut;
 use crate::state::State;
-use crate::update::menu_target_of;
 
-pub const MENU_WIDTH: f32 = 300.0;
 pub const NAME_ID: &str = "git-new-branch-name";
 pub const RENAME_ID: &str = "git-rename-branch-name";
-
-fn row(
-    keys: &GitKeys,
-    label: String,
-    shortcut: Shortcut,
-    message: Message,
-    enabled: bool,
-) -> MenuRow<Message> {
-    MenuRow::Entry(PopupEntry {
-        label,
-        key: Some(shortcut.label(keys)).filter(|key| !key.is_empty()),
-        is_selected: false,
-        on_press: enabled.then_some(message),
-        on_hover: None,
-    })
-}
-
-fn entry(keys: &GitKeys, label: String, action: MenuAction, enabled: bool) -> MenuRow<Message> {
-    row(
-        keys,
-        label,
-        Shortcut::of_menu(action),
-        Message::MenuPressed(action),
-        enabled,
-    )
-}
-
-/// The same entry, drawn as one that destroys something.
-fn danger(row: MenuRow<Message>) -> MenuRow<Message> {
-    match row {
-        MenuRow::Entry(entry) => MenuRow::Danger(entry),
-        other => other,
-    }
-}
-
-fn checked_out(state: &State) -> String {
-    state
-        .overview
-        .as_ref()
-        .and_then(|overview| overview.local.iter().find(|branch| branch.is_current))
-        .map(|branch| branch.name.clone())
-        .unwrap_or_default()
-}
-
-fn rows_of(state: &State, menu: &OpenMenu, ctx: ViewCtx<'_>) -> Vec<MenuRow<Message>> {
-    let lang = ctx.lang;
-    let text = |msg| lang.text(msg).to_owned();
-    let writable = state.actions.unavailable.is_none();
-    let entry = |label, action, enabled: bool| entry(ctx.keys, label, action, enabled && writable);
-    let current = checked_out(state);
-    let with_current = |msg| fill_template(lang.text(msg), &[("{branch}", &current)]);
-    match &menu.target {
-        MenuTarget::Commit(sha) => state
-            .row_of_commit(sha)
-            .map(|row| super::commit_menu::rows(state, menu, row, ctx))
-            .unwrap_or_default(),
-        &MenuTarget::LocalBranch(index) => {
-            let branch = state
-                .overview
-                .as_ref()
-                .and_then(|overview| overview.local.get(index));
-            let is_current = branch.is_some_and(|found| found.is_current);
-            let ahead = branch.is_some_and(|found| found.ahead > 0);
-            let marked = crate::branch_marks::deletable_count(state);
-            let delete_label = if marked > 0 {
-                fill_template(
-                    lang.text(Msg::GitViewMenuDeleteMarked),
-                    &[("{count}", &marked.to_string())],
-                )
-            } else {
-                text(Msg::GitViewMenuDelete)
-            };
-            let mut rows = vec![
-                entry(
-                    text(Msg::GitViewMenuCheckout),
-                    MenuAction::Checkout,
-                    !is_current,
-                ),
-                MenuRow::Separator,
-            ];
-            if ahead {
-                rows.push(entry(text(Msg::GitViewMenuPush), MenuAction::Push, true));
-            }
-            rows.extend([
-                entry(
-                    text(Msg::GitViewMenuNewBranchFrom),
-                    MenuAction::NewBranchFrom,
-                    true,
-                ),
-                entry(text(Msg::GitViewMenuRename), MenuAction::Rename, true),
-                MenuRow::Separator,
-                entry(
-                    with_current(Msg::GitViewMenuMergeInto),
-                    MenuAction::MergeInto,
-                    !is_current,
-                ),
-                entry(
-                    with_current(Msg::GitViewMenuRebaseOnto),
-                    MenuAction::RebaseOnto,
-                    !is_current,
-                ),
-                MenuRow::Separator,
-                danger(entry(
-                    delete_label,
-                    MenuAction::Delete,
-                    !is_current || marked > 0,
-                )),
-            ]);
-            rows
-        }
-        MenuTarget::RemoteBranch(_) => vec![
-            entry(
-                text(Msg::GitViewMenuCheckoutAsLocal),
-                MenuAction::CheckoutAsLocal,
-                true,
-            ),
-            MenuRow::Separator,
-            entry(
-                text(Msg::GitViewMenuNewBranchFrom),
-                MenuAction::NewBranchFrom,
-                true,
-            ),
-            entry(
-                with_current(Msg::GitViewMenuMergeInto),
-                MenuAction::MergeInto,
-                true,
-            ),
-            MenuRow::Separator,
-            danger(entry(
-                text(Msg::GitViewMenuDeleteOnRemote),
-                MenuAction::DeleteOnRemote,
-                true,
-            )),
-        ],
-        MenuTarget::Stash(_) => vec![
-            entry(
-                text(Msg::GitViewMenuStashApply),
-                MenuAction::StashApply,
-                true,
-            ),
-            entry(
-                text(Msg::GitViewMenuStashApplyDrop),
-                MenuAction::StashApplyAndDrop,
-                true,
-            ),
-            MenuRow::Separator,
-            danger(entry(
-                text(Msg::GitViewMenuDelete),
-                MenuAction::StashDrop,
-                true,
-            )),
-        ],
-        MenuTarget::Worktree(index) => {
-            let removable = state
-                .overview
-                .as_ref()
-                .and_then(|overview| overview.worktrees.get(*index))
-                .is_some_and(|found| !found.is_main && !found.is_current);
-            vec![danger(entry(
-                text(Msg::GitViewMenuRemoveWorktree),
-                MenuAction::RemoveWorktree,
-                removable,
-            ))]
-        }
-        MenuTarget::File { path, .. } => file_views::menu_entries(state, path)
-            .into_iter()
-            .enumerate()
-            .flat_map(|(index, file_entry)| {
-                let starts_group =
-                    matches!(file_entry.0, FileAction::OpenEditor | FileAction::Ignore);
-                starts_group
-                    .then_some(MenuRow::Separator)
-                    .into_iter()
-                    .chain([file_menu::row(menu, index, file_entry, ctx)])
-            })
-            .collect(),
-        MenuTarget::Conflict(path) => {
-            let conflict = state
-                .actions
-                .merge
-                .as_ref()
-                .and_then(|merge| merge.conflicts.iter().find(|it| it.path == *path));
-            let resolved = conflict.is_some_and(|found| found.resolved);
-            let edited = conflict.is_some_and(|found| found.edited);
-            let choice = |msg, action: ConflictAction, enabled: bool| {
-                row(
-                    ctx.keys,
-                    text(msg),
-                    Shortcut::of_conflict(action),
-                    Message::ConflictPressed(path.clone(), action),
-                    enabled && (writable || action == ConflictAction::OpenEditor),
-                )
-            };
-            vec![
-                choice(
-                    Msg::GitViewConflictTakeMine,
-                    ConflictAction::Take(Side::Mine),
-                    !resolved,
-                ),
-                choice(
-                    Msg::GitViewConflictTakeTheirs,
-                    ConflictAction::Take(Side::Theirs),
-                    !resolved,
-                ),
-                choice(
-                    Msg::GitViewConflictTakeBoth,
-                    ConflictAction::Take(Side::Both),
-                    !resolved,
-                ),
-                MenuRow::Separator,
-                choice(
-                    Msg::GitViewConflictOpenEditor,
-                    ConflictAction::OpenEditor,
-                    true,
-                ),
-                choice(
-                    Msg::GitViewConflictMarkResolved,
-                    ConflictAction::MarkResolved,
-                    edited && !resolved,
-                ),
-                choice(Msg::GitViewConflictReset, ConflictAction::Reset, resolved),
-            ]
-        }
-    }
-}
-
-/// Where the menu of `target` hangs: under its row, in the left list or in the
-/// pane at the right.
-fn anchor(state: &State, target: MenuTarget, ctx: ViewCtx<'_>) -> Point {
-    let top = super::body_top(state);
-    match &target {
-        MenuTarget::Commit(sha) => {
-            super::commit_menu::anchor(state, state.row_of_commit(sha).unwrap_or_default(), ctx)
-        }
-        MenuTarget::Conflict(path) => {
-            let conflicts = state
-                .actions
-                .merge
-                .iter()
-                .flat_map(|merge| &merge.conflicts);
-            let row = conflicts.into_iter().position(|it| it.path == *path);
-            Point::new(
-                ctx.window.width - super::detail_width(state, ctx)
-                    + super::ROWS_INSET
-                    + ROW_OVERHEAD,
-                top + (row.unwrap_or_default() + 1) as f32 * size::ROW_TALL,
-            )
-        }
-        MenuTarget::File { path, .. } => file_menu::anchor(state, path, ctx),
-        _ => {
-            let row = state
-                .sidebar_items()
-                .iter()
-                .position(|item| menu_target_of(state, *item).as_ref() == Some(&target))
-                .unwrap_or_default();
-            Point::new(
-                LIST_INSET + ROW_OVERHEAD + 2.0 * TREE_INDENT,
-                top + LIST_INSET + (row + 1) as f32 * size::ROW,
-            )
-        }
-    }
-}
-
-fn menu<'a>(state: &State, open: OpenMenu, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let rows = rows_of(state, &open, ctx);
-    let height = menu_rows_height(&rows);
-    let mut origin = open.row.map_or_else(
-        || anchor(state, open.target.clone(), ctx),
-        |row| Point::new(row.x + ROW_OVERHEAD, row.y + row.height),
-    );
-    origin.y = origin.y.min(ctx.window.height - height).max(0.0);
-    popup_layer(
-        popup_menu_rows_in(rows, MENU_WIDTH, origin, ctx.window, ctx.palette),
-        Some(Message::CloseMenu),
-        RightPress::Dismiss,
-    )
-}
 
 fn new_branch_dialog<'a>(draft: &'a NewBranch, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
@@ -398,14 +109,8 @@ pub(in crate::view) fn asking<'a>(
             body: asked.body,
             note: None,
             list: asked.list,
-            cancel: ConfirmButton::new(
-                lang.text(Msg::GitViewDialogCancel),
-                Some(lang.text(Msg::SpaceKeyNameEscape)),
-            ),
-            confirm: ConfirmButton::new(
-                asked.confirm,
-                (focus == ConfirmFocus::Confirm).then_some(ENTER_KEY),
-            ),
+            cancel: lang.text(Msg::GitViewDialogCancel).to_owned(),
+            confirm: ConfirmButton::new(asked.confirm, None),
             tone: asked.tone,
             focus,
             on_cancel: Message::CloseDialog,
@@ -637,6 +342,22 @@ fn rename_dialog<'a>(rename: &'a RenameBranch, ctx: ViewCtx<'a>) -> Element<'a, 
 pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let lang = ctx.lang;
+    let details_button = || {
+        button(
+            lang.text(Msg::GitViewNoticeDetails),
+            Some(Message::ToggleNoticeDetails),
+            Tone::Secondary,
+            palette,
+        )
+    };
+    let retry_button = || {
+        button(
+            lang.text(Msg::GitViewAuthFailedRetry),
+            Some(Message::Retry),
+            Tone::Primary,
+            palette,
+        )
+    };
     let (headline, text, details, actions) = match notice {
         Notice::PushRejected { branch, behind } => (
             lang.text(Msg::GitViewPushRejected).to_owned(),
@@ -660,20 +381,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             fill_template(lang.text(Msg::GitViewAuthFailed), &[("{remote}", remote)]),
             lang.text(Msg::GitViewAuthFailedText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![
-                button(
-                    lang.text(Msg::GitViewNoticeDetails),
-                    Some(Message::ToggleNoticeDetails),
-                    Tone::Secondary,
-                    palette,
-                ),
-                button(
-                    lang.text(Msg::GitViewAuthFailedRetry),
-                    Some(Message::Retry),
-                    Tone::Primary,
-                    palette,
-                ),
-            ],
+            vec![details_button(), retry_button()],
         ),
         Notice::NetworkFailed {
             output,
@@ -682,20 +390,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewNetworkFailed).to_owned(),
             lang.text(Msg::GitViewNetworkFailedText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![
-                button(
-                    lang.text(Msg::GitViewNoticeDetails),
-                    Some(Message::ToggleNoticeDetails),
-                    Tone::Secondary,
-                    palette,
-                ),
-                button(
-                    lang.text(Msg::GitViewAuthFailedRetry),
-                    Some(Message::Retry),
-                    Tone::Primary,
-                    palette,
-                ),
-            ],
+            vec![details_button(), retry_button()],
         ),
         Notice::BranchNotMerged { branch } => (
             lang.text(Msg::GitViewBranchNotMerged).to_owned(),
@@ -836,12 +531,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewDiscardRolledBack).to_owned(),
             lang.text(Msg::GitViewDiscardRolledBackText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
         Notice::DiscardNotRestored {
             files,
@@ -860,12 +550,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewSwitchRolledBack).to_owned(),
             lang.text(Msg::GitViewSwitchRolledBackText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
         Notice::StashKept {
             stash,
@@ -878,12 +563,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
                 &[("{stash}", stash)],
             ),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
         Notice::Other {
             output,
@@ -892,12 +572,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewOtherFailed).to_owned(),
             lang.text(Msg::GitViewOtherFailedText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
     };
     let asks = matches!(
@@ -930,54 +605,42 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
 
 /// The page with the menu or the dialog over it, if one is open.
 pub fn over<'a>(
-    page: Element<'a, Message>,
+    page: Stack<'a, Message>,
     state: &'a State,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
-    if let Some(draft) = &state.actions.new_branch {
-        return stack![page, scrim(new_branch_dialog(draft, ctx))].into();
-    }
-    match &state.actions.dialog {
-        Some(Dialog::Ask(question, buttons)) => {
-            return stack![page, scrim(question_dialog(question, *buttons, ctx))].into();
-        }
-        Some(Dialog::Rename(rename)) => {
-            return stack![page, scrim(rename_dialog(rename, ctx))].into();
-        }
-        Some(Dialog::Tag(draft)) => {
-            return stack![page, scrim(super::commit_menu::tag_dialog(draft, ctx))].into();
-        }
+    // One layer more, never a wrapper: the lists of the page keep their scroll position.
+    let ask = |dialog: Element<'a, Message>| Some(scrim(dialog));
+    let dialog = match &state.actions.dialog {
+        Some(Dialog::Ask(question, buttons)) => ask(question_dialog(question, *buttons, ctx)),
+        Some(Dialog::Rename(rename)) => ask(rename_dialog(rename, ctx)),
+        Some(Dialog::Tag(draft)) => ask(super::commit_menu::tag_dialog(draft, ctx)),
         Some(Dialog::Cleanup(dialog)) => {
-            let mut layers = stack![
-                page,
-                scrim(super::cleanup::cleanup_dialog(dialog, &state.name, ctx))
-            ];
-            if let Phase::Asking(buttons) = &dialog.phase {
-                layers = layers.push(scrim(super::cleanup::question(
-                    dialog,
-                    buttons.focus(),
-                    ctx,
-                )));
-            }
-            return layers.into();
+            ask(super::cleanup::cleanup_dialog(dialog, &state.name, ctx))
         }
-        Some(Dialog::Credential(ask)) => {
-            return stack![page, scrim(super::credentials::credential_dialog(ask, ctx))].into();
+        Some(Dialog::Credential(login)) => ask(super::credentials::credential_dialog(login, ctx)),
+        None if state.actions.new_branch.is_some() => {
+            let draft = state.actions.new_branch.as_ref();
+            draft.and_then(|named| ask(new_branch_dialog(named, ctx)))
         }
-        None => {}
-    }
-    if let Some(open) = state.actions.menu.clone() {
-        return stack![page, menu(state, open, ctx)].into();
-    }
-    if state.actions.sync_menu.is_some() {
-        // The header stays live: its buttons close the menu themselves.
-        let below_header = size::PICKER_HEADER + spacing::HEAD_GAP;
-        let catcher = popup_layer(
-            Space::new().into(),
-            Some(Message::CloseMenu),
-            RightPress::Dismiss,
-        );
-        return stack![page, column![Space::new().height(below_header), catcher]].into();
-    }
-    page
+        None if state.actions.sync_menu.is_some() => {
+            // The header stays live: its buttons close the menu themselves.
+            let below_header = size::PICKER_HEADER + spacing::HEAD_GAP;
+            let catcher = popup_layer(
+                Space::new().into(),
+                Some(Message::CloseMenu),
+                RightPress::Dismiss,
+            );
+            Some(column![Space::new().height(below_header), catcher].into())
+        }
+        None => None,
+    };
+    let question = match &state.actions.dialog {
+        Some(Dialog::Cleanup(tidy)) => match &tidy.phase {
+            Phase::Asking(buttons) => ask(super::cleanup::question(tidy, buttons.focus(), ctx)),
+            _ => None,
+        },
+        _ => None,
+    };
+    page.push(dialog).push(question).into()
 }

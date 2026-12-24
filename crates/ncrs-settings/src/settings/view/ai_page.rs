@@ -4,7 +4,7 @@
 use iced::alignment;
 use iced::widget::{container, row, Column};
 
-use super::index_page::{load_button, model_control, remove_model_button};
+use super::index_page::{load_button, remove_model_button};
 use super::*;
 use crate::ai_consent::{also_needed, announced_items};
 use crate::ai_server::AiCheckResult;
@@ -15,7 +15,7 @@ use ncrs_config::config::AiProviderName;
 use ncrs_ui_kit::hermes_kit::{field_dropdown, MenuItem};
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
 use ncrs_ui_kit::setting_rows::{
-    matrix_control, matrix_header, matrix_mark, status_text, RowLayout,
+    matrix_control, matrix_header, matrix_mark, on_cursor, status_text, RowLayout,
 };
 
 const KEY_FIELD_ID: &str = "settings-ai-key";
@@ -96,46 +96,49 @@ fn consent_summary_row<'a>(shown: &[ConsentPurpose], view: &SettingsView<'a>) ->
         .map_or((summary.as_str(), String::new()), |(count, rest)| {
             (count, format!(" \u{b7} {rest}"))
         });
-    let count_color = if given > 0 {
-        palette.success
-    } else {
-        palette.text
-    };
-    let withdraw_all = (given > 0).then_some(SettingsMessage::WithdrawAllAiConsent);
-    let button = kit::button(
+    let withdraw_all = [RowButton::new(
         lang.text(Msg::SettingsAiConsentWithdrawAll),
-        withdraw_all.clone(),
+        (given > 0).then_some(SettingsMessage::WithdrawAllAiConsent),
         Tone::Secondary,
-        palette,
-    );
-    let summary_line = row![
-        status_text(count_part.to_owned(), count_color),
-        status_text(host_part, palette.dim_text),
-        iced::widget::Space::new().width(iced::Length::Fill),
-        button,
-    ]
-    .align_y(alignment::Vertical::Center);
-    let table_head = matrix_header(
-        [
-            lang.text(Msg::SettingsAiConsentColData),
-            lang.text(Msg::SettingsAiConsentColPurpose),
-            lang.text(Msg::SettingsAiConsentColState),
-        ],
-        palette,
-    );
-    let control = Column::new()
-        .push(summary_line)
-        .push(kit::paragraph(
-            lang.text(Msg::SettingsAiConsentWithdrawEffect).to_owned(),
-            palette,
-        ))
-        .push(table_head)
-        .spacing(spacing::XS);
+    )];
+    let build = |marked: Option<usize>| {
+        let colors = on_cursor(palette, marked.is_some());
+        let count_color = if given > 0 {
+            colors.success
+        } else {
+            colors.text
+        };
+        let summary_line = row![
+            status_text(count_part.to_owned(), count_color),
+            status_text(host_part.clone(), colors.dim_text),
+            Space::new().width(iced::Length::Fill),
+            button_row(None, &withdraw_all, marked, palette),
+        ]
+        .align_y(alignment::Vertical::Center);
+        let table_head = matrix_header(
+            [
+                lang.text(Msg::SettingsAiConsentColData),
+                lang.text(Msg::SettingsAiConsentColPurpose),
+                lang.text(Msg::SettingsAiConsentColState),
+            ],
+            &colors,
+        );
+        Column::new()
+            .push(summary_line)
+            .push(kit::paragraph(
+                lang.text(Msg::SettingsAiConsentWithdrawEffect).to_owned(),
+                &colors,
+            ))
+            .push(table_head)
+            .spacing(spacing::XS)
+            .into()
+    };
     SettingRow {
-        key: withdraw_all.map(RowKey::Press),
         layout: RowLayout::Bare,
-        ..SettingRow::text(String::new(), None, control.into())
+        ..SettingRow::text(String::new(), None, build(None))
     }
+    // Keyed also with nothing to withdraw: else a second Enter would grant the row below.
+    .with_buttons(vec![SettingsMessage::WithdrawAllAiConsent], build)
 }
 
 /// The keys of the agreements, named under them.
@@ -145,7 +148,7 @@ fn consent_key_hints_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         ("\u{2191}\u{2193}", lang.text(Msg::SettingsAiConsentKeyPick)),
         ("\u{2192}", lang.text(Msg::SettingsAiConsentKeyOpen)),
         ("\u{2190}", lang.text(Msg::SettingsAiConsentKeyClose)),
-        ("\u{23ce}", lang.text(Msg::SettingsAiConsentKeyEnter)),
+        ("\u{21b5}", lang.text(Msg::SettingsAiConsentKeyEnter)),
     ];
     SettingRow {
         layout: RowLayout::Bare,
@@ -219,8 +222,7 @@ pub fn ai_button(ai: &AiState, model_present: bool) -> Option<AiButton> {
 }
 
 /// How the AI stands, worded, with the colour of its word.
-fn ai_state_text(ai: &AiState, view: &SettingsView<'_>) -> (String, iced::Color) {
-    let (lang, palette) = (view.lang, view.palette);
+fn ai_state_text(ai: &AiState, lang: Language, palette: &Palette) -> (String, iced::Color) {
     match ai {
         AiState::Off => (
             lang.text(Msg::SettingsIndexAiOff).to_owned(),
@@ -281,30 +283,26 @@ fn local_model_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         }
         (other, _) => other,
     };
-    let (state, color) = ai_state_text(ai, view);
-    let ai_kind = ai_button(ai, view.state.ai_model_present);
-    let ai_press = ai_kind.as_ref().map(|kind| match kind {
-        AiButton::Remove => SettingsMessage::AskRemoveModel(ModelKind::Ai),
-        AiButton::TurnOn => SettingsMessage::Change(SettingChange::HermesSwitch(true)),
-        AiButton::Load => SettingsMessage::OpenAiModel,
-    });
-    let button = ai_kind.map(|kind| match kind {
-        AiButton::Remove => remove_model_button(ModelKind::Ai, view),
-        AiButton::TurnOn => kit::button(
+    let button = ai_button(ai, view.state.ai_model_present).map(|kind| match kind {
+        AiButton::Remove => remove_model_button(ModelKind::Ai, lang),
+        AiButton::TurnOn => RowButton::new(
             lang.text(Msg::AiModelTurnOn),
             Some(SettingsMessage::Change(SettingChange::HermesSwitch(true))),
             Tone::Secondary,
-            palette,
         ),
-        AiButton::Load => load_button(SettingsMessage::OpenAiModel, view),
+        AiButton::Load => load_button(SettingsMessage::OpenAiModel, lang),
     });
+    let state = |colors: &Palette| {
+        let (word, color) = ai_state_text(ai, lang, colors);
+        Some(status_text(word, color))
+    };
     let mut model = simple_row(
         Msg::SettingsAiRowLocal,
         Some(Msg::SettingsIndexRowAiNote),
-        model_control(state, color, button.into_iter().collect()),
+        Space::new().into(),
         lang,
-    );
-    model.key = ai_press.map(RowKey::Press);
+    )
+    .buttoned(state, button.into_iter().collect(), palette);
     if let Some(detail) = &view.facts.ai_detail {
         let note = lang.text(Msg::SettingsIndexRowAiNote);
         model.description = Some(format!("{note}\n{detail}"));
@@ -464,9 +462,10 @@ fn connection_status(view: &SettingsView<'_>) -> (Option<String>, Option<String>
             } if view.state.saved_provider() == AiProviderName::Http => {
                 (None, Some(failure.clone()))
             }
-            AiState::OwnServer { .. } if view.state.saved_provider() == AiProviderName::Http => {
-                (Some(ai_state_text(&view.facts.ai, view).0), None)
-            }
+            AiState::OwnServer { .. } if view.state.saved_provider() == AiProviderName::Http => (
+                Some(ai_state_text(&view.facts.ai, lang, view.palette).0),
+                None,
+            ),
             _ => (None, None),
         },
     }
@@ -474,15 +473,14 @@ fn connection_status(view: &SettingsView<'_>) -> (Option<String>, Option<String>
 
 fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
-    let asking = view.state.ai_check == AiCheck::Asking;
-    let test = kit::button(
+    // Stays on while the answer is out: a button that goes off moves the keyboard to another row.
+    let test = RowButton::new(
         lang.text(Msg::SettingsAiTest),
-        (!asking).then_some(SettingsMessage::TestAiServer),
+        Some(SettingsMessage::TestAiServer),
         Tone::Secondary,
-        palette,
     );
     let unsaved = view.state.server_unsaved();
-    let save = kit::button(
+    let save = RowButton::new(
         lang.text(Msg::SettingsServerDialogSave),
         unsaved.then_some(SettingsMessage::SaveServer),
         if unsaved {
@@ -490,7 +488,6 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         } else {
             Tone::Secondary
         },
-        palette,
     );
     let (tested, problem) = connection_status(view);
     let description = match (unsaved, tested) {
@@ -504,21 +501,15 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     SettingRow {
         description,
         problem,
-        key: Some(RowKey::Buttons(vec![
-            SettingsMessage::TestAiServer,
-            SettingsMessage::SaveServer,
-        ])),
         control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
         ..simple_row(
             Msg::SettingsAiRowConnection,
             None,
-            row![test, save]
-                .spacing(spacing::M)
-                .align_y(alignment::Vertical::Center)
-                .into(),
+            Space::new().into(),
             lang,
         )
     }
+    .buttoned(|_| None, vec![test, save], palette)
 }
 
 /// The agreement to send one kind of data to a server off this computer: a
@@ -527,32 +518,31 @@ fn connection_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
 fn consent_row<'a>(purpose: ConsentPurpose, view: &SettingsView<'a>) -> SettingRow<'a> {
     let (lang, palette) = (view.lang, view.palette);
     let agreed = view.state.server_agreed(purpose).unwrap_or(false);
-    let (state, button, press) = if agreed {
-        let withdraw = SettingsMessage::WithdrawAiConsent(purpose);
-        let button = kit::button(
-            lang.text(Msg::SettingsAiConsentWithdraw),
-            Some(withdraw.clone()),
-            Tone::Secondary,
-            palette,
-        );
-        let given = status_text(
-            lang.text(Msg::SettingsAiConsentStateGiven).to_owned(),
-            palette.success,
-        );
-        (given, button, withdraw)
+    let (state, word, press) = if agreed {
+        (
+            Msg::SettingsAiConsentStateGiven,
+            Msg::SettingsAiConsentWithdraw,
+            SettingsMessage::WithdrawAiConsent(purpose),
+        )
     } else {
-        let allow = SettingsMessage::ConfirmAiConsent(purpose);
-        let button = kit::button(
-            lang.text(Msg::SettingsAiConsentConfirm),
-            Some(allow.clone()),
-            Tone::Secondary,
-            palette,
-        );
-        let missing = status_text(
-            lang.text(Msg::SettingsAiConsentStateMissing).to_owned(),
-            palette.text,
-        );
-        (missing, button, allow)
+        (
+            Msg::SettingsAiConsentStateMissing,
+            Msg::SettingsAiConsentConfirm,
+            SettingsMessage::ConfirmAiConsent(purpose),
+        )
+    };
+    let button = [RowButton::new(
+        lang.text(word),
+        Some(press.clone()),
+        Tone::Secondary,
+    )];
+    let control = |marked: Option<usize>| {
+        let colors = on_cursor(palette, marked.is_some());
+        let ink = if agreed { colors.success } else { colors.text };
+        matrix_control(
+            status_text(lang.text(state).to_owned(), ink),
+            button_row(None, &button, marked, palette),
+        )
     };
     let benefit = match purpose {
         ConsentPurpose::Inbox => Msg::SettingsAiConsentBenefitInbox,
@@ -561,6 +551,7 @@ fn consent_row<'a>(purpose: ConsentPurpose, view: &SettingsView<'a>) -> SettingR
         ConsentPurpose::Mail => Msg::SettingsAiConsentBenefitMail,
     };
     let open = view.state.consent_details_are_open(purpose);
+    let row_colors = on_cursor(palette, true);
     SettingRow {
         key: Some(RowKey::Fold {
             is_open: open,
@@ -575,15 +566,15 @@ fn consent_row<'a>(purpose: ConsentPurpose, view: &SettingsView<'a>) -> SettingR
             },
         }),
         description: Some(lang.text(benefit).to_owned()),
-        below: Some(consent_below(purpose, agreed, open, view)),
+        below: Some(consent_below(purpose, agreed, open, view, palette)),
         leading: Some(matrix_mark(agreed, palette)),
+        marked_controls: vec![control(Some(0))],
+        marked_sides: Some((
+            matrix_mark(agreed, &row_colors),
+            consent_below(purpose, agreed, open, view, &row_colors),
+        )),
         layout: RowLayout::Matrix,
-        ..simple_row(
-            consent_label(purpose),
-            None,
-            matrix_control(state, button),
-            lang,
-        )
+        ..simple_row(consent_label(purpose), None, control(None), lang)
     }
 }
 
@@ -603,8 +594,9 @@ fn consent_below<'a>(
     agreed: bool,
     open: bool,
     view: &SettingsView<'a>,
+    palette: &Palette,
 ) -> Element<'a, Message> {
-    let (lang, palette) = (view.lang, view.palette);
+    let lang = view.lang;
     let mut below = Column::new().spacing(spacing::XS / 2.0);
     if !agreed {
         let without = match purpose {

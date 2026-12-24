@@ -1,6 +1,8 @@
 //! The menu of a commit (#369).
 
 use super::*;
+use ncrs_git_view::state::CommitRow;
+use ncrs_ui_kit::page::list_page::RowMenu;
 
 /// main: base, second, third. side (from base): "on side", "clash" (which
 /// changes a.txt as "third" does).
@@ -22,11 +24,26 @@ fn row_of(state: &State, summary: &str) -> usize {
         .unwrap()
 }
 
+/// Puts the keys into the commit list, onto this commit.
+fn on_commit(state: &mut State, summary: &str) {
+    state.focus.go_to(Area::Commits);
+    let row = state.row_at(row_of(state, summary)).unwrap();
+    state.commits.list_mut().move_to(row);
+}
+
+fn menu_cursor(state: &State) -> Option<usize> {
+    state.commits.menu().map(RowMenu::cursor)
+}
+
 /// Opens the menu on the commit and runs one entry, as the menu does.
 async fn run(state: &mut State, summary: &str, action: CommitAction) {
     let row = row_of(state, summary);
     let sha = state.commit_at(row).unwrap().id.clone();
-    send(state, Message::OpenMenu(MenuTarget::Commit(sha))).await;
+    send(
+        state,
+        Message::Commits(PageMessage::MenuAt(CommitRow::Commit(sha))),
+    )
+    .await;
     send(state, Message::CommitAction(action)).await;
 }
 
@@ -51,11 +68,11 @@ async fn a_tag_is_asked_for_made_and_undone() {
     run(&mut state, "second", CommitAction::Tag).await;
     assert!(matches!(state.actions.dialog, Some(Dialog::Tag(_))));
     send(&mut state, Message::TagNameChanged("v 1".to_owned())).await;
-    send(&mut state, Message::Enter).await;
+    send(&mut state, Message::Key(PageKey::Enter)).await;
     assert!(matches!(state.actions.dialog, Some(Dialog::Tag(_))));
     assert_eq!(sh(dir.path(), &["tag", "--list"]), "");
     send(&mut state, Message::TagNameChanged("v1".to_owned())).await;
-    send(&mut state, Message::Enter).await;
+    send(&mut state, Message::Key(PageKey::Enter)).await;
     assert_eq!(state.actions.dialog, None);
     assert_eq!(sh(dir.path(), &["tag", "--list"]), "v1");
     assert_eq!(
@@ -179,7 +196,7 @@ async fn a_hard_reset_asks_with_the_counts_and_enter_cancels() {
     };
     assert_eq!(branch, "main");
     assert_eq!((commits, changed_files), (1, 1));
-    send(&mut state, Message::Enter).await;
+    send(&mut state, Message::Key(PageKey::Enter)).await;
     assert_eq!(state.actions.dialog, None);
     assert_eq!(head(dir.path()), before);
     run(&mut state, "second", CommitAction::Reset(ResetMode::Hard)).await;
@@ -190,53 +207,52 @@ async fn a_hard_reset_asks_with_the_counts_and_enter_cancels() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_keys_walk_the_menu_and_its_submenu() {
+async fn the_keys_walk_the_menu_and_the_three_resets_are_entries_of_it() {
     let dir = menu_repo();
     let mut state = opened(dir.path()).await;
-    state.area = Area::Commits;
-    state.commit_cursor = row_of(&state, "second");
-    send(&mut state, Message::OpenMenuKey).await;
-    let open = state.actions.menu.clone().unwrap();
-    let cursor_sha = state.commit_at(state.commit_cursor).unwrap().id.clone();
-    assert_eq!(open.target, MenuTarget::Commit(cursor_sha));
+    on_commit(&mut state, "second");
+    send(&mut state, Message::Key(PageKey::Menu)).await;
+    let cursor_sha = state.commit_under_cursor().unwrap().id.clone();
+    assert_eq!(state.actions.menu, Some(MenuTarget::Commit(cursor_sha)));
     for _ in 0..6 {
-        send(&mut state, Message::Down).await;
+        send(&mut state, Message::Key(PageKey::Move(Step::Down))).await;
     }
-    assert_eq!(state.actions.menu.clone().unwrap().cursor, 6);
-    send(&mut state, Message::Right).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(0));
-    send(&mut state, Message::Down).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(1));
-    send(&mut state, Message::Left).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, None);
-    send(&mut state, Message::Escape).await;
+    assert_eq!(
+        menu_cursor(&state),
+        Some(7),
+        "the line over the resets is skipped"
+    );
+    let entries = state.commits.menu().unwrap().groups().iter().flatten();
+    let resets: Vec<_> = entries
+        .filter_map(|entry| match entry.message {
+            Some(Message::CommitAction(CommitAction::Reset(mode))) => Some(mode),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(resets, [ResetMode::Soft, ResetMode::Mixed, ResetMode::Hard]);
+    send(&mut state, Message::Key(PageKey::Escape)).await;
     assert_eq!(state.actions.menu, None);
+    assert_eq!(menu_cursor(&state), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn hovering_the_reset_row_again_keeps_the_mode_picked_by_key() {
+async fn the_pointer_and_the_keys_share_the_cursor_of_the_menu() {
     let dir = menu_repo();
     let mut state = opened(dir.path()).await;
-    state.area = Area::Commits;
-    state.commit_cursor = row_of(&state, "second");
-    send(&mut state, Message::OpenMenuKey).await;
-    send(&mut state, Message::MenuCursor(6)).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(0));
-    send(&mut state, Message::Down).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(1));
-    send(&mut state, Message::MenuCursor(6)).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, Some(1));
-    send(&mut state, Message::MenuCursor(0)).await;
-    assert_eq!(state.actions.menu.clone().unwrap().submenu, None);
+    on_commit(&mut state, "second");
+    send(&mut state, Message::Key(PageKey::Menu)).await;
+    send(&mut state, Message::Commits(PageMessage::MenuHovered(7))).await;
+    assert_eq!(menu_cursor(&state), Some(7));
+    send(&mut state, Message::Key(PageKey::Move(Step::Down))).await;
+    assert_eq!(menu_cursor(&state), Some(8));
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn space_marks_a_commit_and_the_comparison_runs() {
     let dir = menu_repo();
     let mut state = opened(dir.path()).await;
-    state.area = Area::Commits;
-    state.commit_cursor = row_of(&state, "second");
-    let second = state.commit_at(state.commit_cursor).unwrap().id.clone();
+    on_commit(&mut state, "second");
+    let second = state.commit_under_cursor().unwrap().id.clone();
     let third_row = row_of(&state, "third");
     let third = state.commit_at(third_row).unwrap().id.clone();
     assert!(!enabled(&state, third_row, CommitAction::CompareMarked));
@@ -254,7 +270,7 @@ async fn space_marks_a_commit_and_the_comparison_runs() {
     );
     assert_eq!(shown.files.len(), 1);
     assert!(shown.diff.is_some());
-    state.commit_cursor = row_of(&state, "second");
+    on_commit(&mut state, "second");
     send(&mut state, Message::MarkCommit).await;
     assert_eq!(state.marked_commit, None);
 }
@@ -268,7 +284,11 @@ async fn comparing_with_the_working_copy_lists_the_differences() {
     assert!(matches!(shown.subject, Subject::Compare { to: None, .. }));
     let paths: Vec<_> = shown.files.iter().map(|file| file.path.as_str()).collect();
     assert_eq!(paths, ["a.txt", "b.txt"]);
-    send(&mut state, Message::FilePressed(1)).await;
+    send(
+        &mut state,
+        Message::Files(PageMessage::Opened("b.txt".to_owned())),
+    )
+    .await;
     let after_press = state.diff.as_ref().unwrap();
     assert_eq!(after_press.file, 1);
     assert!(after_press.diff.is_some());
@@ -278,15 +298,19 @@ async fn comparing_with_the_working_copy_lists_the_differences() {
 async fn a_right_click_on_a_commit_moves_the_cursor_to_it() {
     let dir = menu_repo();
     let mut state = opened(dir.path()).await;
-    state.area = Area::Sidebar;
+    state.focus.go_to(Area::Sidebar);
     let sha = state
         .commit_at(row_of(&state, "second"))
         .unwrap()
         .id
         .clone();
-    send(&mut state, Message::OpenMenu(MenuTarget::Commit(sha))).await;
-    assert_eq!(state.commit_cursor, row_of(&state, "second"));
-    assert_eq!(state.area, Area::Commits);
+    send(
+        &mut state,
+        Message::Commits(PageMessage::MenuAt(CommitRow::Commit(sha))),
+    )
+    .await;
+    assert_eq!(state.commit_place(), row_of(&state, "second"));
+    assert!(state.has_keys(Area::Commits));
 }
 
 #[tokio::test]
@@ -300,7 +324,7 @@ async fn a_commit_menu_closes_when_its_commit_is_gone_after_a_reload() {
         .clone();
     send(
         &mut state,
-        Message::OpenMenu(MenuTarget::Commit(sha.clone())),
+        Message::Commits(PageMessage::MenuAt(CommitRow::Commit(sha.clone()))),
     )
     .await;
     state
@@ -321,8 +345,7 @@ async fn a_commit_menu_closes_when_its_commit_is_gone_after_a_reload() {
 async fn the_mark_stays_on_its_commit_when_the_list_grows_at_the_top() {
     let dir = menu_repo();
     let mut state = opened(dir.path()).await;
-    state.area = Area::Commits;
-    state.commit_cursor = row_of(&state, "second");
+    on_commit(&mut state, "second");
     commit_file(dir.path(), "c.txt", "c\n", "newest");
     send(&mut state, Message::Refresh).await;
     send(&mut state, Message::MarkCommit).await;
@@ -341,7 +364,11 @@ async fn a_stash_menu_acts_on_nothing_once_its_stash_is_gone() {
     sh(dir.path(), &["stash", "push", "-q", "-m", "work"]);
     let mut state = opened(dir.path()).await;
     let stash = state.actions.stash_ids[0].clone();
-    send(&mut state, Message::OpenMenu(MenuTarget::Stash(stash))).await;
+    send(
+        &mut state,
+        Message::Sidebar(PageMessage::MenuAt(SideRow::Stash(stash))),
+    )
+    .await;
     sh(dir.path(), &["stash", "drop", "-q"]);
     send(&mut state, Message::Refresh).await;
     send(&mut state, Message::MenuPressed(MenuAction::StashDrop)).await;

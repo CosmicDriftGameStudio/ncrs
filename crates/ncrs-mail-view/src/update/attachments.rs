@@ -2,14 +2,15 @@
 
 use iced::Task;
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::page::question::Question;
 
+use super::moves::hidden_by_filter;
 use super::{ask, nothing, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::source::MailRef;
+use crate::source::{AttachmentItem, MailItem, MailRef};
 use crate::state::{
-    ConfirmPurpose, DeleteAsk, Mode, MovePicker, Pane, PickerPurpose, SaveAsk, SaveConflict, State,
+    ConfirmPurpose, DeleteAsk, MovePicker, PickerPurpose, SaveAsk, SaveConflict, State,
     CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
@@ -35,17 +36,15 @@ fn conflict_picker(conflict: SaveConflict, cursor: usize) -> MovePicker {
 
 /// Left, Right and Tab walk the three buttons of the dialog and wrap; from the box they go
 /// back to the first or the last button.
-pub(in crate::update) fn conflict_side(state: &mut State, delta: i8) -> Outcome {
+pub(in crate::update) fn conflict_side(state: &mut State, forwards: bool) -> Outcome {
     if let Some(picker) = state.move_picker.as_mut() {
-        if matches!(picker.purpose, PickerPurpose::SaveConflict(_)) {
-            let buttons = CONFLICT_CHOICES;
-            picker.cursor = match (picker.cursor >= buttons, delta < 0) {
-                (true, false) => 0,
-                (true, true) => buttons - 1,
-                (false, false) => (picker.cursor + 1) % buttons,
-                (false, true) => (picker.cursor + buttons - 1) % buttons,
-            };
-        }
+        let buttons = CONFLICT_CHOICES;
+        picker.cursor = match (picker.cursor >= buttons, forwards) {
+            (true, true) => 0,
+            (true, false) => buttons - 1,
+            (false, true) => (picker.cursor + 1) % buttons,
+            (false, false) => (picker.cursor + buttons - 1) % buttons,
+        };
     }
     nothing()
 }
@@ -72,8 +71,7 @@ pub(in crate::update) fn resolve_conflict(
     }
     if choice == CONFLICT_ALL {
         conflict.for_all = !conflict.for_all;
-        let last = CONFLICT_CHOICES;
-        state.move_picker = Some(conflict_picker(conflict, last));
+        state.move_picker = Some(conflict_picker(conflict, CONFLICT_CHOICES));
         return nothing();
     }
     let decided = if conflict.for_all {
@@ -113,98 +111,78 @@ pub(in crate::update) fn resolve_conflict(
     })
 }
 
-/// F5: asks first, in the words of the file copy, which attachments go where. In the preview the
-/// attachment under the cursor is meant, in the list the marked mails or the one under the cursor.
-pub(in crate::update) fn ask_save(state: &mut State, ctx: &Ctx) -> Outcome {
-    let Some(folder) = ctx.save_folder.clone() else {
+/// F5 in the list: asks first which attachments of `mails` go where.
+pub(in crate::update) fn ask_save(state: &mut State, mails: &[MailItem], ctx: &Ctx) -> Outcome {
+    let known_parts = match mails {
+        [mail] => state
+            .body_of(mail.id)
+            .map(|body| usable_parts(&body.attachments)),
+        _ => None,
+    };
+    ask_copy(state, mails, known_parts, ctx)
+}
+
+/// F5 in the preview: the attachment under the cursor is meant.
+pub(in crate::update) fn ask_save_one(state: &mut State, ctx: &Ctx) -> Outcome {
+    let Some(mail) = state.current().cloned() else {
         return nothing();
     };
-    let on_preview = state.mode == Mode::List && state.focus == Pane::Preview;
-    let usable: Vec<&crate::source::AttachmentItem> = state
+    let chosen = state
         .body()
-        .map(|body| {
-            body.attachments
-                .iter()
-                .filter(|attachment| attachment.problem.is_none())
-                .collect()
-        })
+        .and_then(|body| body.attachments.get(state.attachment_cursor))
+        .map(|attachment| usable_parts(std::slice::from_ref(attachment)))
         .unwrap_or_default();
-    let (mails, subject, account_label, files, parts) = if on_preview {
-        let Some(item) = state.current() else {
-            return nothing();
-        };
-        let chosen: Vec<String> = state
-            .body()
-            .and_then(|body| body.attachments.get(state.attachment_cursor))
-            .filter(|attachment| attachment.problem.is_none())
-            .map(|attachment| attachment.part.clone())
-            .into_iter()
-            .collect();
-        (
-            vec![item.reference()],
-            item.subject.clone(),
-            item.account_label.clone(),
-            chosen.len(),
-            chosen,
-        )
-    } else if !state.marked.is_empty() {
-        let withs: Vec<&crate::source::MailItem> = state
-            .targets()
-            .into_iter()
-            .filter(|item| item.attachments > 0 && item.gone_since.is_none())
-            .collect();
-        let Some(first) = withs.first() else {
-            return no_attachments(state, ctx);
-        };
-        (
-            withs.iter().map(|item| item.reference()).collect(),
-            first.subject.clone(),
-            first.account_label.clone(),
-            withs.iter().map(|item| item.attachments as usize).sum(),
-            Vec::new(),
-        )
-    } else {
-        let Some(item) = state.current() else {
-            return nothing();
-        };
-        let (files, parts) = if state.body().is_some() {
-            (
-                usable.len(),
-                usable
-                    .iter()
-                    .map(|attachment| attachment.part.clone())
-                    .collect(),
-            )
-        } else {
-            (item.attachments as usize, Vec::new())
-        };
-        (
-            vec![item.reference()],
-            item.subject.clone(),
-            item.account_label.clone(),
-            files,
-            parts,
-        )
+    ask_copy(state, &[mail], Some(chosen), ctx)
+}
+
+fn usable_parts(attachments: &[AttachmentItem]) -> Vec<String> {
+    attachments
+        .iter()
+        .filter(|attachment| attachment.problem.is_none())
+        .map(|attachment| attachment.part.clone())
+        .collect()
+}
+
+/// `known_parts`: the parts of the one mail, `None` for every attachment of every mail.
+fn ask_copy(
+    state: &mut State,
+    mails: &[MailItem],
+    known_parts: Option<Vec<String>>,
+    ctx: &Ctx,
+) -> Outcome {
+    let Some(folder) = ctx.save_folder.clone().filter(|_| !mails.is_empty()) else {
+        return nothing();
     };
-    if files == 0 {
-        return no_attachments(state, ctx);
-    }
+    state.failure = None;
+    let with_files: Vec<&MailItem> = mails
+        .iter()
+        .filter(|item| mails.len() == 1 || (item.attachments > 0 && item.gone_since.is_none()))
+        .collect();
+    let files = known_parts.as_ref().map_or_else(
+        || {
+            with_files
+                .iter()
+                .map(|item| item.attachments as usize)
+                .sum()
+        },
+        Vec::len,
+    );
+    let Some(first) = with_files.first().filter(|_| files > 0) else {
+        state.notice = Some(ctx.lang.text(Msg::MailViewNoAttachmentsToSave).to_owned());
+        return nothing();
+    };
     state.confirm = Some(DeleteAsk {
-        mails,
-        subject,
-        account_label,
-        focus: ConfirmFocus::Confirm,
+        mails: with_files.iter().map(|item| item.reference()).collect(),
+        hidden: hidden_by_filter(state, &with_files),
+        subject: first.subject.clone(),
+        account_label: first.account_label.clone(),
+        question: Question::undoable(),
         purpose: ConfirmPurpose::SaveAttachments(SaveAsk {
             folder,
             files,
-            parts,
+            parts: known_parts.unwrap_or_default(),
         }),
     });
-    nothing()
-}
-
-fn no_attachments(state: &mut State, ctx: &Ctx) -> Outcome {
-    state.notice = Some(ctx.lang.text(Msg::MailViewNoAttachmentsToSave).to_owned());
     nothing()
 }
 
@@ -226,13 +204,9 @@ pub(in crate::update) fn save_confirmed(
             .collect();
         return (Task::none(), actions);
     };
-    let parts = if save.parts.is_empty() {
-        Vec::new()
-    } else {
-        save.parts
-    };
+    let parts = save.parts;
     let named: Vec<(String, String)> = state
-        .body()
+        .body_of(mail.id)
         .map(|body| {
             body.attachments
                 .iter()

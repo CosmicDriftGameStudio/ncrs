@@ -1,8 +1,11 @@
+use std::path::Path;
+
 use iced::widget::operation;
 use iced::Task;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 
+use super::on_open;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, ThemeFetchMessage};
@@ -19,34 +22,27 @@ pub fn update(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
-        ThemeFetchMessage::Open => open(settings, ctx, actions),
-        ThemeFetchMessage::Close => close(settings),
+        ThemeFetchMessage::Open => return open(settings, ctx, actions),
+        ThemeFetchMessage::Close => return close(settings),
         ThemeFetchMessage::TextChanged(text) => {
-            if let Some(card) = settings.theme_fetch.as_mut() {
-                card.set_text(text);
-            }
-            Task::none()
+            on_open(&mut settings.theme_fetch, |card| card.set_text(text))
         }
-        ThemeFetchMessage::Activate => activate(settings, ctx),
+        ThemeFetchMessage::Activate => return activate(settings, ctx),
         ThemeFetchMessage::Move(delta) => {
-            if let Some(card) = settings.theme_fetch.as_mut() {
-                card.move_cursor(delta);
-            }
-            Task::none()
+            on_open(&mut settings.theme_fetch, |card| card.move_cursor(delta))
         }
         ThemeFetchMessage::Pick(index) => {
-            if let Some(card) = settings.theme_fetch.as_mut() {
-                card.select(index);
-            }
-            activate(settings, ctx)
+            on_open(&mut settings.theme_fetch, |card| card.select(index));
+            return activate(settings, ctx);
         }
         ThemeFetchMessage::Fetched { generation, result } => {
-            fetched(settings, generation, result, ctx)
+            return fetched(settings, generation, result, ctx);
         }
         ThemeFetchMessage::Installed { generation, result } => {
-            installed(settings, generation, result, ctx, actions)
+            return installed(settings, generation, result, ctx, actions);
         }
     }
+    Task::none()
 }
 
 fn open(settings: &mut Settings, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
@@ -112,34 +108,28 @@ fn start_download(settings: &Settings, id: ExtensionId, ctx: &Ctx<'_>) -> Task<M
 }
 
 fn start_link_install(settings: &mut Settings, link: ThemeFileUrl, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(config_path) = ctx.config_path.map(std::path::Path::to_path_buf) else {
-        return fail(settings, FetchError::NoConfigPath);
-    };
-    let generation = settings.theme_fetch_generation;
-    let failed_path = config_path.display().to_string();
-    Task::perform(
-        tokio::task::spawn_blocking(move || install_theme_from_link(&link, &config_path)),
-        move |joined| {
-            let result = joined.unwrap_or_else(|join| {
-                Err(FetchError::WriteFailed {
-                    path: failed_path,
-                    reason: join.to_string(),
-                })
-            });
-            Message::ThemeFetch(ThemeFetchMessage::Installed { generation, result })
-        },
-    )
+    run_install(settings, ctx, move |config| {
+        install_theme_from_link(&link, config)
+    })
 }
 
 fn start_install(settings: &mut Settings, pick: Pick, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(config_path) = ctx.config_path.map(std::path::Path::to_path_buf) else {
+    let install = ctx.services.install_theme;
+    run_install(settings, ctx, move |config| install(&pick, config))
+}
+
+fn run_install(
+    settings: &mut Settings,
+    ctx: &Ctx<'_>,
+    install: impl FnOnce(&Path) -> Result<Box<Installed>, FetchError> + Send + 'static,
+) -> Task<Message> {
+    let Some(config_path) = ctx.config_path.map(Path::to_path_buf) else {
         return fail(settings, FetchError::NoConfigPath);
     };
     let generation = settings.theme_fetch_generation;
-    let install = ctx.services.install_theme;
     let failed_path = config_path.display().to_string();
     Task::perform(
-        tokio::task::spawn_blocking(move || install(&pick, &config_path)),
+        tokio::task::spawn_blocking(move || install(&config_path)),
         move |joined| {
             let result = joined.unwrap_or_else(|join| {
                 Err(FetchError::WriteFailed {

@@ -9,6 +9,8 @@ use ncrs_i18n::Language;
 use ncrs_index::Kinds;
 use std::sync::Arc;
 
+use crate::view::ViewCtx;
+
 /// The trash the app deletes into, so what an answer removes can be got back.
 #[derive(Clone)]
 pub struct Bin(pub Arc<dyn ncrs_fs::Trash>);
@@ -53,7 +55,6 @@ pub struct Ctx<'a> {
     pub home: &'a Path,
     /// The key that opens the status page, worded for a notice.
     pub filing_status_shortcut: Option<String>,
-    pub active_panel_path: &'a Path,
     pub other_panel_path: &'a Path,
     /// The wall clock the status page measures the time of a worker by.
     pub now: SystemTime,
@@ -69,6 +70,8 @@ pub struct Ctx<'a> {
     pub action_sources: Vec<PathBuf>,
     /// The folders of the mail accounts, for the rule form that moves mail.
     pub mail_folders: Vec<MailFolderChoice>,
+    /// What the pages are drawn with: `update` builds the same rows as the view.
+    pub view: ViewCtx<'a>,
 }
 
 impl std::fmt::Debug for Ctx<'_> {

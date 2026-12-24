@@ -7,11 +7,15 @@ use ncrs_git::{
 };
 use ncrs_i18n::Language;
 
-use crate::actions::{Dialog, MenuAction, Notice, Operation, Question};
+use crate::actions::{Dialog, MenuAction, MenuTarget, Notice, Operation, Question};
+use crate::file_views::BlameState;
 use crate::job::{Done, Finished, Job};
-use crate::state::{Area, SidebarItem, State, Subject};
-use crate::tests::{changed, opened, send, show_detail};
+use crate::state::{Area, CommitRow, SideRow, SidebarItem, State, Subject};
+use crate::tests::{
+    changed, filter, log_read, on_commit, on_side, opened, press, send, show_detail,
+};
 use crate::{update, Ctx, Message};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 fn send_with_shift(state: &mut State, message: Message) {
     let ctx = Ctx {
@@ -31,8 +35,8 @@ fn detail_generation(state: &State) -> u64 {
 fn with_diff_open() -> State {
     let mut state = opened(&["c1", "c2"], 0);
     show_detail(&mut state, "c1", &["a.txt", "b.txt", "c.txt"]);
-    state.area = Area::Detail;
-    send(&mut state, Message::Enter);
+    state.focus.go_to(Area::Files);
+    press(&mut state, "enter");
     state
 }
 
@@ -41,27 +45,26 @@ fn arrows_in_the_file_list_move_the_cursor_and_the_diff_follows() {
     let mut state = with_diff_open();
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(0));
 
-    send(&mut state, Message::Down);
-    assert_eq!(state.file_cursor, 1);
+    press(&mut state, "down");
+    assert_eq!(state.file_place(), 1);
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(1));
     assert!(state
         .diff
         .as_ref()
         .is_some_and(|shown| shown.diff.is_none()));
 
-    send(&mut state, Message::Up);
-    send(&mut state, Message::Up);
-    assert_eq!(state.file_cursor, 0);
+    press(&mut state, "up up");
+    assert_eq!(state.file_place(), 0);
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(0));
 }
 
 #[test]
 fn arrows_in_the_commit_list_scroll_the_diff_and_leave_the_files_alone() {
     let mut state = with_diff_open();
-    state.area = Area::Commits;
-    send(&mut state, Message::Down);
-    assert_eq!(state.file_cursor, 0);
-    assert_eq!(state.commit_cursor, 0);
+    state.focus.go_to(Area::Commits);
+    press(&mut state, "down");
+    assert_eq!(state.file_place(), 0);
+    assert_eq!(state.commit_place(), 0);
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(0));
 }
 
@@ -69,7 +72,7 @@ fn arrows_in_the_commit_list_scroll_the_diff_and_leave_the_files_alone() {
 fn arrows_step_through_the_list_of_a_comparison_that_has_its_own() {
     let mut state = opened(&["c1", "c2"], 0);
     show_detail(&mut state, "c1", &["a.txt"]);
-    state.area = Area::Detail;
+    state.focus.go_to(Area::Files);
     let (generation, _) = state.loads.diff.begin();
     let subject = Subject::Compare {
         from: "c2".to_owned(),
@@ -84,28 +87,27 @@ fn arrows_step_through_the_list_of_a_comparison_that_has_its_own() {
         ),
     );
     assert!(state.diff_has_own_list());
-    send(&mut state, Message::Down);
+    press(&mut state, "down");
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(1));
-    send(&mut state, Message::Down);
+    press(&mut state, "down");
     assert_eq!(state.diff.as_ref().map(|shown| shown.file), Some(1));
 }
 
 #[test]
 fn closing_the_diff_leaves_the_commit_cursor_where_it_was() {
     let mut state = opened(&["c1", "c2", "c3"], 0);
-    state.area = Area::Commits;
-    state.commit_cursor = 2;
+    on_commit(&mut state, 2);
     show_detail(&mut state, "c3", &["a.txt"]);
-    state.area = Area::Detail;
-    send(&mut state, Message::Enter);
+    state.focus.go_to(Area::Files);
+    press(&mut state, "enter");
     assert!(state.diff.is_some());
-    send(&mut state, Message::Escape);
+    press(&mut state, "esc");
     assert!(state.diff.is_none());
-    assert_eq!(state.commit_cursor, 2);
+    assert_eq!(state.commit_place(), 2);
 }
 
 /// Commits c1 (newest) to c4 (root), each the child of the next.
-fn chain() -> State {
+pub fn chain() -> State {
     let mut state = opened(&["c1", "c2", "c3", "c4"], 0);
     if let Some(log) = state.log.as_mut() {
         for (index, commit) in log.commits.iter_mut().enumerate() {
@@ -115,17 +117,15 @@ fn chain() -> State {
                 .collect();
         }
     }
-    state.area = Area::Commits;
-    state.commit_cursor = 0;
+    on_commit(&mut state, 0);
     state
 }
 
 #[test]
 fn shift_down_twice_sums_the_three_commits() {
     let mut state = chain();
-    send(&mut state, Message::Extend(1));
-    send(&mut state, Message::Extend(1));
-    assert_eq!(state.commit_cursor, 2);
+    press(&mut state, "shift+down shift+down");
+    assert_eq!(state.commit_place(), 2);
     let expected = Subject::Compare {
         from: "c4".to_owned(),
         to: Some("c1".to_owned()),
@@ -147,8 +147,7 @@ fn shift_down_twice_sums_the_three_commits() {
     assert!(detail.info.is_none());
     assert_eq!(detail.files.len(), 2);
 
-    send(&mut state, Message::Enter);
-    send(&mut state, Message::Enter);
+    press(&mut state, "enter enter");
     assert_eq!(
         state.diff.as_ref().map(|shown| shown.subject.clone()),
         Some(expected),
@@ -159,8 +158,8 @@ fn shift_down_twice_sums_the_three_commits() {
 #[test]
 fn a_range_down_to_the_root_commit_starts_at_the_empty_tree() {
     let mut state = chain();
-    state.commit_anchor = Some(0);
-    state.commit_cursor = 3;
+    state.commit_anchor = state.row_at(0);
+    on_commit(&mut state, 3);
     assert_eq!(
         crate::range_select::subject(&state),
         Some(Subject::Compare {
@@ -173,17 +172,18 @@ fn a_range_down_to_the_root_commit_starts_at_the_empty_tree() {
 #[test]
 fn a_plain_arrow_or_escape_ends_the_range_and_a_shift_click_extends_it() {
     let mut state = chain();
-    send(&mut state, Message::Extend(1));
+    press(&mut state, "shift+down");
     assert!(crate::range_select::is_active(&state));
-    send(&mut state, Message::Down);
+    press(&mut state, "down");
     assert!(!crate::range_select::is_active(&state));
-    assert_eq!(state.commit_cursor, 2);
+    assert_eq!(state.commit_place(), 2);
 
-    state.commit_cursor = 0;
-    send_with_shift(&mut state, Message::CommitPressed(2));
+    on_commit(&mut state, 0);
+    let third = CommitRow::Commit("c3".to_owned());
+    send_with_shift(&mut state, Message::Commits(PageMessage::Pressed(third)));
     assert_eq!(crate::range_select::rows(&state), Some(0..=2));
 
-    send(&mut state, Message::Escape);
+    press(&mut state, "esc");
     assert!(!crate::range_select::is_active(&state));
     assert!(state.is_open(), "the first Esc only ends the range");
 }
@@ -191,15 +191,13 @@ fn a_plain_arrow_or_escape_ends_the_range_and_a_shift_click_extends_it() {
 #[test]
 fn a_range_with_the_working_copy_sums_up_to_the_working_copy() {
     let mut state = opened(&["c1", "c2", "c3"], 1);
-    state.area = Area::Commits;
-    state.commit_cursor = 0;
+    on_commit(&mut state, 0);
     if let Some(log) = state.log.as_mut() {
         log.commits[0].parents = vec!["c2".to_owned()];
         log.commits[1].parents = vec!["c3".to_owned()];
         log.head = Some("c1".to_owned());
     }
-    send(&mut state, Message::Extend(1));
-    send(&mut state, Message::Extend(1));
+    press(&mut state, "shift+down shift+down");
     assert_eq!(
         crate::range_select::subject(&state),
         Some(Subject::Compare {
@@ -227,14 +225,8 @@ fn with_branches(names: &[&str]) -> State {
 }
 
 fn mark(state: &mut State, index: usize) {
-    let row = state
-        .sidebar_items()
-        .iter()
-        .position(|item| *item == SidebarItem::Local(index))
-        .expect("the branch is listed");
-    state.area = Area::Sidebar;
-    state.sidebar_cursor = row;
-    send(state, Message::MarkBranch);
+    on_side(state, SidebarItem::Local(index));
+    press(state, "space");
 }
 
 fn tips_record() -> UndoRecord {
@@ -256,7 +248,8 @@ fn marked_branches_are_asked_for_together_and_the_checked_out_one_is_named_as_sk
     for index in 0..3 {
         mark(&mut state, index);
     }
-    assert_eq!(state.marked_branches.len(), 3);
+    let branches = crate::branch_marks::all_stops(&state);
+    assert_eq!(state.sidebar.list().ticked(&branches).count(), 3);
     send(&mut state, Message::MenuPressed(MenuAction::Delete));
     assert_eq!(
         state.actions.dialog,
@@ -295,7 +288,7 @@ fn unmerged_branches_come_back_as_one_notice_and_the_undo_keeps_every_tip() {
         })),
     );
     assert_eq!(state.actions.undo, Some(record.clone()));
-    assert!(state.marked_branches.is_empty());
+    assert!(!crate::branch_marks::any(&state));
     assert_eq!(
         state.actions.notice,
         Some(Notice::BranchesNotMerged {
@@ -351,12 +344,7 @@ fn a_failure_beside_unmerged_branches_keeps_the_offer_to_delete_them_anyway() {
 #[test]
 fn without_marks_the_delete_asks_about_the_one_branch() {
     let mut state = with_branches(&["main", "a"]);
-    state.area = Area::Sidebar;
-    state.sidebar_cursor = state
-        .sidebar_items()
-        .iter()
-        .position(|item| *item == SidebarItem::Local(1))
-        .expect("the branch is listed");
+    on_side(&mut state, SidebarItem::Local(1));
     send(&mut state, Message::MenuPressed(MenuAction::Delete));
     assert_eq!(
         state.actions.dialog,
@@ -369,9 +357,8 @@ fn without_marks_the_delete_asks_about_the_one_branch() {
 #[test]
 fn a_filter_or_rows_off_one_line_of_history_keep_the_single_commit() {
     let mut state = chain();
-    state.filter = "fix".to_owned();
-    send(&mut state, Message::Extend(1));
-    send(&mut state, Message::Extend(1));
+    filter(&mut state, "fix");
+    press(&mut state, "enter shift+down shift+down");
     assert!(crate::range_select::is_blocked(&state));
     assert_eq!(crate::range_select::subject(&state), None);
     assert_eq!(
@@ -385,7 +372,7 @@ fn a_filter_or_rows_off_one_line_of_history_keep_the_single_commit() {
         // c2 is on another branch: c1 does not descend from it.
         log.commits[0].parents = vec!["c9".to_owned()];
     }
-    send(&mut other, Message::Extend(1));
+    press(&mut other, "shift+down");
     assert!(crate::range_select::is_blocked(&other));
     assert_eq!(crate::range_select::subject(&other), None);
     assert!(!crate::range_select::is_active(&other));
@@ -394,12 +381,12 @@ fn a_filter_or_rows_off_one_line_of_history_keep_the_single_commit() {
 #[test]
 fn the_working_copy_joins_a_range_only_on_top_of_head() {
     let mut state = opened(&["c1", "c2"], 1);
-    state.area = Area::Commits;
+    state.focus.go_to(Area::Commits);
     if let Some(log) = state.log.as_mut() {
         log.commits[0].parents = vec!["c2".to_owned()];
         log.head = Some("c2".to_owned());
     }
-    send(&mut state, Message::Extend(1));
+    press(&mut state, "shift+down");
     assert!(
         crate::range_select::is_blocked(&state),
         "c1 is not what the local changes sit on"
@@ -461,4 +448,94 @@ fn the_pictures_of_a_binary_change_reach_the_local_changes() {
     };
     local.take(&changed_file);
     assert_eq!(local.preview.map(|shown| shown.source), Some(2));
+}
+
+fn right_click_on_file(state: &mut State, path: &str) {
+    send(state, Message::Files(PageMessage::MenuAt(path.to_owned())));
+}
+
+fn menu_of_b_in_c1() -> MenuTarget {
+    MenuTarget::File {
+        path: "b.txt".to_owned(),
+        at: Some("c1".to_owned()),
+    }
+}
+
+#[test]
+fn a_right_click_beside_an_open_diff_gets_the_menu_of_the_clicked_file() {
+    let mut state = with_diff_open();
+    right_click_on_file(&mut state, "b.txt");
+    assert!(state.commits.menu().is_some());
+    assert_eq!(state.actions.menu, Some(menu_of_b_in_c1()));
+}
+
+#[test]
+fn a_right_click_beside_an_open_blame_gets_the_menu_of_the_clicked_file() {
+    let mut state = with_diff_open();
+    state.diff = None;
+    state.blame = Some(BlameState {
+        path: "a.txt".to_owned(),
+        at: None,
+        blame: None,
+        cursor: 0,
+        scroll: 0.0,
+    });
+    right_click_on_file(&mut state, "b.txt");
+    assert!(state.commits.menu().is_some());
+    assert_eq!(state.actions.menu, Some(menu_of_b_in_c1()));
+}
+
+#[test]
+fn the_branch_keys_leave_a_row_alone_whose_cursor_is_not_shown() {
+    let mut state = with_branches(&["main", "a"]);
+    on_side(&mut state, SidebarItem::Local(1));
+    state.focus.go_to(Area::Commits);
+    press(&mut state, "cmd+shift+x");
+    press(&mut state, "cmd+backspace");
+    assert_eq!(state.actions.busy, None);
+    assert_eq!(state.actions.dialog, None);
+}
+
+#[test]
+fn the_branch_keys_take_the_row_drawn_as_the_cursor_before_it_ever_moved() {
+    let mut state = with_branches(&["a", "main"]);
+    state.focus.go_to(Area::Sidebar);
+    let stops = state.sidebar_stops();
+    let drawn = state.sidebar.list().cursor(&stops).unwrap().key.clone();
+    assert_eq!(drawn, SideRow::Local("a".to_owned()));
+    press(&mut state, "cmd+backspace");
+    assert!(state.actions.dialog.is_some());
+}
+
+#[test]
+fn the_menu_of_a_branch_stays_open_without_a_commit_in_the_list() {
+    let mut state = with_branches(&["main", "a"]);
+    log_read(&mut state, &[]);
+    assert_eq!(state.row_count(), 0);
+    let row = SideRow::Local("a".to_owned());
+    send(&mut state, Message::Sidebar(PageMessage::MenuAt(row)));
+    send(
+        &mut state,
+        Message::Commits(PageMessage::MenuMeasured(None)),
+    );
+    assert!(state.commits.menu().is_some());
+    assert_eq!(
+        state.actions.menu,
+        Some(MenuTarget::LocalBranch("a".to_owned()))
+    );
+}
+
+#[test]
+fn an_arrow_held_on_the_last_commit_asks_for_more_only_once() {
+    let mut state = opened(&["c1", "c2"], 0);
+    if let Some(log) = state.log.as_mut() {
+        log.has_more = true;
+    }
+    on_commit(&mut state, 0);
+    let first = state.limit;
+    press(&mut state, "down");
+    let asked = state.limit;
+    assert!(asked > first, "reaching the last row reads on");
+    press(&mut state, "down down");
+    assert_eq!(state.limit, asked);
 }

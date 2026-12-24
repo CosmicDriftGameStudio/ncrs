@@ -2,6 +2,7 @@
 
 use crate::app::App;
 use crate::messages::ShownTab;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 impl App {
     pub fn showing_monitor_for_test(mut self, monitor: ncrs_monitor::State) -> Self {
@@ -80,19 +81,9 @@ impl App {
         feed(&mut self, Job::Boxes);
         let list = ncrs_mail_view::list_job(self.mail.as_ref().expect("the mail state"));
         feed(&mut self, list);
-        let place = self
-            .mail
-            .as_ref()
-            .expect("the mail state")
-            .items()
-            .iter()
-            .position(|mail| mail.id == ncrs_index::DocumentId::from_number(open))
-            .expect("the open mail is in the list");
-        drop(self.update_mail(MailMessage::RowPressed(place)));
-        feed(
-            &mut self,
-            Job::Body(ncrs_index::DocumentId::from_number(open)),
-        );
+        let mail = ncrs_index::DocumentId::from_number(open);
+        drop(self.update_mail(MailMessage::Page(PageMessage::Pressed(mail))));
+        feed(&mut self, Job::Body(mail));
         drop(self.update_mail(MailMessage::FiledToday(1)));
         if let Some(state) = self.mail.as_mut() {
             state.synced_at = Some(synced_at);

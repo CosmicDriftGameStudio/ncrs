@@ -1,7 +1,10 @@
-//! The Notes page: where the notes are kept, the copy in a second folder,
-//! the encryption and what Hermes may do with the notes.
+//! The Notes page: where the notes are kept, the copy in a second folder and the encryption.
 
 use ncrs_core::notes_sync::{NotesSettings, NotesSyncDirection, NotesSyncWhen, NOTES_LOCK_MINUTES};
+
+use ncrs_ui_kit::hermes_kit::{field_dropdown, MenuItem};
+use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
+use ncrs_ui_kit::theme::size;
 
 use super::*;
 use crate::message::NotesEdit;
@@ -25,10 +28,6 @@ pub fn notes_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         view.group(
             Msg::SettingsNotesTitleEncryption,
             encryption_rows(view, &current),
-        ),
-        view.group(
-            Msg::SettingsNotesTitleHermes,
-            vec![hermes_row(view, &current)],
         ),
     ]
 }
@@ -97,21 +96,31 @@ fn sync_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<Settin
     );
     let mut times = vec![NotesSyncWhen::AfterSave, NotesSyncWhen::AtStart];
     times.extend(NotesSyncWhen::INTERVALS.map(NotesSyncWhen::EveryMinutes));
-    let when = view.choice_row(
-        Msg::SettingsRowNotesWhen,
-        None,
-        &times,
-        current.when,
-        |when| match when {
-            NotesSyncWhen::AfterSave => view.own(Msg::SettingsNotesAfterSave),
-            NotesSyncWhen::AtStart => view.own(Msg::SettingsNotesAtStart),
-            NotesSyncWhen::EveryMinutes(minutes) => fill_template(
-                lang.text(Msg::SettingsNotesEveryMinutes),
-                &[("{minutes}", &minutes.to_string())],
-            ),
-        },
-        |when| with(current, |next| next.when = when),
-    );
+    let selected = times
+        .iter()
+        .position(|time| *time == current.when)
+        .unwrap_or_default();
+    let items: Vec<MenuItem<Message>> = times
+        .into_iter()
+        .map(|time| {
+            let name = match time {
+                NotesSyncWhen::AfterSave => view.own(Msg::SettingsNotesAfterSave),
+                NotesSyncWhen::AtStart => view.own(Msg::SettingsNotesAtStart),
+                NotesSyncWhen::EveryMinutes(minutes) => fill_template(
+                    lang.text(Msg::SettingsNotesEveryMinutes),
+                    &[("{minutes}", &minutes.to_string())],
+                ),
+            };
+            MenuItem::new(name, with(current, |next| next.when = time))
+        })
+        .collect();
+    let when = view
+        .row(
+            Msg::SettingsRowNotesWhen,
+            None,
+            field_dropdown(size::CONTROL_WIDTH, &items, selected, view.palette),
+        )
+        .keyed(dropdown_key(&items, selected));
     let notes = &view.state.notes;
     let last = match (&notes.last_sync, notes.syncing) {
         (_, true) => lang.text(Msg::SettingsNotesSyncing).to_owned(),
@@ -179,10 +188,14 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
     let recovery = view.row(
         Msg::SettingsRowNotesRecovery,
         Some(Msg::SettingsRowNotesRecoveryNote),
-        with_button(
-            wrapped_value_text(shown, font_size::FILE, palette.text),
-            lang.text(label),
-            message,
+        button_row(
+            Some(wrapped_value_text(shown, font_size::FILE, palette.text)),
+            &[RowButton::new(
+                lang.text(label),
+                Some(message),
+                Tone::Secondary,
+            )],
+            None,
             palette,
         ),
     );
@@ -198,14 +211,9 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
             palette,
         ),
     );
-    vec![encrypt_all, listed(lock), recovery, restore]
-}
-
-fn hermes_row<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> SettingRow<'a> {
-    view.switch_row(
-        Msg::SettingsRowNotesHermes,
-        Some(Msg::SettingsRowNotesHermesNote),
-        current.hermes_access,
-        with(current, |next| next.hermes_access = !current.hermes_access),
-    )
+    let wide_lock = SettingRow {
+        control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
+        ..listed(lock)
+    };
+    vec![encrypt_all, wide_lock, recovery, restore]
 }

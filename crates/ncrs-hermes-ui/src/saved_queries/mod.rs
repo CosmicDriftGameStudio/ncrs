@@ -22,7 +22,7 @@ use crate::message::Message as PageMessage;
 use crate::state::Hermes;
 use crate::update::{blocking, Outcome};
 
-pub use view::{dialog, groups};
+pub use view::{board, dialog};
 
 const NAME_ID: &str = "saved-query-name";
 
@@ -57,7 +57,7 @@ pub enum Message {
     StepFocus {
         back: bool,
     },
-    /// ⏎ in the dialog: acts on the part the keys are on.
+    /// ↵ in the dialog: acts on the part the keys are on.
     EnterKey,
     /// ␣ in the dialog: acts on the part the keys are on.
     SpaceKey,
@@ -414,6 +414,11 @@ impl SavedQueries {
         self.leave_query();
     }
 
+    /// Whether the export has files to copy and nothing else runs.
+    pub fn can_export(&self) -> bool {
+        !self.busy && query_work::copies_of(self.hits()) > 0
+    }
+
     /// What to copy and where, once the user said go.
     pub fn begin_export(&mut self) -> Option<(Vec<QueryHit>, PathBuf)> {
         let hits = self.shown.hits.clone().filter(|_| !self.busy)?;
@@ -489,7 +494,7 @@ impl SavedQueries {
         };
     }
 
-    /// The file whose last folder ⏎ shows: the hit under the cursor if it is gone for good.
+    /// The file whose last folder ↵ shows: the hit under the cursor if it is gone for good.
     pub fn folder_to_show(&self) -> Option<PathBuf> {
         let gone = self.hit_under_cursor().filter(|hit| hit.is_gone());
         gone.map(|hit| hit.path.clone())

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use iced::Task;
 use ncrs_ai::LOCAL_MODEL;
 
+use super::on_open;
 use crate::action::Action;
 use crate::ai_model::view::CANCEL_FOCUS as AI_CANCEL_FOCUS;
 use crate::ai_model::{
@@ -14,6 +15,7 @@ use crate::message::{AiModelMessage, Message, OcrModelsMessage, SettingChange};
 use crate::ocr_models::view::CANCEL_FOCUS as OCR_CANCEL_FOCUS;
 use crate::ocr_models::{DownloadError, OcrModelsCard};
 use crate::open_vsx::FetchError;
+use crate::question::Asking;
 use crate::state::Settings;
 use crate::write::write_setting;
 
@@ -29,9 +31,7 @@ pub fn update_ocr(
         OcrModelsMessage::Download => start_ocr_download(settings, ctx),
         OcrModelsMessage::Progress => Task::none(),
         OcrModelsMessage::SetDetails(open) => {
-            if let Some(card) = settings.ocr_models.as_mut() {
-                card.set_details(open);
-            }
+            on_open(&mut settings.ocr_models, |card| card.set_details(open));
             Task::none()
         }
         OcrModelsMessage::CopyPath => settings
@@ -90,10 +90,9 @@ pub fn ocr_models_present(models_dir: Option<&Path>) -> bool {
 /// Not while the files are written: closing would leave a download nobody
 /// reports on.
 fn close_ocr(settings: &mut Settings) -> Task<Message> {
-    if settings.ocr_models_download_runs() {
-        return Task::none();
+    if !settings.ocr_models_download_runs() {
+        settings.ocr_models = None;
     }
-    settings.ocr_models = None;
     Task::none()
 }
 
@@ -123,18 +122,15 @@ fn ocr_downloaded(
     result: Result<(), DownloadError>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
-    if generation != settings.ocr_models_generation {
+    if generation != settings.ocr_models_generation
+        || !settings
+            .ocr_models
+            .as_mut()
+            .is_some_and(|card| card.finish(result))
+    {
         return Task::none();
     }
-    let Some(card) = settings.ocr_models.as_mut() else {
-        return Task::none();
-    };
-    if !card.finish(result) {
-        return Task::none();
-    }
-    if let Some(page) = settings.page.as_mut() {
-        page.ocr_models_present = true;
-    }
+    on_open(&mut settings.page, |page| page.ocr_models_present = true);
     actions.push(Action::ReadTextlessAgain);
     Task::none()
 }
@@ -152,9 +148,7 @@ pub fn update_ai(
             write_setting(settings, SettingChange::HermesSwitch(true), ctx)
         }
         AiModelMessage::SetDetails(open) => {
-            if let Some(card) = settings.ai_model.as_mut() {
-                card.set_details(open);
-            }
+            on_open(&mut settings.ai_model, |card| card.set_details(open));
             Task::none()
         }
         AiModelMessage::CopyPath => settings
@@ -184,9 +178,7 @@ pub fn update_ai(
         AiModelMessage::Close => close_ai(settings),
         AiModelMessage::Download => start_ai_download(settings, ctx),
         AiModelMessage::Stop => {
-            if let Some(card) = settings.ai_model.as_mut() {
-                card.stop();
-            }
+            on_open(&mut settings.ai_model, |card| card.stop());
             Task::none()
         }
         AiModelMessage::Downloaded { generation, result } => {
@@ -201,8 +193,7 @@ fn ask_to_remove(settings: &mut Settings, kind: ModelKind, folder: Option<PathBu
     let Some(state) = settings.page.as_mut() else {
         return false;
     };
-    state.model_to_remove = Some(kind);
-    state.model_to_remove_in = folder;
+    state.ask(Asking::RemoveModel { kind, folder });
     true
 }
 
@@ -227,10 +218,9 @@ fn open_ai(settings: &mut Settings, ctx: &Ctx<'_>, actions: &mut Vec<Action>) ->
 
 /// Not while the file is written: stopping comes first, then closing.
 fn close_ai(settings: &mut Settings) -> Task<Message> {
-    if settings.ai_model_download_runs() {
-        return Task::none();
+    if !settings.ai_model_download_runs() {
+        settings.ai_model = None;
     }
-    settings.ai_model = None;
     Task::none()
 }
 
@@ -271,18 +261,15 @@ fn ai_downloaded(
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
-    if generation != settings.ai_model_generation {
+    if generation != settings.ai_model_generation
+        || !settings
+            .ai_model
+            .as_mut()
+            .is_some_and(|card| card.finish(result))
+    {
         return Task::none();
     }
-    let Some(card) = settings.ai_model.as_mut() else {
-        return Task::none();
-    };
-    if !card.finish(result) {
-        return Task::none();
-    }
-    if let Some(page) = settings.page.as_mut() {
-        page.ai_model_present = true;
-    }
+    on_open(&mut settings.page, |page| page.ai_model_present = true);
     actions.push(Action::SetDialogFocus(AI_CANCEL_FOCUS));
     actions.push(Action::RefreshAiModel);
     // The switch is the user's: a download does not flip it.
@@ -291,8 +278,6 @@ fn ai_downloaded(
     } else {
         InstallOutcome::StillOff
     };
-    if let Some(open_card) = settings.ai_model.as_mut() {
-        open_card.set_outcome(outcome);
-    }
+    on_open(&mut settings.ai_model, |card| card.set_outcome(outcome));
     Task::none()
 }

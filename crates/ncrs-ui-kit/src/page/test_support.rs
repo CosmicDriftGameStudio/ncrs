@@ -82,7 +82,15 @@ pub(in crate::page) fn parsed(chord: &str) -> Option<(Key, Modifiers)> {
         "enter" => Named::Enter,
         "esc" => Named::Escape,
         "menu" => Named::ContextMenu,
+        "delete" => Named::Delete,
+        "backspace" => Named::Backspace,
+        "f2" => Named::F2,
+        "f3" => Named::F3,
+        "f4" => Named::F4,
         "f5" => Named::F5,
+        "f6" => Named::F6,
+        "f7" => Named::F7,
+        "f8" => Named::F8,
         "f10" => Named::F10,
         letter if letter.chars().count() == 1 => {
             return Some((Key::Character(letter.into()), held))
@@ -97,8 +105,10 @@ mod tests {
     use super::*;
     use crate::page::keys::{page_key, KeyMode};
     use crate::page::list_model::Stop;
-    use crate::page::list_page::{Asked, ListPage, MenuItem, PageMessage};
+    use crate::page::list_page::{Asked, ListPage, MenuItem, PageMessage, FILTER_ID};
     use crate::page::tab_stops::{BarKey, TabStop, TabStops};
+    use crate::page::view::filter_field;
+    use crate::palette::Palette;
     use crate::splitter::{Axis, PaneSide};
     use ncrs_i18n::Msg;
 
@@ -176,7 +186,7 @@ mod tests {
     }
 
     fn listed(screen: &mut Screen, message: PageMessage<Row>) -> Vec<Action> {
-        if message.goes_to_the_list() {
+        if message.goes_to_the_list() || message.goes_to_the_filter() {
             screen.focus.go_to(List);
         }
         if let (PageMessage::Key(key), KeyMode::List) = (&message, screen.page.mode()) {
@@ -192,7 +202,7 @@ mod tests {
             Asked::Open(row) => vec![Action::Opened(row)],
             Asked::MenuFor(row) => {
                 drop(screen.page.show_menu(vec![vec![MenuItem {
-                    label: Msg::ReposRemove,
+                    label: Msg::ReposRemove.into(),
                     key: String::new(),
                     message: Some(Message::Delete(row)),
                     is_danger: true,
@@ -268,6 +278,38 @@ mod tests {
             }
             assert_eq!(rig.press("esc"), [Action::Closed]);
         }
+    }
+
+    #[test]
+    fn a_click_into_the_filter_is_as_good_as_its_key() {
+        let after = |open: fn(&mut Rig<Screen, (), Message, Action>)| {
+            let mut rig = rig(false);
+            rig.press("tab");
+            open(&mut rig);
+            let mut seen = vec![(rig.state.page.mode(), rig.state.at())];
+            for keys in ["down", "esc", "down"] {
+                assert_eq!(rig.press(keys), []);
+                seen.push((rig.state.page.mode(), rig.state.at()));
+            }
+            seen
+        };
+        let by_click = after(|rig| {
+            let field = filter_field("", "", Message::Page, &Palette::default());
+            let mut screen = iced_test::simulator(field);
+            screen.click(iced::widget::Id::new(FILTER_ID)).unwrap();
+            let sent: Vec<_> = screen.into_messages().collect();
+            assert_eq!(sent, [Message::Page(PageMessage::FilterPressed)]);
+            for message in sent {
+                rig.send(message);
+            }
+        });
+        assert_eq!(by_click[0].0, KeyMode::Field);
+        assert_eq!(
+            by_click,
+            after(|rig| {
+                rig.press("tab cmd+f");
+            })
+        );
     }
 
     #[test]

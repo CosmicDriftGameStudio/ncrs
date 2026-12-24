@@ -11,11 +11,14 @@ use ncrs_ui_kit::markdown_view::{parse_markdown, MarkdownItem};
 use ncrs_ui_kit::splitter::SplitState;
 
 use crate::crypt::{is_encrypted_path, NoteKey};
+use crate::list::Nav;
 use crate::manage::{Dialog, TrashSlot};
 use crate::message::Mode;
-use crate::panes::{Focus, Split};
+use crate::panes::Split;
 use crate::search::{search_where, Hit};
-use crate::store::{Expect, Kind, Ledger, Note, Replaced, Scan};
+use crate::store::{
+    is_same_file, is_taken, note_path, unique_title, Expect, Kind, Ledger, Note, Replaced, Scan,
+};
 use crate::sync::SyncReport;
 use crate::tree::{rows, Row, RowKey};
 use crate::vault::Vault;
@@ -29,18 +32,14 @@ pub struct State {
     /// The files that have a note; `refresh_noted` rebuilds it after the notes changed.
     pub noted: HashSet<PathBuf>,
     pub folders: Vec<PathBuf>,
-    pub expanded: HashSet<PathBuf>,
-    pub files_open: bool,
-    /// The row under the cursor in the tree.
-    pub cursor: Option<RowKey>,
+    /// The list on the left and who has the keys.
+    pub nav: Nav,
     /// The note on the right, by its file.
     pub current: Option<PathBuf>,
     pub mode: Mode,
     pub editor: text_editor::Content,
     pub items: Vec<MarkdownItem>,
-    pub query: String,
     pub hits: Vec<Hit>,
-    pub hit_cursor: usize,
     /// Set once the folder has been read.
     pub loaded: bool,
     /// Shown in place of the tab while the folder cannot be used.
@@ -75,27 +74,19 @@ pub struct State {
     /// What the settings say about encryption, sync and Hermes.
     pub options: Options,
     pub sync: SyncRun,
-    /// The row whose context menu is open.
-    pub menu: Option<RowKey>,
     /// The key is being fetched from the credential store.
     pub unlocking: bool,
     /// Why the last unlock was refused; the locked page says it.
     pub unlock_denied: Option<ncrs_user_verify::Denied>,
-    /// Where the pointer was when the context menu was opened.
-    pub menu_pointer: iced::Point,
     /// What was asked while the key had to be fetched first: the rows to seal
     /// (`true`) or unseal (`false`).
     pub pending_seal: Option<(Seal, bool)>,
     /// The question over the tab: a new name, the folder to move to, the delete.
     pub dialog: Option<Dialog>,
-    /// The entry of the open menu the keys are on; `None` while it was opened with the mouse.
-    pub menu_cursor: Option<usize>,
     /// Where deleted notes and folders go.
     pub trash: TrashSlot,
     /// The bars between the list and the note and between the editor and the preview.
     pub split: SplitState<Split>,
-    /// Who has the keys: the tree or a bar.
-    pub focus: Focus,
 }
 
 /// What the encryption of notes is applied to.
@@ -112,8 +103,6 @@ pub enum Seal {
 pub struct Options {
     /// New notes are written encrypted.
     pub encrypt_all: bool,
-    /// Hermes may read and write notes.
-    pub hermes_access: bool,
     pub sync_folder: Option<PathBuf>,
     pub direction: NotesSyncDirection,
     pub when: NotesSyncWhen,
@@ -146,7 +135,7 @@ pub struct Write {
     pub root: PathBuf,
     /// Made by the program, not by an edit: a refusal drops it instead of saving a copy.
     pub background: bool,
-    /// Seals the text when the path is an encrypted note; `numbered` sets it.
+    /// Seals the text when the path is an encrypted note.
     pub key: Option<Arc<NoteKey>>,
 }
 
@@ -154,17 +143,12 @@ impl State {
     pub fn new(root: PathBuf) -> Self {
         Self {
             root,
-            files_open: true,
             ..Self::default()
         }
     }
 
     pub fn is_open(&self) -> bool {
         self.open
-    }
-
-    pub fn searching(&self) -> bool {
-        !self.query.trim().is_empty()
     }
 
     pub fn editing(&self) -> bool {
@@ -217,12 +201,46 @@ impl State {
         self.running.is_some() || !self.queued.is_empty()
     }
 
-    /// `write` numbered after all earlier ones. A failed write of the same file
+    /// A title for a note in `folder` and its file: `wanted`, or the first `wanted 2`,
+    /// `wanted 3`, … that is free. The note's `own` file does not count as taken.
+    pub fn free_place(
+        &self,
+        folder: &Path,
+        wanted: &str,
+        sealed: bool,
+        own: Option<&Path>,
+    ) -> (String, PathBuf) {
+        let place = |title: &str| note_path(&self.root, folder, title, sealed);
+        let title = unique_title(wanted, |candidate| {
+            let path = place(candidate);
+            own.is_none_or(|own_file| path != own_file && !is_same_file(&path, own_file))
+                && (is_taken(&path) || self.note(&path).is_some())
+        });
+        let path = place(&title);
+        (title, path)
+    }
+
+    /// The next write, numbered after all earlier ones. A failed write of the same file
     /// that waits for a retry gives way to it and hands over what it was based on.
-    pub fn numbered(&mut self, mut write: Write) -> Write {
+    pub fn numbered(
+        &mut self,
+        path: PathBuf,
+        text: String,
+        expect: Expect,
+        replaces: Option<Replaced>,
+        background: bool,
+    ) -> Write {
         self.write_counter += 1;
-        write.generation = self.write_counter;
-        write.key = self.vault.key();
+        let mut write = Write {
+            path,
+            text,
+            expect,
+            replaces,
+            generation: self.write_counter,
+            root: self.root.clone(),
+            background,
+            key: self.vault.key(),
+        };
         if let Some(at) = self.unsaved.iter().position(|old| old.path == write.path) {
             let old = self.unsaved.remove(at);
             write.expect = old.expect;
@@ -349,26 +367,21 @@ impl State {
         inside.peek().is_some() && inside.all(|note| is_encrypted_path(&note.path))
     }
 
-    /// The notes Hermes may search, read and write: none unless the setting
-    /// allows it, and the encrypted ones only while unlocked.
-    pub fn notes_for_hermes(&self) -> impl Iterator<Item = &Note> {
-        let allowed = self.options.hermes_access;
-        self.notes
-            .iter()
-            .filter(move |note| allowed && !self.is_locked(note))
-    }
-
     pub fn refresh_hits(&mut self) {
-        self.hits = search_where(&self.notes, &self.query, |note| !self.is_locked(note));
-        self.hit_cursor = self.hit_cursor.min(self.hits.len().saturating_sub(1));
+        self.hits = search_where(&self.notes, self.query(), |note| !self.is_locked(note));
     }
 
-    /// The folder new notes and folders go into: the folder of the cursor.
+    /// The folder new notes and folders go into: the one of the cursor in the tree.
     pub fn target_folder(&self) -> PathBuf {
-        match &self.cursor {
-            Some(RowKey::Folder(folder)) => folder.clone(),
+        let in_the_tree = if self.searching() {
+            self.nav.before_search.clone()
+        } else {
+            self.cursor()
+        };
+        match in_the_tree {
+            Some(RowKey::Folder(folder)) => folder,
             Some(RowKey::Note(path)) => self
-                .note(path)
+                .note(&path)
                 .filter(|note| note.kind == Kind::Topic)
                 .map(|note| note.folder.clone())
                 .unwrap_or_default(),

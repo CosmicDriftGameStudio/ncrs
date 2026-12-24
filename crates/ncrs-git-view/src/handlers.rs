@@ -10,7 +10,7 @@ use std::path::PathBuf;
 
 use iced::widget::{operation, text_editor};
 use iced::Task;
-use ncrs_git::{ActionError, ChangedFile, CommitMessage, ConflictChoice, DiffHunk, UndoSummary};
+use ncrs_git::{ActionError, CommitMessage, ConflictChoice, DiffHunk, UndoSummary};
 use ncrs_i18n::{fill_template, Language, Msg};
 
 use crate::action::Action;
@@ -24,12 +24,14 @@ use crate::cleanup;
 use crate::ctx::Ctx;
 use crate::job::{Done, Finished, Job};
 use crate::load;
+use crate::menu;
 use crate::message::Message;
 use crate::notice::notice_of;
+use crate::page_keys::tab_stops;
 use crate::snapshot::{self, IntegrationSnapshot, Snapshot};
-use crate::state::{Area, State};
+use crate::state::{Area, Section, SideRow, State};
 use crate::sync_handlers;
-use crate::update::{ensure_detail, failed, menu_target_of, quiet, Outcome};
+use crate::update::{failed, quiet, Outcome};
 use crate::view::{NAME_ID, RENAME_ID};
 use crate::wip;
 
@@ -45,22 +47,18 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             Job::Unstage(vec![path])
         }),
         Message::DiscardFile(index) => {
-            let file = state
-                .actions
-                .local
-                .as_ref()
-                .and_then(|local| local.unstaged.get(index))
-                .map(|file| file.path.clone());
-            ask(state, file.map(|path| Question::DiscardFile { path }))
+            let local = state.actions.local.as_ref();
+            let file = local.and_then(|lists| lists.unstaged.get(index));
+            let question = file.map(|chosen| Question::DiscardFile {
+                path: chosen.path.clone(),
+            });
+            ask(state, question)
         }
         Message::StageAll => start(state, Job::StageAll),
         Message::UnstageAll => start(state, Job::UnstageAll),
         Message::DiscardAll => {
-            let count = state
-                .actions
-                .local
-                .as_ref()
-                .map_or(0, |local| local.unstaged.len());
+            let local = state.actions.local.as_ref();
+            let count = local.map_or(0, |lists| lists.unstaged.len());
             ask(state, (count > 0).then_some(Question::DiscardAll { count }))
         }
         Message::StageHunk(index) => hunk_job(state, ChangeSide::Unstaged, index, |path, hunk| {
@@ -78,14 +76,14 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             if let Some(local) = state.actions.local.as_mut() {
                 local.title = title;
             }
-            wip::typed_in(state, WipFocus::Title);
+            state.focus.go_to(Area::Wip(WipFocus::Title));
             quiet(Task::none())
         }
         Message::CommitBodyEdited(edit) => {
             if let Some(local) = state.actions.local.as_mut() {
                 local.body.perform(edit);
             }
-            wip::typed_in(state, WipFocus::Body);
+            state.focus.go_to(Area::Wip(WipFocus::Body));
             quiet(Task::none())
         }
         Message::ToggleWipSection(side) => {
@@ -108,8 +106,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::FocusCommitTitle => quiet(wip::focus_title(state)),
         Message::WipFocused(focus) => quiet(wip::focused(state, focus)),
         Message::WipFieldPressed(focus) => {
-            state.area = Area::Detail;
-            wip::typed_in(state, focus);
+            state.focus.go_to(Area::Wip(focus));
             quiet(Task::none())
         }
         Message::IgnoreFile(path) => wip::ignore_file(state, &path),
@@ -131,21 +128,13 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::PullWith(strategy) => start(state, Job::Pull(Some(strategy))),
         Message::Push => start(state, Job::Push),
         Message::Stash => {
-            let stash_name = fill_template(
-                ctx.lang.text(Msg::GitViewStashMessage),
-                &[("{branch}", &current_branch(state))],
-            );
-            start(
-                state,
-                Job::StashPush {
-                    message: stash_name,
-                },
-            )
+            let note = stash_message(state, ctx);
+            start(state, Job::StashPush { message: note })
         }
-        Message::Undo => match state.actions.undo.clone() {
-            Some(record) => start(state, Job::Undo(record)),
-            None => quiet(Task::none()),
-        },
+        Message::Undo => {
+            let undo = state.actions.undo.clone();
+            start_any(state, undo.map(Job::Undo))
+        }
         Message::MenuPressed(action) => menu_pressed(state, action),
         Message::NewBranchNameChanged(name) => {
             if let Some(draft) = state.actions.new_branch.as_mut() {
@@ -163,17 +152,18 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(Task::none())
         }
         Message::CreateBranch => create_branch(state),
-        // The next two first: cancel_credential takes whatever dialog is up.
+        // These two first: cancel_credential takes whatever dialog is up.
         Message::CloseDialog if cleanup::close_question(state) => quiet(Task::none()),
         // The deletion goes on without the dialog, and nobody would see what it could not delete.
         Message::CloseDialog if cleanup::is_deleting(state) => quiet(Task::none()),
-        Message::CloseDialog if sync_handlers::cancel_credential(state) => quiet(Task::none()),
         Message::CloseDialog => {
+            if let Some(next_question) = sync_handlers::cancel_credential(state) {
+                return quiet(next_question);
+            }
             state.actions.new_branch = None;
             state.actions.dialog = None;
-            state.actions.menu = None;
-            sync_handlers::show_next_credential(state);
-            quiet(Task::none())
+            state.close_menu();
+            quiet(sync_handlers::show_next_credential(state))
         }
         Message::RenameNameChanged(name) => {
             if let Some(Dialog::Rename(rename)) = state.actions.dialog.as_mut() {
@@ -192,11 +182,8 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::TakeBlock(block, side) => {
             let rebasing = state.actions.rebasing;
-            let selected = state
-                .actions
-                .merge
-                .as_ref()
-                .and_then(|merge| merge.conflicts.get(merge.selected));
+            let merge = state.actions.merge.as_ref();
+            let selected = merge.and_then(MergeInProgress::chosen);
             match selected {
                 Some(conflict) if !conflict.resolved => {
                     let job = Job::ResolveBlock {
@@ -210,7 +197,7 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
         }
         Message::ConflictPressed(path, action) => {
-            state.actions.menu = None;
+            state.close_menu();
             let place = state.actions.merge.as_ref().and_then(|merge| {
                 merge
                     .conflicts
@@ -239,10 +226,10 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             Some(Notice::BranchesNotMerged { .. }) => branch_marks::delete_anyway(state),
             _ => quiet(Task::none()),
         },
-        Message::Retry => match state.actions.retry.take() {
-            Some(job) => start(state, job),
-            None => quiet(Task::none()),
-        },
+        Message::Retry => {
+            let job = state.actions.retry.take();
+            start_any(state, job)
+        }
         Message::ToggleNoticeDetails => {
             if let Some(
                 Notice::AuthFailed { details_open, .. }
@@ -285,32 +272,19 @@ pub fn start(state: &mut State, job: Job) -> Outcome {
     quiet(load::job(root, state.job_token, job))
 }
 
-fn files_of(local: &LocalChanges, side: ChangeSide) -> &[ChangedFile] {
-    match side {
-        ChangeSide::Unstaged => &local.unstaged,
-        ChangeSide::Staged => &local.staged,
-    }
-}
-
 fn file_job(
     state: &mut State,
     side: ChangeSide,
     index: usize,
     make: impl FnOnce(String) -> Job,
 ) -> Outcome {
-    let path = state
-        .actions
-        .local
-        .as_ref()
-        .and_then(|local| files_of(local, side).get(index))
-        .map(|file| file.path.clone());
-    match path {
-        Some(found) => start(state, make(found)),
-        None => quiet(Task::none()),
-    }
+    let local = state.actions.local.as_ref();
+    let file = local.and_then(|lists| lists.files(side).get(index));
+    let job = file.map(|chosen| make(chosen.path.clone()));
+    start_any(state, job)
 }
 
-fn start_any(state: &mut State, job: Option<Job>) -> Outcome {
+pub fn start_any(state: &mut State, job: Option<Job>) -> Outcome {
     match job {
         Some(found) => start(state, found),
         None => quiet(Task::none()),
@@ -325,7 +299,7 @@ fn hunk_of(state: &State, side: ChangeSide, hunk: usize) -> Option<(String, Diff
     if chosen != side || local.ignore_whitespace {
         return None;
     }
-    let path = files_of(local, side).get(index)?.path.clone();
+    let path = local.files(side).get(index)?.path.clone();
     Some((path, local.diff.as_ref()?.hunks.get(hunk)?.clone()))
 }
 
@@ -335,25 +309,22 @@ fn hunk_job(
     number: usize,
     make: impl FnOnce(String, DiffHunk) -> Job,
 ) -> Outcome {
-    match hunk_of(state, side, number) {
-        Some((path, hunk)) => start(state, make(path, hunk)),
-        None => quiet(Task::none()),
-    }
+    let job = hunk_of(state, side, number).map(|(path, hunk)| make(path, hunk));
+    start_any(state, job)
 }
 
 fn select_change(state: &mut State, side: ChangeSide, index: usize) -> Outcome {
     let Some(local) = state.actions.local.as_mut() else {
         return quiet(Task::none());
     };
-    if files_of(local, side).get(index).is_none() {
+    if local.files(side).get(index).is_none() {
         return quiet(Task::none());
     }
     local.selected = Some((side, index));
-    local.focus = crate::wip::focus_of(side);
     local.diff_open = true;
     local.diff = None;
     local.preview = None;
-    state.area = crate::state::Area::Detail;
+    state.focus.go_to(Area::Wip(wip::focus_of(side)));
     quiet(load::actions(state))
 }
 
@@ -380,36 +351,36 @@ pub fn commit(state: &mut State, push: bool) -> Outcome {
 }
 
 pub fn current_branch(state: &State) -> String {
-    state
-        .overview
-        .as_ref()
-        .and_then(|overview| overview.local.iter().find(|branch| branch.is_current))
-        .map(|branch| branch.name.clone())
-        .unwrap_or_default()
+    let current = state.current_branch();
+    current.map_or_else(String::new, |branch| branch.name.clone())
+}
+
+pub fn stash_message(state: &State, ctx: &Ctx) -> String {
+    fill_template(
+        ctx.lang.text(Msg::GitViewStashMessage),
+        &[("{branch}", &current_branch(state))],
+    )
 }
 
 /// The row a menu action is about: the open menu's, else the one under the cursor.
 fn menu_subject(state: &State) -> Option<MenuTarget> {
-    state
-        .actions
-        .menu
-        .clone()
-        .map(|open| open.target)
-        .or_else(|| {
-            state
-                .sidebar_items()
-                .get(state.sidebar_cursor)
-                .and_then(|item| menu_target_of(state, *item))
-        })
+    let open = state.actions.menu.clone();
+    open.or_else(|| menu::target_of(&sidebar_cursor(state)?))
 }
 
-fn branch_of(state: &State, target: &MenuTarget) -> Option<String> {
-    let overview = state.overview.as_ref()?;
+/// The row of the left list under its cursor, which is drawn only while that list has the keys.
+fn sidebar_cursor(state: &State) -> Option<SideRow> {
+    if !state.has_keys(Area::Sidebar) {
+        return None;
+    }
+    let stops = state.sidebar_stops();
+    let row = state.sidebar.list().cursor(&stops);
+    row.map(|stop| stop.key.clone())
+}
+
+fn branch_of(target: &MenuTarget) -> Option<String> {
     match target {
-        MenuTarget::LocalBranch(index) => {
-            overview.local.get(*index).map(|branch| branch.name.clone())
-        }
-        MenuTarget::RemoteBranch(index) => overview.remote.get(*index).cloned(),
+        MenuTarget::LocalBranch(name) | MenuTarget::RemoteBranch(name) => Some(name.clone()),
         MenuTarget::Stash(_)
         | MenuTarget::Worktree(_)
         | MenuTarget::Conflict(_)
@@ -437,22 +408,26 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
         return crate::commit_menu::act(state, on_commit);
     }
     let target = menu_subject(state);
-    state.actions.menu = None;
-    if action == MenuAction::Delete && matches!(target, Some(MenuTarget::LocalBranch(_))) {
+    state.close_menu();
+    let on_branches = match &target {
+        Some(found) => matches!(found, MenuTarget::LocalBranch(_)),
+        None => sidebar_cursor(state) == Some(SideRow::Section(Section::Local)),
+    };
+    if action == MenuAction::Delete && on_branches {
         if let Some(outcome) = branch_marks::ask_delete(state) {
             return outcome;
         }
     }
     if action == MenuAction::NewBranchFrom {
         let from = target
-            .and_then(|found| branch_of(state, &found))
+            .and_then(|found| branch_of(&found))
             .unwrap_or_else(|| current_branch(state));
         return begin_new_branch(state, from);
     }
     let Some(chosen) = target else {
         return quiet(Task::none());
     };
-    let branch = branch_of(state, &chosen);
+    let branch = branch_of(&chosen);
     let stash = match &chosen {
         MenuTarget::Stash(id) => state.actions.stash_ids.contains(id).then(|| id.clone()),
         _ => None,
@@ -465,10 +440,10 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
         (other, _) => other,
     };
     let question = match (target_action, &chosen) {
-        (MenuAction::RemoveWorktree, MenuTarget::Worktree(index)) => state
+        (MenuAction::RemoveWorktree, MenuTarget::Worktree(path)) => state
             .overview
             .as_ref()
-            .and_then(|overview| overview.worktrees.get(*index))
+            .and_then(|overview| overview.worktrees.iter().find(|it| it.path == *path))
             .filter(|found| !found.is_main && !found.is_current)
             .map(|found| Question::RemoveWorktree {
                 path: found.path.clone(),
@@ -620,12 +595,8 @@ fn select_conflict(state: &mut State, index: usize) -> bool {
 
 fn conflict_action(state: &mut State, action: ConflictAction) -> Outcome {
     let rebasing = state.actions.rebasing;
-    let Some(conflict) = state
-        .actions
-        .merge
-        .as_ref()
-        .and_then(|merge| merge.conflicts.get(merge.selected))
-    else {
+    let merge = state.actions.merge.as_ref();
+    let Some(conflict) = merge.and_then(MergeInProgress::chosen) else {
         return quiet(Task::none());
     };
     let path = conflict.path.clone();
@@ -663,7 +634,7 @@ fn loaded(
         Err(ActionError::DisabledInSandbox) => switch_off(state, Unavailable::Sandbox),
         Err(error) => return failed(state, ctx, &error.to_string()),
     }
-    quiet(ensure_detail(state))
+    quiet(Task::none())
 }
 
 fn switch_off(state: &mut State, reason: Unavailable) {
@@ -679,12 +650,20 @@ fn switch_off(state: &mut State, reason: Unavailable) {
 }
 
 fn apply(state: &mut State, ctx: &Ctx, snapshot: Snapshot) {
+    let stops = tab_stops(state);
     let actions = &mut state.actions;
     actions.unavailable = None;
-    actions
-        .local
-        .get_or_insert_with(LocalChanges::default)
-        .take(&snapshot);
+    let local = actions.local.get_or_insert_with(LocalChanges::default);
+    let before = local.selected.map(|(side, _)| side);
+    local.take(&snapshot);
+    let after = local.selected.map(|(side, _)| side);
+    let in_a_list = matches!(
+        state.focus.area(&stops),
+        Area::Wip(WipFocus::Unstaged | WipFocus::Staged)
+    );
+    if let Some(side) = after.filter(|_| in_a_list && after != before) {
+        state.focus.go_to(Area::Wip(wip::focus_of(side)));
+    }
     actions.stashes = snapshot.stashes.iter().map(snapshot::stash_row).collect();
     actions.stash_ids = snapshot
         .stashes
@@ -694,9 +673,6 @@ fn apply(state: &mut State, ctx: &Ctx, snapshot: Snapshot) {
     apply_integration(actions, snapshot.integration);
     actions.sync.get_or_insert_with(SyncBar::default);
     refresh_sync(state, ctx);
-    state.sidebar_cursor = state
-        .sidebar_cursor
-        .min(state.sidebar_items().len().saturating_sub(1));
     state.close_menu_if_stale();
     state.close_diff_if_stash_gone();
 }
@@ -716,22 +692,15 @@ fn apply_integration(actions: &mut Actions, found: Option<IntegrationSnapshot>) 
     let conflicts: Vec<Conflict> = actions
         .seen_conflicts
         .iter()
-        .map(
-            |path| match integration.conflicts.iter().find(|open| &open.path == path) {
-                Some(open) => Conflict {
-                    path: path.clone(),
-                    places: open.places,
-                    edited: open.edited,
-                    resolved: false,
-                },
-                None => Conflict {
-                    path: path.clone(),
-                    places: 0,
-                    edited: false,
-                    resolved: true,
-                },
-            },
-        )
+        .map(|path| {
+            let open = integration.conflicts.iter().find(|it| &it.path == path);
+            Conflict {
+                path: path.clone(),
+                places: open.map_or(0, |it| it.places),
+                edited: open.is_some_and(|it| it.edited),
+                resolved: open.is_none(),
+            }
+        })
         .collect();
     let before = actions.merge.as_ref().map_or(0, |merge| merge.selected);
     let shown = integration
@@ -757,16 +726,11 @@ fn apply_integration(actions: &mut Actions, found: Option<IntegrationSnapshot>) 
 
 /// Puts ahead, behind and the undo into the toolbar, once there is one.
 pub fn refresh_sync(state: &mut State, ctx: &Ctx) {
-    let current = state
-        .overview
-        .as_ref()
-        .map(|overview| overview.local.iter().find(|branch| branch.is_current));
-    let (ahead, behind) = current
-        .flatten()
-        .map_or((0, 0), |branch| (branch.ahead, branch.behind));
+    let current = state.current_branch();
+    let (ahead, behind) = current.map_or((0, 0), |branch| (branch.ahead, branch.behind));
     let force_blocked = match current {
-        Some(None) => Some(ForceBlock::Detached),
-        Some(Some(branch)) if !branch.has_upstream => Some(ForceBlock::NoUpstream),
+        None if state.overview.is_some() => Some(ForceBlock::Detached),
+        Some(branch) if !branch.has_upstream => Some(ForceBlock::NoUpstream),
         _ => None,
     };
     state.actions.cleanable = state.overview.as_ref().map_or_else(Vec::new, |overview| {
@@ -799,8 +763,10 @@ pub fn refresh_sync(state: &mut State, ctx: &Ctx) {
 
 /// What the undo takes back, for the tooltip.
 fn undo_text(lang: Language, summary: &UndoSummary) -> String {
-    let counted =
-        |msg: Msg, files: usize| fill_template(lang.text(msg), &[("{count}", &files.to_string())]);
+    let filled = |msg: Msg, placeholder: &str, value: &str| {
+        fill_template(lang.text(msg), &[(placeholder, value)])
+    };
+    let counted = |msg: Msg, count: usize| filled(msg, "{count}", &count.to_string());
     match summary {
         UndoSummary::Stage { files: 0 } => lang.text(Msg::GitViewUndoStagedAll).to_owned(),
         UndoSummary::Stage { files: 1 } => lang.text(Msg::GitViewUndoStagedOne).to_owned(),
@@ -810,41 +776,20 @@ fn undo_text(lang: Language, summary: &UndoSummary) -> String {
         UndoSummary::Unstage { files } => counted(Msg::GitViewUndoUnstagedMany, *files),
         UndoSummary::Discard { files: 1 } => lang.text(Msg::GitViewUndoDiscardedOne).to_owned(),
         UndoSummary::Discard { files } => counted(Msg::GitViewUndoDiscardedMany, *files),
-        UndoSummary::Commit { title } => fill_template(
-            lang.text(Msg::GitViewUndoCommitted),
-            &[("{title}", title.trim())],
-        ),
-        UndoSummary::DeleteBranch { name } => fill_template(
-            lang.text(Msg::GitViewUndoDeletedBranch),
-            &[("{name}", name)],
-        ),
-        UndoSummary::DeleteBranches { count } => fill_template(
-            lang.text(Msg::GitViewUndoDeletedBranches),
-            &[("{count}", &count.to_string())],
-        ),
-        UndoSummary::Ignore { pattern } => fill_template(
-            lang.text(Msg::GitViewUndoIgnored),
-            &[("{pattern}", pattern)],
-        ),
-        UndoSummary::CreateTag { name } => {
-            fill_template(lang.text(Msg::GitViewUndoCreatedTag), &[("{name}", name)])
+        UndoSummary::Commit { title } => filled(Msg::GitViewUndoCommitted, "{title}", title.trim()),
+        UndoSummary::DeleteBranch { name } => filled(Msg::GitViewUndoDeletedBranch, "{name}", name),
+        UndoSummary::DeleteBranches { count } => counted(Msg::GitViewUndoDeletedBranches, *count),
+        UndoSummary::Ignore { pattern } => filled(Msg::GitViewUndoIgnored, "{pattern}", pattern),
+        UndoSummary::CreateTag { name } => filled(Msg::GitViewUndoCreatedTag, "{name}", name),
+        UndoSummary::CherryPick { title } => {
+            filled(Msg::GitViewUndoCherryPicked, "{title}", title.trim())
         }
-        UndoSummary::CherryPick { title } => fill_template(
-            lang.text(Msg::GitViewUndoCherryPicked),
-            &[("{title}", title.trim())],
-        ),
-        UndoSummary::Revert { title } => fill_template(
-            lang.text(Msg::GitViewUndoReverted),
-            &[("{title}", title.trim())],
-        ),
+        UndoSummary::Revert { title } => filled(Msg::GitViewUndoReverted, "{title}", title.trim()),
         UndoSummary::Reset { branch, sha } => fill_template(
             lang.text(Msg::GitViewUndoReset),
             &[("{branch}", branch), ("{sha}", sha)],
         ),
-        UndoSummary::CleanUp { branches } => fill_template(
-            lang.text(Msg::GitViewUndoCleanedUp),
-            &[("{count}", &branches.to_string())],
-        ),
+        UndoSummary::CleanUp { branches } => counted(Msg::GitViewUndoCleanedUp, *branches),
     }
 }
 

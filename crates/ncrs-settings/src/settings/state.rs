@@ -1,8 +1,12 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use crate::facts::{LoadedFacts, ModelKind};
+use crate::accounts::connect_view::shows_sign_in_row;
+use crate::accounts::AccountCard;
+use crate::facts::LoadedFacts;
+use crate::focus::Area;
 use crate::message::{DriveRow, SettingChange, SettingField, TerminalChoice};
+use crate::question::{Asking, OpenQuestion};
 use ncrs_ai::{ConsentPurpose, ConsentedOrigins};
 use ncrs_config::config::{
     check_ai_endpoint, AiEndpointProblem, AiProviderChoice, AiProviderName, AiSection, Config,
@@ -15,6 +19,7 @@ use ncrs_config::SettingsFeature;
 use ncrs_core::PanelSide;
 use ncrs_fs::{KnownTerminal, OpenKind};
 use ncrs_ui_kit::font::SystemFont;
+use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::palette::{parse_color, ColorRole};
 use ncrs_ui_kit::theme::spacing;
 
@@ -57,8 +62,6 @@ pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.
 pub const REPOS_SECTION: &str = "[repos]";
-/// Where the Platz page keeps its values.
-pub const SPACE_SECTION: &str = "[space]";
 pub const COLUMNS_SECTION: &str = "[columns]";
 
 pub const VIEWER_FIELD_ID: &str = "settings-program-view";
@@ -69,7 +72,6 @@ pub const MODEL_FIELD_ID: &str = "settings-ai-model";
 pub const OWN_NAMES_FIELD_ID: &str = "settings-own-names";
 pub const OWN_IBANS_FIELD_ID: &str = "settings-own-ibans";
 pub const OWN_TAX_IDS_FIELD_ID: &str = "settings-own-tax-ids";
-pub const SWATCH_SIZE: f32 = 16.0;
 
 /// How many characters of the theme file name fit beside its button.
 pub const THEME_FILE_CHARS: usize = 26;
@@ -120,18 +122,12 @@ pub struct SettingsState {
     /// "Own command" was picked in the terminal list but nothing is saved
     /// for it yet.
     pub terminal_own: bool,
-    /// The model the user is asked about removing.
-    pub model_to_remove: Option<ModelKind>,
-    /// The folder the question names; `None` without a data folder.
-    pub model_to_remove_in: Option<std::path::PathBuf>,
+    /// What the user is asked before it goes for good.
+    pub question: Option<OpenQuestion>,
     /// The kinds of data on the AI page whose list of what is sent is unfolded.
     pub consent_details_open: Vec<ConsentPurpose>,
     /// The mailbox dialog of the Accounts page, while it is open.
-    pub account: Option<crate::accounts::AccountCard>,
-    /// The id of the mailbox the user is asked about removing.
-    pub account_to_remove: Option<String>,
-    /// Folders the user left out whose mails are in the index: asked once before they go.
-    pub folders_to_leave: Option<FolderLeave>,
+    pub account: Option<AccountCard>,
     /// The row of the table of mailboxes whose settings are shown below it.
     pub selected_account: Option<String>,
     /// The menu of the button "Add" under the table of mailboxes is open.
@@ -181,7 +177,7 @@ pub struct SettingsState {
     /// What the Notes page shows besides the config: typed text, the sync
     /// and the recovery key.
     pub notes: NotesPage,
-    /// The sections, the question and the color picker of the Appearance page.
+    /// The sections and the color picker of the Appearance page.
     pub look: crate::look::LookState,
     /// The bar between the list of pages and the page.
     pub split: ncrs_ui_kit::splitter::SplitState<crate::panes::Split>,
@@ -235,12 +231,9 @@ impl SettingsState {
             space_selected: None,
             integration: ncrs_handoff::integration::State::default(),
             terminal_own: false,
-            model_to_remove: None,
-            model_to_remove_in: None,
+            question: None,
             consent_details_open: Vec::new(),
             account: None,
-            account_to_remove: None,
-            folders_to_leave: None,
             selected_account: None,
             add_menu_open: false,
             account_folders_open: false,
@@ -270,19 +263,37 @@ impl SettingsState {
         }
     }
 
-    /// The question before a model is removed is up; Escape closes it and not
-    /// the page.
+    /// A question or the mailbox dialog is up; Escape closes it and not the page.
     pub fn dialog_is_open(&self) -> bool {
-        self.model_to_remove.is_some()
-            || self.account.as_ref().is_some_and(|card| !card.inline)
-            || self.account_to_remove.is_some()
-            || self.folders_to_leave.is_some()
+        self.question.is_some() || self.account.as_ref().is_some_and(|card| !card.inline)
+    }
+
+    /// The mailbox dialog, while it is drawn: the sign-in of a table row stands in the page.
+    pub fn account_dialog(&self) -> Option<&AccountCard> {
+        self.account
+            .as_ref()
+            .filter(|card| !card.inline && !shows_sign_in_row(card))
+    }
+
+    /// Who gets the keys.
+    pub fn key_mode(&self) -> KeyMode {
+        if self.question.is_some() {
+            KeyMode::Question
+        } else if self.account_dialog().is_some() {
+            KeyMode::Text
+        } else if self.focus.area == Area::Pages && self.focus.field {
+            KeyMode::Field
+        } else {
+            KeyMode::List
+        }
     }
 
     pub fn close_dialog(&mut self) {
-        self.model_to_remove = None;
-        self.account_to_remove = None;
-        self.folders_to_leave = None;
+        self.question = None;
+        self.close_account();
+    }
+
+    fn close_account(&mut self) {
         if let Some(card) = self.account.as_mut() {
             card.cancel_wait();
         }
@@ -303,6 +314,11 @@ impl SettingsState {
 
     pub fn config(&self) -> Option<&Config> {
         self.file.as_deref().ok()
+    }
+
+    /// What the file says, or the default while it does not load.
+    fn file_value<T: Default>(&self, read: impl FnOnce(&Config) -> T) -> T {
+        self.config().map(read).unwrap_or_default()
     }
 
     pub fn ai_section(&self) -> Option<&AiSection> {
@@ -400,39 +416,30 @@ impl SettingsState {
             SettingField::Color(role) => self.saved_color(role).unwrap_or_default().to_owned(),
             SettingField::AiEndpoint => ai_text(ai.and_then(|section| section.endpoint.as_ref())),
             SettingField::AiModel => ai_text(ai.and_then(|section| section.model.as_ref())),
-            SettingField::SpaceWarnFrom => self
-                .config()
-                .map(|config| config.space.warn_from_percent.to_string())
-                .unwrap_or_default(),
+            SettingField::SpaceWarnFrom => {
+                self.file_value(|config| config.space.warn_from_percent.to_string())
+            }
             SettingField::Own(_) => String::new(),
         }
     }
 
     /// The tags of the file lists as the file says.
     pub fn file_list_tags(&self) -> FileListTags {
-        self.config()
-            .map(|config| config.file_list_tags.clone())
-            .unwrap_or_default()
+        self.file_value(|config| config.file_list_tags.clone())
     }
 
     pub fn system_settings(&self) -> SystemSettings {
-        self.config()
-            .map(|config| config.system.clone())
-            .unwrap_or_default()
+        self.file_value(|config| config.system.clone())
     }
 
     /// The `[columns]` section as the file says.
     pub fn panel_columns(&self) -> PanelColumns {
-        self.config()
-            .map(|config| config.columns.clone())
-            .unwrap_or_default()
+        self.file_value(|config| config.columns.clone())
     }
 
     /// The `[appearance]` section as the file says.
     pub fn appearance(&self) -> Appearance {
-        self.config()
-            .map(|config| config.appearance.clone())
-            .unwrap_or_default()
+        self.file_value(|config| config.appearance.clone())
     }
 
     /// The list of the Columns page that is edited: the left one while both
@@ -447,9 +454,7 @@ impl SettingsState {
 
     /// What the file lists for `detail`.
     pub fn own_entries(&self, detail: OwnDetail) -> Vec<String> {
-        self.config()
-            .map(|config| detail.entries_in(&config.modules.filing))
-            .unwrap_or_default()
+        self.file_value(|config| detail.entries_in(&config.modules.filing))
     }
 
     /// What the field shows: the draft, else the value in the file.
@@ -478,7 +483,9 @@ impl SettingsState {
         let checked = match field {
             SettingField::Program(kind) => program_change(kind, text.trim()),
             SettingField::Color(role) => color_change(role, text.trim()),
-            SettingField::AiEndpoint | SettingField::AiModel => self.http_change(),
+            SettingField::AiEndpoint | SettingField::AiModel => {
+                self.typed_server().map(SettingChange::AiProvider)
+            }
             SettingField::SpaceWarnFrom => self.warn_from_change(text.trim()),
             SettingField::Own(detail) => {
                 let entry = text.trim();
@@ -489,13 +496,14 @@ impl SettingsState {
                 own_detail_change(detail, entry, self.own_entries(detail))
             }
         };
-        match checked {
-            Ok(change) => Some(change),
-            Err((wrong, problem)) => {
-                self.problems.insert(wrong, problem);
-                None
-            }
-        }
+        self.or_at_its_row(checked)
+    }
+
+    /// The value, or `None` once its problem shows at the row of the wrong field.
+    fn or_at_its_row<T>(&mut self, checked: Checked<T>) -> Option<T> {
+        checked
+            .map_err(|(wrong, problem)| self.problems.insert(wrong, problem))
+            .ok()
     }
 
     /// Before the page changes or the tab closes: the values typed without
@@ -545,15 +553,13 @@ impl SettingsState {
             .ok()
             .filter(|percent| ncrs_config::space::WARN_FROM_RANGE.contains(percent))
             .ok_or((SettingField::SpaceWarnFrom, FieldProblem::WarnFromRange))?;
-        let mut next = self
-            .config()
-            .map(|config| config.space.clone())
-            .unwrap_or_default();
+        let mut next = self.file_value(|config| config.space.clone());
         next.warn_from_percent = percent;
         Ok(SettingChange::Space(next))
     }
 
-    pub fn http_change(&self) -> Result<SettingChange, (SettingField, FieldProblem)> {
+    /// The own server as typed.
+    fn typed_server(&self) -> Checked<AiProviderChoice> {
         let endpoint = self.field_text(SettingField::AiEndpoint).trim().to_owned();
         let model = self.field_text(SettingField::AiModel).trim().to_owned();
         if endpoint.is_empty() {
@@ -564,11 +570,11 @@ impl SettingsState {
         if model.is_empty() {
             return Err((SettingField::AiModel, FieldProblem::Needed));
         }
-        Ok(SettingChange::AiProvider(AiProviderChoice::Http {
+        Ok(AiProviderChoice::Http {
             endpoint,
             model,
             consented_origins: self.consents(),
-        }))
+        })
     }
 
     fn consents(&self) -> ConsentedOrigins {
@@ -600,52 +606,38 @@ impl SettingsState {
     /// among the ones agreed to for `purpose`. A wrong address or an empty
     /// model shows at its row instead.
     pub fn agree_to_server(&mut self, purpose: ConsentPurpose) -> Option<SettingChange> {
-        match self.http_change() {
-            Ok(SettingChange::AiProvider(choice)) => {
-                let agreed = match crate::ai_consent::ConsentAsk::needed_for(&choice, purpose) {
-                    Some(ask) => ask.agreed(),
-                    None => choice,
-                };
-                Some(SettingChange::AiProvider(agreed))
+        self.change_server(|choice| {
+            match crate::ai_consent::ConsentAsk::needed_for(&choice, purpose) {
+                Some(ask) => ask.agreed(),
+                None => choice,
             }
-            Ok(other) => Some(other),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        })
+    }
+
+    /// The server as typed with `change` done to it, or its problem at the row of the wrong field.
+    pub fn change_server(
+        &mut self,
+        change: impl FnOnce(AiProviderChoice) -> AiProviderChoice,
+    ) -> Option<SettingChange> {
+        let typed = self.typed_server();
+        let choice = self.or_at_its_row(typed)?;
+        Some(SettingChange::AiProvider(change(choice)))
     }
 
     /// "Withdraw" on the AI page: the server as typed is saved without its
     /// origin among the ones agreed to for `purpose`.
     pub fn withdraw_from_server(&mut self, purpose: ConsentPurpose) -> Option<SettingChange> {
-        match self.http_change() {
-            Ok(SettingChange::AiProvider(choice)) => Some(SettingChange::AiProvider(
-                crate::ai_consent::withdrawn(choice, purpose),
-            )),
-            Ok(other) => Some(other),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        self.change_server(|choice| crate::ai_consent::withdrawn(choice, purpose))
     }
 
     /// "Withdraw all" on the AI page: every kind of data is taken back for the
     /// server as typed, and the change is saved.
     pub fn withdraw_all_from_server(&mut self) -> Option<SettingChange> {
-        match self.http_change() {
-            Ok(SettingChange::AiProvider(choice)) => Some(SettingChange::AiProvider(
-                ConsentPurpose::ALL
-                    .into_iter()
-                    .fold(choice, crate::ai_consent::withdrawn),
-            )),
-            Ok(other) => Some(other),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        self.change_server(|choice| {
+            ConsentPurpose::ALL
+                .into_iter()
+                .fold(choice, crate::ai_consent::withdrawn)
+        })
     }
 
     pub fn consent_details_are_open(&self, purpose: ConsentPurpose) -> bool {
@@ -669,27 +661,17 @@ impl SettingsState {
             self.ai_key = None;
             self.ai_check = crate::settings::AiCheck::Idle;
         }
-        match chosen {
-            AiProviderName::Local if saved != AiProviderName::Local => {
-                Some(SettingChange::AiProvider(AiProviderChoice::Local {
-                    threads: None,
-                }))
-            }
-            AiProviderName::Local | AiProviderName::Http => None,
-        }
+        (chosen == AiProviderName::Local && saved != chosen).then_some(SettingChange::AiProvider(
+            AiProviderChoice::Local { threads: None },
+        ))
     }
 
     /// A picked program file: an app bundle opens through `open -a`, any
     /// other file is the program itself, which the App Store build refuses.
     pub fn picked_program(&mut self, kind: OpenKind, path: &Path) -> Option<SettingChange> {
-        let field = SettingField::Program(kind);
-        let line = match crate::settings::picked_program_line(path, self.sandboxed) {
-            Ok(line) => line,
-            Err(problem) => {
-                self.problems.insert(field, problem);
-                return None;
-            }
-        };
+        let picked = crate::settings::picked_program_line(path, self.sandboxed);
+        let line =
+            self.or_at_its_row(picked.map_err(|problem| (SettingField::Program(kind), problem)))?;
         Some(SettingChange::Program {
             kind,
             line: Some(line),
@@ -714,15 +696,20 @@ impl SettingsState {
         ) {
             self.terminal_own = false;
         }
-        if matches!(change, SettingChange::MailAccounts(_)) {
+        if let SettingChange::MailAccounts(kept) = change {
             self.mail_facts_requested = false;
-            self.account_to_remove = None;
+            let is_gone = |id: &str| !kept.iter().any(|account| account.id == id);
+            self.question.take_if(|open| match &open.asking {
+                Asking::RemoveAccount(id) => is_gone(id),
+                Asking::LeaveFolders(leave) => is_gone(&leave.account),
+                Asking::RemoveModel { .. } | Asking::ResetColors => false,
+            });
             match self.account.as_mut() {
                 Some(card) if card.announce.is_some() => {
                     card.connected = true;
                     card.write_note = None;
                 }
-                _ => self.close_dialog(),
+                _ => self.close_account(),
             }
         }
         if matches!(change, SettingChange::Locations(_)) {
@@ -801,7 +788,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
     }
 }
 
-type Checked = Result<SettingChange, (SettingField, FieldProblem)>;
+type Checked<T = SettingChange> = Result<T, (SettingField, FieldProblem)>;
 
 fn program_change(kind: OpenKind, text: &str) -> Checked {
     let line = if text.is_empty() {

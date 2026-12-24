@@ -6,7 +6,6 @@ impl App {
     pub(in crate::app) fn monitor_ctx(&self) -> ncrs_monitor::Ctx {
         ncrs_monitor::Ctx {
             window_size: self.window_size,
-            pointer: self.input.lock().pointer,
             now: std::time::Instant::now(),
             panes: self.monitor_panes(),
             unix_now: std::time::SystemTime::now()

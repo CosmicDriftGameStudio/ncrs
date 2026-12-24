@@ -7,7 +7,7 @@ use crate::app::tests::support::shots::{mail_board_app, matches_snapshot};
 use crate::app::*;
 use ncrs_filing::filing::{ActivityUndo, AskedRule, UndoneFiling, UndoneMail};
 use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
-use ncrs_hermes_ui::ui::activity::Entry;
+use ncrs_hermes_ui::Line;
 use ncrs_index::{BatchId, DocumentId};
 
 /// The page with Hermes at rest, two files waiting and one that failed.
@@ -94,7 +94,7 @@ fn no_undo(rules: Vec<AskedRule>, stayed: Vec<PathBuf>) -> ActivityUndo {
 #[tokio::test]
 async fn activity_the_question_before_a_run_is_taken_back() {
     let app = activity_app(|page| page.ask_undo(BatchId::from_number(6)));
-    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(6)));
+    let on_row = cursor_on(app, Line::Run(BatchId::from_number(6)));
     matches_snapshot(&on_row, "acceptance_b_activity_undo_run_de");
 }
 
@@ -104,7 +104,7 @@ async fn activity_the_question_before_one_mail_is_taken_back() {
     let app = activity_app(|page| {
         page.ask_undo_mail(BatchId::from_number(4), DocumentId::from_number(4));
     });
-    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(4)));
+    let on_row = cursor_on(app, Line::Run(BatchId::from_number(4)));
     matches_snapshot(&on_row, "acceptance_b_activity_undo_mail_de");
 }
 
@@ -120,7 +120,7 @@ async fn activity_the_result_of_an_undo_with_a_file_that_stayed() {
             )],
         ));
     });
-    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(6)));
+    let on_row = cursor_on(app, Line::Run(BatchId::from_number(6)));
     matches_snapshot(&on_row, "acceptance_b_activity_undo_result_de");
 }
 
@@ -153,7 +153,7 @@ async fn activity_the_question_about_the_rule_of_an_undone_run() {
         }];
         page.undone(&undo);
     });
-    let on_row = cursor_on(app, &Entry::RuleQuestion);
+    let on_row = cursor_on(app, Line::RuleQuestion);
     matches_snapshot(&on_row, "acceptance_b_activity_rule_question_de");
 }
 
@@ -179,7 +179,7 @@ async fn activity_the_question_whether_a_rule_may_run_by_itself() {
         rule: sparkasse,
         oks: 3,
     });
-    let on_row = cursor_on(app, &Entry::Rule(sparkasse));
+    let on_row = cursor_on(app, Line::Stage(sparkasse));
     matches_snapshot(&on_row, "acceptance_b_activity_automatic_de");
 }
 
@@ -191,14 +191,14 @@ async fn activity_the_question_whether_a_rule_may_run_by_itself_too_early() {
     app.hermes
         .automatic
         .push(AutomaticAsk { rule: bahn, oks: 1 });
-    let on_row = cursor_on(app, &Entry::Rule(bahn));
+    let on_row = cursor_on(app, Line::Stage(bahn));
     matches_snapshot(&on_row, "acceptance_b_activity_automatic_early_de");
 }
 
 #[tokio::test]
 async fn activity_the_journal_and_the_rules() {
     let app = activity_app(|_| {});
-    let on_row = cursor_on(app, &Entry::Run(BatchId::from_number(6)));
+    let on_row = cursor_on(app, Line::Run(BatchId::from_number(6)));
     matches_snapshot(&on_row, "acceptance_b_activity_de");
 }
 
@@ -207,26 +207,18 @@ async fn activity_the_rules_view() {
     let app = activity_app(|page| {
         page.switch_view(ncrs_hermes_ui::activity_page::ActivityView::Rules);
     });
-    let on_row = cursor_on(app, &Entry::Rule(rule_ids(11)[1]));
+    let on_row = cursor_on(app, Line::Stage(rule_ids(11)[1]));
     matches_snapshot(&on_row, "acceptance_b_activity_rules_de");
 }
 
-/// The cursor of the settings page on the row of `entry`; its detail is what the picture shows.
-fn cursor_on(mut app: App, entry: &ncrs_hermes_ui::ui::activity::Entry) -> App {
-    let row = {
-        let ctx = app.hermes_view_ctx();
-        ncrs_hermes_ui::activity_entry_row(&app.hermes, entry, &ctx)
-            .unwrap_or_else(|| panic!("the list has no row for {entry:?}"))
-    };
+/// The keyboard in the rows of the page, on `line`; its detail is what the picture shows.
+fn cursor_on(mut app: App, line: Line) -> App {
+    app.hermes.go_to(line);
     let page = app
         .settings
         .page
         .as_mut()
         .expect("the settings page is open");
-    page.focus = ncrs_settings::focus::Focus {
-        area: ncrs_settings::focus::Area::Rows,
-        row,
-        ..ncrs_settings::focus::Focus::default()
-    };
+    page.focus = ncrs_settings::focus::Focus::in_rows(0);
     app
 }

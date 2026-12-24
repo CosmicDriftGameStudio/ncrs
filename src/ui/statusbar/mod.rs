@@ -317,8 +317,9 @@ pub struct MailStatus<M> {
     pub on_activity: M,
     /// Dim text at the right end, before the account that is out of reach.
     pub sync: Option<String>,
-    /// What the last action did, with a tick, at the right end: the place stays on the left.
-    pub notice: Option<String>,
+    /// What the last action did, with a tick, or why it failed, at the right end: the place
+    /// stays on the left.
+    pub outcome: Option<Result<String, String>>,
 }
 
 /// The tooltip of the version: the newer release when the update check
@@ -459,7 +460,7 @@ pub fn view<'a, M: Clone + 'a>(
         mail,
         mail_sync: file_panels_sync,
     } = activity;
-    let (mail_line, mail_sync, mail_notice) = mail_line_and_sync(mail, file_panels_sync);
+    let (mail_line, mail_sync, mail_outcome) = mail_line_and_sync(mail, file_panels_sync);
     // Over a mail list the place of the list stands where the folder path would.
     let over_mail = mail_line.is_some();
     // The search line names its own root, so the panel's folder would say something else beside it.
@@ -691,12 +692,12 @@ pub fn view<'a, M: Clone + 'a>(
 
     let trouble_follows = mail_trouble.is_some();
     let sync_leads = mail_sync.is_some();
-    bar = bar.extend(mail_notice.map(|line| {
-        mail_sync_note(
-            format!("\u{2713} {line}"),
-            trouble_follows || sync_leads,
-            palette.success,
-        )
+    bar = bar.extend(mail_outcome.map(|outcome| {
+        let (line, color) = match outcome {
+            Ok(done) => (format!("\u{2713} {done}"), palette.success),
+            Err(reason) => (reason, palette.error),
+        };
+        mail_sync_note(line, trouble_follows || sync_leads, color)
     }));
     bar = bar.extend(mail_sync.map(|line| mail_sync_note(line, trouble_follows, palette.dim_text)));
     bar = bar.extend(
@@ -951,11 +952,16 @@ fn format_error(
 /// The mail place line with its link, and the sync text: the open mail list's own, else the
 /// one the file panels remember.
 type MailLine<M> = (String, Option<String>, Option<String>, Option<String>, M);
+type MailBarParts<M> = (
+    Option<MailLine<M>>,
+    Option<String>,
+    Option<Result<String, String>>,
+);
 
 fn mail_line_and_sync<M>(
     mail: Option<MailStatus<M>>,
     file_panels_sync: Option<String>,
-) -> (Option<MailLine<M>>, Option<String>, Option<String>) {
+) -> MailBarParts<M> {
     match mail {
         Some(status) => (
             Some((
@@ -966,7 +972,7 @@ fn mail_line_and_sync<M>(
                 status.on_activity,
             )),
             status.sync,
-            status.notice,
+            status.outcome,
         ),
         None => (None, file_panels_sync, None),
     }

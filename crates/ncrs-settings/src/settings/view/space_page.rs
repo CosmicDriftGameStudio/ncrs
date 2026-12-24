@@ -4,12 +4,10 @@
 
 use std::path::{Path, PathBuf};
 
-use iced::widget::{row, Space};
-use iced::Element;
+use iced::widget::row;
 use ncrs_config::space::{cloud_folders, Depth, SpaceSettings, DEPTH_CHOICES};
 use ncrs_space::{CatalogId, Os};
-use ncrs_ui_kit::kit::Check;
-use ncrs_ui_kit::setting_rows::{button_row, card_title, pressable, status_text, RowLayout};
+use ncrs_ui_kit::setting_rows::{card_title, status_text, RowLayout};
 use ncrs_ui_kit::theme::spacing;
 
 use super::*;
@@ -130,6 +128,9 @@ fn item_is_on(item: Item, catalog: &[CatalogId], current: &SpaceSettings) -> boo
 
 pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let lang = view.lang;
+    let words = |msg: Msg| {
+        move |colors: &Palette| Some(status_text(lang.text(msg).to_owned(), colors.text))
+    };
     let current = view
         .state
         .config()
@@ -236,14 +237,14 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                     ..SettingRow::text(
                         lang.text(Msg::SettingsSpaceWorktreesLabel).to_owned(),
                         None,
-                        ticked(
-                            current.show_worktrees,
-                            show_worktrees.clone(),
-                            lang.text(Msg::SettingsSpaceShowWorktrees).to_owned(),
-                            view,
-                        ),
+                        Space::new().into(),
                     )
-                    .keyed(RowKey::Press(change(show_worktrees)))
+                    .ticked(
+                        current.show_worktrees,
+                        change(show_worktrees),
+                        words(Msg::SettingsSpaceShowWorktrees),
+                        view.palette,
+                    )
                 },
                 SettingRow {
                     layout: RowLayout::Card,
@@ -269,14 +270,14 @@ pub fn space_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
                 ..SettingRow::text(
                     lang.text(Msg::SettingsSpaceDrives).to_owned(),
                     None,
-                    ticked(
-                        current.other_drives,
-                        other_drives.clone(),
-                        lang.text(Msg::SettingsSpaceOtherDrives).to_owned(),
-                        view,
-                    ),
+                    Space::new().into(),
                 )
-                .keyed(RowKey::Press(change(other_drives)))
+                .ticked(
+                    current.other_drives,
+                    change(other_drives),
+                    words(Msg::SettingsSpaceOtherDrives),
+                    view.palette,
+                )
             }
         }],
     ));
@@ -295,40 +296,15 @@ fn store_note_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         Tone::Secondary,
     )
     .with_key(kit::ENTER_KEY)];
-    let build = |marked| button_row(None, &buttons, marked, view.palette);
     SettingRow {
         layout: RowLayout::Note,
         ..SettingRow::text(
             String::new(),
             Some(lang.text(Msg::SettingsSpaceStoreNote).to_owned()),
-            build(None),
+            Space::new().into(),
         )
-        .with_buttons(pressable(&buttons), build)
+        .buttoned(|_| None, buttons, view.palette)
     }
-}
-
-/// A tick box that switches `setting`, with its label after it.
-fn ticked<'a>(
-    on: bool,
-    setting: SettingChange,
-    label: String,
-    view: &SettingsView<'a>,
-) -> Element<'a, Message> {
-    row![
-        tick(on, setting, view),
-        status_text(label, view.palette.text)
-    ]
-    .spacing(spacing::M)
-    .align_y(iced::alignment::Vertical::Center)
-    .into()
-}
-
-fn tick<'a>(on: bool, setting: SettingChange, view: &SettingsView<'a>) -> Element<'a, Message> {
-    kit::checkbox(
-        if on { Check::On } else { Check::Off },
-        Some(change(setting)),
-        view.palette,
-    )
 }
 
 fn item_row<'a>(
@@ -345,9 +321,9 @@ fn item_row<'a>(
         ..SettingRow::text(
             view.lang.text(name).to_owned(),
             Some(view.lang.text(hint).to_owned()),
-            tick(on, setting.clone(), view),
+            Space::new().into(),
         )
-        .keyed(RowKey::Press(change(setting)))
+        .ticked(on, change(setting), |_| None, view.palette)
     }
 }
 
@@ -452,14 +428,13 @@ fn drive_rows<'a>(current: &SpaceSettings, view: &SettingsView<'a>) -> Vec<Setti
                 &view.state.space_drives,
                 &entry.name,
             ));
-            let control = row![
-                tick(entry.on, setting.clone(), view),
-                status_text(entry.name.clone(), view.palette.text),
-                status_text(note, view.palette.dim_text),
-            ]
-            .spacing(spacing::M)
-            .align_y(iced::alignment::Vertical::Center)
-            .into();
+            let name_and_note = |colors: &Palette| {
+                let words = row![
+                    status_text(entry.name.clone(), colors.text),
+                    status_text(note.clone(), colors.dim_text),
+                ];
+                Some(words.spacing(spacing::M).into())
+            };
             let label = if position == 0 {
                 lang.text(Msg::SettingsSpaceDrives).to_owned()
             } else {
@@ -467,7 +442,12 @@ fn drive_rows<'a>(current: &SpaceSettings, view: &SettingsView<'a>) -> Vec<Setti
             };
             SettingRow {
                 layout: RowLayout::Card,
-                ..SettingRow::text(label, None, control).keyed(RowKey::Press(change(setting)))
+                ..SettingRow::text(label, None, Space::new().into()).ticked(
+                    entry.on,
+                    change(setting),
+                    name_and_note,
+                    view.palette,
+                )
             }
         })
         .collect()
@@ -545,21 +525,26 @@ fn changed(current: &SpaceSettings, edit: impl FnOnce(&mut SpaceSettings)) -> Se
 fn warn_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let lang = view.lang;
     let field = SettingField::SpaceWarnFrom;
+    let control = |on_cursor_row| {
+        kit::number_field(
+            lang.text(Msg::SettingsSpaceWarnUnit),
+            &view.state.field_text(field),
+            WARN_FIELD_ID,
+            Some(move |text| SettingsMessage::Edit { field, text }),
+            SettingsMessage::Submit(field),
+            on_cursor_row,
+            view.palette,
+        )
+    };
     SettingRow {
+        marked_controls: vec![control(true)],
         key: Some(RowKey::Text(WARN_FIELD_ID)),
         problem: field_problem(field, view),
         layout: RowLayout::Card,
         ..SettingRow::text(
             lang.text(Msg::SettingsSpaceWarnFrom).to_owned(),
             Some(lang.text(Msg::SettingsSpaceWarnSuffix).to_owned()),
-            kit::number_field(
-                lang.text(Msg::SettingsSpaceWarnUnit),
-                &view.state.field_text(field),
-                WARN_FIELD_ID,
-                Some(move |text| SettingsMessage::Edit { field, text }),
-                SettingsMessage::Submit(field),
-                view.palette,
-            ),
+            control(false),
         )
     }
 }
@@ -582,15 +567,14 @@ fn depth_row<'a>(current: &SpaceSettings, view: &SettingsView<'a>) -> SettingRow
         .iter()
         .position(|depth| *depth == current.depth)
         .unwrap_or_default();
-    let keys = options.iter().map(|(_, message)| message.clone()).collect();
     SettingRow {
         layout: RowLayout::Card,
         ..SettingRow::text(
             lang.text(Msg::SettingsSpaceDepth).to_owned(),
             Some(lang.text(Msg::SettingsSpaceDepthNote).to_owned()),
-            kit::segmented(&options, at, true, view.palette),
+            Space::new().into(),
         )
-        .keyed_maybe(choice_key(keys, at))
+        .segments(&options, at, view.palette)
     }
 }
 

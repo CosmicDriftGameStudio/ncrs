@@ -4,23 +4,31 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use ncrs_index::DocumentId;
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::page::keys::KeyMode as PageKeyMode;
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::list_page::ListPage;
+use ncrs_ui_kit::page::question::Question;
+use ncrs_ui_kit::theme::size;
 
 use crate::compose::Compose;
-use crate::message::{Done, Scope};
+use crate::message::{Done, Message, Scope};
+use crate::shortcuts::KeyMode;
 use crate::source::{
     AccountState, MailBody, MailItem, MailRef, Mailbox, SourceError, SyncProgress,
 };
 use crate::texts::Shown;
+use crate::update::LIST_ID;
 
 /// The question before mails go to the trash: the marked ones, or the one under the cursor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteAsk {
     pub mails: Vec<MailRef>,
+    /// How many of them the filter hides.
+    pub hidden: usize,
     /// Subject of the first mail.
     pub subject: String,
     pub account_label: String,
-    pub focus: ConfirmFocus,
+    pub question: Question,
     pub purpose: ConfirmPurpose,
 }
 
@@ -107,14 +115,6 @@ pub enum Pane {
     Preview,
 }
 
-/// The menu of a mail row, open over the list: the entry the cursor is on.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct RowMenu {
-    pub cursor: usize,
-    /// Where the row the menu belongs to lies in the window, once the list was measured.
-    pub row: Option<iced::Rectangle>,
-}
-
 /// What the status bar says about a call that did not work.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -136,7 +136,7 @@ pub enum Mode {
     Compose,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct State {
     pub mode: Mode,
     pub scope: Scope,
@@ -144,9 +144,17 @@ pub struct State {
     /// The mailboxes could not be read because the index does not exist yet.
     pub no_index: bool,
     pub items: Vec<MailItem>,
-    pub cursor: usize,
-    /// The mail that gets the cursor once the list is there.
-    pub pending_cursor: Option<DocumentId>,
+    /// Counts the changes of `items`, so what is built from them is built once.
+    pub items_revision: u64,
+    /// The rows with their cursor and marks, the filter and the menu of a row.
+    pub page: ListPage<DocumentId, Message>,
+    /// The mails the filter leaves in the list, and their places in `items`.
+    pub stops: Vec<Stop<DocumentId>>,
+    pub shown_rows: Vec<usize>,
+    /// Why the list could not be read.
+    pub list_failed: Option<SourceError>,
+    /// The mail whose text was asked for, so `body` belongs to it.
+    pub asked_for: Option<DocumentId>,
     pub body: Option<MailBody>,
     /// The text of a deleted mail is shown only after the user asked for it.
     pub stored_shown: bool,
@@ -170,18 +178,15 @@ pub struct State {
     pub filing: Option<crate::update::FilingAsk>,
     pub filing_round: u64,
     pub target_pick: Option<crate::update::TargetPick>,
-    pub row_menu: Option<RowMenu>,
     /// Esc leaves the mail read big for the list it was opened from.
     pub back_to_list: bool,
     /// The row of "Frühere Mails" that Enter opens on the page of a mail read big.
-    pub earlier_cursor: usize,
+    pub earlier_cursor: Option<usize>,
     pub focus: Pane,
     /// The mail under the cursor is open in the other panel, which shows it instead of its files.
     pub preview_open: bool,
     /// The attachment the arrow keys are on while the preview has the focus.
     pub attachment_cursor: usize,
-    /// The mails marked with Space, in the order they were marked.
-    pub marked: Vec<DocumentId>,
     pub failure: Option<Failure>,
     /// What the status bar says about a call that worked, until the next key.
     pub notice: Option<String>,
@@ -206,10 +211,14 @@ impl State {
             mailboxes: Vec::new(),
             no_index: false,
             items: Vec::new(),
-            cursor: 0,
-            pending_cursor: None,
+            items_revision: 0,
+            page: ListPage::new(LIST_ID, size::MAIL_ROW + 1.0),
+            stops: Vec::new(),
+            shown_rows: Vec::new(),
+            list_failed: None,
+            asked_for: None,
             body: None,
-            earlier_cursor: 0,
+            earlier_cursor: None,
             stored_shown: false,
             generation: 0,
             notice: None,
@@ -226,12 +235,10 @@ impl State {
             filing: None,
             filing_round: 0,
             target_pick: None,
-            row_menu: None,
             back_to_list: false,
             focus: Pane::List,
             preview_open: false,
             attachment_cursor: 0,
-            marked: Vec::new(),
             failure: None,
             compose: None,
             outbox: Vec::new(),
@@ -281,32 +288,117 @@ impl State {
         &self.mailboxes
     }
 
-    pub fn earlier_cursor(&self) -> usize {
+    pub fn earlier_cursor(&self) -> Option<usize> {
         self.earlier_cursor
     }
 
-    pub fn cursor(&self) -> usize {
-        self.cursor
+    pub const fn page(&self) -> &ListPage<DocumentId, Message> {
+        &self.page
+    }
+
+    /// The place in `items` of the mail under the cursor.
+    pub fn current_place(&self) -> Option<usize> {
+        self.shown_rows
+            .get(self.page.list().index(&self.stops))
+            .copied()
     }
 
     pub fn current(&self) -> Option<&MailItem> {
-        self.items.get(self.cursor)
+        self.items.get(self.current_place()?)
+    }
+
+    /// After `items` changed.
+    pub fn items_changed(&mut self) {
+        self.items_revision += 1;
+        self.rebuild_stops();
+    }
+
+    /// The rows the filter leaves: it looks at the sender, the subject, the account and the
+    /// second line.
+    pub fn rebuild_stops(&mut self) {
+        let filter = self.page.filter().trim().to_lowercase();
+        let matches = |item: &MailItem| {
+            filter.is_empty()
+                || [
+                    &item.sender,
+                    &item.subject,
+                    &item.account_label,
+                    &item.detail,
+                ]
+                .iter()
+                .any(|text| text.to_lowercase().contains(&filter))
+        };
+        self.shown_rows.clear();
+        self.stops.clear();
+        for (place, item) in self.items.iter().enumerate() {
+            if matches(item) {
+                self.shown_rows.push(place);
+                self.stops.push(stop_of(item.id));
+            }
+        }
+        self.page.settle(&self.stops);
     }
 
     pub fn body(&self) -> Option<&MailBody> {
         self.body.as_ref()
     }
 
+    /// The text of the mail `id`, once it is there.
+    pub fn body_of(&self, id: DocumentId) -> Option<&MailBody> {
+        self.body.as_ref().filter(|_| self.asked_for == Some(id))
+    }
+
     pub fn compose(&self) -> Option<&Compose> {
         self.compose.as_ref()
     }
 
-    pub fn marked(&self) -> &[DocumentId] {
-        &self.marked
+    pub fn is_marked(&self, id: DocumentId) -> bool {
+        self.page.list().is_on(&stop_of(id)) == Some(true)
     }
 
-    pub fn is_marked(&self, id: DocumentId) -> bool {
-        self.marked.contains(&id)
+    /// The marked mails, also those the filter hides.
+    pub fn marked_count(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|item| self.is_marked(item.id))
+            .count()
+    }
+
+    /// What has the keyboard.
+    pub fn key_mode(&self) -> KeyMode {
+        let over = |page| KeyMode {
+            page,
+            ..KeyMode::LIST
+        };
+        if let Some(form) = &self.compose {
+            let page = if form.ask.is_some() {
+                PageKeyMode::Question
+            } else {
+                PageKeyMode::Text
+            };
+            return KeyMode {
+                form: true,
+                proposals: !form.suggestions.is_empty(),
+                ..over(page)
+            };
+        }
+        if self.confirm.is_some() {
+            return over(PageKeyMode::Question);
+        }
+        if self.target_pick.is_some() {
+            return over(PageKeyMode::Menu);
+        }
+        if self.filing.is_some() {
+            return KeyMode {
+                plan: true,
+                ..over(PageKeyMode::Menu)
+            };
+        }
+        match self.move_picker.as_ref().map(|picker| &picker.purpose) {
+            Some(PickerPurpose::SaveConflict(_)) => over(PageKeyMode::Question),
+            Some(_) => over(PageKeyMode::Menu),
+            None => over(self.page.mode()),
+        }
     }
 
     pub fn focus(&self) -> Pane {
@@ -335,14 +427,14 @@ impl State {
     }
 
     /// What F5, F6 and F8 act on: the marked mails that are in the list, else the one under
-    /// the cursor.
+    /// the cursor. While a mail is read big it is that mail, the marks are out of sight.
     pub fn targets(&self) -> Vec<&MailItem> {
         let marked: Vec<&MailItem> = self
             .items
             .iter()
-            .filter(|item| self.marked.contains(&item.id))
+            .filter(|item| self.is_marked(item.id))
             .collect();
-        if marked.is_empty() {
+        if marked.is_empty() || self.is_reading() {
             self.current().into_iter().collect()
         } else {
             marked
@@ -353,8 +445,9 @@ impl State {
         self.mode == Mode::Reading
     }
 
+    /// Also before the first list is asked for: the mailboxes are read first.
     pub fn is_loading(&self) -> bool {
-        self.loading
+        self.loading || (self.generation == 0 && self.list_failed.is_none())
     }
 
     pub fn confirm(&self) -> Option<&DeleteAsk> {
@@ -376,10 +469,6 @@ impl State {
 
     pub fn move_picker(&self) -> Option<&MovePicker> {
         self.move_picker.as_ref()
-    }
-
-    pub fn row_menu(&self) -> Option<&RowMenu> {
-        self.row_menu.as_ref()
     }
 
     pub fn notice(&self) -> Option<&str> {
@@ -497,16 +586,11 @@ impl State {
             .iter()
             .find(|mailbox| mailbox.account == account && mailbox.folder == folder)
     }
+}
 
-    /// The places the mailbox list offers, in the order it shows them: all inboxes first.
-    pub fn scopes(&self) -> Vec<Scope> {
-        let mut scopes = vec![Scope::AllInboxes];
-        scopes.extend(self.mailboxes.iter().map(|mailbox| Scope::Folder {
-            account: mailbox.account.clone(),
-            folder: mailbox.folder.clone(),
-        }));
-        scopes
-    }
+/// The row of a mail: it starts unmarked.
+const fn stop_of(id: DocumentId) -> Stop<DocumentId> {
+    Stop::row(id, 0, Some(false))
 }
 
 /// The minutes still to go when `done` of `total` took `elapsed_seconds`, at least one.

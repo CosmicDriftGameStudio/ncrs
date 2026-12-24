@@ -11,21 +11,19 @@ use ncrs_space::Scan;
 pub enum Action {
     /// Show this folder in the active file panel.
     ShowInPanel(PathBuf),
-    /// Ask the user for access to the home folder (the sandbox build); the tab measures again once it is given.
-    GrantHome,
     /// A measure finished: Hermes and the Monitor read the same numbers.
     Measured(Arc<Scan>),
     /// The run that deletes has come this far.
     SetJobProgress(Tick),
     ClearJobProgress,
     /// Put these files of the user's own in the trash, as a Hermes run with a journal, so that undo brings them back.
-    /// `root` is the folder they lie in. The answer comes back as `DecideMessage::Trashed`.
+    /// `root` is the folder they lie in. The answer comes back as `Done::Trashed`.
     TrashOwn {
         root: PathBuf,
         items: Vec<OwnTrashItem>,
         empty_after: bool,
     },
-    /// Undo the last trash run of the tab; the answer comes back as `DecideMessage::Undone`.
+    /// Undo the last trash run of the tab; the answer comes back as `Done::Undone`.
     UndoTrash,
     /// A delete was confirmed while the license allows no changes: nothing was deleted.
     RefusedLocked,

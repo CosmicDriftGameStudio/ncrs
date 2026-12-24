@@ -1,6 +1,7 @@
 use crate::app::*;
 use crate::messages::{SettingField, SettingsFeature};
 use crate::palette::ColorRole;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
 
 fn open(app: &mut App) {
     drop(app.update(Message::Settings(SettingsMessage::Toggle)));
@@ -23,11 +24,8 @@ fn the_key_opens_the_tab_and_closes_it_again() {
 fn escape_closes_it_and_a_panel_tab_only_shows_the_panels() {
     let mut app = App::with_fixed_panels();
     open(&mut app);
-    // Escape is `InputState`'s, which sees it also in a captured text field.
-    assert_eq!(
-        press(&app, Key::Named(Named::Escape), Modifiers::empty()),
-        None
-    );
+    // Escape is `InputState`'s, which sees it also in a captured text field: the routing leaves it.
+    assert!(app.prompt_key_state().escape_answered);
     drop(app.update(Message::Panel(PanelMessage::ActivatePanel(
         PanelSide::Right,
     ))));
@@ -150,7 +148,7 @@ fn the_panel_keys_do_nothing_while_it_is_open() {
     assert_eq!(
         press(&app, Key::Named(Named::ArrowDown), Modifiers::empty()),
         Some(Message::Settings(SettingsMessage::FocusKey(
-            ncrs_settings::focus::FocusKey::Down
+            ncrs_settings::focus::FocusKey::Page(PageKey::Move(Step::Down))
         )))
     );
     assert_eq!(app.panel(PanelSide::Left).selected, cursor);
@@ -453,11 +451,17 @@ fn the_published_key_state_follows_a_page_brought_to_the_front() {
     drop(app.subscription());
     open(&mut app);
     drop(app.update(Message::Monitor(MonitorMessage::Toggle)));
-    assert!(matches!(published(&app).page, Some(KeyPage::Monitor(_))));
+    assert!(matches!(
+        published(&app).page,
+        Some(KeyPage::Monitor { .. })
+    ));
     // The settings page is open behind the monitor: toggling it shows it.
     open(&mut app);
     assert_eq!(app.shown_tab, ShownTab::Settings);
-    assert!(matches!(published(&app).page, Some(KeyPage::Settings(_))));
+    assert!(matches!(
+        published(&app).page,
+        Some(KeyPage::Settings { .. })
+    ));
 }
 
 #[test]

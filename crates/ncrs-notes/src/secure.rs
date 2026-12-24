@@ -13,8 +13,9 @@ use ncrs_user_verify::{Denied, UserVerifier};
 use crate::action::Action;
 use crate::crypt::{is_encrypted_path, NoteKey};
 use crate::ctx::Ctx;
+use crate::list::{close_menu, renamed};
 use crate::message::{Message, Mode};
-use crate::state::{Options, Seal, State, Write};
+use crate::state::{Options, Seal, State};
 use crate::store::{self, Expect, Kind, Replaced};
 use crate::syncing;
 use crate::tree::RowKey;
@@ -25,7 +26,6 @@ use crate::vault::{obtain_key, restore_key, KeyStore};
 pub fn apply_settings(state: &mut State, settings: &NotesSettings) {
     state.options = Options {
         encrypt_all: settings.encrypt_all,
-        hermes_access: settings.hermes_access,
         sync_folder: settings.sync_folder.clone(),
         direction: settings.direction,
         when: settings.when,
@@ -84,14 +84,6 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message>,
         Message::UnlockDenied(denied) => unlock_denied(state, denied, ctx),
         Message::Unlocked(result, now) => unlocked(state, result, now, ctx),
         Message::Lock => (lock(state), None),
-        Message::OpenMenu(row) => {
-            state.menu = Some(row);
-            (Task::none(), None)
-        }
-        Message::CloseMenu => {
-            state.menu = None;
-            (Task::none(), None)
-        }
         Message::Seal(seal, on) => seal_rows(state, seal, on, ctx),
         Message::RecoveryRequested => (recovery(state, ctx), None),
         Message::RecoveryDenied(denied) => (
@@ -129,12 +121,12 @@ fn lock(state: &mut State) -> Task<Message> {
 /// writes, then reads the folder without the key.
 fn forget(state: &mut State) -> Task<Message> {
     let saved = flush(state);
-    state.menu = None;
+    let shut = close_menu(state);
     state.pending_seal = None;
     if state.shown_is_locked() {
         state.mode = Mode::View;
     }
-    Task::batch([saved, reload(state)])
+    Task::batch([saved, shut, reload(state)])
 }
 
 fn unlocked(
@@ -302,7 +294,7 @@ fn seal_rows(
     for old in to_convert(state, &seal, on) {
         tasks.push(convert(state, &old, on));
     }
-    state.menu = None;
+    tasks.push(close_menu(state));
     (Task::batch(tasks), None)
 }
 
@@ -326,21 +318,11 @@ fn convert(state: &mut State, old: &Path, on: bool) -> Task<Message> {
     if state.current.as_deref() == Some(old) {
         state.current = Some(new.clone());
     }
-    if state.cursor == Some(RowKey::Note(old.to_owned())) {
-        state.cursor = Some(RowKey::Note(new.clone()));
-    }
-    let write = state.numbered(Write {
-        path: new,
-        text,
-        expect: Expect::Absent,
-        replaces: Some(Replaced {
-            path: old.to_owned(),
-            base,
-        }),
-        generation: 0,
-        root: state.root.clone(),
-        background: true,
-        key: None,
+    renamed(state, old, new.clone());
+    let replaces = Some(Replaced {
+        path: old.to_owned(),
+        base,
     });
+    let write = state.numbered(new, text, Expect::Absent, replaces, true);
     written(state, write)
 }

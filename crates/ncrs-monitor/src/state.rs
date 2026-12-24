@@ -2,42 +2,28 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use iced::Point;
 use ncrs_config::system_monitor::{
     RecordHistory, StatusStyle, StatusValue, SystemSettings, TaskSort,
 };
 use ncrs_ui_kit::history_graph::Column;
+use ncrs_ui_kit::layout::ROW_HEIGHT;
 use ncrs_ui_kit::list_window::ListWindow;
 use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_model::ListModel;
+use ncrs_ui_kit::page::list_page::ListPage;
 use ncrs_ui_kit::page::tab_stops::TabStops;
 use ncrs_ui_kit::splitter::SplitState;
 
 use crate::ending::{EndDialog, EndFailure, Ended};
 use crate::head_data::{HeadData, WalkClock};
-use crate::keys::KeyFacts;
 use crate::layout::SANDBOXED;
 use crate::list_data::{Endable, ListData, ListRow};
+use crate::message::MonitorMessage;
 use crate::page::{ListKind, Looking, RowKey, SortKey};
 use crate::panes::{tab_stops, Area, Split};
 use crate::recorder::{Keep, Pace, Recorder};
 use crate::sampler::SystemDrives;
 use crate::snapshot::{DriveRow, Snapshot};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuEntry {
-    Kill,
-    CopyCommandLine,
-    GoToFolder,
-}
-
-#[derive(Debug, Clone)]
-pub struct Menu {
-    /// The row when the menu opened: what its entries act on, however the
-    /// list moves meanwhile.
-    pub key: RowKey,
-    pub origin: Point,
-    pub selected: usize,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
@@ -125,17 +111,13 @@ pub struct State {
     pub walk_clock: WalkClock,
     /// The next refresh goes back to the peak before the one looked at.
     pub seeks_peak: bool,
-    pub filter: String,
-    pub filter_focused: bool,
-    pub selected: Option<RowKey>,
-    /// The position of `selected`; a row that is gone leaves the cursor here.
-    pub cursor_index: usize,
+    /// The cursor, the filter and the menu of the list.
+    pub page: ListPage<RowKey, MonitorMessage>,
     pub cursor_by: CursorBy,
     /// When a key last moved the cursor: a refresh waits for the keys to stop.
     pub last_navigation: Option<Instant>,
     pub window: ListWindow,
     pub detail_open: bool,
-    pub menu: Option<Menu>,
     pub end_dialog: Option<EndDialog>,
     pub failure: Option<Failure>,
     pub notice: Option<Notice>,
@@ -181,15 +163,11 @@ impl Default for State {
             opened_at: None,
             walk_clock: WalkClock::default(),
             seeks_peak: false,
-            filter: String::new(),
-            filter_focused: false,
-            selected: None,
-            cursor_index: 0,
+            page: ListPage::new("monitor-list", ROW_HEIGHT),
             cursor_by: CursorBy::default(),
             last_navigation: None,
             window: ListWindow::default(),
             detail_open: true,
-            menu: None,
             end_dialog: None,
             failure: None,
             notice: None,
@@ -238,11 +216,11 @@ impl State {
     }
 
     pub fn filter_has_focus(&self) -> bool {
-        self.filter_focused
+        self.page.mode() == KeyMode::Field
     }
 
     pub fn filter_text(&self) -> &str {
-        &self.filter
+        self.page.filter()
     }
 
     pub fn dialog_is_open(&self) -> bool {
@@ -257,7 +235,7 @@ impl State {
     pub fn drive_focus(&self) -> Option<usize> {
         self.focus
             .has_keys(Area::Drives, &tab_stops(self, true, SANDBOXED))
-            .then_some(self.drive_at)
+            .then(|| self.drive_at.min(self.head.drives.len().saturating_sub(1)))
     }
 
     /// The handle that has the keys, when one has.
@@ -277,17 +255,38 @@ impl State {
 
     /// What has the keyboard of the page.
     pub fn key_mode(&self) -> KeyMode {
-        KeyFacts::of(self, false, false).mode()
+        if self.dialog_is_open() {
+            KeyMode::Question
+        } else {
+            self.page.mode()
+        }
+    }
+
+    /// Whether a group of the tree opens and closes: a filter keeps all of them open.
+    pub fn groups_fold(&self) -> bool {
+        self.looking.is_tree() && self.filter_text().trim().is_empty()
     }
 
     pub fn menu_is_open(&self) -> bool {
-        self.menu.is_some()
+        self.page.menu().is_some()
+    }
+
+    /// The position of the row the cursor is on; 0 in an empty list.
+    pub fn cursor_index(&self) -> usize {
+        self.page.list().index(&self.list.stops)
     }
 
     /// The row the cursor is on.
     pub fn selected_row(&self) -> Option<&ListRow> {
-        let key = self.selected.as_ref()?;
-        self.list.rows.iter().find(|row| row.key == *key)
+        self.list.rows.get(self.cursor_index())
+    }
+
+    /// The cursor finds its row again in the list as it is now, and the window follows it.
+    pub fn settle_list(&mut self, visible: usize) {
+        self.page.settle(&self.list.stops);
+        let at = self.cursor_index();
+        self.window
+            .ensure_visible(at, self.list.rows.len(), visible);
     }
 
     /// Whether something on screen shows what is measured.
@@ -335,9 +334,8 @@ impl State {
     /// A new filter, order or view is another list: back to the top.
     pub fn restart_list(&mut self) {
         self.cursor_by = CursorBy::Nobody;
-        self.cursor_index = 0;
         self.last_navigation = None;
-        self.selected = None;
+        *self.page.list_mut() = ListModel::default();
         self.window = ListWindow::default();
     }
 
@@ -345,27 +343,6 @@ impl State {
     pub fn is_navigating(&self, now: Instant) -> bool {
         self.last_navigation
             .is_some_and(|at| now.saturating_duration_since(at) < self.refresh_every())
-    }
-
-    pub fn menu_entries(&self) -> Vec<MenuEntry> {
-        let mut entries = Vec::new();
-        if !SANDBOXED {
-            entries.push(MenuEntry::Kill);
-        }
-        entries.push(MenuEntry::CopyCommandLine);
-        entries.push(MenuEntry::GoToFolder);
-        entries
-    }
-
-    pub fn entry_is_enabled(&self, entry: MenuEntry, key: &RowKey) -> bool {
-        let Some(row) = self.list.rows.iter().find(|row| row.key == *key) else {
-            return false;
-        };
-        match entry {
-            MenuEntry::Kill => matches!(row.end, Endable::Yes(_)),
-            MenuEntry::CopyCommandLine => !row.command.is_empty(),
-            MenuEntry::GoToFolder => folder_to_go_to(row).is_some(),
-        }
     }
 
     pub fn set_space_facts(&mut self, facts: SpaceFacts) {

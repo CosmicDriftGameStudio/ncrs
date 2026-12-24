@@ -1,7 +1,7 @@
 //! From the button to the run: the dialog for what is ticked, the run that starts at once with a
 //! row per folder, and the result it leaves.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
@@ -13,15 +13,11 @@ use ncrs_space::{Entry, EntryKind, Group, WorktreeSpace};
 use crate::action::Action;
 use crate::confirm::{ConfirmKind, ConfirmState};
 use crate::ctx::Ctx;
-use crate::message::Finished;
+use crate::message::{Finished, Message};
 use crate::rows::DisplayRow;
 use crate::state::{ResultState, Running, State};
 use crate::tasks;
-use crate::update::{start_measure, Outcome};
-
-fn nothing() -> Outcome {
-    (Task::none(), Vec::new())
-}
+use crate::update::{nothing, start_measure, Outcome};
 
 fn entry_of_row<'a>(state: &'a State, row: &'a DisplayRow) -> impl Iterator<Item = &'a Entry> {
     let entries = state
@@ -98,10 +94,29 @@ impl Picked {
     }
 }
 
-/// Builds the dialog for what the button takes: the ticked rows, or the row under the cursor.
+/// A question about a delete for good comes only from the list the user sees: not over the
+/// decide pane or the rules, and not while a run goes on.
+const fn may_ask(state: &State) -> bool {
+    state.running.is_none() && state.decide.is_none() && !state.show_rules
+}
+
+fn ask(state: &mut State, picked: Picked, kind: ConfirmKind, ctx: &Ctx) -> Outcome {
+    if picked.is_empty() {
+        return nothing();
+    }
+    state.confirm = Some(picked.into_dialog(kind, ctx));
+    (state.page.shut().map(Message::Page), Vec::new())
+}
+
+/// Builds the dialog for what the button takes: the ticked rows, or the row at `only`.
 /// A measure that runs goes on being shown; the run stops it when it starts.
-pub fn open_confirm(state: &mut State, kind: ConfirmKind, ctx: &Ctx) -> Outcome {
-    if state.running.is_some() || state.decide.is_some() {
+pub fn open_confirm(
+    state: &mut State,
+    kind: ConfirmKind,
+    only: Option<&Path>,
+    ctx: &Ctx,
+) -> Outcome {
+    if !may_ask(state) {
         return nothing();
     }
     if kind == ConfirmKind::Worktrees && ctx.store_build {
@@ -110,15 +125,15 @@ pub fn open_confirm(state: &mut State, kind: ConfirmKind, ctx: &Ctx) -> Outcome 
     let rows: Vec<&DisplayRow> = match kind {
         ConfirmKind::Safe => [Group::Safe, Group::Worktrees, Group::InUse, Group::Decide]
             .into_iter()
-            .flat_map(|group| state.open_ticked_rows(group))
+            .flat_map(|group| state.ticked_rows(group))
             .collect(),
         ConfirmKind::Worktrees => [Group::Worktrees, Group::InUse]
             .into_iter()
-            .flat_map(|group| state.open_ticked_rows(group))
+            .flat_map(|group| state.ticked_rows(group))
             .collect(),
-        ConfirmKind::One => state
-            .cursor_row()
-            .filter(|row| state.can_tick(row))
+        ConfirmKind::One => only
+            .and_then(|path| state.row_by_path(path))
+            .filter(|row| state.is_offered(row))
             .into_iter()
             .collect(),
     };
@@ -131,11 +146,7 @@ pub fn open_confirm(state: &mut State, kind: ConfirmKind, ctx: &Ctx) -> Outcome 
     if kind == ConfirmKind::Worktrees {
         picked.only_worktrees();
     }
-    if picked.is_empty() {
-        return nothing();
-    }
-    state.confirm = Some(picked.into_dialog(kind, ctx));
-    nothing()
+    ask(state, picked, kind, ctx)
 }
 
 /// The skipped rows of the last run, asked once more.
@@ -150,7 +161,7 @@ pub fn retry(state: &mut State, ctx: &Ctx) -> Outcome {
         .filter(|row| row.outcome.is_err())
         .map(|row| row.path.clone())
         .collect();
-    if skipped.is_empty() || state.running.is_some() {
+    if skipped.is_empty() || !may_ask(state) {
         return nothing();
     }
     let mut picked = Picked::default();
@@ -163,11 +174,7 @@ pub fn retry(state: &mut State, ctx: &Ctx) -> Outcome {
             picked.add(entry);
         }
     }
-    if picked.is_empty() {
-        return nothing();
-    }
-    state.confirm = Some(picked.into_dialog(ConfirmKind::One, ctx));
-    nothing()
+    ask(state, picked, ConfirmKind::One, ctx)
 }
 
 /// The own files of the plan, one trash run for each folder they lie in.

@@ -616,7 +616,6 @@ fn a_refused_save_points_to_the_first_red_place_and_enter_goes_on_to_the_next() 
         form.red_spots(),
         vec![RedSpot::Condition(0), RedSpot::Pattern]
     );
-    assert_eq!(form.first_red_spot(), Some(RedSpot::Condition(0)));
     assert_eq!(form.next_red_spot(), Some(RedSpot::Condition(0)));
     assert_eq!(form.next_red_spot(), Some(RedSpot::Pattern));
     assert_eq!(form.next_red_spot(), Some(RedSpot::Condition(0)));
@@ -627,7 +626,6 @@ fn a_form_without_a_red_place_points_nowhere() {
     let mut form = filled_new();
     assert!(form.save_request().is_some());
 
-    assert_eq!(form.first_red_spot(), None);
     assert_eq!(form.next_red_spot(), None);
 }
 

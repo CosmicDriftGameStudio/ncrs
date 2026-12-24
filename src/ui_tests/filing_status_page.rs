@@ -118,17 +118,22 @@ fn two_errors() -> Vec<ErrorEntry> {
 /// The page as it opens, with the keyboard on a file: row 0 is the button for all, then each
 /// group head is followed by its files when it is open. Only the first group is open.
 fn open_page(errors: Vec<ErrorEntry>, row: usize) -> App {
+    listing(errors).with_cursor_on_row(row)
+}
+
+fn listing(errors: Vec<ErrorEntry>) -> App {
     let mut with_errors = snapshot(RunnerState::Idle, 0, 0);
     with_errors.errors = errors;
     page(with_errors)
         .with_excluded_files(excluded_files())
         .with_read_error_size(inbox_file("scan-0042.pdf"), 14_200_000)
-        .with_cursor_on_row(row)
 }
 
 /// [`open_page`] after Shift+Right: every group is open.
 fn open_page_with_every_group_open(errors: Vec<ErrorEntry>, row: usize) -> App {
-    open_page(errors, row).with_every_read_error_group_open()
+    listing(errors)
+        .with_every_read_error_group_open()
+        .with_cursor_on_row(row)
 }
 
 fn messages_after_click(app: &App, label: &str) -> Vec<Message> {

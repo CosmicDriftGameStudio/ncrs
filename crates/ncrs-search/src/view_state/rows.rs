@@ -22,7 +22,7 @@ pub enum RowRef {
 /// What a row is, independent of where it sits, so the cursor can follow it
 /// when the list is rebuilt.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::view_state) enum RowKey {
+pub enum RowKey {
     File(PathBuf),
     Mail(DocumentId),
 }
@@ -33,7 +33,12 @@ impl SearchView {
     /// without, the files stay in the order of the results.
     pub fn rebuild_rows(&mut self) {
         let mails = self.mail_count();
-        let mut rows: Vec<RowRef> = (0..self.results.len())
+        let files = if self.origin.includes_files() {
+            self.results.len()
+        } else {
+            0
+        };
+        let mut rows: Vec<RowRef> = (0..files)
             .map(RowRef::File)
             .chain((0..mails).map(RowRef::Mail))
             .collect();
@@ -70,7 +75,7 @@ impl SearchView {
         }
     }
 
-    pub(super) fn cursor_key(&self) -> Option<RowKey> {
+    pub(in crate::view_state) fn cursor_key(&self) -> Option<RowKey> {
         let index = self.cursor?;
         match self.row_at(index)? {
             RowRef::File(file) => Some(RowKey::File(self.results.get(file)?.path.clone())),
@@ -79,9 +84,9 @@ impl SearchView {
     }
 
     /// Where the row `key` stands now.
-    pub(super) fn position_of(&self, wanted: Option<RowKey>) -> Option<usize> {
+    pub(in crate::view_state) fn position_of(&self, wanted: Option<&RowKey>) -> Option<usize> {
         let key = wanted?;
-        self.rows.iter().position(|row| match (row, &key) {
+        self.rows.iter().position(|row| match (row, key) {
             (RowRef::File(file), RowKey::File(path)) => self
                 .results
                 .get(*file)
@@ -94,15 +99,70 @@ impl SearchView {
         })
     }
 
-    /// Changes the mails and rebuilds the list; the cursor stays on its row
-    /// when that is still there.
+    /// Row `index`, or the last one when the list is shorter; `None` without rows.
+    pub(in crate::view_state) fn nearest_row(&self, index: usize) -> Option<usize> {
+        self.row_count().checked_sub(1).map(|last| index.min(last))
+    }
+
+    /// The user put the cursor on `row`: it does not go back to a place kept before.
+    pub(in crate::view_state) fn put_cursor(&mut self, row: usize) {
+        self.cursor = Some(row);
+        self.cursor_moved_by_user = true;
+        self.place_kept = None;
+    }
+
+    /// The item and the row number the cursor keeps while the list is rebuilt: its own when it
+    /// `holds` its place, else the first row.
+    pub(in crate::view_state) fn cursor_place(&self, holds: bool) -> (Option<RowKey>, usize) {
+        let row = self.cursor.filter(|_| holds);
+        (row.and_then(|_| self.cursor_key()), row.unwrap_or(0))
+    }
+
+    /// Puts the cursor on the item of `place`, or on its row number when the item is gone.
+    pub(in crate::view_state) fn put_back(&mut self, place: &(Option<RowKey>, usize)) {
+        self.cursor = self
+            .position_of(place.0.as_ref())
+            .or_else(|| self.nearest_row(place.1));
+    }
+
+    /// The same question is asked again: the cursor comes back to its row.
+    pub fn remember_place(&mut self) {
+        if !self.cursor_moved_by_user {
+            return;
+        }
+        if let Some(place) = self.cursor_key().zip(self.cursor) {
+            self.place_kept = Some(place);
+        }
+    }
+
+    /// Another question: it starts at the top.
+    pub fn forget_place(&mut self) {
+        self.place_kept = None;
+        self.cursor_moved_by_user = false;
+    }
+
+    /// Puts the cursor back on the item it was on, or on its old row number while the item is
+    /// not listed. Once it is found or the search is over, the cursor stays where it stands.
+    pub fn settle_place(&mut self) {
+        let Some((key, row)) = self.place_kept.take() else {
+            return;
+        };
+        let found = self.position_of(Some(&key));
+        self.cursor = found.or_else(|| self.nearest_row(row));
+        if found.is_none() && self.running {
+            self.place_kept = Some((key, row));
+        } else {
+            self.cursor_moved_by_user = self.cursor.is_some();
+        }
+    }
+
+    /// Changes the mails and rebuilds the list. A cursor the user moved stays on its row, or on
+    /// its row number when the row is gone; else it is on the first one.
     fn change_mails(&mut self, change: impl FnOnce(&mut MailFilters)) {
-        let kept_on = self.cursor_key();
+        let place = self.cursor_place(self.cursor_moved_by_user || self.place_kept.is_some());
         change(&mut self.mail);
         self.rebuild_rows();
-        if let Some(position) = self.position_of(kept_on) {
-            self.cursor = Some(position);
-        }
+        self.put_back(&place);
     }
 
     /// The index answered the mails of the words.

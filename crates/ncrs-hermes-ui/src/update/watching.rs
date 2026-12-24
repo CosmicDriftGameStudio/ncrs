@@ -183,13 +183,11 @@ fn notice_of(lang: Language, filed: &[(PathBuf, usize)]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use ncrs_config::config::{Filing, SourceSetting};
-    use ncrs_core::PanelSide;
     use ncrs_filing::filing::{FilingModule, Phase};
     use ncrs_filing::sorting::{SortReport, WatchedReport};
-    use ncrs_index::Kinds;
     use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets};
 
-    use crate::ctx::{Bin, PanelFacts};
+    use crate::update::test_ctx::{self, CtxFacts};
 
     use super::*;
 
@@ -232,42 +230,12 @@ mod tests {
         filing_tab_source: Option<&Path>,
         step: impl FnOnce(&Ctx<'_>) -> R,
     ) -> R {
-        let kinds = Kinds::default();
-        let tags = ncrs_config::file_list_tags::FileListTags::default();
-        let nowhere = PathBuf::from("/nowhere");
-        let panel = |side| PanelFacts {
-            side,
-            directory: &nowhere,
-            request_id: 0,
-            readable: true,
-            visible: Vec::new(),
-        };
-        let ctx = Ctx {
-            lang: Language::English,
-            kinds: &kinds,
-            file_list_tags: &tags,
-            start_over_dialog_open: false,
-            hermes_is_restarting: false,
-            search_open: false,
+        let facts = CtxFacts {
             jobs_busy,
-            watching_allowed: true,
-            trash: Bin(ncrs_fs::system_trash(None)),
             filing_tab_source,
-            config_path: None,
-            mail_accounts: &[],
-            mail_server: None,
-            home: &nowhere,
-            filing_status_shortcut: None,
-            active_panel_path: &nowhere,
-            other_panel_path: &nowhere,
-            now: std::time::SystemTime::now(),
-            panels: [panel(PanelSide::Left), panel(PanelSide::Right)],
-            cursor_row: None,
-            overlay_open: false,
-            action_sources: Vec::new(),
-            mail_folders: Vec::new(),
+            ..CtxFacts::default()
         };
-        step(&ctx)
+        test_ctx::with_ctx(facts, step)
     }
 
     fn starts_a_job(

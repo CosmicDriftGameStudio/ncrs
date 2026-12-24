@@ -14,13 +14,16 @@ use ncrs_mail::{Detail, FolderName, InMemoryMailSecrets, MailError, MailSecrets,
 
 use super::accounts::{with_account_changed, with_pause_toggled};
 use super::update;
-use crate::accounts::view::{remove_note_text, remove_question_text};
+use crate::accounts::view::{
+    remove_note_text, remove_question_text, signed_in_address, signed_in_text,
+};
 use crate::accounts::{
     error_text, saved_accounts, AccountField, AccountsMessage, OutlookTokens, Phase,
 };
 use crate::ctx::{Ctx, Services};
 use crate::facts::{MailAccountFacts, MailFacts};
 use crate::message::{Message, SettingChange, SettingsMessage};
+use crate::question::Asking;
 use crate::settings::SettingsState;
 use crate::state::Settings;
 
@@ -234,7 +237,7 @@ async fn removing_a_mailbox_deletes_its_secrets_after_the_file_is_written() {
         .unwrap();
     world.send(AccountsMessage::AskRemove(ADDRESS.to_owned()));
     assert!(world.settings.page.as_ref().unwrap().dialog_is_open());
-    world.send(AccountsMessage::ConfirmRemove);
+    world.send_settings(SettingsMessage::Answer(true));
     assert!(
         world
             .secrets
@@ -359,15 +362,10 @@ async fn typing_into_the_repair_row_keeps_the_account_in_its_details() {
 async fn the_remove_question_carries_the_counts() {
     let mut world = World::saved(GMAIL_ACCOUNT);
     world.send(AccountsMessage::AskRemove(ADDRESS.to_owned()));
+    let question = &world.settings.page.as_ref().unwrap().question;
     assert_eq!(
-        world
-            .settings
-            .page
-            .as_ref()
-            .unwrap()
-            .account_to_remove
-            .as_deref(),
-        Some(ADDRESS)
+        question.as_ref().map(|open| &open.asking),
+        Some(&Asking::RemoveAccount(ADDRESS.to_owned()))
     );
     let facts = MailFacts {
         accounts: vec![MailAccountFacts {
@@ -445,8 +443,12 @@ async fn the_address_microsoft_named_is_kept_for_the_dialog() {
         Some("real@outlook.test")
     );
     assert_eq!(
-        crate::accounts::view::signed_in_line(world.card(), 12, Language::English),
-        Some("Signed in as real@outlook.test \u{b7} 12 folders".to_owned())
+        signed_in_text(
+            signed_in_address(world.card()).unwrap(),
+            12,
+            Language::English
+        ),
+        "Signed in as real@outlook.test \u{b7} 12 folders"
     );
 }
 
@@ -465,7 +467,8 @@ async fn without_a_claim_the_dialog_shows_the_typed_address() {
             address: None,
         }),
     });
-    let line = crate::accounts::view::signed_in_line(world.card(), 3, Language::English).unwrap();
+    let address = signed_in_address(world.card()).unwrap();
+    let line = signed_in_text(address, 3, Language::English);
     assert!(line.contains(ADDRESS), "{line}");
 }
 

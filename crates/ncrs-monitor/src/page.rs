@@ -89,7 +89,7 @@ pub enum SortKey {
     CpuTime,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RowKey {
     Program(ProgramKey),
     Process { pid: u32, start_time: u64 },

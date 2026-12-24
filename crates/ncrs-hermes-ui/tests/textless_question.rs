@@ -10,55 +10,17 @@
     reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
 )]
 
-use std::path::{Path, PathBuf};
+mod support;
 
-use ncrs_config::file_list_tags::FileListTags;
+use std::path::PathBuf;
+
 use ncrs_hermes_ui::message::HermesFileMessage;
 use ncrs_hermes_ui::update::update;
-use ncrs_hermes_ui::{Action, Bin, Ctx, Hermes, Message};
+use ncrs_hermes_ui::{Action, Ctx, Hermes, Message};
 use ncrs_i18n::{Language, Msg};
-use ncrs_index::Kinds;
 
 fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {
-    let kinds = Kinds::default();
-    let tags = FileListTags::default();
-    let nowhere = Path::new("/nowhere");
-    let panel = |side| ncrs_hermes_ui::ctx::PanelFacts {
-        side,
-        directory: nowhere,
-        request_id: 0,
-        readable: true,
-        visible: Vec::new(),
-    };
-    let ctx = Ctx {
-        lang: Language::English,
-        kinds: &kinds,
-        file_list_tags: &tags,
-        start_over_dialog_open: false,
-        hermes_is_restarting: false,
-        search_open: false,
-        jobs_busy: false,
-        watching_allowed: true,
-        trash: Bin(ncrs_fs::system_trash(None)),
-        filing_tab_source: None,
-        config_path: None,
-        mail_accounts: &[],
-        mail_server: None,
-        home: nowhere,
-        filing_status_shortcut: None,
-        active_panel_path: nowhere,
-        other_panel_path: nowhere,
-        now: std::time::SystemTime::now(),
-        panels: [
-            panel(ncrs_core::PanelSide::Left),
-            panel(ncrs_core::PanelSide::Right),
-        ],
-        cursor_row: None,
-        overlay_open: false,
-        action_sources: Vec::new(),
-        mail_folders: Vec::new(),
-    };
-    step(&ctx)
+    support::with_ctx(Language::English, step)
 }
 
 fn many_documents() -> Vec<PathBuf> {

@@ -1,5 +1,6 @@
 use crate::app::*;
 use crate::fs::FileEntry;
+use ncrs_ui_kit::page::keys::KeyMode;
 use std::ffi::OsString;
 
 fn chord() -> Modifiers {
@@ -71,7 +72,7 @@ fn the_chord_opens_it_over_the_panels_and_over_the_search() {
     let key = || Key::Character("P".into());
     let panel = PromptKeyState::default();
     let search = PromptKeyState {
-        search: true,
+        search: Some(KeyMode::List),
         ..PromptKeyState::default()
     };
     for state in [&panel, &search] {

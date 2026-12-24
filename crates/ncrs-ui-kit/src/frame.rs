@@ -172,6 +172,17 @@ pub struct PageHint {
     pub verb: Msg,
 }
 
+/// The space bar as the key of a `PageHint`; its cap carries the name in the language of the app.
+pub const SPACE_BAR: &str = "\u{2423}";
+
+fn cap_name(key: &'static str, lang: Language) -> &'static str {
+    if key == SPACE_BAR {
+        lang.text(Msg::SpaceKeyNameSpace)
+    } else {
+        key
+    }
+}
+
 pub struct Frame<'a, M> {
     title: String,
     title_theme: Option<String>,
@@ -504,7 +515,7 @@ impl<'a, M: Clone + 'a> Frame<'a, M> {
                 let worded: Vec<(&'static str, &'static str)> = self
                     .under_keys
                     .iter()
-                    .map(|hint| (hint.key, self.lang.text(hint.verb)))
+                    .map(|hint| (cap_name(hint.key, self.lang), self.lang.text(hint.verb)))
                     .collect();
                 column![
                     buttons,
@@ -666,7 +677,7 @@ fn worded_hints(
                 Some(own) if key == ESCAPE_KEY => own,
                 _ => verb,
             };
-            (key, lang.text(shown))
+            (cap_name(key, lang), lang.text(shown))
         })
         .collect()
 }

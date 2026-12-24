@@ -54,26 +54,6 @@ pub fn page_scroll_tracked<'a, M: 'a>(
         .into()
 }
 
-/// [`page_scroll_tracked`] with another margin around the content.
-pub fn page_scroll_tracked_padded<'a, M: 'a>(
-    id: &'static str,
-    content: Element<'a, M>,
-    padding: Padding,
-    on_scroll: impl Fn(f32) -> M + 'a,
-) -> Element<'a, M> {
-    // The bar floats in the right margin, so a column head above the page
-    // lines up with the columns whether the bar is shown or not.
-    page_scrollable(id, content, padding)
-        .direction(Direction::Vertical(
-            Scrollbar::new()
-                .width(SCROLLBAR_WIDTH)
-                .scroller_width(SCROLLBAR_WIDTH)
-                .margin(SCROLLBAR_MARGIN),
-        ))
-        .on_scroll(move |viewport| on_scroll(viewport.absolute_offset().y))
-        .into()
-}
-
 /// Rows built above and below the ones in view.
 const ROWS_AROUND: usize = 24;
 
@@ -140,6 +120,63 @@ pub fn scroll_page_by<T: Send + 'static>(id: &'static str, delta: f32) -> Task<T
         Id::new(id),
         AbsoluteOffset { x: 0.0, y: delta },
     ))
+}
+
+/// Moves a page down by `delta`, or reports `at_end` where there is nothing left below.
+struct ScrollDownOr<T> {
+    scroll: Id,
+    delta: f32,
+    at_end: T,
+    left_below: Option<f32>,
+}
+
+impl<T: Clone + Send + 'static> Operation<T> for ScrollDownOr<T> {
+    fn traverse(&mut self, operate: &mut dyn FnMut(&mut dyn Operation<T>)) {
+        operate(self);
+    }
+
+    fn scrollable(
+        &mut self,
+        id: Option<&Id>,
+        bounds: Rectangle,
+        content_bounds: Rectangle,
+        translation: Vector,
+        _state: &mut dyn scrollable::Scrollable,
+    ) {
+        if id == Some(&self.scroll) {
+            self.left_below = Some(content_bounds.height - bounds.height - translation.y);
+        }
+    }
+
+    fn finish(&self) -> Outcome<T> {
+        match self.left_below {
+            None => Outcome::None,
+            // Under a pixel is a rounding rest, not a line to read.
+            Some(left) if left < 1.0 => Outcome::Some(self.at_end.clone()),
+            Some(_) => Outcome::Chain(Box::new(scrollable::scroll_by(
+                self.scroll.clone(),
+                AbsoluteOffset {
+                    x: 0.0,
+                    y: self.delta,
+                },
+            ))),
+        }
+    }
+}
+
+/// Moves the page `id` down by `delta` pixels; at its end nothing moves and `at_end` is sent, so
+/// an arrow can lead on from the text to a list under it.
+pub fn scroll_page_down_or<T: Clone + Send + 'static>(
+    id: &'static str,
+    delta: f32,
+    at_end: T,
+) -> Task<T> {
+    iced::advanced::widget::operate(ScrollDownOr {
+        scroll: Id::new(id),
+        delta,
+        at_end,
+        left_below: None,
+    })
 }
 
 /// Jumps to the top of the page `id`, or to its end.
@@ -288,6 +325,30 @@ mod tests {
         );
         assert!(matches!(measured.finish(), Outcome::Chain(_)));
         operation.top()
+    }
+
+    fn down_from(offset: f32) -> Outcome<&'static str> {
+        let mut operation = ScrollDownOr {
+            scroll: Id::new("page"),
+            delta: 40.0,
+            at_end: "end",
+            left_below: None,
+        };
+        operation.scrollable(
+            Some(&Id::new("page")),
+            Rectangle::new(iced::Point::ORIGIN, iced::Size::new(300.0, 200.0)),
+            Rectangle::new(iced::Point::ORIGIN, iced::Size::new(300.0, 900.0)),
+            Vector::new(0.0, offset),
+            &mut NoScroll,
+        );
+        operation.finish()
+    }
+
+    #[test]
+    fn a_page_goes_down_until_its_end_and_then_says_so() {
+        assert!(matches!(down_from(0.0), Outcome::Chain(_)));
+        assert!(matches!(down_from(660.0), Outcome::Chain(_)));
+        assert!(matches!(down_from(700.0), Outcome::Some("end")));
     }
 
     #[test]

@@ -3,17 +3,21 @@
 //! lines with the choice for each block.
 
 use iced::widget::Column;
-use iced::{Element, Length};
+use iced::{Element, Length, Padding};
 use ncrs_git::Integration;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::{action_row, banner, context_area, hunk_bar, ActionRow, BannerTone};
 use ncrs_ui_kit::git_rows::{diff_unified_line, long_lines_for, DiffTone};
 use ncrs_ui_kit::kit::{button, icon_button, Icon, Tone};
-use ncrs_ui_kit::page_scroll::page_scroll;
+use ncrs_ui_kit::page::view::list_row;
+use ncrs_ui_kit::page_scroll::{page_scroll, page_scroll_padded};
 
-use crate::actions::{Conflict, ConflictLine, MenuTarget, MergeInProgress, Side};
+use crate::actions::{Conflict, ConflictLine, MergeInProgress, Side};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::state::{Area, State};
+
+use super::CONFLICTS_ID;
 
 const PREVIEW_ID: &str = "git-conflict-diff";
 
@@ -104,7 +108,7 @@ pub fn banner_view<'a>(
 fn conflict_row<'a>(
     index: usize,
     conflict: &'a Conflict,
-    chosen: bool,
+    (chosen, has_keys): (bool, bool),
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
@@ -152,10 +156,8 @@ fn conflict_row<'a>(
         },
         palette,
     );
-    context_area(
-        row,
-        Message::OpenMenu(MenuTarget::Conflict(conflict.path.clone())),
-    )
+    let open_menu = Message::OpenConflictMenu(conflict.path.clone());
+    list_row(context_area(row, open_menu), chosen && has_keys)
 }
 
 /// Mine, theirs or both for one block, as three small icons.
@@ -277,14 +279,17 @@ pub fn diff_view<'a>(merge: &'a MergeInProgress, ctx: ViewCtx<'a>) -> Element<'a
 }
 
 /// The right side: the files in conflict.
-pub fn view<'a>(merge: &'a MergeInProgress, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    Column::with_children(
-        merge
-            .conflicts
-            .iter()
-            .enumerate()
-            .map(|(index, conflict)| conflict_row(index, conflict, index == merge.selected, ctx)),
-    )
-    .height(Length::Fill)
-    .into()
+pub fn view<'a>(
+    state: &'a State,
+    merge: &'a MergeInProgress,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    // The conflict in the middle hides the commits: their keys choose here too.
+    let has_keys = state.has_keys(Area::Files) || state.has_keys(Area::Commits);
+    let conflicts = merge.conflicts.iter().enumerate();
+    let rows = conflicts.map(|(index, conflict)| {
+        conflict_row(index, conflict, (index == merge.selected, has_keys), ctx)
+    });
+    let list = Column::with_children(rows).width(Length::Fill);
+    page_scroll_padded(CONFLICTS_ID, list.into(), Padding::ZERO)
 }

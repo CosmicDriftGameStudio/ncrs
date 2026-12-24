@@ -19,9 +19,6 @@ use crate::state::State;
 /// The id of the scrollable, for the scroll tasks.
 pub const PAGE_ID: &str = "viewer-page";
 
-/// The key of the viewer in the status bar's mode field.
-const MODE_FIELD: &str = "F3";
-
 /// The key cap of the editor button.
 const EDIT_KEY: &str = "F4";
 
@@ -30,18 +27,32 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         return container("").into();
     };
     let palette = ctx.palette;
-    let hint = ctx.lang.text(if doc.markdown {
-        Msg::ViewerStatusMarkdown
-    } else {
-        Msg::ViewerStatusText
-    });
+    let lang = ctx.lang;
+    let scrolling = format!("\u{2191}\u{2193} {}", lang.text(Msg::PageKeyNamePages));
+    let mut keys = vec![(scrolling.as_str(), lang.text(Msg::SpaceKeyScroll))];
+    if doc.markdown {
+        keys.push((
+            lang.text(Msg::SpaceKeyNameTab),
+            lang.text(Msg::ViewerKeyOtherView),
+        ));
+    }
+    keys.extend([
+        (EDIT_KEY, lang.text(Msg::PageKeyEdit)),
+        (
+            lang.text(Msg::SpaceKeyNameEscape),
+            lang.text(Msg::SplitterEscapeCloses),
+        ),
+    ]);
     let body: Element<'a, Message> = match state.mode {
         Mode::Rendered if doc.markdown => markdown_view(&doc.items, palette, Message::LinkClicked),
         Mode::Rendered | Mode::Source => page_source(&doc.text, palette),
     };
     let bar = PageStatusBar {
-        mode: MODE_FIELD,
-        line: PageStatusLine::Hint(hint),
+        mode: lang.text(Msg::ViewerMode),
+        line: state
+            .failure
+            .as_deref()
+            .map_or(PageStatusLine::Keys(&keys), PageStatusLine::Failure),
         right: None,
     };
     column![

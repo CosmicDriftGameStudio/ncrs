@@ -5,6 +5,7 @@ use std::sync::PoisonError;
 use std::time::Duration;
 
 use ncrs_config::system_monitor::{NetworkUnit, Playful, StatusStyle, Visibility};
+use ncrs_i18n::Language;
 use ncrs_ui_kit::history_graph::Column;
 use ncrs_ui_kit::mini_history::columns_in;
 
@@ -202,21 +203,19 @@ impl State {
         }
         let visible = areas.visible_rows();
         if matches!(why, Why::Measured | Why::Looked) {
-            self.list = ListData::collect(recording, &self.looking, &self.filter, now, ctx.lang);
-            self.full_at = Some(ctx.now);
-            self.follow_selection(visible);
+            self.collect_list(recording, now, visible, ctx.lang);
             // The tree starts with the marked group open and every other closed.
-            if self.looking.is_tree() && self.looking.unfolded.is_none() && self.selected.is_some()
-            {
-                let marked = match &self.selected {
-                    Some(RowKey::Program(key)) => Some(key.clone()),
-                    _ => None,
-                };
-                self.looking.unfolded = Some(marked.into_iter().collect());
-                self.list =
-                    ListData::collect(recording, &self.looking, &self.filter, now, ctx.lang);
-                self.follow_selection(visible);
+            if self.looking.is_tree() && self.looking.unfolded.is_none() {
+                if let Some(marked) = self.selected_row() {
+                    let group = match &marked.key {
+                        RowKey::Program(key) => Some(key.clone()),
+                        _ => None,
+                    };
+                    self.looking.unfolded = Some(group.into_iter().collect());
+                    self.collect_list(recording, now, visible, ctx.lang);
+                }
             }
+            self.full_at = Some(ctx.now);
         }
         self.list.name_copy(self.head.copy_per_second);
         let first = self.window.offset(self.list.rows.len(), visible);
@@ -228,72 +227,41 @@ impl State {
             columns,
             now,
         );
+        let chosen = self.selected_row().map(|row| row.key.clone());
         self.list.detail_of(
             recording,
             &self.looking,
-            self.selected.as_ref(),
+            chosen.as_ref(),
             detail::curve_columns(areas.detail().width),
             now,
         );
     }
 
+    fn collect_list(&mut self, recording: &Recording, now: u64, visible: usize, lang: Language) {
+        self.list = ListData::collect(recording, &self.looking, self.page.filter(), now, lang);
+        self.place_cursor();
+        self.settle_list(visible);
+    }
+
     /// A cursor nobody placed goes to the program the sentence above names.
-    fn place_cursor(&mut self, visible: usize) -> bool {
+    fn place_cursor(&mut self) {
         let verdict = &self.head.verdict;
         if self.cursor_by != CursorBy::Nobody
             || self.list.rows.is_empty()
             || verdict.tone == VerdictTone::Resting
         {
-            return false;
+            return;
         }
-        let named = self.list.rows.iter().position(|row| {
+        let named = self.list.rows.iter().find(|row| {
             row.depth == Depth::Program
                 && verdict.program_sorts.contains(&self.looking.sort)
                 && verdict.program.as_ref() == Some(&row.name)
         });
-        let Some(row) = named else {
-            self.cursor_by = CursorBy::Top;
-            return false;
-        };
-        self.cursor_by = CursorBy::Verdict;
-        self.select_row(row);
-        self.window
-            .ensure_visible(self.cursor_index, self.list.rows.len(), visible);
-        true
-    }
-
-    /// The cursor goes with its row when the order changes. A cursor on top
-    /// stays there; a row that is gone leaves it where it was.
-    fn follow_selection(&mut self, visible: usize) {
-        if self.place_cursor(visible) {
-            return;
-        }
-        let moved = matches!(self.cursor_by, CursorBy::Verdict | CursorBy::User)
-            || self.last_navigation.is_some()
-            || self.cursor_index != 0;
-        let index = if moved {
-            self.selected
-                .as_ref()
-                .and_then(|key| self.list.rows.iter().position(|row| row.key == *key))
-                .unwrap_or(self.cursor_index)
+        self.cursor_by = if let Some(row) = named {
+            self.page.list_mut().move_to(row.key.clone());
+            CursorBy::Verdict
         } else {
-            0
+            CursorBy::Top
         };
-        let before = self.cursor_index;
-        self.select_row(index);
-        if moved && self.cursor_index != before {
-            self.window
-                .ensure_visible(self.cursor_index, self.list.rows.len(), visible);
-        }
-    }
-
-    /// Puts the cursor on `row`, or on the last one when the list is shorter.
-    pub fn select_row(&mut self, row: usize) {
-        self.cursor_index = row.min(self.list.rows.len().saturating_sub(1));
-        self.selected = self
-            .list
-            .rows
-            .get(self.cursor_index)
-            .map(|chosen| chosen.key.clone());
     }
 }

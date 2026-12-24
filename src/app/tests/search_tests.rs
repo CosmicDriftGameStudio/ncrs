@@ -1,9 +1,14 @@
 use crate::app::*;
 use ncrs_search::engine::{LineMatch, SearchEvent};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+
+const fn moved(step: Step) -> SearchMessage {
+    SearchMessage::Key(PageKey::Move(step))
+}
 
 fn route(search_open: bool, key: Key, modifiers: Modifiers) -> Option<Message> {
     let state = PromptKeyState {
-        search: search_open,
+        search: search_open.then_some(KeyMode::List),
         ..PromptKeyState::default()
     };
     route_key(&state, key, modifiers)
@@ -77,27 +82,27 @@ fn the_cursor_keys_move_in_the_results_while_the_search_is_up() {
     let none = Modifiers::default();
     assert_eq!(
         route(true, named(Named::ArrowDown), none),
-        search(SearchMessage::Move(1))
+        search(moved(Step::Down))
     );
     assert_eq!(
         route(true, named(Named::ArrowUp), none),
-        search(SearchMessage::Move(-1))
+        search(moved(Step::Up))
     );
     assert_eq!(
         route(true, named(Named::PageDown), none),
-        search(SearchMessage::Page(1))
+        search(moved(Step::PageDown))
     );
     assert_eq!(
         route(true, named(Named::Home), none),
-        search(SearchMessage::First)
+        search(moved(Step::First))
     );
     assert_eq!(
         route(true, named(Named::End), none),
-        search(SearchMessage::Last)
+        search(moved(Step::Last))
     );
     assert_eq!(
         route(true, named(Named::Enter), none),
-        search(SearchMessage::Activate)
+        search(SearchMessage::Key(PageKey::Enter))
     );
     assert_eq!(
         route(false, named(Named::ArrowDown), none),
@@ -125,13 +130,18 @@ fn a_printable_key_without_a_focused_field_goes_to_the_query() {
 #[test]
 fn the_keys_that_would_act_on_the_hidden_panel_do_nothing() {
     let none = Modifiers::default();
-    for key in [
-        named(Named::Backspace),
-        named(Named::Tab),
-        named(Named::Escape),
-        named(Named::F7),
-    ] {
+    for key in [named(Named::Backspace), named(Named::F7)] {
         assert_eq!(route(true, key.clone(), none), None, "{key:?}");
+    }
+    for (key, own) in [
+        (Named::Tab, PageKey::NextStop { back: false }),
+        (Named::Escape, PageKey::Escape),
+    ] {
+        assert_eq!(
+            route(true, named(key), none),
+            Some(search_message(SearchMessage::Key(own))),
+            "{key:?} is the search's own"
+        );
     }
 }
 
@@ -173,7 +183,7 @@ fn opening_the_search_covers_the_active_panel_and_gives_it_the_keys() {
     let view = app.search_for_test().unwrap();
     assert_eq!(view.root, app.panel(PanelSide::Left).path);
     assert!(app.search_is_open_for_test());
-    assert!(app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_some());
 }
 
 #[test]
@@ -186,7 +196,7 @@ fn closing_keeps_the_fields_and_results_and_stops_taking_batches() {
     drop(app.update(Message::Search(SearchMessage::Close)));
 
     assert!(!app.search_is_open_for_test());
-    assert!(!app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_none());
     let view = app.search_for_test().unwrap();
     assert_eq!(view.query, "line");
     assert_eq!(view.results.len(), 1);
@@ -290,13 +300,13 @@ fn file_actions_take_the_tagged_files_else_the_cursors_file() {
 
     // Without tags the file under the cursor is the source.
     let b = PathBuf::from("/home/test/links/b.txt");
-    drop(app.update(search_message(SearchMessage::Move(1))));
+    drop(app.update(search_message(moved(Step::Down))));
     assert_eq!(app.action_sources(), [b]);
 
     // Tagged files win over the cursor, in display order.
-    drop(app.update(search_message(SearchMessage::Last)));
+    drop(app.update(search_message(moved(Step::Last))));
     drop(app.update(search_message(SearchMessage::ToggleTag)));
-    drop(app.update(search_message(SearchMessage::First)));
+    drop(app.update(search_message(moved(Step::First))));
     drop(app.update(search_message(SearchMessage::ToggleTag)));
     assert_eq!(app.action_sources(), [a, c]);
 
@@ -380,7 +390,7 @@ fn the_tag_keys_tag_in_the_results_instead_of_typing() {
     );
     assert_eq!(
         route(true, named(Named::ArrowDown), none),
-        search(SearchMessage::Move(1)),
+        search(moved(Step::Down)),
         "plain arrows still move"
     );
 }
@@ -392,7 +402,7 @@ fn press(
     modifiers: Modifiers,
 ) -> Option<Message> {
     let state = PromptKeyState {
-        search,
+        search: search.then_some(KeyMode::List),
         ..PromptKeyState::default()
     };
     route_press(
@@ -457,10 +467,10 @@ fn a_panel_action_on_alt_c_and_the_case_toggle_each_fire_in_their_own_area() {
     let path = dir.path().join("config.toml");
     std::fs::write(&path, "[keys]\nmkdir = \"alt+c\"\n").unwrap();
     let keymap = crate::config::load(&path).unwrap().keymap;
-    let route = |search, typed| {
+    let route = |search: bool, typed| {
         let state = PromptKeyState {
             keymap: Arc::clone(&keymap),
-            search,
+            search: search.then_some(KeyMode::List),
             ..PromptKeyState::default()
         };
         route_press(
@@ -539,7 +549,7 @@ fn after_a_switch_to_the_other_panel_the_keys_and_actions_are_the_panels() {
     let mut app = app_with_results(&[("/home/test/links/a.txt", &[1])]);
     drop(app.update(Message::Panel(PanelMessage::SwitchPanel)));
 
-    assert!(!app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_none());
     assert_eq!(
         route_key(
             &app.prompt_key_state(),
@@ -585,11 +595,11 @@ fn opening_the_search_again_brings_the_keys_back_without_changing_the_field() {
     drop(app.update(Message::OpenSearch));
     assert_eq!(app.search_for_test().unwrap().focused, SearchField::Folder);
     drop(app.update(Message::Panel(PanelMessage::SwitchPanel)));
-    assert!(!app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_none());
 
     drop(app.update(Message::OpenSearch));
 
-    assert!(app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_some());
     assert_eq!(app.search_for_test().unwrap().focused, SearchField::Folder);
 }
 
@@ -598,17 +608,17 @@ fn using_the_search_makes_its_panel_active_again() {
     let mut app = app_with_results(&[("/home/test/links/a.txt", &[1])]);
     drop(app.update(Message::Panel(PanelMessage::SwitchPanel)));
     drop(app.update(Message::Search(SearchMessage::RowClicked(0))));
-    assert!(app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_some());
 
     drop(app.update(Message::Panel(PanelMessage::SwitchPanel)));
     drop(app.update(Message::Search(SearchMessage::ToggleCase)));
-    assert!(app.prompt_key_state().search);
+    assert!(app.prompt_key_state().search.is_some());
 
     drop(app.update(Message::Panel(PanelMessage::SwitchPanel)));
     let generation = app.search_for_test().unwrap().generation;
     drop(app.update(Message::Search(SearchMessage::Debounced(generation))));
     assert!(
-        !app.prompt_key_state().search,
+        app.prompt_key_state().search.is_none(),
         "a timer is no use of the view"
     );
 }
@@ -623,6 +633,8 @@ fn pressing_the_search_key_again_moves_to_the_next_field() {
     drop(app.update(Message::OpenSearch));
     assert_eq!(app.search_for_test().unwrap().focused, SearchField::Exclude);
     drop(app.update(Message::OpenSearch));
+    assert_eq!(app.search_for_test().unwrap().focused, SearchField::List);
+    drop(app.update(Message::OpenSearch));
     assert_eq!(app.search_for_test().unwrap().focused, SearchField::Names);
 }
 
@@ -633,6 +645,8 @@ fn the_search_key_visits_the_text_field_while_the_box_is_ticked() {
     drop(app.update(Message::Search(SearchMessage::ToggleInFiles)));
     drop(app.update(Message::OpenSearch));
     assert_eq!(app.search_for_test().unwrap().focused, SearchField::Exclude);
+    drop(app.update(Message::OpenSearch));
+    assert_eq!(app.search_for_test().unwrap().focused, SearchField::List);
     drop(app.update(Message::OpenSearch));
     assert_eq!(app.search_for_test().unwrap().focused, SearchField::Names);
     drop(app.update(Message::OpenSearch));
@@ -839,4 +853,43 @@ fn trash_in_the_menu_deletes_the_result_under_the_pointer_not_the_panel_row() {
     let sources = &app.ops.delete_dialog.as_ref().unwrap().sources;
     let names: Vec<_> = sources.iter().filter_map(|path| path.file_name()).collect();
     assert_eq!(names, [std::ffi::OsStr::new("b.txt")]);
+}
+
+fn more_hits(app: &mut App, path: &str) {
+    let generation = app.search_for_test().unwrap().generation;
+    drop(app.update(Message::Search(SearchMessage::Events {
+        generation,
+        events: vec![found(path, &[1])],
+    })));
+}
+
+#[test]
+fn the_menu_over_a_hit_keeps_its_file_and_goes_when_another_search_starts() {
+    let mut app = app_with_results(&[("/home/test/links/m.txt", &[1])]);
+    drop(app.update(Message::Search(SearchMessage::Key(PageKey::Enter))));
+    drop(app.update(Message::Search(SearchMessage::Key(PageKey::Menu))));
+    assert!(app.context_menu_for_test().is_some());
+
+    more_hits(&mut app, "/home/test/links/a.txt");
+    assert!(app.context_menu_for_test().is_some());
+    assert_eq!(
+        app.action_sources(),
+        [PathBuf::from("/home/test/links/m.txt")]
+    );
+
+    drop(app.update(Message::Search(SearchMessage::ToggleCase)));
+    let generation = app.search_for_test().unwrap().generation;
+    drop(app.update(Message::Search(SearchMessage::Debounced(generation))));
+    assert!(app.context_menu_for_test().is_none());
+}
+
+#[test]
+fn hits_that_come_in_leave_the_menu_of_the_other_panel_alone() {
+    let mut app = app_with_results(&[("/home/test/links/m.txt", &[1])]);
+    drop(app.update(Message::Files(MenuMessage::ContextMenuAt {
+        side: PanelSide::Right,
+        index: 1,
+    })));
+    more_hits(&mut app, "/home/test/links/a.txt");
+    assert!(app.context_menu_for_test().is_some());
 }

@@ -64,6 +64,10 @@ impl SearchView {
 
     /// The one thing that most likely brings hits, `None` when the box has no such button.
     pub fn empty_fix(&self) -> Option<EmptyFix> {
+        // Mails can be listed next to a pattern that does not compile: then there is no box.
+        if self.row_count() > 0 {
+            return None;
+        }
         if self.invalid_regex().is_some() {
             return Some(EmptyFix::SearchLiterally);
         }

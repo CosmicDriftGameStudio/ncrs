@@ -2,34 +2,38 @@
 //! file mail, with a detail pane beside the list that follows the cursor. Pure view over
 //! [`ActivityPage`].
 //!
-//! The list and the keyboard rows are built together: every row the keyboard reaches has an
-//! [`Entry`] at the same place, so the detail pane can say what the cursor stands on.
+//! The detail pane says what the cursor stands on.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use iced::widget::{column, container};
 use iced::Element;
 use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{ActivityBatch, ActivityMail, MailRun};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{BatchId, BatchKind, RuleId};
+use ncrs_index::BatchKind;
 use ncrs_ui_kit::activity_rows::{
     mail_run_row, question_row, stacked_question, summary_row, ChipTone, InlineQuestion,
     MailRunOutcome, MailRunRow, QuestionTone,
 };
+use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
+use ncrs_ui_kit::theme::spacing;
 
 use crate::activity_page::{ActivityPage, ActivityView, MailSyncLine, RuleQuestion};
 use crate::automatic_ask::AutomaticAsk;
 use crate::hermes_status::HermesStatus;
 use crate::message::{ActivityMessage, Message};
+use crate::page_list::{entry, Board, BoardLine, Item, Line, PageList};
 use crate::ui::activity_preview::{
     files_text, mails_text, undo_mail_preview, undo_preview, undo_senders,
 };
+use crate::view::ViewCtx;
 
 mod buttons;
 mod detail;
@@ -38,8 +42,9 @@ mod questions;
 mod rules_view;
 mod stayed;
 
+pub use buttons::IN_VIEW_ID;
 pub use detail::{detail, detail_messages};
-pub use list::{header, FILTER_FIELD_ID};
+pub use list::header;
 #[cfg(test)]
 use questions::rule_question_reason;
 use questions::{undo_mail_question, undo_question};
@@ -49,78 +54,16 @@ const MAX_FILES_SHOWN: usize = 50;
 const FOLDER_CHARS: usize = 60;
 const SEGMENT_SEPARATOR: &str = " \u{b7} ";
 
-/// What a row the keyboard reaches stands for; the detail pane shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Entry {
-    RuleQuestion,
-    /// What waits in the plan.
-    Plan,
-    /// Hermes' questions about single files.
-    Files,
-    /// A mailbox with trouble, by its place in the list of troubles.
-    Mailbox(usize),
-    ReadErrors,
-    /// The head of a day, by its day number.
-    Day(i64),
-    Run(BatchId),
-    /// The line of the runs older than the ones listed.
-    Older,
-    Rule(RuleId),
-}
-
-/// One row of the list and what it stands for when the keyboard reaches it.
-pub(in crate::ui::activity) struct Item<'a> {
-    row: SettingRow<'a, Message>,
-    entry: Option<Entry>,
-}
-
-impl<'a> Item<'a> {
-    fn plain(row: SettingRow<'a, Message>) -> Self {
-        Self { row, entry: None }
-    }
-
-    fn of(row: SettingRow<'a, Message>, entry: Entry) -> Self {
-        Self {
-            row,
-            entry: Some(entry),
-        }
-    }
-}
-
-/// The groups of the list and the entries of its keyed rows, in the order of the rows.
-#[derive(Debug)]
-pub struct Board<'a> {
-    pub groups: Vec<Group<'a, Message>>,
-    /// One per keyed row, so the row the cursor is on finds its entry by its number.
-    pub entries: Vec<Option<Entry>>,
-}
-
-impl<'a> Board<'a> {
-    fn push(&mut self, intro: Option<String>, title: String, items: Vec<Item<'a>>) {
-        let mut rows = Vec::new();
-        for item in items {
-            if item.row.key.is_some() {
-                self.entries.push(item.entry);
-            }
-            rows.push(item.row);
-        }
-        self.groups.push(Group { intro, title, rows });
-    }
-}
-
 pub fn board<'a>(
     state: &ActivityPage,
+    list: &PageList,
     status: Option<HermesStatus>,
-    ask: Option<&AutomaticAsk>,
+    ask: Option<(&AutomaticAsk, ConfirmFocus)>,
     filing: &Filing,
-    home: &Path,
-    lang: Language,
-    palette: &Palette,
+    view: &ViewCtx<'_>,
 ) -> Board<'a> {
-    let mut board = Board {
-        groups: Vec::new(),
-        entries: Vec::new(),
-    };
+    let (lang, palette) = (view.lang, view.palette);
+    let mut board = Board::default();
     board.push(
         Some(lang.text(Msg::ActivityPageIntro).to_owned()),
         String::new(),
@@ -140,31 +83,18 @@ pub fn board<'a>(
             board.push(
                 None,
                 String::new(),
-                list::journal_items(state, home, lang, palette),
+                list::journal_items(state, list, view.home, lang, palette),
             );
         }
         ActivityView::Rules => {
             board.push(
                 None,
                 String::new(),
-                rules_view::items(state, ask, lang, palette),
+                rules_view::items(state, ask, list.filter(), lang, palette),
             );
         }
     }
     board
-}
-
-/// The groups of the list, for the keyboard rows of the page.
-pub fn groups<'a>(
-    state: &ActivityPage,
-    status: Option<HermesStatus>,
-    ask: Option<&AutomaticAsk>,
-    filing: &Filing,
-    home: &Path,
-    lang: Language,
-    palette: &Palette,
-) -> Vec<Group<'a, Message>> {
-    board(state, status, ask, filing, home, lang, palette).groups
 }
 
 pub(in crate::ui) fn send(message: ActivityMessage) -> Message {
@@ -281,14 +211,13 @@ fn mail_rows<'a>(
 ) -> Vec<SettingRow<'a, Message>> {
     let mut rows = Vec::new();
     for mail in mails.iter().take(MAX_FILES_SHOWN) {
-        rows.push(mail_row(state, batch, mail, home, lang, palette));
+        rows.push(mail_row(keys, state, batch, mail, home, lang, palette));
         let asked_here = state
             .asked_mail()
             .is_some_and(|(_, asked)| asked.mail == mail.mail);
         if asked_here {
-            rows.push(question_row(undo_mail_question(
-                keys, state, mail, home, lang, palette,
-            )));
+            let question = undo_mail_question(keys, state, mail, home, lang, palette);
+            rows.push(question_row(container(question).id(IN_VIEW_ID).into()));
         }
     }
     if mails.len() > MAX_FILES_SHOWN {
@@ -298,6 +227,7 @@ fn mail_rows<'a>(
 }
 
 fn mail_row<'a>(
+    keys: &buttons::DetailButtons,
     state: &ActivityPage,
     batch: &ActivityBatch,
     mail: &ActivityMail,
@@ -381,15 +311,23 @@ fn mail_row<'a>(
             Tone::Secondary,
         ));
     }
-    mail_run_row(
+    let shown = mail_run_row(
         MailRunRow {
             heading: format!("{} \u{b7} {}", mail.sender, mail.subject),
             account,
             outcome,
-            buttons,
+            buttons: Vec::new(),
         },
         palette,
-    )
+    );
+    SettingRow {
+        control: column![
+            shown.control,
+            container(keys.strip(buttons, palette)).padding([0.0, spacing::XL])
+        ]
+        .into(),
+        ..shown
+    }
 }
 
 fn more_row<'a>(rest: usize, lang: Language) -> SettingRow<'a, Message> {
@@ -415,6 +353,7 @@ fn common_source(batch: &ActivityBatch, home: &Path) -> Option<String> {
 }
 
 fn move_rows<'a>(
+    keys: &buttons::DetailButtons,
     batch: &ActivityBatch,
     home: &Path,
     lang: Language,
@@ -425,22 +364,8 @@ fn move_rows<'a>(
         .iter()
         .take(MAX_FILES_SHOWN)
         .map(|(from, to)| {
-            SettingRow::listed_buttons(
-                file_name(to),
-                Some(format!(
-                    "{} \u{2192} {}",
-                    folder_of(from, home),
-                    folder_of(to, home)
-                )),
-                None,
-                vec![RowButton::new(
-                    lang.text(Msg::HermesPagesShowFile),
-                    Some(send(ActivityMessage::ShowFile(to.clone()))),
-                    Tone::Secondary,
-                )],
-                palette,
-            )
-            .indented()
+            let way = format!("{} \u{2192} {}", folder_of(from, home), folder_of(to, home));
+            keys.file_row(to, way, lang, palette).indented()
         })
         .collect();
     if batch.moves.len() > MAX_FILES_SHOWN {

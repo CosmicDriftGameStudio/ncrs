@@ -14,6 +14,8 @@ use crate::store::{scan, scan_with};
 use crate::tree::RowKey;
 use crate::vault::{restore_key, KeyStore as _, MemoryKeyStore, Vault};
 use crate::{apply_settings, flush_now, update, Ctx, Message, State};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_user_verify::{Check, Denied, Scripted};
 
 const CTX: Ctx = Ctx {
@@ -120,7 +122,7 @@ async fn locked_notes_stay_out_of_the_search_until_the_key_is_there() {
     }
     let _ = update(
         &mut state,
-        Message::SearchChanged("secret".to_owned()),
+        Message::Page(PageMessage::Typed("secret".to_owned())),
         &CTX,
     );
     assert!(state.hits.is_empty());
@@ -133,7 +135,7 @@ async fn locked_notes_stay_out_of_the_search_until_the_key_is_there() {
     state.apply_scan(scan_with(dir.path(), Some(&key)).unwrap());
     let _ = update(
         &mut state,
-        Message::SearchChanged("secret".to_owned()),
+        Message::Page(PageMessage::Typed("secret".to_owned())),
         &CTX,
     );
     assert_eq!(state.hits.len(), 1);
@@ -165,7 +167,7 @@ fn input_keeps_the_key_and_the_setting_changes_the_pause() {
     let mut state = state_with_note(dir.path(), "x");
     let start = Instant::now();
     unlock(&mut state, start);
-    let _ = update(&mut state, Message::CloseMenu, &CTX);
+    let _ = update(&mut state, Message::Page(PageMessage::MenuClosed), &CTX);
     let _ = update(
         &mut state,
         Message::Tick(start + Duration::from_secs(10 * 60)),
@@ -383,6 +385,10 @@ async fn enter_on_the_lock_page_starts_the_unlock() {
     assert!(state.shown_is_locked());
     assert!(!state.unlocking);
 
-    let _ = update(&mut state, Message::Enter, &CTX);
+    let _ = update(
+        &mut state,
+        Message::Page(PageMessage::Key(PageKey::Enter)),
+        &CTX,
+    );
     assert!(state.unlocking);
 }

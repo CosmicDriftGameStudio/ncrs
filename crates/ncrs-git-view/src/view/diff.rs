@@ -7,28 +7,26 @@ use ncrs_git::{ChangeKind, FileDiff, RowKind, EMPTY_TREE};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
-use ncrs_ui_kit::git_rows::{
-    change_row, diff_hunk_header, diff_pair, diff_unified_line, long_lines_for, ChangeRow,
-    COUNT_WIDTH,
-};
+use ncrs_ui_kit::git_rows::{change_row, diff_hunk_header, long_lines_for, ChangeRow, COUNT_WIDTH};
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, with_room};
 use ncrs_ui_kit::page_scroll::{page_scroll, page_scroll_padded};
 use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
+use super::changes::hunk_lines;
 use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
     TOOLBAR_NARROW,
 };
-use super::{diff_texts, notice, side_of, tone_of, DIFF_ID};
-use crate::actions::MenuTarget;
+use super::{diff_texts, notice, DETAIL_ID, DIFF_ID};
 use crate::commit_menu::compare_ends;
 use crate::ctx::ViewCtx;
-use crate::diff_layout::{hunk_id, hunk_title, pairs};
-use crate::file_views::commit_of;
+use crate::diff_layout::{hunk_id, hunk_title};
 use crate::image_preview::ImagePreview;
 use crate::message::Message;
-use crate::state::{DiffState, State, Subject};
+use crate::state::{Area, DiffState, State, Subject};
 
 const COMMIT_LINE_CHARS: usize = 48;
 /// How much of the path the toolbar shows before the middle of it is cut out.
@@ -238,7 +236,13 @@ pub(in crate::view) fn pictures<'a>(
 }
 
 /// The right side of a comparison: the files that differ.
-pub fn file_list<'a>(shown: &'a DiffState, width: f32, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+pub fn file_list<'a>(
+    state: &'a State,
+    shown: &'a DiffState,
+    width: f32,
+    ctx: ViewCtx<'a>,
+) -> Element<'a, Message> {
+    let has_keys = state.has_keys(Area::Files);
     let files = Column::with_children(shown.files.iter().enumerate().map(|(index, file)| {
         let line = change_row(
             ChangeRow {
@@ -248,21 +252,22 @@ pub fn file_list<'a>(shown: &'a DiffState, width: f32, ctx: ViewCtx<'a>) -> Elem
                 removed: file.removed,
                 no_counts: file.binary,
                 chosen: index == shown.file,
-                on_press: Message::FilePressed(index),
+                on_press: Message::Files(PageMessage::Opened(file.path.clone())),
             },
             ctx.palette,
         );
-        let target = MenuTarget::File {
-            path: file.path.clone(),
-            at: commit_of(&shown.subject),
-        };
-        context_area(line, Message::OpenMenu(target))
+        let open_menu = Message::Files(PageMessage::MenuAt(file.path.clone()));
+        list_row(
+            context_area(line, open_menu),
+            has_keys && index == state.file_place(),
+        )
     }));
-    page_scroll_padded(
-        "git-diff-files",
+    let scrolling = page_scroll_padded(
+        DETAIL_ID,
         files.into(),
         Padding::default().top(spacing::XL).bottom(spacing::XL),
-    )
+    );
+    with_room(scrolling, Message::Files)
 }
 
 /// The lines of the diff in a scroll area of their own.
@@ -287,27 +292,7 @@ pub fn lines<'a>(
     for (index, hunk) in diff.hunks.iter().enumerate() {
         rows = rows
             .push(container(diff_hunk_header(hunk_title(hunk), palette)).id(hunk_id(id, index)));
-        if unified {
-            for line in &hunk.rows {
-                rows = rows.push(diff_unified_line(
-                    line.old_line,
-                    line.new_line,
-                    line.text.clone(),
-                    tone_of(line.kind),
-                    long_lines,
-                    palette,
-                ));
-            }
-        } else {
-            for pair in pairs(hunk) {
-                rows = rows.push(diff_pair(
-                    side_of(pair.left, true),
-                    side_of(pair.right, false),
-                    long_lines,
-                    palette,
-                ));
-            }
-        }
+        rows = rows.extend(hunk_lines(hunk, unified, long_lines, ctx));
     }
     page_scroll(id, rows.into())
 }

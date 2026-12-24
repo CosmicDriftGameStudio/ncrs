@@ -7,6 +7,7 @@ use std::sync::Arc;
 use ncrs_core::PanelSide;
 use ncrs_i18n::Language;
 use ncrs_index::{KindCatalog, QuerySpec, SavedQueryId};
+use ncrs_ui_kit::page::keys::KeyMode;
 
 use crate::filters::SearchFilters;
 use crate::state::Search;
@@ -20,21 +21,26 @@ impl Search {
 
     /// The next field takes the focus: the key that opened the search was
     /// pressed again.
-    pub fn focus_next_field(&mut self) {
+    pub fn focus_next_field(&mut self, side_is_remote: bool) {
         if let Some(view) = self.view.as_mut() {
-            view.next_field();
+            view.focused = view
+                .next_stop(false, side_is_remote)
+                .unwrap_or(SearchField::Names);
         }
     }
 
     /// Shows the search in place of the panel on `side`, below `root`. A view
-    /// kept from before keeps its fields and options. The filters exist when
-    /// the index can answer.
+    /// kept from before keeps its fields and options, and opens in a text field
+    /// that is on show. The filters exist when the index can answer.
     pub fn show(&mut self, side: PanelSide, root: PathBuf, indexed: bool, kinds: Arc<KindCatalog>) {
         self.side = side;
         self.open = true;
         let view = self
             .view
             .get_or_insert_with(|| SearchView::new(root.clone()));
+        if view.root != root {
+            view.forget_place();
+        }
         view.set_root(root);
         view.filters = if indexed {
             view.filters
@@ -43,6 +49,9 @@ impl Search {
         } else {
             None
         };
+        if view.key_mode() == KeyMode::List || !view.shows(view.focused) {
+            view.focused = view.content_field();
+        }
     }
 
     /// The words typed in the box that asked, or the words of a report: they
@@ -50,12 +59,9 @@ impl Search {
     pub fn set_query(&mut self, text: String) {
         if let Some(view) = self.view.as_mut() {
             view.in_files = !text.is_empty();
-            view.focused = if view.in_files {
-                SearchField::Query
-            } else {
-                SearchField::Names
-            };
+            view.focused = view.content_field();
             view.query = text;
+            view.forget_place();
         }
     }
 
@@ -151,6 +157,48 @@ mod tests {
         assert!(view.in_files);
         assert_eq!(view.focused, SearchField::Query);
         assert_eq!(view.content_text(), "invoice");
+    }
+
+    #[test]
+    fn a_kept_search_opens_in_a_text_field_that_is_on_show() {
+        let mut search = search_with_view();
+        let mut opened_from = |focused, indexed| {
+            search.view.as_mut().unwrap().focused = focused;
+            search.show(
+                PanelSide::Left,
+                PathBuf::from("/root"),
+                indexed,
+                Arc::default(),
+            );
+            search.view.as_ref().unwrap().focused
+        };
+
+        assert_eq!(opened_from(SearchField::List, true), SearchField::Names);
+        assert_eq!(opened_from(SearchField::Origin, true), SearchField::Names);
+        assert_eq!(opened_from(SearchField::Folder, true), SearchField::Folder);
+        assert_eq!(
+            opened_from(SearchField::Exclude, false),
+            SearchField::Exclude
+        );
+        assert_eq!(
+            opened_from(SearchField::Exclude, true),
+            SearchField::Names,
+            "with filters the field is folded away"
+        );
+    }
+
+    #[test]
+    fn the_search_key_pressed_again_goes_round_and_leaves_out_the_folder_of_a_server() {
+        let round = |side_is_remote| {
+            let mut search = search_with_view();
+            [(); 4].map(|()| {
+                search.focus_next_field(side_is_remote);
+                search.view.as_ref().unwrap().focused
+            })
+        };
+        use SearchField as F;
+        assert_eq!(round(false), [F::Folder, F::Exclude, F::List, F::Names]);
+        assert_eq!(round(true), [F::Exclude, F::List, F::Names, F::Exclude]);
     }
 
     #[test]

@@ -367,7 +367,7 @@ The defaults. Most of them can be changed in the keyboard shortcuts dialog (`Cmd
 | `Backspace`        | Go to parent directory                   |
 | `Tab`              | Switch active panel                      |
 | `F9`               | Switch language for this session (start: `lang`) |
-| `F12`              | Monitor: CPU, memory, network, drives, sensors and the task list |
+| `F12`              | Monitor: what slows the computer down and which program it is, with graphs for processor, memory, network, drives, graphics and temperature over 10 minutes, an hour or a day |
 | `Cmd`+`K` / `Ctrl`+`K` | Keyboard shortcuts: every action with its keys. Type to search by name, or press a key to find what it does. `Enter` records a new key for the selected action, `←`/`→` pick one of its keys or the slot that adds one, `Del` (`⌫` on a Mac) removes the key, `Shift`+`Del` resets the action. A key another action holds is only taken after you confirm. Changes apply at once and are written to `[keys]` |
 | `F10` / `Cmd`+`Q` / `Ctrl`+`Q` | Quit                                     |
 

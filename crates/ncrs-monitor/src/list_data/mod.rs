@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use ncrs_i18n::Language;
 use ncrs_ui_kit::format::home_relative;
 use ncrs_ui_kit::history_graph::Column;
+use ncrs_ui_kit::page::list_model::Stop;
 
 use crate::ending::{EndRequest, EndTarget};
 use crate::page::{ListKind, Looking, RowKey, SortKey};
@@ -152,6 +153,8 @@ pub struct Detail {
 #[derive(Debug, Default)]
 pub struct ListData {
     pub rows: Vec<ListRow>,
+    /// One for every row, for the keyboard.
+    pub stops: Vec<Stop<RowKey>>,
     pub detail: Option<Detail>,
     pub programs: usize,
     pub processes: usize,
@@ -202,6 +205,7 @@ impl ListData {
         Self {
             unlisted_written: unlisted_written(recording, looking),
             unlisted_is_copy: false,
+            stops: rows.iter().map(stop_of).collect(),
             rows,
             detail: None,
             unlisted: recording
@@ -282,6 +286,11 @@ impl ListData {
         let selected = key.and_then(|wanted| self.rows.iter().find(|shown| shown.key == *wanted));
         self.detail = selected.and_then(|found| detail(recording, looking, found, columns, now));
     }
+}
+
+fn stop_of(row: &ListRow) -> Stop<RowKey> {
+    let level = u8::from(row.depth != Depth::Program);
+    Stop::row(row.key.clone(), level, None)
 }
 
 /// Only of what runs now: the sums and the past are not compared with the drives.

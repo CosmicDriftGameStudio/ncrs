@@ -35,17 +35,23 @@ fn services() -> Services {
     }
 }
 
-struct World {
-    keymap: Arc<Keymap>,
-    tags: FileListTags,
-    settings: Settings,
-    window_width: f32,
-    nav_width: Option<u16>,
+pub(in crate::update) struct World {
+    pub keymap: Arc<Keymap>,
+    pub tags: FileListTags,
+    pub settings: Settings,
+    /// How much work was started since a test last set it to 0.
+    pub started: usize,
+    pub window_width: f32,
+    pub nav_width: Option<u16>,
 }
 
 impl World {
     fn new() -> Self {
-        let file = config::from_text("").unwrap();
+        Self::of("")
+    }
+
+    pub(in crate::update) fn of(source: &str) -> Self {
+        let file = config::from_text(source).unwrap();
         Self {
             keymap: Arc::default(),
             tags: FileListTags::default(),
@@ -53,6 +59,7 @@ impl World {
                 page: Some(SettingsState::new(false, Ok(Box::new(file)), false)),
                 ..Settings::default()
             },
+            started: 0,
             window_width: 1740.0,
             nav_width: None,
         }
@@ -62,7 +69,7 @@ impl World {
         self.send_message(Message::Settings(SettingsMessage::Split(message)))
     }
 
-    fn send_message(&mut self, message: Message) -> Vec<Action> {
+    pub(in crate::update) fn send_message(&mut self, message: Message) -> Vec<Action> {
         let ctx = Ctx {
             lang: Language::English,
             keymap: &self.keymap,
@@ -71,7 +78,7 @@ impl World {
             sandbox_active: false,
             blocking_overlay_open: false,
             dialog_open: false,
-            ocr_models_dir: None,
+            ocr_models_dir: Some("/nowhere/models".into()),
             ai_models_dir: None,
             file_list_tags: &self.tags,
             hermes_on: true,
@@ -82,7 +89,9 @@ impl World {
             window_width: self.window_width,
             nav_width: self.nav_width,
         };
-        update(&mut self.settings, message, &ctx).1
+        let (task, actions) = update(&mut self.settings, message, &ctx);
+        self.started += task.units();
+        actions
     }
 
     fn drag_to(&mut self, x: f32) -> Vec<Action> {

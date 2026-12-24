@@ -108,7 +108,7 @@ pub fn list_row_two<'a, M: Clone + 'a>(
         let press = Some(action.on_press);
         line = line.push(
             container(if selected {
-                kit::key_button(&label, "\u{23ce}", press, kit::Tone::OnAccent, palette)
+                kit::key_button(&label, kit::ENTER_KEY, press, kit::Tone::OnAccent, palette)
             } else {
                 kit::button(&label, press, kit::Tone::Secondary, palette)
             })

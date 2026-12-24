@@ -26,7 +26,7 @@ pub use compose::{
 };
 pub use ctx::{Ctx, FilingTarget, ViewCtx};
 pub use live::LiveSource;
-pub use menu::{menu_items, MenuItem};
+pub use menu::menu_groups;
 pub use message::{Done, Message, RowEntry, Scope, TargetPickMessage};
 pub use save::save_attachments;
 pub use shortcuts::{
@@ -39,7 +39,7 @@ pub use source::{
 };
 pub use state::{
     minutes_left, ConfirmPurpose, DeleteAsk, Failure, Mode, MovePicker, Pane, PickerPurpose,
-    RowMenu, SaveAsk, SaveConflict, State, Undo, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES,
+    SaveAsk, SaveConflict, State, Undo, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_CHOICES,
     CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 pub use texts::{source_error_text, state_word};

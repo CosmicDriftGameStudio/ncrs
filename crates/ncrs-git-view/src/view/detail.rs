@@ -9,6 +9,8 @@ use ncrs_ui_kit::format::{estimated_width, fit_middle};
 use ncrs_ui_kit::git_lines::{fact_row, purple_link, summarize_refs};
 use ncrs_ui_kit::git_rows::ref_chip;
 use ncrs_ui_kit::kit::{key_cap, segmented};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, with_room};
 use ncrs_ui_kit::page_text::{page_heading_wrapped, page_line, page_paragraph};
 use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::tree_list::{
@@ -17,10 +19,8 @@ use ncrs_ui_kit::tree_list::{
 
 use super::commits::{chip_kind, moment};
 use super::diff_toolbar::kind_letter;
-use super::{DETAIL_ID, DETAIL_PADDING, ROWS_INSET, ROWS_INSET_END};
-use crate::actions::MenuTarget;
+use super::{why_empty, DETAIL_ID, DETAIL_PADDING, ROWS_INSET, ROWS_INSET_END};
 use crate::ctx::ViewCtx;
-use crate::file_views::commit_of;
 use crate::message::Message;
 use crate::range_select;
 use crate::shortcuts::Shortcut;
@@ -36,18 +36,11 @@ const PARENT_SHORT: usize = 7;
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let Some(detail) = &state.detail else {
-        let hint = if state.row_count() == 0 {
-            Msg::GitViewDetailEmpty
-        } else {
-            Msg::GitViewLoading
-        };
-        return container(page_line(
-            ctx.lang.text(hint),
-            font_size::BODY,
-            palette.dim_text,
-        ))
-        .padding(DETAIL_PADDING)
-        .into();
+        let is_read = state.log.is_some() && state.row_count() == 0;
+        let why = why_empty(state, is_read, Msg::GitViewDetailEmpty, ctx.lang);
+        return container(page_line(why, font_size::BODY, palette.dim_text))
+            .padding(DETAIL_PADDING)
+            .into();
     };
     let mut head = Column::new().spacing(spacing::XS).width(Length::Fill);
     if matches!(detail.subject, Subject::Working) {
@@ -129,7 +122,9 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ncrs_ui_kit::format::files_counted(detail.files.len(), ctx.lang)
     );
     let width = super::detail_width(state, ctx);
-    let lit = state.area == Area::Detail || state.diff.is_some();
+    let has_keys = state.has_keys(Area::Files);
+    let lit = has_keys || state.diff.is_some();
+    let cursor = state.file_place();
 
     let files = state.detail_rows().into_iter().map(|entry| match entry {
         DetailRow::Folder { depth, name } => tree_row(
@@ -172,19 +167,16 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                         depth,
                         open: None,
                         label: fit_middle(&name, room, font_size::BODY),
-                        chosen: lit && state.file_cursor == index,
+                        chosen: lit && cursor == index,
                         dim: false,
                         lead: Some((kind_letter(file.kind).to_owned(), palette.text)),
                         trail,
-                        on_press: Message::FilePressed(index),
+                        on_press: Message::Files(PageMessage::Opened(file.path.clone())),
                     },
                     palette,
                 );
-                let target = MenuTarget::File {
-                    path: file.path.clone(),
-                    at: commit_of(&detail.subject),
-                };
-                context_area(shown, Message::OpenMenu(target))
+                let open_menu = Message::Files(PageMessage::MenuAt(file.path.clone()));
+                list_row(context_area(shown, open_menu), has_keys && cursor == index)
             }
             None => Space::new().into(),
         },
@@ -203,7 +195,11 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .align_y(iced::alignment::Vertical::Center)
         )
         .padding(DETAIL_PADDING),
-        container(tree_scroll(DETAIL_ID, list.into())).padding(
+        container(with_room(
+            tree_scroll(DETAIL_ID, list.into()),
+            Message::Files
+        ))
+        .padding(
             Padding::default()
                 .left(ROWS_INSET - LIST_INSET)
                 .right(ROWS_INSET_END - LIST_INSET)

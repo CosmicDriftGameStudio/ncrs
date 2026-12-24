@@ -348,10 +348,27 @@ pub struct FileRow<M> {
     pub dimmed: bool,
     /// The row of the cursor.
     pub cursor: bool,
-    /// The cursor row while the list has the keys: outlined in the focus color.
+    /// The cursor row while the list has the keys: green instead of grey.
     pub focused: bool,
     pub on_press: Option<M>,
     pub on_toggle: Option<M>,
+}
+
+/// The ground of a row: green where the keys are, grey where the cursor waits for them.
+fn row_ground(
+    palette: &Palette,
+    has_keys: bool,
+    is_current: bool,
+) -> impl Fn(&iced::Theme) -> container::Style {
+    let colors = *palette;
+    move |theme| {
+        let mut style = git::marked_row(&colors, has_keys, false)(theme);
+        if is_current && !has_keys {
+            style.background = Some(iced::Background::Color(colors.tagged_inactive));
+            style.text_color = Some(colors.text);
+        }
+        style
+    }
 }
 
 fn row_frame<'a, M: Clone + 'a>(
@@ -361,23 +378,12 @@ fn row_frame<'a, M: Clone + 'a>(
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let colors = *palette;
     let framed = container(cells)
         .padding([0.0, spacing::XL])
         .width(Length::Fill)
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
-        .style(move |theme: &iced::Theme| {
-            let mut style = git::marked_row(&colors, false, false)(theme);
-            if cursor {
-                style.background = Some(iced::Background::Color(colors.tagged_inactive));
-                style.text_color = Some(colors.text);
-            }
-            if cursor && focused {
-                style.border = theme::focus_border(&colors);
-            }
-            style
-        });
+        .style(row_ground(palette, cursor && focused, cursor));
     match on_press {
         Some(message) => mouse_area(framed).on_press(message).into(),
         None => framed.into(),
@@ -387,14 +393,20 @@ fn row_frame<'a, M: Clone + 'a>(
 /// One file or folder: tick, name, reason, date, size and a bar against the biggest row.
 pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Element<'a, M> {
     let on_cursor = item.cursor;
-    let (ink, dim_ink) = if on_cursor {
+    let has_keys = on_cursor && item.focused;
+    let (ink, dim_ink) = if has_keys {
+        (palette.cursor_text, palette.cursor_text)
+    } else if on_cursor {
         (palette.text, palette.text)
     } else if item.dimmed {
         (palette.dim_text, palette.dim_text)
     } else {
         (palette.text, palette.dim_text)
     };
-    let tint = if item.dimmed {
+    // On the cursor fill the row's own colour would vanish into it.
+    let tint = if has_keys {
+        palette.cursor_text
+    } else if item.dimmed {
         palette.border_inactive
     } else {
         item.color
@@ -413,6 +425,7 @@ pub fn file_row<'a, M: Clone + 'a>(item: FileRow<M>, palette: &Palette) -> Eleme
     let cells = responsive(move |size| {
         let columns = Columns::for_width(size.width);
         let tick: Element<'a, M> = match check {
+            Some(state) if has_keys => kit::checkbox_on_cursor(state, on_toggle.clone(), &colors),
             Some(state) => kit::checkbox(state, on_toggle.clone(), &colors),
             None => Space::new().into(),
         };
@@ -483,7 +496,9 @@ pub fn more_row<'a, M: Clone + 'a>(
     on_press: M,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let ink = if cursor {
+    let ink = if cursor && focused {
+        palette.cursor_text
+    } else if cursor {
         palette.text
     } else {
         palette.dim_text
@@ -569,7 +584,7 @@ pub struct SideRow<M> {
     pub fraction: f32,
     pub color: Color,
     pub look: SideLook,
-    /// The row of the overview keys, outlined while the overview has the keys.
+    /// The row of the overview keys, green while the overview has the keys.
     pub focused: bool,
     /// `None` for a row that cannot be opened here.
     pub on_press: Option<M>,
@@ -580,28 +595,26 @@ const SIDE_BAR: f32 = 36.0;
 /// A row of the narrow overview: name, a small bar and the size.
 pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Element<'a, M> {
     let current = item.look == SideLook::Current;
+    let focused = item.focused;
     let ink = match item.look {
+        _ if focused => palette.cursor_text,
         SideLook::Dim => palette.dim_text,
         SideLook::Current | SideLook::Normal => palette.text,
     };
-    let tint = if item.look == SideLook::Dim {
+    let tint = if focused {
+        palette.cursor_text
+    } else if item.look == SideLook::Dim {
         palette.border_inactive
     } else {
         item.color
     };
     let name = if current {
-        ellipsis_line(
-            item.name,
-            font_size::BODY,
-            APP_FONT_BOLD,
-            palette.text,
-            CutAt::End,
-        )
+        ellipsis_line(item.name, font_size::BODY, APP_FONT_BOLD, ink, CutAt::End)
     } else {
         ellipsis_line(item.name, font_size::BODY, crate::APP_FONT, ink, CutAt::End)
     };
-    let size_ink = if current {
-        palette.text
+    let size_ink = if focused || current {
+        ink
     } else {
         palette.dim_text
     };
@@ -614,8 +627,6 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
-    let colors = *palette;
-    let focused = item.focused;
     let framed = container(cells)
         .padding(iced::Padding {
             top: 0.0,
@@ -626,19 +637,7 @@ pub fn side_row<'a, M: Clone + 'a>(item: SideRow<M>, palette: &Palette) -> Eleme
         .width(Length::Fill)
         .height(size::ROW_TALL)
         .align_y(alignment::Vertical::Center)
-        .style(move |theme: &iced::Theme| {
-            let mut style = git::marked_row(&colors, false, false)(theme);
-            if current {
-                // The open folder is the cursor of this list: grey like the file row, never
-                // the cursor fill, so the pane that has no keys shows its selection quiet.
-                style.background = Some(iced::Background::Color(colors.tagged_inactive));
-                style.text_color = Some(colors.text);
-            }
-            if focused {
-                style.border = theme::focus_border(&colors);
-            }
-            style
-        });
+        .style(row_ground(palette, focused, current));
     match item.on_press {
         Some(message) => mouse_area(framed).on_press(message).into(),
         None => framed.into(),
@@ -651,11 +650,22 @@ mod cursor_tests {
     use crate::palette::ThemePreset;
 
     #[test]
-    fn the_cursor_row_is_grey_with_a_focus_frame_not_filled_in_the_cursor_color() {
+    fn the_cursor_row_is_green_with_the_keys_and_grey_without_and_never_framed() {
         let palette = ThemePreset::Cosmic.palette();
-        let framed: Element<'_, u8> = row_frame(Space::new().into(), true, true, None, &palette);
-        drop(framed);
-        assert_ne!(palette.tagged_inactive, palette.cursor);
+        let ground = |has_keys, is_current| {
+            let style = row_ground(&palette, has_keys, is_current)(&iced::Theme::Dark);
+            assert_eq!(style.border, iced::Border::default());
+            (style.background, style.text_color)
+        };
+        let fill = |color| Some(iced::Background::Color(color));
+        let with_keys = (fill(palette.cursor), Some(palette.cursor_text));
+        assert_eq!(ground(true, true), with_keys);
+        assert_eq!(ground(true, false), with_keys);
+        assert_eq!(
+            ground(false, true),
+            (fill(palette.tagged_inactive), Some(palette.text))
+        );
+        assert_eq!(ground(false, false), (None, None));
     }
 }
 

@@ -6,9 +6,10 @@ use ncrs_git::{ChangeKind, ChangeLists, StashEntry};
 use crate::actions::{Notice, Operation};
 use crate::job::{Done, Finished, Job};
 use crate::snapshot::Snapshot;
-use crate::state::{Area, SidebarItem, State, Subject};
-use crate::tests::{changed, opened, send};
+use crate::state::{SideRow, SidebarItem, State, Subject};
+use crate::tests::{changed, on_side, opened, press, send};
 use crate::Message;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 const STASH: &str = "s1";
 
@@ -29,7 +30,7 @@ fn snapshot_with_stashes(shas: &[&str]) -> Snapshot {
     }
 }
 
-fn load_actions(state: &mut State, shas: &[&str]) {
+pub fn load_actions(state: &mut State, shas: &[&str]) {
     let (generation, _) = state.loads.actions.begin();
     send(
         state,
@@ -43,12 +44,9 @@ fn with_stash() -> State {
     state
 }
 
-fn stash_row(state: &State) -> usize {
-    state
-        .sidebar_items()
-        .iter()
-        .position(|item| *item == SidebarItem::Stash(0))
-        .expect("the stash is listed")
+fn click_stash(state: &mut State) {
+    let row = SideRow::Stash(STASH.to_owned());
+    send(state, Message::Sidebar(PageMessage::Opened(row)));
 }
 
 fn untracked(path: &str) -> ncrs_git::ChangedFile {
@@ -82,8 +80,7 @@ fn open_stash(state: &mut State, started_after: u64) {
 fn a_click_on_a_stash_opens_its_files_untracked_ones_included() {
     let mut state = with_stash();
     let (before, _) = state.loads.diff.begin();
-    let row = stash_row(&state);
-    send(&mut state, Message::SidebarPressed(row));
+    click_stash(&mut state);
     open_stash(&mut state, before);
 
     let shown = state.diff.as_ref().expect("the stash is open");
@@ -97,10 +94,9 @@ fn a_click_on_a_stash_opens_its_files_untracked_ones_included() {
 #[test]
 fn enter_on_the_stash_row_starts_the_same_load() {
     let mut state = with_stash();
-    state.area = Area::Sidebar;
-    state.sidebar_cursor = stash_row(&state);
+    on_side(&mut state, SidebarItem::Stash(0));
     let (before, _) = state.loads.diff.begin();
-    send(&mut state, Message::Enter);
+    press(&mut state, "enter");
     open_stash(&mut state, before);
     assert_eq!(
         state.diff.as_ref().map(|shown| shown.subject.clone()),
@@ -112,8 +108,7 @@ fn enter_on_the_stash_row_starts_the_same_load() {
 fn the_stash_stays_open_through_a_refresh_and_closes_when_it_is_gone() {
     let mut state = with_stash();
     let (before, _) = state.loads.diff.begin();
-    let row = stash_row(&state);
-    send(&mut state, Message::SidebarPressed(row));
+    click_stash(&mut state);
     open_stash(&mut state, before);
 
     load_actions(&mut state, &[STASH]);
@@ -198,8 +193,7 @@ fn the_answer_of_a_job_from_another_repository_is_thrown_away() {
 fn a_file_of_a_stash_is_taken_from_the_stash_commit() {
     let mut state = with_stash();
     let (before, _) = state.loads.diff.begin();
-    let row = stash_row(&state);
-    send(&mut state, Message::SidebarPressed(row));
+    click_stash(&mut state);
     open_stash(&mut state, before);
     let (_, at) = crate::file_views::current_file(&state).expect("a file is selected");
     assert_eq!(at.as_deref(), Some(STASH));

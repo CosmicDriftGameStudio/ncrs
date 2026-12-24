@@ -62,13 +62,7 @@ impl SettingsState {
         if self.provider() == ncrs_config::config::AiProviderName::Local {
             return None;
         }
-        match self.http_change() {
-            Ok(change) => Some(change),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        self.change_server(|choice| choice)
     }
 }
 

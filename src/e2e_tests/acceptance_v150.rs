@@ -14,6 +14,8 @@ use iced::widget::text_editor::{Action, Edit};
 use iced_test::Simulator;
 use ncrs_settings::message::SettingsMessage;
 use ncrs_settings::settings::TypeRuleEdit;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use super::Session;
 use crate::app::App;
@@ -508,15 +510,17 @@ fn notes_view_edit_and_search() {
     )));
     paste(&mut session, "Neue Zeile: Ventil getauscht\n");
     shoot(&session.app, "07-notizen-bearbeiten");
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
     let on_disk = std::fs::read_to_string(world.notes.join("Haus/Heizung Wartung.md")).unwrap();
     assert!(
         on_disk.contains("Neue Zeile: Ventil getauscht"),
         "{on_disk}"
     );
 
-    session.send(Message::Notes(ncrs_notes::Message::SearchChanged(
-        "heizung".to_owned(),
+    session.send(Message::Notes(ncrs_notes::Message::Page(
+        PageMessage::Typed("heizung".to_owned()),
     )));
     assert!(session.app.notes_for_test().hits.len() >= 3);
     shoot(&session.app, "08-notizen-suche");
@@ -539,8 +543,12 @@ fn note_on_file_menu_and_marker() {
     session.settle();
     assert!(session.app.notes_are_shown_for_test());
     paste(&mut session, "Kundennummer 4711, Vertrag läuft bis März");
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
     assert!(!session.app.notes_are_shown_for_test());
     let file_note = std::fs::read_dir(world.notes.join(".files"))
         .unwrap()

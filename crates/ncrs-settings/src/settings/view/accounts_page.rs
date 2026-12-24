@@ -71,7 +71,7 @@ fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     let accounts = saved_accounts(view.state);
     let mut details = None;
     let group = if accounts.is_empty() {
-        let tiles = KINDS
+        let tiles: Vec<_> = KINDS
             .into_iter()
             .map(|kind| {
                 let (title, note, _) = kind_texts(kind);
@@ -94,8 +94,12 @@ fn mail_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         let choose = SettingRow {
             layout: RowLayout::Bare,
             in_command_list: true,
-            ..SettingRow::text(String::new(), None, choice_tiles(tiles, palette))
-        };
+            ..SettingRow::text(String::new(), None, iced::widget::Space::new().into())
+        }
+        .with_buttons(
+            tiles.iter().map(|tile| tile.on_press.clone()).collect(),
+            |marked| choice_tiles(tiles.clone(), marked, palette),
+        );
         Group::headed(
             lang.text(Msg::SettingsAccountsMailTitle),
             None,

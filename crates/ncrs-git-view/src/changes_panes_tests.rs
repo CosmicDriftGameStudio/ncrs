@@ -1,17 +1,17 @@
 //! The two bars of the changes pane: between the lists and above the commit box.
 
-use iced::keyboard::key::Named;
-use iced::keyboard::{Key, Modifiers};
 use iced::Point;
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step as Rows};
+use ncrs_ui_kit::page::status_keys::keys_over_the_list;
+use ncrs_ui_kit::page::tab_stops::BarKey;
 use ncrs_ui_kit::splitter::{Direction, Resized, SplitMessage, Step};
 
-use crate::actions::{ChangeSide, LocalChanges};
-use crate::keys::KeyContext;
+use crate::actions::{ChangeSide, LocalChanges, WipFocus};
 use crate::panes::{Layout, SavedPanes, Split};
 use crate::state::{Area, State};
-use crate::tests::{changed, opened, pressed, send};
-use crate::{update, Action, Ctx, Message};
+use crate::tests::{area, bar, changed, on_commit, opened, press};
+use crate::{tab_stops, update, Action, Ctx, Message};
 
 fn with_files(unstaged: usize, staged: usize) -> State {
     let mut state = opened(&["aaaaaaa"], unstaged + staged);
@@ -22,8 +22,8 @@ fn with_files(unstaged: usize, staged: usize) -> State {
         staged: (0..staged).map(|n| changed(&format!("s{n}.rs"))).collect(),
         ..LocalChanges::default()
     });
-    state.commit_cursor = 0;
-    state.area = Area::Detail;
+    on_commit(&mut state, 0);
+    state.focus.go_to(Area::Wip(WipFocus::Unstaged));
     state
 }
 
@@ -80,21 +80,16 @@ fn a_double_click_resets_a_saved_size_and_the_keys_nudge_it() {
             resized(split, None)
         );
     }
-    state.area = Area::UnstagedSplit;
-    let nudge = |direction| {
-        pressed(
-            Key::Named(Named::ArrowDown),
-            Modifiers::empty(),
-            KeyContext {
-                area: Area::UnstagedSplit,
-                ..KeyContext::default()
-            },
-        )
-        .filter(|message| {
-            *message == Message::Split(SplitMessage::Nudge(Split::Unstaged, Step::Fine, direction))
-        })
-    };
-    assert!(nudge(Direction::Wider).is_some());
+    press(&mut state, "tab");
+    let stops = tab_stops(&state);
+    assert_eq!(
+        state.focus.key(PageKey::Move(Rows::Down), &stops),
+        BarKey::Split(SplitMessage::Nudge(
+            Split::Unstaged,
+            Step::Fine,
+            Direction::Wider
+        ))
+    );
 }
 
 #[test]
@@ -111,21 +106,18 @@ fn a_saved_size_stays_on_a_small_window() {
 #[test]
 fn tab_goes_through_the_bars_of_the_pane() {
     let mut state = with_files(3, 2);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::UnstagedSplit);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::Detail);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::CommitBoxSplit);
-    send(&mut state, Message::PreviousArea);
-    assert_eq!(state.area, Area::Detail);
-    send(&mut state, Message::NextArea);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::Detail);
-    assert_eq!(
-        state.actions.local.as_ref().map(|local| local.focus),
-        Some(crate::actions::WipFocus::Title)
-    );
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::Unstaged));
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), None);
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::CommitBox));
+    press(&mut state, "shift+tab");
+    assert_eq!(bar(&state), None);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Staged));
+    press(&mut state, "tab tab");
+    assert_eq!(bar(&state), None);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Title));
 }
 
 #[test]
@@ -138,22 +130,29 @@ fn a_folded_list_has_no_bar_between_the_lists() {
         .unwrap()
         .folded
         .insert(ChangeSide::Staged);
-    send(&mut state, Message::NextArea);
-    assert_eq!(state.area, Area::Detail);
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), None);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Staged));
     assert!(!layout(&state, &Ctx::new(Language::English)).has_list_bar());
 }
 
 #[test]
 fn escape_leaves_a_bar_for_the_pane() {
     let mut state = with_files(3, 2);
-    state.area = Area::CommitBoxSplit;
-    send(&mut state, Message::Escape);
-    assert_eq!(state.area, Area::Detail);
+    press(&mut state, "tab tab tab");
+    assert_eq!(bar(&state), Some(Split::CommitBox));
+    press(&mut state, "esc");
+    assert_eq!(bar(&state), None);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Staged));
 }
 
 #[test]
 fn the_hint_of_a_bar_names_only_the_arrows_that_move_it() {
-    let text = |split: Split| Language::English.text(split.status_text());
+    let text = |split: Split| {
+        let hints = keys_over_the_list(KeyMode::List, Some(split.axis()), Language::English)
+            .expect("a bar has its own hints");
+        hints.into_iter().map(|(keys, _)| keys).collect::<String>()
+    };
     for split in [Split::Unstaged, Split::CommitBox] {
         assert!(text(split).contains('\u{2191}'), "{split:?}");
         assert!(!text(split).contains('\u{2190}'), "{split:?}");
@@ -168,16 +167,20 @@ fn the_hint_of_a_bar_names_only_the_arrows_that_move_it() {
 fn a_click_on_a_button_of_the_page_takes_the_keys_from_the_bar_and_a_drag_of_it_keeps_them() {
     let mut state = with_files(3, 2);
     let ctx = Ctx::new(Language::English);
-    state.area = Area::UnstagedSplit;
+    press(&mut state, "tab");
     let _ = update(
         &mut state,
         Message::Split(SplitMessage::Moved(Point::new(0.0, 300.0))),
         &ctx,
     );
-    assert_eq!(state.area, Area::UnstagedSplit);
+    assert_eq!(bar(&state), Some(Split::Unstaged));
     let _ = update(&mut state, Message::SetTreeMode(true), &ctx);
-    assert_eq!(state.area, Area::Detail);
-    state.area = Area::DetailSplit;
+    assert_eq!(bar(&state), None);
+    assert_eq!(area(&state), Area::Wip(WipFocus::Unstaged));
+    state.focus.go_to(Area::Commits);
+    press(&mut state, "tab");
+    assert_eq!(bar(&state), Some(Split::Detail));
     let _ = update(&mut state, Message::SetTreeMode(false), &ctx);
-    assert_eq!(state.area, Area::Commits);
+    assert_eq!(bar(&state), None);
+    assert_eq!(area(&state), Area::Commits);
 }

@@ -25,9 +25,12 @@ impl Question {
     pub const fn new(tone: Tone) -> Self {
         let focus = match tone {
             Tone::Danger | Tone::DangerOutline => ConfirmFocus::Cancel,
-            Tone::Primary | Tone::Secondary | Tone::OnAccent | Tone::Warning | Tone::Focused => {
-                ConfirmFocus::Confirm
-            }
+            Tone::Primary
+            | Tone::Secondary
+            | Tone::OnAccent
+            | Tone::OnAccentMarked
+            | Tone::Warning
+            | Tone::Focused => ConfirmFocus::Confirm,
         };
         Self { focus }
     }
@@ -37,6 +40,11 @@ impl Question {
         Self {
             focus: ConfirmFocus::Confirm,
         }
+    }
+
+    /// Starts on `focus` whatever the look of the button says.
+    pub const fn starting_on(focus: ConfirmFocus) -> Self {
+        Self { focus }
     }
 
     pub const fn focus(&self) -> ConfirmFocus {
@@ -87,6 +95,16 @@ mod tests {
             assert_eq!(Question::new(tone).key(PageKey::Enter), Answer::Yes);
         }
         assert_eq!(Question::undoable().key(PageKey::Enter), Answer::Yes);
+    }
+
+    #[test]
+    fn a_question_starts_on_the_button_it_was_told() {
+        for (focus, answer) in [
+            (ConfirmFocus::Cancel, Answer::No),
+            (ConfirmFocus::Confirm, Answer::Yes),
+        ] {
+            assert_eq!(Question::starting_on(focus).key(PageKey::Enter), answer);
+        }
     }
 
     #[test]

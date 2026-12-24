@@ -24,6 +24,7 @@ impl App {
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
             modifiers: self.modifiers,
+            keys: Arc::clone(&self.git_keys),
         }
     }
 
@@ -103,10 +104,7 @@ impl App {
             }
             None => Space::new().into(),
         };
-        container(content)
-            .id(ncrs_ui_kit::row_scroll::PAGE_ID)
-            .width(Length::Fill)
-            .height(Length::Fill)
+        container(content).width(Length::Fill).height(Length::Fill)
     }
 
     /// "Open Git view": shows the tab for the repository the cursor or the
@@ -191,7 +189,8 @@ impl App {
         ])
     }
 
-    /// Hands a login question to the tab whose job asked; no tab left, no answer.
+    /// Hands a login question to the tab whose job asked; no tab left, no answer. A tab behind the
+    /// shown one keeps the question, the keyboard stays with what the user is typing in.
     pub(in crate::app) fn route_git_request(
         &mut self,
         request: ncrs_git::askpass::AskRequest,
@@ -201,15 +200,27 @@ impl App {
             .iter()
             .find_map(|(id, state)| (state.job_token.0 == request.job).then_some(id));
         match asking {
-            Some(id) => self.update_git_tab(id, ncrs_git_view::Message::CredentialAsked(request)),
+            Some(id) => {
+                let keyboard =
+                    self.update_git_tab(id, ncrs_git_view::Message::CredentialAsked(request));
+                if self.shown_git_tab() == Some(id) {
+                    keyboard
+                } else {
+                    Task::none()
+                }
+            }
             None if self
                 .repos
                 .as_ref()
                 .is_some_and(|tab| tab.job == request.job) =>
             {
-                self.update_repos(ncrs_repos::Message::Done(
-                    ncrs_repos::Done::CredentialAsked(request),
-                ))
+                let asked = ncrs_repos::Done::CredentialAsked(request);
+                let keyboard = self.update_repos(ncrs_repos::Message::Done(asked));
+                if self.repos_shown() {
+                    keyboard
+                } else {
+                    Task::none()
+                }
             }
             None => {
                 ncrs_git::askpass::answer(request.id, None);

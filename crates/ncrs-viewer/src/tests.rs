@@ -4,9 +4,11 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use iced::Size;
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::Step;
+use ncrs_ui_kit::page::test_support::Rig;
 
 use crate::load::{load, Loaded};
-use crate::{update, viewer_key, Action, Ctx, Message, Mode, State, MAX_BYTES};
+use crate::{open, update, viewer_key, Action, Ctx, Message, Mode, State, MAX_BYTES};
 
 const CTX: Ctx = Ctx {
     lang: Language::English,
@@ -26,6 +28,16 @@ fn opened(dir: &tempfile::TempDir, name: &str, text: &str) -> State {
 
 fn action(state: &mut State, message: Message) -> Option<Action> {
     update(state, message, &CTX).1
+}
+
+fn pressed(state: State) -> Rig<State, Ctx, Message, Action> {
+    Rig {
+        state,
+        ctx: CTX,
+        key: |shown, _ctx, key, held| viewer_key(key, held, shown.shows_markdown()),
+        update: |open, message, ctx| update(open, message, ctx).1.into_iter().collect(),
+        answers: |_| None,
+    }
 }
 
 #[test]
@@ -136,7 +148,11 @@ fn tab_toggles_only_for_markdown() {
         Some(Message::ToggleMode)
     ));
     assert!(viewer_key(&tab, Modifiers::empty(), false).is_none());
-    assert!(viewer_key(&tab, Modifiers::SHIFT, true).is_none());
+    assert_eq!(
+        viewer_key(&tab, Modifiers::SHIFT, true),
+        Some(Message::ToggleMode)
+    );
+    assert!(viewer_key(&tab, Modifiers::SHIFT, false).is_none());
 }
 
 #[test]
@@ -189,4 +205,82 @@ fn a_read_that_answers_after_the_tab_was_closed_is_dropped() {
     state.close();
     let _ = update(&mut state, Message::Loaded(Box::new(load(path))), &CTX);
     assert!(!state.is_open());
+}
+
+#[test]
+fn every_key_of_the_viewer_does_its_work() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("README.md");
+    let mut rig = pressed(opened(&dir, "README.md", "x"));
+    assert_eq!(rig.press("up down pageup pagedown home end"), []);
+    rig.press("tab");
+    assert_eq!(rig.state.mode, Mode::Source);
+    rig.press("shift+tab");
+    assert_eq!(rig.state.mode, Mode::Rendered);
+    assert_eq!(rig.press("f4"), [Action::Edit(path)]);
+    assert_eq!(rig.press("esc"), [Action::Close]);
+    assert!(!rig.state.is_open());
+}
+
+#[test]
+fn every_scroll_key_is_its_own_step() {
+    for (named, step) in [
+        (Named::ArrowUp, Step::Up),
+        (Named::ArrowDown, Step::Down),
+        (Named::PageUp, Step::PageUp),
+        (Named::PageDown, Step::PageDown),
+        (Named::Home, Step::First),
+        (Named::End, Step::Last),
+    ] {
+        assert_eq!(
+            viewer_key(&Key::Named(named), Modifiers::empty(), false),
+            Some(Message::Scroll(step)),
+            "{named:?}"
+        );
+    }
+}
+
+#[test]
+fn keys_that_act_on_nothing_here_are_left_to_the_app() {
+    for named in [Named::F8, Named::Space, Named::Enter, Named::ArrowLeft] {
+        assert_eq!(
+            viewer_key(&Key::Named(named), Modifiers::empty(), true),
+            None,
+            "{named:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_link_that_leads_nowhere_says_so_until_the_next_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("gone.md");
+    let mut rig = pressed(opened(&dir, "README.md", "the text"));
+    assert_eq!(rig.send(Message::LinkClicked("gone.md".to_owned())), []);
+    let answer = Message::Loaded(Box::new(load(missing)));
+    assert_eq!(rig.send(answer), []);
+    let failure = rig.state.failure.as_deref().unwrap();
+    assert!(failure.contains("gone.md"), "{failure}");
+    assert_eq!(rig.state.title(), Some("README.md"));
+
+    let stale = load(dir.path().join("README.md"));
+    rig.send(Message::Loaded(Box::new(stale)));
+    assert!(rig.state.failure.is_some(), "a stale answer clears nothing");
+
+    rig.press("down");
+    assert_eq!(rig.state.failure, None);
+    assert_eq!(rig.state.title(), Some("README.md"));
+}
+
+#[tokio::test]
+async fn a_file_opened_from_the_panels_fails_there_with_a_document_still_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("gone.md");
+    let mut state = opened(&dir, "README.md", "x");
+    let _ = action(&mut state, Message::LinkClicked("other.md".to_owned()));
+    let _ = open(&mut state, missing.clone());
+    let asked = action(&mut state, Message::Loaded(Box::new(load(missing))));
+    assert!(matches!(asked, Some(Action::Error(_))), "{asked:?}");
+    assert_eq!(state.failure, None);
+    assert_eq!(state.title(), Some("README.md"));
 }

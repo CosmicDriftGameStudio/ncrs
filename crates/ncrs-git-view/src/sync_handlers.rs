@@ -1,9 +1,12 @@
 //! The menus behind Pull and Push, the force push, the login dialog of git and
 //! the fetch in the background.
 
+use iced::widget::operation::focus;
 use iced::Task;
-use ncrs_git::askpass::{AskRequest, Secret};
+use ncrs_git::askpass::{AskRequest, PromptKind, Secret};
 use ncrs_git::ForcePushPlan;
+use ncrs_ui_kit::credential_dialog::CREDENTIAL_ID;
+use ncrs_ui_kit::page::keys::Step;
 
 use crate::actions::{Dialog, Question};
 use crate::credentials::{self, CredentialAsk};
@@ -11,6 +14,7 @@ use crate::ctx::Ctx;
 use crate::handlers::start;
 use crate::job::Job;
 use crate::load;
+use crate::message::Message;
 use crate::state::State;
 use crate::sync_menu::{SyncAction, SyncKind, SyncMenu};
 use crate::update::{quiet, Outcome};
@@ -31,9 +35,9 @@ pub fn toggle_menu(state: &mut State, kind: SyncKind, ctx: &Ctx) -> Outcome {
             .position(|entry| *entry == default)
             .unwrap_or_default();
     }
-    state.actions.menu = None;
+    state.close_menu();
     state.actions.sync_menu = Some(menu);
-    quiet(Task::none())
+    quiet(state.commits.shut().map(Message::Commits))
 }
 
 pub fn close_menu(state: &mut State) {
@@ -47,9 +51,9 @@ pub fn hover(state: &mut State, entry: usize) -> Outcome {
     quiet(Task::none())
 }
 
-pub fn step_menu(state: &mut State, down: bool) -> Outcome {
+pub fn step_menu(state: &mut State, step: Step) -> Outcome {
     if let Some(menu) = state.actions.sync_menu.as_mut() {
-        menu.step(down);
+        menu.step(step);
     }
     quiet(Task::none())
 }
@@ -103,12 +107,21 @@ pub fn ask_force_push(state: &mut State, plan: ForcePushPlan) -> Outcome {
 
 /// Git asked for a login in a job of this tab.
 pub fn credential_asked(state: &mut State, request: AskRequest) -> Outcome {
-    if state.actions.dialog.is_none() {
-        state.actions.dialog = Some(Dialog::Credential(CredentialAsk::of(&request)));
-    } else {
+    if state.actions.dialog.is_some() {
         state.actions.waiting_credentials.push(request);
+        return quiet(Task::none());
     }
-    quiet(Task::none())
+    quiet(show_credential(state, &request))
+}
+
+/// A filter field that keeps the keyboard would show the password: the field of the dialog gets it.
+fn show_credential(state: &mut State, request: &AskRequest) -> Task<Message> {
+    state.actions.dialog = Some(Dialog::Credential(CredentialAsk::of(request)));
+    let filter_left = state.commits.shut().map(Message::Commits);
+    match request.kind {
+        PromptKind::Confirm => filter_left,
+        PromptKind::Text | PromptKind::Secret => filter_left.chain(focus(CREDENTIAL_ID)),
+    }
 }
 
 pub fn credential_typed(state: &mut State, id: u64, typed: Secret) -> Outcome {
@@ -121,11 +134,12 @@ pub fn credential_typed(state: &mut State, id: u64, typed: Secret) -> Outcome {
 }
 
 /// A login question that came while another dialog was open.
-pub fn show_next_credential(state: &mut State) {
-    if !state.actions.waiting_credentials.is_empty() {
-        let next = state.actions.waiting_credentials.remove(0);
-        state.actions.dialog = Some(Dialog::Credential(CredentialAsk::of(&next)));
+pub fn show_next_credential(state: &mut State) -> Task<Message> {
+    if state.actions.waiting_credentials.is_empty() {
+        return Task::none();
     }
+    let next = state.actions.waiting_credentials.remove(0);
+    show_credential(state, &next)
 }
 
 /// Enter in the login dialog. A yes or no question (an unknown host key) is
@@ -134,9 +148,8 @@ pub fn credential_enter(state: &mut State) -> Outcome {
     let Some(Dialog::Credential(ask)) = state.actions.dialog.as_ref() else {
         return quiet(Task::none());
     };
-    if ask.kind == ncrs_git::askpass::PromptKind::Confirm {
-        cancel_credential(state);
-        return quiet(Task::none());
+    if ask.kind == PromptKind::Confirm {
+        return quiet(cancel_credential(state).unwrap_or_else(Task::none));
     }
     let id = ask.id;
     send_credential(state, id)
@@ -152,30 +165,28 @@ pub fn send_credential(state: &mut State, id: u64) -> Outcome {
     if ask.id != id {
         return quiet(Task::none());
     }
-    let is_text = ask.kind != ncrs_git::askpass::PromptKind::Confirm;
+    let is_text = ask.kind != PromptKind::Confirm;
     if is_text && ask.typed.expose().is_empty() {
         return quiet(Task::none());
     }
     ncrs_git::askpass::answer(ask.id, Some(ask.answer()));
     state.actions.dialog = None;
-    show_next_credential(state);
-    quiet(Task::none())
+    quiet(show_next_credential(state))
 }
 
-/// Esc, "Cancel" or a "no": git is told nobody answered. `true` when it was the login dialog.
-pub fn cancel_credential(state: &mut State) -> bool {
+/// Esc, "Cancel" or a "no": git is told nobody answered. `None` when it was not the login dialog.
+pub fn cancel_credential(state: &mut State) -> Option<Task<Message>> {
     let Some(Dialog::Credential(ask)) = state.actions.dialog.take() else {
-        return false;
+        return None;
     };
     credentials::refuse(ask.id);
-    show_next_credential(state);
-    true
+    Some(show_next_credential(state))
 }
 
 /// The Cancel button for question `id`.
 pub fn cancel_credential_of(state: &mut State, id: u64) -> Outcome {
     if matches!(&state.actions.dialog, Some(Dialog::Credential(ask)) if ask.id == id) {
-        cancel_credential(state);
+        return quiet(cancel_credential(state).unwrap_or_else(Task::none));
     }
     quiet(Task::none())
 }

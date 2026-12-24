@@ -1,5 +1,7 @@
 use super::fixed::*;
 use crate::app::*;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 impl App {
     /// Runs `message` and then the answers of the checks that ran off the UI
@@ -143,7 +145,8 @@ impl App {
 
     /// Every group of the read errors page folded open.
     pub fn with_every_read_error_group_open(mut self) -> Self {
-        self.hermes.filing_status.read_errors_mut().open_all();
+        let open_all = crate::messages::Message::HermesList(ncrs_hermes_ui::ListMessage::OpenAll);
+        drop(self.update(open_all));
         self
     }
 
@@ -156,11 +159,18 @@ impl App {
         self
     }
 
-    /// The keyboard of the settings on the row with this number among the keyed rows.
+    /// The keyboard in the open Hermes page, its cursor on the stop with this number.
     pub fn with_cursor_on_row(mut self, row: usize) -> Self {
         drop(self.update(crate::messages::Message::Settings(
-            crate::messages::SettingsMessage::SetFocus(ncrs_settings::focus::Focus::in_rows(row)),
+            crate::messages::SettingsMessage::SetFocus(ncrs_settings::focus::Focus::in_rows(0)),
         )));
+        let steps = std::iter::once(Step::First).chain(std::iter::repeat_n(Step::Down, row));
+        for step in steps {
+            let key = PageMessage::Key(PageKey::Move(step));
+            drop(self.update(crate::messages::Message::HermesList(
+                ncrs_hermes_ui::ListMessage::Page(key),
+            )));
+        }
         self
     }
 
@@ -230,6 +240,16 @@ impl App {
         let mut app = Self::with_fixed_panels();
         app.hermes.tags = Some(page);
         app.showing_setting(crate::messages::SettingsFeature::Tags)
+    }
+
+    pub fn tags_menu_is_open_for_test(&self) -> bool {
+        self.hermes.tags.is_some() && self.hermes.list.menu().is_some()
+    }
+
+    pub fn with_tag_group_open(mut self, group: crate::file_list_tags::TagGroup) -> Self {
+        let head = ncrs_hermes_ui::Line::TagGroup(group);
+        self.hermes.list.list_mut().set_open(head, false, true);
+        self
     }
 
     pub fn saved_queries_for_test(&self) -> Option<&SavedQueries> {
@@ -490,7 +510,6 @@ impl App {
     }
 
     /// A finished comparison of the two panels' folders, as if it had been scanned.
-    #[cfg(feature = "media-tools")]
     pub fn with_comparison_for_test(mut self, compared: ncrs_compare::Compared) -> Self {
         self.compare.run = Some(ncrs_compare::state::Run {
             folders: ncrs_compare::state::Folders {

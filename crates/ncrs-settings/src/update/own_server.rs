@@ -1,11 +1,11 @@
 //! The own server of the AI page (key, test, save, agreement) and the Usage page's log.
 
 use iced::Task;
-use ncrs_ai::Secret;
+use ncrs_ai::{ConsentPurpose, Secret};
 use ncrs_config::config::check_ai_endpoint;
 use ncrs_i18n::{fill_template, Msg};
 
-use super::page::in_settings;
+use super::page::{in_page, in_settings};
 use crate::ai_server::{AiCheckJob, AiCheckResult};
 use crate::ctx::Ctx;
 use crate::message::{Message, SettingField, SettingsMessage};
@@ -21,9 +21,14 @@ pub fn update(settings: &mut Settings, message: SettingsMessage, ctx: &Ctx<'_>) 
         SettingsMessage::WithdrawAiConsent(purpose) => {
             in_settings(settings, ctx, |state| state.withdraw_from_server(purpose))
         }
-        SettingsMessage::WithdrawAllAiConsent => {
-            in_settings(settings, ctx, SettingsState::withdraw_all_from_server)
-        }
+        SettingsMessage::WithdrawAllAiConsent => in_settings(settings, ctx, |state| {
+            let any_given = ConsentPurpose::ALL
+                .into_iter()
+                .any(|purpose| state.server_agreed(purpose) == Some(true));
+            any_given
+                .then(|| state.withdraw_all_from_server())
+                .flatten()
+        }),
         SettingsMessage::SetConsentDetails { purpose, open } => in_page(settings, |state| {
             state.set_consent_details(purpose, open);
         }),
@@ -61,28 +66,23 @@ pub fn update(settings: &mut Settings, message: SettingsMessage, ctx: &Ctx<'_>) 
     }
 }
 
-fn in_page(settings: &mut Settings, edit: impl FnOnce(&mut SettingsState)) -> Task<Message> {
-    if let Some(state) = settings.page.as_mut() {
-        edit(state);
-    }
-    Task::none()
-}
-
 fn test_server(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(state) = settings.page.as_mut() else {
         return Task::none();
     };
     let endpoint = state.typed_endpoint();
-    if endpoint.is_empty() {
-        state
-            .problems
-            .insert(SettingField::AiEndpoint, FieldProblem::Needed);
+    let endpoint_problem = if endpoint.is_empty() {
+        Some(FieldProblem::Needed)
+    } else {
+        check_ai_endpoint(&endpoint)
+            .err()
+            .map(FieldProblem::Endpoint)
+    };
+    if let Some(problem) = endpoint_problem {
+        state.problems.insert(SettingField::AiEndpoint, problem);
         return Task::none();
     }
-    if let Err(problem) = check_ai_endpoint(&endpoint) {
-        state
-            .problems
-            .insert(SettingField::AiEndpoint, FieldProblem::Endpoint(problem));
+    if state.ai_check == AiCheck::Asking {
         return Task::none();
     }
     state.ai_check = AiCheck::Asking;

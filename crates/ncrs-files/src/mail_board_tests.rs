@@ -274,7 +274,7 @@ fn the_panels_show_the_state_first_and_the_counts_at_the_right() {
 
 fn menu_keys(action: ContextAction) -> Option<String> {
     let key = match action {
-        ContextAction::Open => "⏎",
+        ContextAction::Open => "↵",
         ContextAction::View => "F3",
         ContextAction::Edit => "F4",
         ContextAction::OpenTerminal => "⌘⌥T",

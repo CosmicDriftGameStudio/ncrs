@@ -20,8 +20,8 @@ pub fn menu_items(state: &State, path: &Path, ctx: &Ctx) -> Vec<Vec<MenuItem<Mes
     let row = || path.to_path_buf();
     let run = ctx.actions_available && !state.is_busy() && state.cleanup.is_none();
     let reachable = !state.reading(path).is_some_and(Reading::is_unreachable);
-    let item = |label, key: String, enabled: bool, message| MenuItem {
-        label,
+    let item = |label: Msg, key: String, enabled: bool, message| MenuItem {
+        label: label.into(),
         key,
         message: enabled.then_some(Message::Ui(message)),
         is_danger: false,

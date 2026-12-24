@@ -546,7 +546,6 @@ mod tests {
                 // A number and a unit, the same in every language.
                 | Msg::SplitterWidth
                 | Msg::SettingsNotesKeyHidden
-                | Msg::SettingsNotesTitleHermes
                 | Msg::SettingsNotesTitleSync
                 // Only placeholders and a dot, the same in every language.
                 // A key chord with a placeholder for the modifier, the same in every language.

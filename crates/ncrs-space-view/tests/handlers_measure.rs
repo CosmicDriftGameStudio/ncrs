@@ -11,20 +11,11 @@
 
 mod common;
 
-use common::{ctx, entry, path, send, small_scan, GB};
+use common::{ctx, entry, path, row_of, send, small_scan, GB};
 use ncrs_space::{EntryKind, Group};
-use ncrs_space_view::Message;
+use ncrs_space_view::{Done, Message, Ui};
 
 const CACHE_ROW: &str = "/Users/marc/.cargo-target";
-
-fn row_of(state: &ncrs_space_view::State, wanted: &str) -> ncrs_space_view::DisplayRow {
-    state
-        .rows()
-        .iter()
-        .find(|row| row.path == path(wanted))
-        .cloned()
-        .unwrap()
-}
 
 #[test]
 fn a_found_folder_is_listed_while_the_measure_runs_and_can_be_deleted() {
@@ -35,7 +26,7 @@ fn a_found_folder_is_listed_while_the_measure_runs_and_can_be_deleted() {
 
     send(
         &mut state,
-        Message::ScanFound {
+        Message::Done(Done::ScanFound {
             run,
             entry: Box::new(entry(
                 "/Users/marc/.cargo-target",
@@ -43,23 +34,23 @@ fn a_found_folder_is_listed_while_the_measure_runs_and_can_be_deleted() {
                 EntryKind::Catalog(ncrs_space::CatalogId::CargoTarget),
                 40 * GB,
             )),
-        },
+        }),
         &ctx,
     );
 
     assert!(state.is_measuring());
     assert_eq!(state.rows().len(), 1);
     assert_eq!(state.rows()[0].path, path(CACHE_ROW));
-    send(&mut state, Message::DeleteSafe, &ctx);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), &ctx);
     assert!(state.confirm().is_some());
-    send(&mut state, Message::ConfirmCancel, &ctx);
+    send(&mut state, Message::Ui(Ui::Answered(false)), &ctx);
 
     send(
         &mut state,
-        Message::Scanned {
+        Message::Done(Done::Scanned {
             run,
             scan: Some(small_scan()),
-        },
+        }),
         &ctx,
     );
     assert!(!state.is_measuring());
@@ -76,7 +67,7 @@ fn the_rows_of_the_measure_before_stay_until_a_found_folder_replaces_them() {
 
     send(
         &mut state,
-        Message::ScanFound {
+        Message::Done(Done::ScanFound {
             run,
             entry: Box::new(entry(
                 "/Users/marc/.cargo-target",
@@ -84,7 +75,7 @@ fn the_rows_of_the_measure_before_stay_until_a_found_folder_replaces_them() {
                 EntryKind::Catalog(ncrs_space::CatalogId::CargoTarget),
                 10 * GB,
             )),
-        },
+        }),
         &ctx,
     );
 

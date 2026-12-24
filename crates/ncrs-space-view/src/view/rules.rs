@@ -15,10 +15,9 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::list::group_color;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
-
-const RULES_SCROLL_ID: &str = "space-rules";
+use crate::update::RULES_SCROLL_ID;
 
 fn catalog_name(id: CatalogId, ctx: ViewCtx<'_>) -> String {
     fill_template(ctx.lang.text(catalog_msgs(id).0), &[("{name}", "")])
@@ -320,7 +319,7 @@ pub fn view<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
         kit::key_button(
             ctx.lang.text(Msg::SpaceKeyBack),
             ctx.lang.text(Msg::SpaceKeyNameEscape),
-            Some(Message::HideRules),
+            Some(Message::Ui(Ui::HideRules)),
             Tone::Secondary,
             palette,
         ),

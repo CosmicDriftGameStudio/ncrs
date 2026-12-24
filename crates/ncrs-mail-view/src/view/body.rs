@@ -7,32 +7,16 @@ use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::day_in;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit;
-use ncrs_ui_kit::mail_kit::{mail_earlier_table, mail_images_pill, MailEarlierRow};
-use ncrs_ui_kit::page_text::{page_paragraph, page_source};
-use ncrs_ui_kit::theme::{font_size, spacing};
+use ncrs_ui_kit::mail_kit::{mail_earlier_table, MailEarlierRow};
+use ncrs_ui_kit::page_text::page_source;
+use ncrs_ui_kit::theme::spacing;
 
+use super::mail_parts::{images_pill, sender_name, words};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::source::MailBody;
 use crate::state::State;
-use crate::texts::{fill, folder_label, path_text};
-
-/// The name the sender goes by: the words before the address, else the address.
-pub(in crate::view) fn sender_name(from: &str) -> String {
-    let name = from.split('<').next().unwrap_or_default().trim();
-    if name.is_empty() {
-        crate::update::sender_address(from)
-    } else {
-        name.trim_matches('"').to_owned()
-    }
-}
-
-fn images_blocked(state: &State, body: &MailBody) -> bool {
-    let sender = crate::update::sender_address(&body.from);
-    body.remote_images > 0
-        && state.images_once != Some(body.id)
-        && !state.images_always.contains(&sender)
-}
+use crate::texts::{account_label, fill, folder_label, path_text};
 
 pub(in crate::view) fn text<'a>(
     state: &'a State,
@@ -43,34 +27,12 @@ pub(in crate::view) fn text<'a>(
     let mut block = column![].spacing(spacing::M);
     match state.body().filter(|_| !hidden) {
         Some(loaded) => {
-            if images_blocked(state, loaded) {
-                let always = fill(
-                    ctx.lang,
-                    Msg::MailViewImagesAlways,
-                    &[("{sender}", &sender_name(&loaded.from))],
-                );
-                let blocked = fill(
-                    ctx.lang,
-                    Msg::MailViewReadImagesBlocked,
-                    &[("{count}", &loaded.remote_images.to_string())],
-                );
-                block = block.push(mail_images_pill(
-                    &blocked,
-                    (
-                        ctx.lang.text(Msg::MailViewImagesOnce),
-                        Message::LoadImagesOnce,
-                    ),
-                    (&always, Message::LoadImagesAlways),
-                    palette,
-                ));
-            }
-            block = block.push(if state.show_source {
+            let content = if state.show_source {
                 page_source(loaded.source_text.as_str(), palette)
-            } else if loaded.text.trim().is_empty() {
-                kit::dim(ctx.lang.text(Msg::MailViewNoText), palette)
             } else {
-                page_paragraph(loaded.text.as_str(), font_size::BODY, palette.text)
-            });
+                words(loaded, ctx)
+            };
+            block = block.push(images_pill(state, loaded, ctx)).push(content);
         }
         None if hidden => {}
         None => {
@@ -115,13 +77,7 @@ pub(in crate::view) fn earlier<'a>(
                 ),
                 None if earlier.account.is_empty() => String::new(),
                 None => path_text(
-                    state
-                        .mailboxes()
-                        .iter()
-                        .find(|mailbox| mailbox.account == earlier.account)
-                        .map_or(earlier.account.as_str(), |mailbox| {
-                            mailbox.account_label.as_str()
-                        }),
+                    account_label(state.mailboxes(), &earlier.account),
                     folder_label(state.mailboxes(), &earlier.account, &earlier.folder),
                 ),
             };
@@ -151,6 +107,7 @@ pub(in crate::view) fn earlier<'a>(
                 file,
                 link: None,
                 on_open: Message::OpenEarlier(position),
+                is_cursor: state.earlier_cursor() == Some(position),
             },
         )
         .collect();

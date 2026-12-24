@@ -10,13 +10,16 @@ use ncrs_ui_kit::format::{
     self, ellipsize_end, ellipsize_middle, shown_path, size_shown, stamp_inline_of,
 };
 use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::list_page::{MenuItem, PageMessage};
 use ncrs_ui_kit::page_text::{bold_line, caps_label};
-use ncrs_ui_kit::setting_rows::{FileGroupHead, FileLine, Group, SettingRow};
+use ncrs_ui_kit::setting_rows::{FileGroupHead, FileLine, SettingRow};
 use ncrs_ui_kit::theme::{font_size, outlined, size, spacing};
 use std::path::{Path, PathBuf};
 
 use crate::filing_status::FilingStatus;
 use crate::message::{FilingStatusMessage, Message};
+use crate::page_list::{entry, heard, Board, BoardLine, Item, Line, PageList};
 use crate::read_errors::{ReadErrorFile, ReadErrorGroup};
 
 /// The searched place of the PDF library in the notice: the middle goes, the file name at the
@@ -27,18 +30,10 @@ const ACTION_BUTTON_WIDTH: f32 = 200.0;
 /// What a list line keeps of a long name or folder; the full text is in the detail.
 const NAME_CHARS: usize = 36;
 const FOLDER_CHARS: usize = 40;
-const KEY_ENTER: &str = "\u{21b5}";
 const KEY_AGAIN: &str = "R";
 
 fn send(message: FilingStatusMessage) -> Message {
     Message::FilingStatus(message)
-}
-
-/// The groups of the list and, for each keyed row in order, the file it stands on.
-#[derive(Debug)]
-pub struct Board<'a> {
-    pub groups: Vec<Group<'a, Message>>,
-    pub entries: Vec<Option<ReadErrorFile>>,
 }
 
 /// What the page shows of the app besides the status.
@@ -120,12 +115,11 @@ fn group_detail_sentence(group: ReadErrorGroup) -> Msg {
     }
 }
 
-fn group_button<M: Clone>(
+fn group_button(
     group: ReadErrorGroup,
     files: &[&ReadErrorFile],
     facts: &Facts,
-    wrap: impl Fn(FilingStatusMessage) -> M,
-) -> Option<(String, M)> {
+) -> Option<(String, Message)> {
     let lang = facts.lang;
     let count = files.len().to_string();
     if group == ReadErrorGroup::NoText && !facts.ocr_models_present {
@@ -136,7 +130,7 @@ fn group_button<M: Clone>(
                 Msg::ReadErrorsLoadOcrOther
             })
             .to_owned(),
-            wrap(FilingStatusMessage::LoadOcrModels),
+            send(FilingStatusMessage::LoadOcrModels),
         ));
     }
     if group.offers_exclusion() {
@@ -149,7 +143,7 @@ fn group_button<M: Clone>(
             ),
         };
         let paths = files.iter().map(|listed| listed.file.clone()).collect();
-        return Some((label, wrap(FilingStatusMessage::ExcludeFiles(paths))));
+        return Some((label, send(FilingStatusMessage::ExcludeFiles(paths))));
     }
     group.retry_helps().then(|| {
         let label = match files.len() {
@@ -160,7 +154,7 @@ fn group_button<M: Clone>(
                 &[("{count}", &count)],
             ),
         };
-        (label, wrap(FilingStatusMessage::ProcessGroupAgain(group)))
+        (label, send(FilingStatusMessage::ProcessGroupAgain(group)))
     })
 }
 
@@ -191,11 +185,13 @@ fn file_name_of(file: &Path) -> String {
 /// with its sentence and, when it is open, its files.
 pub fn board<'a>(
     status: &FilingStatus,
+    list: &PageList,
     facts: &Facts,
     home: &Path,
     palette: &Palette,
 ) -> Board<'a> {
     let lang = facts.lang;
+    let mut board = Board::default();
     let files = status.read_error_files();
     let failed: Vec<&ReadErrorFile> = files
         .iter()
@@ -207,22 +203,10 @@ pub fn board<'a>(
         } else {
             Msg::FilingStatusErrorsNone
         };
-        return Board {
-            groups: vec![Group {
-                intro: None,
-                title: String::new(),
-                rows: vec![SettingRow::adding(
-                    Some(lang.text(none).to_owned()),
-                    None,
-                    Vec::new(),
-                )],
-            }],
-            entries: Vec::new(),
-        };
+        let row = SettingRow::adding(Some(lang.text(none).to_owned()), None, Vec::new());
+        board.push(None, String::new(), vec![Item::plain(row)]);
+        return board;
     }
-    let mut rows: Vec<SettingRow<'a, Message>> = Vec::new();
-    let mut entries: Vec<Option<ReadErrorFile>> = Vec::new();
-    let mut summary_rows: Vec<SettingRow<'a, Message>> = Vec::new();
     if !failed.is_empty() {
         let in_read_all = failed
             .iter()
@@ -252,13 +236,13 @@ pub fn board<'a>(
                 send(FilingStatusMessage::ProcessAllAgain),
             )
         });
-        let keyed = button.is_some();
-        summary_rows.push(SettingRow::file_summary(counted, rest, button, palette));
-        if keyed {
-            entries.push(None);
-        }
+        let line = button.as_ref().map(|(_, read_all)| {
+            BoardLine::row(Line::ErrorSummary, 0).enter(Some(read_all.clone()))
+        });
+        let row = SettingRow::file_summary(counted, rest, button, palette);
+        board.push(None, String::new(), vec![Item { row, line }]);
     }
-    rows.push(SettingRow::file_list_head(
+    let mut items = vec![Item::plain(SettingRow::file_list_head(
         [
             lang.text(Msg::ReadErrorsColumnFile).to_owned(),
             lang.text(Msg::ReadErrorsColumnFolder).to_owned(),
@@ -266,8 +250,10 @@ pub fn board<'a>(
             lang.text(Msg::ReadErrorsColumnTries).to_owned(),
         ],
         palette,
-    ));
-    let mut first_group = true;
+    ))];
+    let first = status.first_group(&files);
+    // Counted once for the page: per row it would make every key press quadratic.
+    let marked = marked_files(&files, list).len();
     for group in ReadErrorGroup::ALL {
         let members: Vec<&ReadErrorFile> = files
             .iter()
@@ -276,32 +262,38 @@ pub fn board<'a>(
         if members.is_empty() {
             continue;
         }
-        let by_default = first_group && !status.read_errors().folded_by_user();
-        first_group = false;
-        let is_open = by_default || status.read_errors().is_open(group);
-        rows.push(SettingRow::file_group_head(
+        let line = Line::ErrorGroup(group);
+        let is_open = list.list().is_open(&line, first == Some(group));
+        let button = group_button(group, &members, facts);
+        let menu = button
+            .clone()
+            .map(|(label, message)| entry(label, "", Some(message)));
+        let fold = heard(PageMessage::Folded(line.clone()));
+        let row = SettingRow::file_group_head(
             FileGroupHead {
                 is_open,
                 title: lang.text(group_title(group)).to_owned(),
                 count: members.len().to_string(),
-                button: group_button(group, &members, facts, send),
-                toggle: send(FilingStatusMessage::ToggleGroup(group)),
-                open: send(FilingStatusMessage::OpenGroup(group)),
-                close: send(FilingStatusMessage::CloseGroup(group)),
+                button,
+                toggle: fold,
             },
             palette,
-        ));
-        entries.push(None);
-        rows.push(SettingRow::file_group_note(
+        );
+        let head = BoardLine::head(line, 0, is_open).menu(vec![menu.into_iter().collect()]);
+        items.push(Item::of(row, head));
+        items.push(Item::plain(SettingRow::file_group_note(
             lang.text(group_sentence(group)).to_owned(),
             group_next_step(group, facts),
             palette,
-        ));
+        )));
         if !is_open {
             continue;
         }
         for listed in members {
-            rows.push(SettingRow::file_line(
+            let file_line = BoardLine::markable(Line::ErrorFile(listed.file.clone()), 1);
+            let is_marked = list.list().is_on(&file_line.stop) == Some(true);
+            let together = if is_marked { marked } else { 1 };
+            let file_row = SettingRow::file_line(
                 FileLine {
                     name: ellipsize_end(&file_name_of(&listed.file), NAME_CHARS),
                     folder: ellipsize_middle(
@@ -314,43 +306,149 @@ pub fn board<'a>(
                     } else {
                         String::new()
                     },
-                    marked: status.read_errors().is_marked(&listed.file),
+                    marked: is_marked,
                 },
-                send(FilingStatusMessage::ErrorActivated(listed.file.clone())),
-                send(FilingStatusMessage::Mark(listed.file.clone())),
+                heard(PageMessage::Pressed(file_line.stop.key.clone())),
+                heard(PageMessage::Ticked(file_line.stop.key.clone())),
                 palette,
-            ));
-            entries.push(Some(listed.clone()));
+            );
+            let actions = file_actions(status, together, listed, lang);
+            let shown = actions.iter().find(|action| action.shows);
+            let reachable = file_line
+                .enter(shown.map(|action| action.message.clone()))
+                .menu(file_menu(&actions, listed));
+            items.push(Item::of(file_row, reachable));
         }
     }
-    let mut groups = Vec::new();
-    if !summary_rows.is_empty() {
-        groups.push(Group {
-            intro: None,
-            title: String::new(),
-            rows: summary_rows,
-        });
+    board.push(None, String::new(), items);
+    board
+}
+
+/// One thing that can be done about a file: a button of the pane and an entry of the menu.
+struct FileAction {
+    label: String,
+    key: &'static str,
+    message: Message,
+    note: Msg,
+    /// It shows the file or its mail, as Enter does.
+    shows: bool,
+}
+
+/// `together` is how many files an action takes: all marked ones when this file is one of them.
+fn file_actions(
+    status: &FilingStatus,
+    together: usize,
+    listed: &ReadErrorFile,
+    lang: Language,
+) -> Vec<FileAction> {
+    let file = &listed.file;
+    // Several are named and not listed: every row would carry a copy of all of them.
+    let several = together > 1;
+    let action = |label: String, key, message, note, shows| FileAction {
+        label,
+        key,
+        message: send(message),
+        note,
+        shows,
+    };
+    let mut actions = Vec::new();
+    if is_stored_file(file) {
+        actions.push(action(
+            lang.text(Msg::FilingStatusShowFile).to_owned(),
+            kit::ENTER_KEY,
+            FilingStatusMessage::ErrorActivated(file.clone()),
+            Msg::ReadErrorsNoteShow,
+            true,
+        ));
     }
-    groups.push(Group {
-        intro: None,
-        title: String::new(),
-        rows,
+    if status.mail_sender_of(file).is_some() {
+        actions.push(action(
+            lang.text(Msg::FilingStatusShowMail).to_owned(),
+            "",
+            FilingStatusMessage::ErrorMailActivated(file.clone()),
+            Msg::ReadErrorsNoteMail,
+            true,
+        ));
+    }
+    if listed.group.retry_helps() {
+        actions.push(action(
+            with_count(lang.text(Msg::FilingStatusProcessAgain), together),
+            KEY_AGAIN,
+            if several {
+                FilingStatusMessage::ProcessMarkedAgain
+            } else {
+                FilingStatusMessage::ProcessFilesAgain(vec![file.clone()])
+            },
+            Msg::ReadErrorsNoteAgain,
+            false,
+        ));
+    }
+    actions.push(if listed.group == ReadErrorGroup::Excluded {
+        action(
+            lang.text(Msg::ReadErrorsInclude).to_owned(),
+            "",
+            FilingStatusMessage::IncludeFile(file.clone()),
+            Msg::ReadErrorsNoteInclude,
+            false,
+        )
+    } else {
+        action(
+            with_count(lang.text(Msg::ReadErrorsExclude), together),
+            "",
+            if several {
+                FilingStatusMessage::ExcludeMarked
+            } else {
+                FilingStatusMessage::ExcludeFiles(vec![file.clone()])
+            },
+            Msg::ReadErrorsNoteExclude,
+            false,
+        )
     });
-    Board { groups, entries }
+    actions
+}
+
+/// Leaving the file out, or taking it back in, stands apart from what only looks at it.
+fn file_menu(actions: &[FileAction], listed: &ReadErrorFile) -> Vec<Vec<MenuItem<Message>>> {
+    let shown = |action: &FileAction| {
+        entry(
+            action.label.clone(),
+            action.key,
+            Some(action.message.clone()),
+        )
+    };
+    let Some((leave_out, others)) = actions.split_last() else {
+        return Vec::new();
+    };
+    let copy = listed.message.is_some().then(|| {
+        let copied = send(FilingStatusMessage::CopyReason(listed.file.clone()));
+        entry(Msg::ReadErrorsCopy, format::copy_key_label(), Some(copied))
+    });
+    vec![
+        others.iter().map(shown).chain(copy).collect(),
+        vec![shown(leave_out)],
+    ]
+}
+
+fn is_marked(list: &PageList, file: &Path) -> bool {
+    let stop = Stop::row(Line::ErrorFile(file.to_path_buf()), 1, Some(false));
+    list.list().is_on(&stop) == Some(true)
+}
+
+/// The marked files of the page, in its order.
+pub fn marked_files(files: &[ReadErrorFile], list: &PageList) -> Vec<PathBuf> {
+    let paths = files.iter().map(|listed| &listed.file);
+    paths
+        .filter(|path| is_marked(list, path))
+        .cloned()
+        .collect()
 }
 
 /// The files an action of the pane is for: all marked ones when the file is one of them.
-pub fn targets_of(status: &FilingStatus, file: &Path) -> Vec<PathBuf> {
-    let marked = status.read_errors().marked();
-    if !marked.contains(file) {
+pub fn targets_of(status: &FilingStatus, list: &PageList, file: &Path) -> Vec<PathBuf> {
+    if !is_marked(list, file) {
         return vec![file.to_path_buf()];
     }
-    status
-        .read_error_files()
-        .into_iter()
-        .filter(|listed| marked.contains(&listed.file))
-        .map(|listed| listed.file)
-        .collect()
+    marked_files(&status.read_error_files(), list)
 }
 
 fn with_count(label: &str, count: usize) -> String {
@@ -378,7 +476,7 @@ fn action<'a>(
 
 /// The pane beside the list for the file under the cursor.
 pub fn detail<'a>(
-    status: &FilingStatus,
+    (status, list): (&FilingStatus, &PageList),
     entry: Option<&ReadErrorFile>,
     facts: &Facts,
     home: &Path,
@@ -438,75 +536,19 @@ pub fn detail<'a>(
         lang.text(Msg::ReadErrorsDoHead),
         palette.dim_text,
     ));
-    let targets = targets_of(status, &listed.file);
-    let file = listed.file.clone();
-    if is_stored_file(&file) {
-        body = body.push(action(
-            kit::key_button(
-                lang.text(Msg::FilingStatusShowFile),
-                KEY_ENTER,
-                Some(send(FilingStatusMessage::ErrorActivated(file.clone()))),
-                Tone::Secondary,
-                palette,
-            ),
-            Msg::ReadErrorsNoteShow,
-            lang,
-            palette,
-        ));
-    }
-    if status.mail_sender_of(&file).is_some() {
-        body = body.push(action(
-            kit::button(
-                lang.text(Msg::FilingStatusShowMail),
-                Some(send(FilingStatusMessage::ErrorMailActivated(file.clone()))),
-                Tone::Secondary,
-                palette,
-            ),
-            Msg::ReadErrorsNoteMail,
-            lang,
-            palette,
-        ));
-    }
-    if listed.group.retry_helps() {
-        body = body.push(action(
-            kit::key_button(
-                &with_count(lang.text(Msg::FilingStatusProcessAgain), targets.len()),
-                KEY_AGAIN,
-                Some(send(FilingStatusMessage::ProcessFilesAgain(
-                    targets.clone(),
-                ))),
-                Tone::Secondary,
-                palette,
-            ),
-            Msg::ReadErrorsNoteAgain,
-            lang,
-            palette,
-        ));
-    }
-    if listed.group == ReadErrorGroup::Excluded {
-        body = body.push(action(
-            kit::button(
-                lang.text(Msg::ReadErrorsInclude),
-                Some(send(FilingStatusMessage::IncludeFile(file.clone()))),
-                Tone::Secondary,
-                palette,
-            ),
-            Msg::ReadErrorsNoteInclude,
-            lang,
-            palette,
-        ));
+    let together = if is_marked(list, &listed.file) {
+        marked_files(&status.read_error_files(), list).len()
     } else {
-        body = body.push(action(
-            kit::button(
-                &with_count(lang.text(Msg::ReadErrorsExclude), targets.len()),
-                Some(send(FilingStatusMessage::ExcludeFiles(targets))),
-                Tone::Secondary,
-                palette,
-            ),
-            Msg::ReadErrorsNoteExclude,
-            lang,
-            palette,
-        ));
+        1
+    };
+    for offered in file_actions(status, together, listed, lang) {
+        let send = Some(offered.message);
+        let button = if offered.key.is_empty() {
+            kit::button(&offered.label, send, Tone::Secondary, palette)
+        } else {
+            kit::key_button(&offered.label, offered.key, send, Tone::Secondary, palette)
+        };
+        body = body.push(action(button, offered.note, lang, palette));
     }
     if let Some(reason) = &listed.message {
         let folded = status.read_errors().technical_folded();
@@ -520,14 +562,14 @@ pub fn detail<'a>(
             body = body.push(
                 row![
                     container(kit::paragraph(
-                        format!("{}: {reason}", file.display()),
+                        format!("{}: {reason}", listed.file.display()),
                         palette
                     ))
                     .width(Length::Fill),
                     kit::key_button(
                         lang.text(Msg::ReadErrorsCopy),
                         format::copy_key_label(),
-                        Some(send(FilingStatusMessage::CopyReason(file))),
+                        Some(send(FilingStatusMessage::CopyReason(listed.file.clone(),))),
                         Tone::Secondary,
                         palette,
                     ),

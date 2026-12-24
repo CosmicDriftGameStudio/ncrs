@@ -7,10 +7,12 @@ use std::sync::Arc;
 use iced::widget::operation;
 use iced::Task;
 use ncrs_ai::Secret;
-use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind, MailProvider};
+use ncrs_config::config::{derive_mail_account_id, MailAccount, MailKind};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_mail::{Detail, MailError, SecretKind};
 
+use super::on_open;
+use super::page::in_settings;
 use crate::accounts::view::{PASSWORD_FIELD_ID, REPAIR_FIELD_ID};
 use crate::accounts::{
     saved_accounts, AccountCard, AccountField, AccountsMessage, CheckJob, Login, OutlookJob,
@@ -19,6 +21,8 @@ use crate::accounts::{
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, SettingChange, SettingsMessage};
+use crate::question::Asking;
+use crate::settings::{FolderLeave, SettingsState};
 use crate::state::Settings;
 use crate::write::write_setting;
 
@@ -34,57 +38,28 @@ pub fn update(
                 state.account = Some(AccountCard::new(kind));
                 state.add_menu_open = false;
             }
-            Task::none()
         }
-        AccountsMessage::ToggleAddMenu => {
-            if let Some(state) = settings.page.as_mut() {
-                state.add_menu_open = !state.add_menu_open;
-            }
-            Task::none()
-        }
-        AccountsMessage::ToggleFolders => {
-            if let Some(state) = settings.page.as_mut() {
-                state.account_folders_open = !state.account_folders_open;
-            }
-            Task::none()
-        }
-        AccountsMessage::ToggleMore => {
-            if let Some(state) = settings.page.as_mut() {
-                state.account_more_open = !state.account_more_open;
-            }
-            Task::none()
-        }
-        AccountsMessage::Edit(id) => {
-            if let Some(state) = settings.page.as_mut() {
-                state.account = saved_accounts(state)
-                    .iter()
-                    .find(|account| account.id == id)
-                    .map(AccountCard::editing);
-            }
-            Task::none()
-        }
-        AccountsMessage::Close | AccountsMessage::CancelRemove => {
-            if let Some(state) = settings.page.as_mut() {
-                state.close_dialog();
-            }
-            Task::none()
-        }
+        AccountsMessage::ToggleAddMenu => on_open(&mut settings.page, |state| {
+            state.add_menu_open = !state.add_menu_open
+        }),
+        AccountsMessage::ToggleFolders => on_open(&mut settings.page, |state| {
+            state.account_folders_open = !state.account_folders_open
+        }),
+        AccountsMessage::ToggleMore => on_open(&mut settings.page, |state| {
+            state.account_more_open = !state.account_more_open
+        }),
+        AccountsMessage::Edit(id) => on_open(&mut settings.page, |state| {
+            state.account = card_of(state, &id)
+        }),
+        AccountsMessage::Close => on_open(&mut settings.page, |state| state.close_dialog()),
         AccountsMessage::Typed(field, text) => {
-            with_card(settings, |card| card.set_field(field, text));
-            Task::none()
+            with_card(settings, |card| card.set_field(field, text))
         }
-        AccountsMessage::Security(security) => {
-            with_card(settings, |card| card.security = security);
-            Task::none()
-        }
+        AccountsMessage::Security(security) => with_card(settings, |card| card.security = security),
         AccountsMessage::SmtpSecurity(security) => {
-            with_card(settings, |card| card.smtp_security = security);
-            Task::none()
+            with_card(settings, |card| card.smtp_security = security)
         }
-        AccountsMessage::Since(since) => {
-            with_card(settings, |card| card.since = since);
-            Task::none()
-        }
+        AccountsMessage::Since(since) => with_card(settings, |card| card.since = since),
         AccountsMessage::ToggleFolder(index) => {
             with_card(settings, |card| {
                 if let Some(folder) = card
@@ -95,32 +70,20 @@ pub fn update(
                     folder.on = !folder.on;
                 }
             });
-            Task::none()
         }
         AccountsMessage::ToggleAttachments => {
             with_card(settings, |card| {
                 card.skip_attachments = !card.skip_attachments
             });
-            Task::none()
         }
-        AccountsMessage::OpenGoogle => {
-            if let Err(reason) = (ctx.services.open_link)(GOOGLE_APP_PASSWORDS_URL) {
-                with_card(settings, |card| {
-                    card.error = Some(MailError::Protocol(reason))
-                });
-            }
-            Task::none()
-        }
-        AccountsMessage::Check => check(settings, ctx),
+        AccountsMessage::OpenGoogle => open_link(settings, GOOGLE_APP_PASSWORDS_URL, ctx),
+        AccountsMessage::Check => return check(settings, ctx),
         AccountsMessage::Connect => {
             with_card(settings, |card| card.connect_after_check = card.can_check());
-            check(settings, ctx)
+            return check(settings, ctx);
         }
-        AccountsMessage::SignIn => sign_in(settings, ctx),
-        AccountsMessage::CancelWait => {
-            with_card(settings, AccountCard::cancel_wait);
-            Task::none()
-        }
+        AccountsMessage::SignIn => return sign_in(settings, ctx),
+        AccountsMessage::CancelWait => with_card(settings, AccountCard::cancel_wait),
         AccountsMessage::Checked { generation, result } => {
             let mut connect = false;
             with_card(settings, |card| {
@@ -140,87 +103,60 @@ pub fn update(
                 }
             });
             if connect {
-                save(settings, ctx)
-            } else {
-                Task::none()
+                return save(settings, ctx);
             }
         }
         AccountsMessage::SignedIn { generation, result } => {
-            signed_in(settings, generation, result, ctx)
+            return signed_in(settings, generation, result, ctx);
         }
-        AccountsMessage::Save => save(settings, ctx),
-        AccountsMessage::AskRemove(id) => {
-            if let Some(state) = settings.page.as_mut() {
-                state.account_to_remove = Some(id);
+        AccountsMessage::Save => return save(settings, ctx),
+        AccountsMessage::AskRemove(id) => on_open(&mut settings.page, |state| {
+            state.ask(Asking::RemoveAccount(id))
+        }),
+        AccountsMessage::CopyLink => {
+            // For a computer without a browser at hand.
+            if let Some(link) = card(settings).and_then(|card| card.link.get()) {
+                return iced::clipboard::write(link);
             }
-            Task::none()
         }
-        AccountsMessage::ConfirmRemove => remove(settings, ctx),
-        AccountsMessage::CopyLink => copy_link(settings),
         AccountsMessage::OpenAccount(id) => {
             if let Some(state) = settings.page.as_mut() {
                 state.close_dialog();
                 state.selected_account = Some(id);
             }
-            Task::none()
         }
         AccountsMessage::Select(id) => {
-            if let Some(state) = settings.page.as_mut() {
-                state.selected_account = Some(id);
-            }
-            operation::focus(REPAIR_FIELD_ID)
-        }
-        AccountsMessage::TogglePause(id) => toggle_pause(settings, &id, ctx),
-        AccountsMessage::OpenInPanel(id) => {
-            actions.push(Action::OpenMailInPanel(id));
-            Task::none()
-        }
-        AccountsMessage::AskFolders(id, folders) => ask_folders(settings, id, folders, ctx),
-        AccountsMessage::ConfirmLeaveFolders => {
-            let Some(leave) = settings
-                .page
-                .as_mut()
-                .and_then(|state| state.folders_to_leave.take())
-            else {
-                return Task::none();
-            };
-            actions.push(Action::RemoveFolderMails {
-                account: leave.account.clone(),
-                folders: leave.leaving,
+            on_open(&mut settings.page, |state| {
+                state.selected_account = Some(id)
             });
-            change_account(settings, &leave.account, ctx, |account| {
-                account.folders = leave.keep;
-            })
+            return operation::focus(REPAIR_FIELD_ID);
         }
+        AccountsMessage::TogglePause(id) => return toggle_pause(settings, &id, ctx),
+        AccountsMessage::OpenInPanel(id) => actions.push(Action::OpenMailInPanel(id)),
+        AccountsMessage::AskFolders(id, folders) => return ask_folders(settings, id, folders, ctx),
         AccountsMessage::SetFolders(id, folders) => {
-            change_account(settings, &id, ctx, |account| account.folders = folders)
+            return change_account(settings, &id, ctx, |account| account.folders = folders);
         }
         AccountsMessage::SetSince(id, since) => {
-            change_account(settings, &id, ctx, |account| account.since = since)
+            return change_account(settings, &id, ctx, |account| account.since = since);
         }
         AccountsMessage::SetSkipAttachments(id, skip) => {
-            change_account(settings, &id, ctx, |account| {
+            return change_account(settings, &id, ctx, |account| {
                 account.skip_attachments = skip
-            })
+            });
         }
         AccountsMessage::RepairTyped(id, text) => {
-            if let Some(state) = settings.page.as_mut() {
-                if state.account.is_none() {
-                    state.account = saved_accounts(state)
-                        .iter()
-                        .find(|account| account.id == id)
-                        .map(|account| AccountCard {
-                            inline: true,
-                            ..AccountCard::editing(account)
-                        });
-                }
+            if let Some(state) = settings.page.as_mut().filter(|it| it.account.is_none()) {
+                state.account = card_of(state, &id).map(|card| AccountCard {
+                    inline: true,
+                    ..card
+                });
             }
             with_card(settings, |card| {
                 if card.inline {
                     card.set_field(AccountField::Password, text);
                 }
             });
-            Task::none()
         }
         AccountsMessage::Provider(provider) => {
             with_card(settings, |card| {
@@ -229,18 +165,15 @@ pub fn update(
                 card.choose_provider(provider);
                 card.servers_open = provider.is_none();
             });
-            Task::none()
         }
         AccountsMessage::ToggleServers => {
             with_card(settings, |card| {
                 card.servers_open = !card.servers_open;
                 card.servers_toggled = true;
             });
-            Task::none()
         }
         AccountsMessage::ToggleDetails => {
-            with_card(settings, |card| card.details_open = !card.details_open);
-            Task::none()
+            with_card(settings, |card| card.details_open = !card.details_open)
         }
         AccountsMessage::ReenterPassword => {
             with_card(settings, |card| {
@@ -248,55 +181,50 @@ pub fn update(
                 card.error = None;
                 card.details_open = false;
             });
-            operation::focus(PASSWORD_FIELD_ID)
+            return operation::focus(PASSWORD_FIELD_ID);
         }
         AccountsMessage::CopyItQuestion => {
-            let typed_address = settings
-                .page
-                .as_ref()
-                .and_then(|state| state.account.as_ref())
-                .map(|card| card.address.trim().to_owned());
-            match typed_address {
-                Some(address) => iced::clipboard::write(fill_template(
+            if let Some(card) = card(settings) {
+                return iced::clipboard::write(fill_template(
                     ctx.lang.text(Msg::SettingsAccountsItQuestion),
-                    &[("{address}", address.as_str())],
-                )),
-                None => Task::none(),
+                    &[("{address}", card.address.trim())],
+                ));
             }
         }
         AccountsMessage::OpenProvider => {
-            let provider_site = settings
-                .page
-                .as_ref()
-                .and_then(|state| state.account.as_ref())
-                .and_then(|card| card.provider)
-                .map(MailProvider::site);
-            if let Some(site) = provider_site {
-                if let Err(reason) = (ctx.services.open_link)(site) {
-                    with_card(settings, |card| {
-                        card.error = Some(MailError::Protocol(reason))
-                    });
-                }
+            if let Some(provider) = card(settings).and_then(|card| card.provider) {
+                open_link(settings, provider.site(), ctx);
             }
-            Task::none()
         }
         AccountsMessage::SetLearn(id, learn) => {
-            change_account(settings, &id, ctx, |account| account.learn = learn)
+            return change_account(settings, &id, ctx, |account| account.learn = learn);
         }
-        AccountsMessage::ShowSuggestions(id) => {
-            actions.push(Action::ShowMailSuggestions(id));
-            Task::none()
-        }
+        AccountsMessage::ShowSuggestions(id) => actions.push(Action::ShowMailSuggestions(id)),
     }
+    Task::none()
+}
+
+fn card(settings: &mut Settings) -> Option<&mut AccountCard> {
+    settings.page.as_mut()?.account.as_mut()
 }
 
 fn with_card(settings: &mut Settings, edit: impl FnOnce(&mut AccountCard)) {
-    if let Some(card) = settings
-        .page
-        .as_mut()
-        .and_then(|state| state.account.as_mut())
-    {
+    if let Some(card) = card(settings) {
         edit(card);
+    }
+}
+
+fn card_of(state: &SettingsState, id: &str) -> Option<AccountCard> {
+    let saved = saved_accounts(state);
+    let account = saved.iter().find(|account| account.id == id);
+    account.map(AccountCard::editing)
+}
+
+fn open_link(settings: &mut Settings, address: &str, ctx: &Ctx<'_>) {
+    if let Err(reason) = (ctx.services.open_link)(address) {
+        with_card(settings, |card| {
+            card.error = Some(MailError::Protocol(reason))
+        });
     }
 }
 
@@ -333,16 +261,9 @@ fn start_check(card: &mut AccountCard, login: Login, ctx: &Ctx<'_>) -> Task<Mess
 }
 
 fn check(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(card) = settings
-        .page
-        .as_mut()
-        .and_then(|state| state.account.as_mut())
-    else {
+    let Some(card) = card(settings).filter(|card| card.can_check()) else {
         return Task::none();
     };
-    if !card.can_check() {
-        return Task::none();
-    }
     let chosen = if card.password_typed() {
         Some(card.password.clone())
     } else {
@@ -364,16 +285,9 @@ fn check(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
 }
 
 fn sign_in(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(card) = settings
-        .page
-        .as_mut()
-        .and_then(|state| state.account.as_mut())
-    else {
+    let Some(card) = card(settings).filter(|card| card.can_sign_in()) else {
         return Task::none();
     };
-    if !card.can_sign_in() {
-        return Task::none();
-    }
     card.phase = Phase::SigningIn;
     card.error = None;
     card.generation = card.generation.wrapping_add(1);
@@ -406,16 +320,11 @@ fn signed_in(
     result: Result<OutlookTokens, MailError>,
     ctx: &Ctx<'_>,
 ) -> Task<Message> {
-    let Some(card) = settings
-        .page
-        .as_mut()
-        .and_then(|state| state.account.as_mut())
-    else {
+    let waited_for =
+        |card: &&mut AccountCard| card.generation == generation && card.phase == Phase::SigningIn;
+    let Some(card) = card(settings).filter(waited_for) else {
         return Task::none();
     };
-    if card.generation != generation || card.phase != Phase::SigningIn {
-        return Task::none();
-    }
     match result {
         Ok(tokens) => {
             card.refresh_token = Some(tokens.refresh);
@@ -520,29 +429,39 @@ fn ask_folders(
     }
     let leaving: Vec<String> = going.iter().map(|folder| folder.name.clone()).collect();
     if let Some(open) = settings.page.as_mut() {
-        open.folders_to_leave = Some(crate::settings::FolderLeave {
+        open.ask(Asking::LeaveFolders(FolderLeave {
             account: id,
             keep,
             leaving,
             mails,
-        });
+        }));
     }
     Task::none()
 }
 
+/// The account stops reading the folders, and their mails leave the index.
+pub fn leave_folders(
+    settings: &mut Settings,
+    leave: FolderLeave,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    actions.push(Action::RemoveFolderMails {
+        account: leave.account.clone(),
+        folders: leave.leaving,
+    });
+    change_account(settings, &leave.account, ctx, |account| {
+        account.folders = leave.keep;
+    })
+}
+
 /// Takes the mailbox out of the config; its secrets go once the file is written.
-fn remove(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(state) = settings.page.as_mut() else {
-        return Task::none();
-    };
-    let Some(id) = state.account_to_remove.take() else {
-        return Task::none();
-    };
-    let kept: Vec<MailAccount> = saved_accounts(state)
-        .into_iter()
-        .filter(|account| account.id != id)
-        .collect();
-    write_setting(settings, SettingChange::MailAccounts(kept), ctx)
+pub fn remove(settings: &mut Settings, id: &str, ctx: &Ctx<'_>) -> Task<Message> {
+    in_settings(settings, ctx, |state| {
+        let mut accounts = saved_accounts(state);
+        accounts.retain(|account| account.id != id);
+        Some(SettingChange::MailAccounts(accounts))
+    })
 }
 
 /// The secrets of the accounts a written list no longer has. A secret left
@@ -563,30 +482,12 @@ pub fn forget_removed(
         })
 }
 
-/// Puts the address of the running browser sign-in on the clipboard, for a
-/// computer without a browser at hand.
-fn copy_link(settings: &Settings) -> Task<Message> {
-    let running_link = settings
-        .page
-        .as_ref()
-        .and_then(|state| state.account.as_ref())
-        .and_then(|card| card.link.get());
-    match running_link {
-        Some(link) => iced::clipboard::write(link),
-        None => Task::none(),
-    }
-}
-
 /// Holds or resumes the sync of one mailbox: a flag in its config entry,
 /// which the sync reads.
 fn toggle_pause(settings: &mut Settings, id: &str, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(state) = settings.page.as_ref() else {
-        return Task::none();
-    };
-    match with_pause_toggled(saved_accounts(state), id) {
-        Some(accounts) => write_setting(settings, SettingChange::MailAccounts(accounts), ctx),
-        None => Task::none(),
-    }
+    in_settings(settings, ctx, |state| {
+        with_pause_toggled(saved_accounts(state), id).map(SettingChange::MailAccounts)
+    })
 }
 
 /// Writes the accounts with `edit` done to the one called `id`.
@@ -596,13 +497,9 @@ fn change_account(
     ctx: &Ctx<'_>,
     edit: impl FnOnce(&mut MailAccount),
 ) -> Task<Message> {
-    let Some(state) = settings.page.as_ref() else {
-        return Task::none();
-    };
-    match with_account_changed(saved_accounts(state), id, edit) {
-        Some(accounts) => write_setting(settings, SettingChange::MailAccounts(accounts), ctx),
-        None => Task::none(),
-    }
+    in_settings(settings, ctx, |state| {
+        with_account_changed(saved_accounts(state), id, edit).map(SettingChange::MailAccounts)
+    })
 }
 
 /// The accounts with `edit` done to the one called `id`; none for an unknown id.
@@ -616,8 +513,6 @@ pub fn with_account_changed(
 }
 
 /// The accounts with the pause flag of `id` turned over; none for an unknown id.
-pub fn with_pause_toggled(mut accounts: Vec<MailAccount>, id: &str) -> Option<Vec<MailAccount>> {
-    let account = accounts.iter_mut().find(|account| account.id == id)?;
-    account.paused = !account.paused;
-    Some(accounts)
+pub fn with_pause_toggled(accounts: Vec<MailAccount>, id: &str) -> Option<Vec<MailAccount>> {
+    with_account_changed(accounts, id, |account| account.paused = !account.paused)
 }

@@ -2,9 +2,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use iced::Size;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
 
 use super::*;
 use crate::ctx::SearchIndex;
+
+mod by_key;
 
 fn ctx(side_is_remote: bool) -> Ctx {
     Ctx {
@@ -63,7 +66,7 @@ fn enter_and_a_double_click_on_a_mail_ask_for_the_mail_view() {
     let mut search = search_with_mails(Origin::Mails);
 
     let by_row = send(&mut search, SearchMessage::RowActivated(0), &ctx(false));
-    let by_key = send(&mut search, SearchMessage::Activate, &ctx(false));
+    let by_key = send(&mut search, SearchMessage::Key(PageKey::Enter), &ctx(false));
 
     let expected = Some(Action::ShowMail(ncrs_index::DocumentId::from_number(5)));
     assert_eq!(by_row, expected);
@@ -126,8 +129,14 @@ fn a_mail_row_opens_no_file_menu() {
 #[test]
 fn the_origin_is_chosen_and_stepped_by_the_arrows_only_while_it_has_the_keys() {
     let mut search = open_search(&std::env::temp_dir());
+    let side = |right| {
+        SearchMessage::Key(PageKey::Side {
+            right,
+            coarse: false,
+        })
+    };
 
-    send(&mut search, SearchMessage::OriginStep(1), &ctx(false));
+    send(&mut search, side(true), &ctx(false));
     assert_eq!(view(&search).origin, Origin::Files, "names have the keys");
 
     send(
@@ -136,14 +145,14 @@ fn the_origin_is_chosen_and_stepped_by_the_arrows_only_while_it_has_the_keys() {
         &ctx(false),
     );
     assert_eq!(view(&search).focused, SearchField::Origin);
-    send(&mut search, SearchMessage::OriginStep(1), &ctx(false));
+    send(&mut search, side(true), &ctx(false));
     assert_eq!(view(&search).origin, Origin::Mails);
-    send(&mut search, SearchMessage::OriginStep(1), &ctx(false));
+    send(&mut search, side(true), &ctx(false));
     assert_eq!(view(&search).origin, Origin::Mails, "stops at the end");
-    send(&mut search, SearchMessage::OriginStep(-1), &ctx(false));
-    send(&mut search, SearchMessage::OriginStep(-1), &ctx(false));
+    send(&mut search, side(false), &ctx(false));
+    send(&mut search, side(false), &ctx(false));
     assert_eq!(view(&search).origin, Origin::All);
-    send(&mut search, SearchMessage::OriginStep(-1), &ctx(false));
+    send(&mut search, side(false), &ctx(false));
     assert_eq!(view(&search).origin, Origin::All, "stops at the start");
 }
 
@@ -524,6 +533,22 @@ async fn removing_a_gone_mail_asks_the_index_and_then_searches_again() {
 }
 
 #[tokio::test]
+async fn a_removed_mail_leaves_the_list_of_the_same_words() {
+    let index = Arc::new(RecordingIndex::default());
+    let ctx = ctx_with(&index);
+    let mut search = search_with_mails(Origin::Mails);
+    let shown = search.view.as_mut().unwrap();
+    shown.names = "rent".to_owned();
+    shown.filters = Some(SearchFilters::new(Arc::default()));
+    assert!(shown.mail.has_answer_for("rent"));
+
+    let (task, _) = update(&mut search, SearchMessage::RemoveMailFromIndex(0), &ctx);
+    settle(&mut search, task, &ctx).await;
+
+    assert_eq!(view(&search).row_count(), 0);
+}
+
+#[tokio::test]
 async fn a_row_that_is_not_a_mail_is_not_removed_from_the_index() {
     let index = Arc::new(RecordingIndex::default());
     let ctx = ctx_with(&index);
@@ -557,9 +582,17 @@ async fn the_file_rows_in_view_are_looked_up_in_one_batch_and_marked_filed() {
         },
     ]);
 
-    let (task, _) = update(&mut search, SearchMessage::Move(0), &ctx);
+    let (task, _) = update(
+        &mut search,
+        SearchMessage::Key(PageKey::Move(Step::Up)),
+        &ctx,
+    );
     settle(&mut search, task, &ctx).await;
-    let (second, _) = update(&mut search, SearchMessage::Move(1), &ctx);
+    let (second, _) = update(
+        &mut search,
+        SearchMessage::Key(PageKey::Move(Step::Down)),
+        &ctx,
+    );
     settle(&mut search, second, &ctx).await;
 
     let asks = index.provenance_asks.lock().unwrap();
@@ -599,19 +632,18 @@ fn a_value_in_exclude_keeps_the_filters_open() {
 }
 
 #[test]
-fn the_tab_order_skips_folded_fields_and_ends_on_the_buttons() {
-    assert_eq!(
-        SearchField::Query.next_among(true, false, true),
-        SearchField::Actions
-    );
-    assert_eq!(
-        SearchField::Query.next_among(true, true, true),
-        SearchField::Exclude
-    );
-    assert_eq!(
-        SearchField::Actions.next_among(true, false, true),
-        SearchField::Names
-    );
+fn the_tab_order_skips_folded_fields_and_ends_on_the_hits() {
+    let mut search = open_search(&std::env::temp_dir());
+    let shown = search.view.as_mut().unwrap();
+    shown.filters = Some(crate::filters::SearchFilters::new(Arc::default()));
+    shown.focused = SearchField::Origin;
+    assert_eq!(shown.next_stop(false, false), Some(SearchField::List));
+
+    shown.more_requested = true;
+    assert_eq!(shown.next_stop(false, false), Some(SearchField::Exclude));
+
+    shown.focused = SearchField::List;
+    assert_eq!(shown.next_stop(false, false), None);
 }
 
 fn files_found_nothing(search: &mut Search) {

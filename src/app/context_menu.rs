@@ -1,4 +1,5 @@
 use crate::app::*;
+use ncrs_ui_kit::page::keys::PageKey;
 
 impl App {
     pub(in crate::app) fn close_context_menu(&mut self) {
@@ -68,6 +69,13 @@ impl App {
                 self.open_context_menu(side, index, Some(pointer));
                 return Task::none();
             }
+            MenuMessage::ContextMenuKey if self.panels.context_menu.is_some() => {
+                self.close_context_menu();
+                return Task::none();
+            }
+            MenuMessage::ContextMenuKey if self.search_has_keys() => {
+                return self.update_search(SearchMessage::Key(PageKey::Menu));
+            }
             MenuMessage::ContextMenuKey => {
                 let side = self.panels.active;
                 let index = self.panel(side).selected;
@@ -104,7 +112,7 @@ impl App {
         }
     }
 
-    fn menu_open_ctx(&self) -> MenuOpenCtx {
+    pub(in crate::app) fn menu_open_ctx(&self) -> MenuOpenCtx {
         MenuOpenCtx {
             blocking_overlay_is_open: self.blocking_overlay_is_open(),
             search_side: self.search.open.then_some(self.search.side),
@@ -120,18 +128,17 @@ impl App {
         }
     }
 
-    /// The menu of the search results at the pointer, for the file the cursor
+    /// The menu of the search results at `anchor`, for the file the cursor
     /// is on or the tagged ones.
-    pub(in crate::app) fn open_search_context_menu(&mut self) {
+    pub(in crate::app) fn open_search_context_menu(&mut self, anchor: Point) {
         if self.blocking_overlay_is_open() || !self.search_has_keys() {
             return;
         }
         self.job_error = None;
         self.notice = None;
-        let pointer = self.input.lock().pointer;
         let facts = self.context_menu_facts();
         self.panels
-            .show_search_context_menu(pointer, self.window_size, &facts);
+            .show_search_context_menu(anchor, self.window_size, &facts);
     }
 
     /// Opens the context menu on row `index` of `side`, at `anchor` or, without

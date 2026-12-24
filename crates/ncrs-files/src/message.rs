@@ -109,7 +109,7 @@ pub enum PanelMessage {
     VolumeMenuMove(isize),
     VolumeMenuFirst,
     VolumeMenuLast,
-    /// Enter in the open menu: go to the highlighted drive.
+    /// Enter or Space in the open menu: go to the highlighted drive.
     VolumeMenuActivate,
     /// A click on the entry at this index: highlight it and go there.
     VolumeMenuClick(usize),
@@ -199,7 +199,9 @@ pub enum PanelMessage {
     HeaderMenuClose,
     /// An arrow key in the open header menu.
     HeaderMenuMove(isize),
-    /// Enter in the open header menu: the highlighted entry.
+    HeaderMenuFirst,
+    HeaderMenuLast,
+    /// Enter or Space in the open header menu: the highlighted entry.
     HeaderMenuChoose,
 
     // --- Renaming in place ---

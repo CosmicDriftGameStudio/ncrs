@@ -11,6 +11,7 @@
 // The CI runs `ui_tests` only on macOS, where the reference images were made.
 mod ui_tests {
     use std::path::{Path, PathBuf};
+    use std::sync::LazyLock;
 
     use iced::Size;
     use iced_test::Simulator;
@@ -18,6 +19,7 @@ mod ui_tests {
         BranchInfo, ChangeKind, ChangedFile, CommitDetail, GraphRow, Log, LogCommit, RefKind,
         RefLabel, RefsOverview, WorktreeInfo,
     };
+    use ncrs_git_view::state::{Section, SideRow};
     use ncrs_git_view::{update, view, Ctx, Message, SavedPanes, State, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;
@@ -25,7 +27,7 @@ mod ui_tests {
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
-    const CTX: Ctx = Ctx::new(Language::English);
+    static CTX: LazyLock<Ctx> = LazyLock::new(|| Ctx::new(Language::English));
     const SUMMARIES: [&str; 8] = [
         "Add the command palette",
         "Fix the crash when a folder is renamed while it is shown",
@@ -140,6 +142,7 @@ mod ui_tests {
             Message::RefsLoaded(read_refs, Box::new(Ok(overview))),
             &CTX,
         ));
+        state.set_head_open(SideRow::Section(Section::Remotes), true);
         let (read_detail, _) = state.loads.detail.begin();
         let first = commit(0, summaries);
         let info = CommitDetail {

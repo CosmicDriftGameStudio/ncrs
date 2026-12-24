@@ -9,7 +9,7 @@ use ncrs_notes::tree::RowKey;
 use ncrs_notes::vault::{MemoryKeyStore, Vault};
 use ncrs_notes::Seal;
 use ncrs_settings::message::{NotesEdit, SettingsMessage};
-use ncrs_ui_kit::theme::size;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_user_verify::{Check, Denied, Scripted};
 
 use super::acceptance_v160::{shoot, Live, World};
@@ -136,23 +136,11 @@ fn notes_sync_encryption_lock_and_recovery_key() {
     assert!(session.app.notes_are_shown_for_test());
     press_note(&mut session, RowKey::Folder(PathBuf::from("Haus")));
     press_note(&mut session, RowKey::Note(plain.clone()));
-    let row = session
-        .app
-        .notes_for_test()
-        .rows()
-        .iter()
-        .position(|row| row.key == RowKey::Note(plain.clone()))
-        .expect("the note is a visible row");
-    // The first row of the sidebar starts below the title bar, the search field and the buttons.
-    session.app.set_pointer_for_test(iced::Point::new(
-        120.0,
-        size::TITLE_BAR + ncrs_notes::view::SIDEBAR_ROWS_TOP + (row as f32 + 0.5) * size::ROW,
-    ));
-    session.send(Message::Notes(ncrs_notes::Message::OpenMenu(RowKey::Note(
-        plain.clone(),
-    ))));
+    session.send(Message::Notes(ncrs_notes::Message::Page(
+        PageMessage::MenuAt(RowKey::Note(plain.clone())),
+    )));
     assert!(
-        session.app.notes_for_test().menu.is_some(),
+        session.app.notes_for_test().nav.page.menu().is_some(),
         "the menu opens for a note that is in the expanded tree"
     );
     shoot(&session.app, "29-notizen-kontextmenue");

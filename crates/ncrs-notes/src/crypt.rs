@@ -178,8 +178,3 @@ pub fn decrypt(key: &NoteKey, bytes: &[u8]) -> Result<String, CryptError> {
         .map_err(|_aead_failure| CryptError::WrongKeyOrDamaged)?;
     String::from_utf8(plain).map_err(|_not_text| CryptError::WrongKeyOrDamaged)
 }
-
-/// Whether `bytes` start like an encrypted note.
-pub fn looks_encrypted(bytes: &[u8]) -> bool {
-    bytes.starts_with(MAGIC)
-}

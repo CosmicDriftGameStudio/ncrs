@@ -12,35 +12,33 @@ mod credentials;
 mod detail;
 mod diff;
 mod diff_toolbar;
-mod file_menu;
 mod header;
 mod history;
 mod merge;
 mod overlay;
 mod sidebar;
+mod status;
 mod sync_menu;
 mod toolbar;
 mod wip_pane;
 
 use iced::widget::{column, container, row, Space};
 use iced::{Element, Length, Padding};
-use ncrs_config::keymap::KeyAction;
 use ncrs_git::{DiffRow, FileDiff, RowKind};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
-use ncrs_ui_kit::page::keys::KeyMode;
-use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
+use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::page_text::{page_line, page_wrapped};
 use ncrs_ui_kit::splitter::{handle, with_split_layer};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
-use crate::actions::{Dialog, Unavailable, WipFocus};
+use crate::actions::{Unavailable, WipFocus};
 use crate::ctx::ViewCtx;
 use crate::file_views::{middle, Middle};
 use crate::message::Message;
-use crate::panes::{body_top, right_pane_of, Layout, RightPane, Split, NARROW_WIDTH};
-use crate::shortcuts::Shortcut;
+use crate::page_keys::tab_stops;
+use crate::panes::{right_pane_of, Layout, RightPane, Split, NARROW_WIDTH};
 use crate::state::{Area, State};
 
 pub(in crate::view) fn tone_of(kind: RowKind) -> DiffTone {
@@ -70,17 +68,17 @@ pub use changes::HUNKS_ID;
 pub use commit_box::{BODY_ID, TITLE_ID};
 pub use commit_menu::TAG_ID;
 pub use overlay::{NAME_ID, RENAME_ID};
-pub use wip_pane::{chosen_file_in_page, chosen_file_into_view};
+pub use wip_pane::{STAGED_ID, UNSTAGED_ID};
 
-/// The ids of the fields and scroll areas, for the focus and scroll tasks.
-pub const FILTER_ID: &str = "git-filter";
+/// The ids of the scroll areas, for the scroll tasks.
 pub const DIFF_ID: &str = "git-diff";
 pub const COMMITS_ID: &str = "git-commits";
 pub const HISTORY_ID: &str = "git-history";
 pub const HISTORY_DIFF_ID: &str = "git-history-diff";
 pub const BLAME_ID: &str = "git-blame";
-const DETAIL_ID: &str = "git-detail";
-const SIDEBAR_ID: &str = "git-sidebar";
+pub const CONFLICTS_ID: &str = "git-conflicts";
+pub const DETAIL_ID: &str = "git-detail";
+pub const SIDEBAR_ID: &str = "git-sidebar";
 
 fn is_narrow(ctx: ViewCtx<'_>) -> bool {
     ctx.window.width < NARROW_WIDTH
@@ -98,21 +96,15 @@ pub fn tab_title(state: &State, lang: Language) -> Option<String> {
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let hint = hint_line(state, ctx);
-    let over_the_page = keys_over_the_page(state, ctx.lang);
-    let keys: Option<Vec<(&str, &str)>> = over_the_page.as_ref().map(|hints| {
-        let shown = hints.iter();
-        shown
-            .map(|(key, does)| (key.as_str(), ctx.lang.text(*does)))
-            .collect()
-    });
-    let calm = keys
-        .as_deref()
-        .map_or(PageStatusLine::Hint(&hint), PageStatusLine::Keys);
+    let hints = status::keys(state, ctx);
+    let keys: Vec<(&str, &str)> = hints
+        .iter()
+        .map(|(key, does)| (key.as_str(), ctx.lang.text(*does)))
+        .collect();
     let line = state
         .problem
         .as_deref()
-        .map_or(calm, PageStatusLine::Failure);
+        .map_or(PageStatusLine::Keys(&keys), PageStatusLine::Failure);
     let loaded = state.log.as_ref().map(|log| {
         let commits = fill_template(
             ctx.lang.text(Msg::GitViewStatusLoaded),
@@ -199,7 +191,15 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang,
         palette,
     );
-    overlay::over(layered, state, ctx)
+    let with_menu = with_row_menu(
+        layered,
+        &state.commits,
+        Message::Commits,
+        ctx.window,
+        ctx.lang,
+        palette,
+    );
+    overlay::over(with_menu, state, ctx)
 }
 
 /// The middle: the commit list, or what lies over it.
@@ -224,8 +224,9 @@ fn middle_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .as_ref()
             .map(|merge| merge::diff_view(merge, ctx)),
         Middle::LocalDiff => state.actions.local.as_ref().map(|local| {
-            let has_keys = state.area == Area::Detail
-                && matches!(local.focus, WipFocus::Unstaged | WipFocus::Staged);
+            let has_keys = [WipFocus::Unstaged, WipFocus::Staged]
+                .into_iter()
+                .any(|list| state.has_keys(Area::Wip(list)));
             changes::diff_view(local, has_keys, ctx)
         }),
     };
@@ -234,13 +235,25 @@ fn middle_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 /// One line in place of a list.
 fn notice<'a>(ctx: ViewCtx<'a>, text: Msg) -> Element<'a, Message> {
-    container(page_line(
-        ctx.lang.text(text),
-        font_size::BODY,
-        ctx.palette.dim_text,
-    ))
-    .padding([spacing::M, spacing::PANE_INSET])
-    .into()
+    line_for_a_list(ctx.lang.text(text), ctx)
+}
+
+fn line_for_a_list<'a>(text: &str, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    container(page_wrapped(text, font_size::BODY, ctx.palette.dim_text))
+        .padding([spacing::M, spacing::PANE_INSET])
+        .into()
+}
+
+/// Why a list has no rows: the read failed or still runs, the filter hits nothing, or there is
+/// `nothing`.
+fn why_empty(state: &State, is_read: bool, nothing: Msg, lang: Language) -> String {
+    let filter = state.commits.filter();
+    match &state.problem {
+        Some(problem) if !is_read => problem.clone(),
+        None if !is_read => lang.text(Msg::GitViewLoading).to_owned(),
+        _ if filter.is_empty() => lang.text(nothing).to_owned(),
+        _ => fill_template(lang.text(Msg::GitViewEmptyFilter), &[("{filter}", filter)]),
+    }
 }
 
 /// The right end of the status bar while a diff is in view.
@@ -283,7 +296,7 @@ fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         RightPane::Commit => None,
         RightPane::Files => state.diff.as_ref().map(|shown| {
             let width = detail_width(state, ctx) - ROWS_INSET - ROWS_INSET_END;
-            rows_set_in(diff::file_list(shown, width, ctx))
+            rows_set_in(diff::file_list(state, shown, width, ctx))
         }),
         RightPane::History => state
             .history
@@ -293,7 +306,7 @@ fn detail_pane<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .actions
             .merge
             .as_ref()
-            .map(|merge| rows_set_in(merge::view(merge, ctx))),
+            .map(|merge| rows_set_in(merge::view(state, merge, ctx))),
         RightPane::Changes => state
             .actions
             .local
@@ -355,157 +368,46 @@ pub(in crate::view) fn splitter_between<'a>(
     state: &State,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
-    let at = match split {
-        Split::Sidebar => Area::SidebarSplit,
-        Split::Detail => Area::DetailSplit,
-        Split::Unstaged => Area::UnstagedSplit,
-        Split::CommitBox => Area::CommitBoxSplit,
-    };
+    let mut held = state.focus.bar(&tab_stops(state)).into_iter();
+    let has_keys = held.any(|(bar, ..)| bar == split);
     handle(
         &state.split,
         split,
         split.axis(),
-        state.area == at,
+        has_keys,
         Message::Split,
         ctx.lang,
         ctx.palette,
     )
 }
 
-/// The keys of a question; none at all while a clean-up deletes.
-fn keys_over_the_page(state: &State, lang: Language) -> Option<Vec<KeyHint>> {
-    if crate::cleanup::is_deleting(state) {
-        return Some(Vec::new());
-    }
-    let asks = state
-        .actions
-        .dialog
-        .as_ref()
-        .is_some_and(Dialog::is_question);
-    keys_over_the_list(KeyMode::Question, None, lang).filter(|_| asks)
-}
+#[cfg(test)]
+mod tests {
+    use ncrs_ui_kit::page::list_page::PageMessage;
 
-/// The keys of the focus; with the actions on, the keys of the actions too.
-fn hint_line(state: &State, ctx: ViewCtx<'_>) -> String {
-    let key = |shortcut: Shortcut| shortcut.label(ctx.keys);
-    let menu_key = ctx
-        .keymap
-        .shortcut_label_of(KeyAction::ContextMenu)
-        .unwrap_or_default();
-    if matches!(state.actions.dialog, Some(Dialog::Cleanup(_))) {
-        return ctx.lang.text(Msg::GitViewStatusCleanup).to_owned();
-    }
-    if matches!(state.actions.dialog, Some(Dialog::Credential(_))) {
-        return ctx.lang.text(Msg::GitViewStatusCredentials).to_owned();
-    }
-    if state.actions.sync_menu.is_some() {
-        return ctx.lang.text(Msg::GitViewStatusSyncMenu).to_owned();
-    }
-    if crate::commit_menu::is_open(state) {
-        return ctx.lang.text(Msg::GitViewStatusCommitMenu).to_owned();
-    }
-    if state.picker.is_some() {
-        return ctx.lang.text(Msg::GitViewStatusPicker).to_owned();
-    }
-    if let Some(split) = state.area.split() {
-        return fill_template(
-            ctx.lang.text(split.status_text()),
-            &[("{escape}", ctx.lang.text(Msg::SplitterEscapeCloses))],
-        );
-    }
-    let covered = state.list_is_covered();
-    if covered && !state.filter_focused && state.area != Area::Sidebar {
-        return match middle(state) {
-            Middle::Blame => fill_template(
-                ctx.lang.text(Msg::GitViewStatusBlame),
-                &[("{history}", &key(Shortcut::FileHistory))],
-            ),
-            Middle::History => ctx.lang.text(Msg::GitViewStatusHistory).to_owned(),
-            Middle::Diff if state.area == Area::Detail => {
-                ctx.lang.text(Msg::GitViewStatusDiffFiles).to_owned()
-            }
-            _ => fill_template(
-                ctx.lang.text(Msg::GitViewStatusDiff),
-                &[
-                    ("{previous_file}", &key(Shortcut::PreviousFile)),
-                    ("{next_file}", &key(Shortcut::NextFile)),
-                ],
-            ),
-        };
-    }
-    let acting = state.actions.sync.is_some() && !covered && !state.filter_focused;
-    if acting && state.actions.merge.is_some() && state.area != Area::Sidebar {
-        return fill_template(
-            ctx.lang.text(Msg::GitViewStatusMerge),
-            &[
-                ("{mine}", &key(Shortcut::TakeMine)),
-                ("{theirs}", &key(Shortcut::TakeTheirs)),
-                ("{both}", &key(Shortcut::TakeBoth)),
-                ("{editor}", &key(Shortcut::OpenEditor)),
-                ("{resolved}", &key(Shortcut::MarkResolved)),
-                ("{menu}", &menu_key),
-            ],
-        );
-    }
-    if acting && matches!(right_pane_of(state), RightPane::Changes) && state.area != Area::Sidebar {
-        let focus = state
-            .actions
-            .local
-            .as_ref()
-            .map(|local| (local.focus, local.diff_open));
-        return match focus {
-            Some((WipFocus::Unstaged | WipFocus::Staged, true)) => fill_template(
-                ctx.lang.text(Msg::GitViewStatusWipDiff),
-                &[("{other_file}", &key(Shortcut::NextFile))],
-            ),
-            Some((WipFocus::Unstaged | WipFocus::Staged, false)) | None => fill_template(
-                ctx.lang.text(Msg::GitViewStatusWipFiles),
-                &[
-                    ("{stage_all}", &key(Shortcut::StageAll)),
-                    ("{unstage_all}", &key(Shortcut::UnstageAll)),
-                    ("{commit}", &key(Shortcut::Commit)),
-                ],
-            ),
-            Some((_, _)) => fill_template(
-                ctx.lang.text(Msg::GitViewStatusWipCommitBox),
-                &[
-                    ("{commit}", &key(Shortcut::Commit)),
-                    ("{commit_push}", &key(Shortcut::CommitAndPush)),
-                ],
-            ),
-        };
-    }
-    let can_act = state.actions.sync.is_some() && !state.filter_focused;
-    if can_act && state.area == Area::Sidebar {
-        return fill_template(
-            ctx.lang.text(Msg::GitViewStatusSidebarActions),
-            &[
-                ("{menu}", &menu_key),
-                ("{new_branch}", &key(Shortcut::NewBranch)),
-            ],
-        );
-    }
-    if !covered && !state.filter_focused && state.area == Area::Commits {
-        return fill_template(
-            ctx.lang.text(Msg::GitViewStatusCommitsKeys),
-            &[
-                ("{head}", &key(Shortcut::JumpHead)),
-                ("{wip}", &key(Shortcut::JumpWip)),
-                ("{parent}", &key(Shortcut::GoParent)),
-                ("{copy}", &key(Shortcut::CopySha)),
-            ],
-        );
-    }
-    ctx.lang.text(hint_of(state)).to_owned()
-}
+    use super::*;
 
-fn hint_of(state: &State) -> Msg {
-    if state.filter_focused {
-        return Msg::GitViewStatusFilter;
-    }
-    match state.area {
-        Area::Sidebar => Msg::GitViewStatusSidebar,
-        Area::Commits | Area::SidebarSplit | Area::DetailSplit => Msg::GitViewStatusCommits,
-        Area::Detail | Area::UnstagedSplit | Area::CommitBoxSplit => Msg::GitViewStatusDetail,
+    #[test]
+    fn an_empty_list_says_why_it_is_empty() {
+        let mut state = State::default();
+        let why = |page: &State, is_read| {
+            why_empty(page, is_read, Msg::GitViewNoCommits, Language::English)
+        };
+        let text = |text: Msg| Language::English.text(text).to_owned();
+        assert_eq!(why(&state, false), text(Msg::GitViewLoading));
+        assert_eq!(why(&state, true), text(Msg::GitViewNoCommits));
+
+        let typed = Message::Commits(PageMessage::Typed("zoidberg".to_owned()));
+        drop(crate::update(
+            &mut state,
+            typed,
+            &crate::Ctx::new(Language::English),
+        ));
+        let no_hit = why(&state, true);
+        assert!(no_hit.contains("zoidberg"), "{no_hit}");
+        assert!(!no_hit.contains("{filter}"), "{no_hit}");
+
+        state.problem = Some("no such repository".to_owned());
+        assert_eq!(why(&state, false), "no such repository");
     }
 }

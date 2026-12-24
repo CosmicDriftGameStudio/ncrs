@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 
 use ncrs_config::config::{FilingLocation, LocationTransfer};
-use ncrs_config::space::{SpaceSettings, DEFAULT_WARN_FROM_PERCENT, WARN_FROM_RANGE};
+use ncrs_config::space::SpaceSettings;
 use ncrs_intake::LocationMode;
 
 /// Which page a folder is added from.
@@ -73,17 +73,6 @@ pub fn space_with_folder(current: &SpaceSettings, kind: AddAs, path: PathBuf) ->
     next
 }
 
-/// The warning threshold moved by `step` percent, kept in the range the
-/// config takes.
-pub fn warn_from_stepped(current: u8, step: i8) -> u8 {
-    let moved = i16::from(current) + i16::from(step);
-    let (low, high) = (
-        i16::from(*WARN_FROM_RANGE.start()),
-        i16::from(*WARN_FROM_RANGE.end()),
-    );
-    u8::try_from(moved.clamp(low, high)).unwrap_or(DEFAULT_WARN_FROM_PERCENT)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -99,15 +88,6 @@ mod tests {
         let both = space_with_folder(&twice, AddAs::SpaceNeverTouch, PathBuf::from("/a"));
         assert_eq!(both.own_regenerable, vec![PathBuf::from("/a")]);
         assert_eq!(both.never_touch, vec![PathBuf::from("/a")]);
-    }
-
-    #[test]
-    fn the_threshold_stays_between_fifty_and_ninety_nine() {
-        assert_eq!(warn_from_stepped(90, 1), 91);
-        assert_eq!(warn_from_stepped(99, 1), 99);
-        assert_eq!(warn_from_stepped(50, -1), 50);
-        assert_eq!(warn_from_stepped(52, -5), 50);
-        assert_eq!(warn_from_stepped(97, 5), 99);
     }
 
     fn location(path: &str, mode: LocationMode, is_target: bool) -> FilingLocation {

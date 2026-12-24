@@ -1,8 +1,9 @@
 //! The targets of the page Einsortieren: folding their rules, the dialog of a
 //! target and removing one.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
+use iced::widget::operation;
 use iced::Task;
 use ncrs_config::config::{
     add_sort_target, remove_sort_target, upsert_sort_source, upsert_sort_target, Filing,
@@ -10,22 +11,29 @@ use ncrs_config::config::{
 };
 use ncrs_filing::filing::FilingModule;
 use ncrs_filing::sorting::is_on_own_volume;
-use ncrs_i18n::Msg;
 use ncrs_intake::{SortSource, SortTarget};
 
 use super::{hermes_file, lifecycle, rules, sorting, suggest};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message;
-use crate::sorting_page::own_volume_to_save;
+use crate::sorting_page::{own_volume_to_save, SortingMessage};
 use crate::state::Hermes;
 use crate::target_dialog::{
     target_name, ConfirmCheck, Removed, SuggestAfter, TargetConfirmation, TargetDialog,
     TargetQuestion, TargetRemoval, TargetsMessage,
 };
+use crate::ui::target_dialog::NAME_FIELD_ID;
+use crate::update::{config_path, on_page, writing};
 
 fn targets(message: TargetsMessage) -> Message {
     Message::Targets(message)
+}
+
+/// Opens the dialog of a new target with the caret in its name.
+pub(in crate::update) fn open_empty_dialog(hermes: &mut Hermes) -> Task<Message> {
+    hermes.target_dialog = Some(TargetDialog::new(None));
+    operation::focus(NAME_FIELD_ID)
 }
 
 /// Opens the dialog of a new target at `folder`; once it is saved, the
@@ -40,7 +48,7 @@ pub fn open_dialog_then_suggest(
     dialog.folder = folder.to_string_lossy().into_owned();
     dialog.then_suggest = Some(SuggestAfter::new(wish, &hermes.filing_config));
     hermes.target_dialog = Some(dialog);
-    check_folder(hermes, ctx)
+    Task::batch([check_folder(hermes, ctx), operation::focus(NAME_FIELD_ID)])
 }
 
 pub fn update(
@@ -50,17 +58,12 @@ pub fn update(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
-        TargetsMessage::ToggleFold(id) => {
-            if let Some(page) = hermes.rules.as_mut() {
-                page.toggle_fold(id);
-            }
-        }
         TargetsMessage::Suggest(id) => {
             let (task, more) = suggest::open_scheme(hermes, id, None, ctx);
             actions.extend(more);
             return task;
         }
-        TargetsMessage::Add => hermes.target_dialog = Some(TargetDialog::new(None)),
+        TargetsMessage::Add => return open_empty_dialog(hermes),
         TargetsMessage::Change(index) => {
             hermes.target_dialog = hermes
                 .filing_config
@@ -75,51 +78,29 @@ pub fn update(
         }
         TargetsMessage::ConfirmAnyway => return confirm_anyway(hermes, ctx, actions),
         TargetsMessage::FolderChecked { generation, exists } => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.folder_checked(generation, exists);
-            }
+            on_page(&mut hermes.target_dialog, |dialog| {
+                dialog.folder_checked(generation, exists)
+            })
         }
         TargetsMessage::StatesLoaded(states) => {
-            if let Some(page) = hermes.rules.as_mut() {
-                page.set_target_states(states);
-            }
+            on_page(&mut hermes.rules, |page| page.set_target_states(states))
         }
         TargetsMessage::AskRemove(index) => ask_remove(hermes, index),
         TargetsMessage::CancelQuestion => hermes.target_removal = None,
-        TargetsMessage::AnswerQuestion => {
-            let answer = answer_of(hermes.target_removal.as_ref());
-            return match answer {
-                Some(reply) => update(hermes, reply, ctx, actions),
-                None => Task::none(),
-            };
-        }
-        TargetsMessage::SwitchAnswer => {
-            if let Some(TargetQuestion::Confirm(asked)) = hermes.target_removal.as_mut() {
-                asked.confirm_focused = !asked.confirm_focused;
-            }
-        }
         TargetsMessage::ConfirmRemove => return confirm_remove(hermes, ctx, actions),
         TargetsMessage::Name(text) => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.name = text;
-            }
+            on_page(&mut hermes.target_dialog, |dialog| dialog.name = text)
         }
         TargetsMessage::Folder(text) => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.folder = text;
-            }
+            on_page(&mut hermes.target_dialog, |dialog| dialog.folder = text);
             return check_folder(hermes, ctx);
         }
         TargetsMessage::PickFolder => {
-            if let Some(dialog) = hermes
-                .target_dialog
-                .as_ref()
-                .filter(|d| !d.folder.is_empty())
-            {
-                actions.push(Action::PickTargetFolder(Some(dialog.path(ctx.home))));
-            } else {
-                actions.push(Action::PickTargetFolder(None));
-            }
+            let dialog = hermes.target_dialog.as_ref();
+            let typed = dialog.filter(|open| !open.folder.is_empty());
+            actions.push(Action::PickTargetFolder(
+                typed.map(|open| open.path(ctx.home)),
+            ));
         }
         TargetsMessage::FolderPicked(picked) => {
             if let (Some(folder), Some(dialog)) = (picked, hermes.target_dialog.as_mut()) {
@@ -177,17 +158,6 @@ pub fn load_states(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         }),
         |joined| targets(TargetsMessage::StatesLoaded(joined.unwrap_or_default())),
     )
-}
-
-/// What Enter presses in the question that is up.
-fn answer_of(question: Option<&TargetQuestion>) -> Option<TargetsMessage> {
-    Some(match question? {
-        TargetQuestion::Remove(_) | TargetQuestion::RemoveSource(_) => {
-            TargetsMessage::ConfirmRemove
-        }
-        TargetQuestion::Confirm(asked) if asked.confirm_focused => TargetsMessage::ConfirmAnyway,
-        TargetQuestion::Confirm(_) => TargetsMessage::CancelQuestion,
-    })
 }
 
 /// "Bestätigen": looks for the documents known in the folder. An empty mount
@@ -282,12 +252,11 @@ fn write_confirmed(
     if !is_as_configured(hermes, &target) {
         return Task::none();
     }
-    let Some(config_path) = ctx.config_path.map(PathBuf::from) else {
-        no_config_path(ctx, actions);
+    let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
+    writing(
+        move || {
             let confirmed_volume = own_volume
                 .or_else(|| is_on_own_volume(&target.path))
                 .unwrap_or(false);
@@ -296,12 +265,8 @@ fn write_confirmed(
                 ..target
             };
             upsert_sort_target(&config_path, &confirmed).map(|config| config.filing)
-        }),
-        |joined| {
-            targets(TargetsMessage::Written(Box::new(
-                joined.unwrap_or_else(join_failed),
-            )))
         },
+        |result| targets(TargetsMessage::Written(Box::new(result))),
     )
 }
 
@@ -330,12 +295,6 @@ fn ask_remove(hermes: &mut Hermes, index: usize) {
     }));
 }
 
-fn no_config_path(ctx: &Ctx<'_>, actions: &mut Vec<Action>) {
-    actions.push(Action::ShowError(
-        ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned(),
-    ));
-}
-
 fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
     let Some(dialog) = hermes.target_dialog.as_ref() else {
         return Task::none();
@@ -343,8 +302,7 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
     if !dialog.can_save(&hermes.filing_config, ctx.home) {
         return Task::none();
     }
-    let Some(config_path) = ctx.config_path.map(PathBuf::from) else {
-        no_config_path(ctx, actions);
+    let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
     let draft = dialog.clone();
@@ -357,11 +315,9 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
             .find(|setting| setting.target.id == *id)?;
         Some((setting.target.path.clone(), setting.target.own_volume))
     });
-    if let Some(saving_dialog) = hermes.target_dialog.as_mut() {
-        saving_dialog.saving = true;
-    }
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
+    on_page(&mut hermes.target_dialog, |open| open.saving = true);
+    writing(
+        move || {
             let folder = ncrs_intake::canonical_path(&typed).unwrap_or(typed);
             let own_volume = own_volume_to_save(
                 before.as_ref().map(|(old, saved)| (old.as_path(), *saved)),
@@ -374,20 +330,9 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
                 Some(id) => upsert_sort_target(&config_path, &draft.target(id, folder, own_volume)),
             };
             config.map(|saved_config| saved_config.filing)
-        }),
-        |joined| {
-            targets(TargetsMessage::Written(Box::new(
-                joined.unwrap_or_else(join_failed),
-            )))
         },
+        |result| targets(TargetsMessage::Written(Box::new(result))),
     )
-}
-
-fn join_failed<T>(join: tokio::task::JoinError) -> Result<T, FilingWriteError> {
-    Err(FilingWriteError::Io {
-        path: PathBuf::new(),
-        reason: join.to_string(),
-    })
 }
 
 fn written(
@@ -403,15 +348,12 @@ fn written(
                 .take()
                 .and_then(|dialog| dialog.then_suggest)
                 .and_then(|after| after.added(&filing).map(|added| (added, after.wish)));
-            let applying = take_up(hermes, filing, ctx, actions);
-            let suggesting = match then_suggest {
-                Some((target, wish)) => {
-                    let (task, more) = suggest::open_scheme(hermes, target, wish, ctx);
-                    actions.extend(more);
-                    task
-                }
-                None => Task::none(),
-            };
+            let applying = lifecycle::take_up(hermes, filing, ctx, actions);
+            let suggesting = then_suggest.map_or_else(Task::none, |(target, wish)| {
+                let (task, more) = suggest::open_scheme(hermes, target, wish, ctx);
+                actions.extend(more);
+                task
+            });
             Task::batch([
                 applying,
                 sorting::load(hermes, ctx),
@@ -420,27 +362,11 @@ fn written(
             ])
         }
         Err(error) => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.saving = false;
-            }
+            on_page(&mut hermes.target_dialog, |dialog| dialog.saving = false);
             hermes_file::role_save_failed(hermes, &error, ctx, actions);
             Task::none()
         }
     }
-}
-
-fn take_up(
-    hermes: &mut Hermes,
-    filing: Filing,
-    ctx: &Ctx<'_>,
-    actions: &mut Vec<Action>,
-) -> Task<Message> {
-    let (applies, applying) = lifecycle::apply_saved_filing(hermes, filing, ctx);
-    actions.push(Action::ShowNotice(lifecycle::saved_filing_notice(
-        applies, ctx,
-    )));
-    actions.push(Action::RulesChanged);
-    applying
 }
 
 /// The sources that name the target lose it; one left without a target is
@@ -465,10 +391,18 @@ fn sources_without(hermes: &Hermes, id: &ncrs_index::TargetId) -> Vec<SortSource
 }
 
 fn confirm_remove(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
-    if let Some(TargetQuestion::RemoveSource(asked)) = &hermes.target_removal {
-        let index = asked.index;
+    let source = match &hermes.target_removal {
+        Some(TargetQuestion::RemoveSource(asked)) => {
+            Some(SortingMessage::RemoveSource(asked.index))
+        }
+        Some(TargetQuestion::RemoveMailSource(asked)) => {
+            Some(SortingMessage::RemoveMailSource(asked.index))
+        }
+        _ => None,
+    };
+    if let Some(remove) = source {
         hermes.target_removal = None;
-        return super::sorting::remove(hermes, index, ctx, actions);
+        return sorting::update(hermes, remove, ctx, actions);
     }
     let Some(TargetQuestion::Remove(removal)) = hermes.target_removal.as_mut() else {
         return Task::none();
@@ -476,56 +410,45 @@ fn confirm_remove(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>)
     if removal.busy {
         return Task::none();
     }
-    let Some(config_path) = ctx.config_path.map(PathBuf::from) else {
-        no_config_path(ctx, actions);
+    let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
     let id = removal.id.clone();
     removal.busy = true;
     let sources = sources_without(hermes, &id);
     let access = hermes.filing.as_ref().and_then(FilingModule::rules_access);
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            let filing = sources
-                .iter()
-                .try_for_each(|source| upsert_sort_source(&config_path, source, None).map(|_| ()))
-                .and_then(|()| remove_sort_target(&config_path, &id))
-                .map(|config| config.filing);
-            let rules_failure = match (&filing, access) {
-                (Ok(_), Some(rules_access)) => rules_access.delete_rules_of(&id).err(),
-                (Ok(_), None) => Some(ncrs_core::INDEX_NOT_OPEN.to_owned()),
-                (Err(_), _) => None,
+    writing(
+        move || {
+            for changed in &sources {
+                upsert_sort_source(&config_path, changed, None)?;
+            }
+            let filing = remove_sort_target(&config_path, &id)?.filing;
+            let rules_failure = match access {
+                Some(rules_access) => rules_access.delete_rules_of(&id).err(),
+                None => Some(ncrs_core::INDEX_NOT_OPEN.to_owned()),
             };
-            Removed {
+            Ok(Removed {
                 filing,
                 rules_failure,
-            }
-        }),
-        |joined| {
-            let removed = joined.unwrap_or_else(|join| Removed {
-                filing: join_failed(join),
-                rules_failure: None,
-            });
-            targets(TargetsMessage::Removed(Box::new(removed)))
+            })
         },
+        |result| targets(TargetsMessage::Removed(Box::new(result))),
     )
 }
 
 fn removed_target(
     hermes: &mut Hermes,
-    removed: Removed,
+    result: Result<Removed, FilingWriteError>,
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     if matches!(hermes.target_removal, Some(TargetQuestion::Remove(_))) {
         hermes.target_removal = None;
     }
-    if let Some(reason) = removed.rules_failure {
-        actions.push(Action::ShowError(reason));
-    }
-    match removed.filing {
-        Ok(filing) => {
-            let applying = take_up(hermes, filing, ctx, actions);
+    match result {
+        Ok(removed) => {
+            actions.extend(removed.rules_failure.map(Action::ShowError));
+            let applying = lifecycle::take_up(hermes, removed.filing, ctx, actions);
             Task::batch([
                 applying,
                 sorting::load(hermes, ctx),
@@ -542,6 +465,8 @@ fn removed_target(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use ncrs_config::config::TargetSetting;
     use ncrs_filing::rules_work::RulesLoad;
     use ncrs_index::TargetId;
@@ -594,25 +519,16 @@ mod tests {
     }
 
     #[test]
-    fn a_target_without_its_documents_is_not_confirmed_by_enter_alone() {
+    fn a_target_without_its_documents_is_asked_about_with_their_number() {
         let mut hermes = hermes_with_rules(0);
         let target = hermes.filing_config.targets[0].target.clone();
 
         ask_confirm(&mut hermes, target.clone(), 12);
 
-        let Some(TargetQuestion::Confirm(asked)) = hermes.target_removal.as_mut() else {
+        let Some(TargetQuestion::Confirm(asked)) = hermes.target_removal else {
             panic!("no question");
         };
-        assert_eq!((&asked.target, asked.gone), (&target, 12));
-        assert_eq!(
-            answer_of(Some(&TargetQuestion::Confirm(asked.clone()))),
-            Some(TargetsMessage::CancelQuestion)
-        );
-        asked.confirm_focused = true;
-        assert_eq!(
-            answer_of(hermes.target_removal.as_ref()),
-            Some(TargetsMessage::ConfirmAnyway)
-        );
+        assert_eq!((asked.target, asked.gone), (target, 12));
     }
 
     #[test]

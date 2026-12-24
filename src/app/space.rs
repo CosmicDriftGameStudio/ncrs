@@ -31,6 +31,7 @@ impl App {
             lang: self.lang,
             home: self.home.clone(),
             repos: self.space_repos(),
+            keys: Arc::clone(&self.space_keys),
             settings: self.space_settings.clone(),
             processes_known: self.space_processes_known,
             store_build: cfg!(feature = "sandbox"),
@@ -102,12 +103,15 @@ impl App {
         message: ncrs_space_view::Message,
     ) -> Task<Message> {
         // What went is gone, also when the tab was closed or opened again meanwhile.
-        let left = if let ncrs_space_view::Message::RunFinished(finished) = &message {
-            self.worktrees_deleted(&finished.log)
-        } else {
-            Task::none()
-        };
-        if moves_the_cursor(&message) {
+        let left =
+            if let ncrs_space_view::Message::Done(ncrs_space_view::Done::RunFinished(finished)) =
+                &message
+            {
+                self.worktrees_deleted(&finished.log)
+            } else {
+                Task::none()
+            };
+        if message.moves_the_cursor() {
             self.job_error = None;
         }
         let ctx = self.space_ctx();
@@ -155,7 +159,6 @@ impl App {
                 };
                 self.save_pane_size(key, resized.size)
             }
-            Ask::GrantHome => self.update_grant(GrantMessage::Open),
             Ask::Measured(scan) => {
                 self.space_last_scan = Some(scan);
                 Task::none()
@@ -292,8 +295,8 @@ impl App {
                 });
             }
         }
-        self.update_space(ncrs_space_view::Message::Decide(
-            ncrs_space_view::DecideMessage::Trashed { paths, emptied },
+        self.update_space(ncrs_space_view::Message::Done(
+            ncrs_space_view::Done::Trashed { paths, emptied },
         ))
     }
 
@@ -387,8 +390,8 @@ impl App {
         if failed && undone == 0 {
             return Task::none();
         }
-        self.update_space(ncrs_space_view::Message::Decide(
-            ncrs_space_view::DecideMessage::Undone(undone),
+        self.update_space(ncrs_space_view::Message::Done(
+            ncrs_space_view::Done::Undone(undone),
         ))
     }
 
@@ -512,30 +515,6 @@ impl App {
 pub(in crate::app) fn processes_known() -> bool {
     static KNOWN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *KNOWN.get_or_init(|| ncrs_os_probe::running_processes().is_some())
-}
-
-/// The keys and the press that clear an old failure, as in the file panes.
-fn moves_the_cursor(message: &ncrs_space_view::Message) -> bool {
-    use ncrs_space_view::{DecideMessage as Pane, Message as List};
-    matches!(
-        message,
-        List::Up
-            | List::Down
-            | List::PageUp
-            | List::PageDown
-            | List::First
-            | List::Last
-            | List::RowPressed(_)
-            | List::Decide(
-                Pane::Up
-                    | Pane::Down
-                    | Pane::PageUp
-                    | Pane::PageDown
-                    | Pane::First
-                    | Pane::Last
-                    | Pane::RowPressed(_)
-            )
-    )
 }
 
 /// Undoes every run on its own, through the history where it has one, else by the places the

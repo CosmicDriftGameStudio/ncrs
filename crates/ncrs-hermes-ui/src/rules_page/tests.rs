@@ -4,30 +4,6 @@ use ncrs_index::{Condition, ConditionKind, Index, RuleConditions};
 use std::collections::BTreeSet;
 
 #[test]
-fn the_rule_to_select_on_load_is_the_selected_one() {
-    let mut page = RulesPage::new();
-    page.saved(rule_id(3));
-
-    page.loaded(RulesLoad {
-        rules: vec![listed(1, 0), listed(2, 2), listed(3, 3)],
-    });
-
-    assert_eq!(page.selected().map(|row| row.rule.id), Some(rule_id(3)));
-}
-
-#[test]
-fn a_rule_to_select_that_is_not_listed_keeps_the_cursor() {
-    let mut page = RulesPage::new();
-    page.saved(rule_id(9));
-
-    page.loaded(RulesLoad {
-        rules: vec![listed(1, 0), listed(2, 2)],
-    });
-
-    assert_eq!(page.selected().map(|row| row.rule.id), Some(rule_id(1)));
-}
-
-#[test]
 fn a_form_opened_from_elsewhere_survives_the_load() {
     let mut page = RulesPage::new();
     page.open_form(RuleForm::new());
@@ -46,19 +22,7 @@ fn a_new_page_is_busy_until_the_list_is_loaded() {
     page.loaded(RulesLoad::default());
 
     assert!(!page.is_busy());
-    assert!(page.selected().is_none());
-}
-
-#[test]
-fn a_reload_keeps_the_cursor_on_the_same_rule() {
-    let mut page = page();
-    page.begin_edit(2);
-
-    page.loaded(RulesLoad {
-        rules: vec![listed(3, 0), listed(1, 1), listed(2, 2)],
-    });
-
-    assert_eq!(page.selected().unwrap().rule.id, rule_id(3));
+    assert!(page.rows().is_empty());
 }
 
 #[test]
@@ -228,11 +192,7 @@ fn editing_a_rule_opens_the_form_of_that_rule() {
 
     page.begin_edit(1);
 
-    assert!(matches!(
-        page.form().unwrap().target,
-        crate::rule_form::RuleFormTarget::Edit(_)
-    ));
-    assert_eq!(page.selected().unwrap().rule.id, rule_id(2));
+    assert_eq!(page.edited_index(), Some(1));
 }
 
 #[test]
@@ -274,13 +234,14 @@ fn saving_a_new_form_creates_the_rule_and_an_edit_form_changes_it() {
     page.form_mut()
         .unwrap()
         .update(RuleFormMessage::Pattern("{year}/{sender}/".to_owned()));
-    let created = access.save(page.begin_save().unwrap()).unwrap();
-    page.saved(created);
+    access.save(page.begin_save().unwrap()).unwrap();
+    assert_eq!(page.rows().len(), 0);
+    page.saved();
     page.loaded(access.load().unwrap());
 
     assert!(page.form().is_none());
     let sentence = rule_sentence(
-        &page.selected().unwrap().rule.spec,
+        &page.rows()[0].rule.spec,
         Language::English,
         &KindCatalog::built_in(),
     );
@@ -293,12 +254,12 @@ fn saving_a_new_form_creates_the_rule_and_an_edit_form_changes_it() {
     page.form_mut()
         .unwrap()
         .update(RuleFormMessage::Pattern("{year}/".to_owned()));
-    let changed = access.save(page.begin_save().unwrap()).unwrap();
-    page.saved(changed);
+    access.save(page.begin_save().unwrap()).unwrap();
+    page.saved();
     page.loaded(access.load().unwrap());
 
     assert_eq!(page.rows().len(), 1);
-    assert_eq!(page.selected().unwrap().rule.spec.filing_pattern, "{year}/");
+    assert_eq!(page.rows()[0].rule.spec.filing_pattern, "{year}/");
 }
 
 #[test]
@@ -471,19 +432,6 @@ fn the_last_rule_of_a_target_cannot_move_down_into_the_next_target() {
     });
 
     assert_eq!(page.begin_move(0, 1), None);
-}
-
-#[test]
-fn targets_start_unfolded_and_folding_one_leaves_the_others() {
-    let mut page = RulesPage::new();
-    let t1 = ncrs_index::TargetId::new("t1").unwrap();
-    let t2 = ncrs_index::TargetId::new("t2").unwrap();
-    assert!(page.is_unfolded(&t1));
-
-    page.toggle_fold(t1.clone());
-
-    assert!(!page.is_unfolded(&t1));
-    assert!(page.is_unfolded(&t2));
 }
 
 #[test]

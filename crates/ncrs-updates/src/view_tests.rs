@@ -3,13 +3,14 @@ use iced::{Element, Length, Size};
 use iced_test::Simulator;
 use ncrs_i18n::Language;
 use ncrs_ui_kit::palette::{Palette, ThemePreset};
+use ncrs_ui_kit::setting_rows::{RowFocus, RowKey};
 use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 use ncrs_ui_kit::theme;
 use semver::Version;
 
 use crate::release::TRUSTED_NOTES_PREFIX;
 use crate::state::{update, Ctx, Message, State};
-use crate::view::{view, ViewCtx};
+use crate::view::{keys, view, ViewCtx};
 use crate::{Channel, LatestRelease, PackageManager};
 
 const PAGE: Size = Size::new(900.0, 330.0);
@@ -50,6 +51,15 @@ fn state_with_news(channel: Channel) -> State {
 }
 
 fn page<'a>(state: &State, enabled: bool, palette: &'a Palette) -> Element<'a, Message> {
+    page_with_focus(state, enabled, None, palette)
+}
+
+fn page_with_focus<'a>(
+    state: &State,
+    enabled: bool,
+    focus: Option<RowFocus>,
+    palette: &'a Palette,
+) -> Element<'a, Message> {
     view(
         state,
         ViewCtx {
@@ -57,7 +67,7 @@ fn page<'a>(state: &State, enabled: bool, palette: &'a Palette) -> Element<'a, M
             palette,
             enabled,
         },
-        None,
+        focus,
         |message| message,
         |_, message| message,
     )
@@ -91,6 +101,20 @@ fn a_package_install_names_the_command_and_has_no_notes_button() {
     sim.find("Update with:").unwrap();
     sim.find("Release notes").unwrap_err();
     sim.find("Skip this version").unwrap();
+}
+
+#[test]
+fn enter_skips_the_version_of_a_package_install() {
+    let palette = Palette::default();
+    let ctx = ViewCtx {
+        lang: Language::English,
+        palette: &palette,
+        enabled: true,
+    };
+    let state = state_with_news(Channel::PackageManager(PackageManager::Apt));
+    assert!(keys(&state, &ctx).iter().any(
+        |key| matches!(key, RowKey::Buttons(buttons) if buttons[..] == [Message::SkipThisVersion])
+    ));
 }
 
 #[test]
@@ -169,8 +193,12 @@ fn a_unix_time_is_written_as_a_utc_date() {
 }
 
 fn matches_image(state: &State, enabled: bool, name: &str) {
+    matches_image_with_focus(state, enabled, None, name);
+}
+
+fn matches_image_with_focus(state: &State, enabled: bool, focus: Option<RowFocus>, name: &str) {
     let palette = ThemePreset::DEFAULT.palette();
-    let content = container(column![page(state, enabled, &palette)].padding(12))
+    let content = container(column![page_with_focus(state, enabled, focus, &palette)].padding(12))
         .width(Length::Fill)
         .height(Length::Fill)
         .style(theme::root(&palette));
@@ -209,6 +237,34 @@ mod ui_tests {
             &state_with_news(Channel::PackageManager(PackageManager::Apt)),
             true,
             "update-page-apt",
+        );
+    }
+
+    #[test]
+    fn the_keyboard_on_the_news_of_a_package_install() {
+        matches_image_with_focus(
+            &state_with_news(Channel::PackageManager(PackageManager::Apt)),
+            true,
+            Some(RowFocus {
+                row: 1,
+                open: None,
+                button: 0,
+            }),
+            "update-page-apt-focus",
+        );
+    }
+
+    #[test]
+    fn the_keyboard_on_the_switch_of_the_check() {
+        matches_image_with_focus(
+            &state_without_news(Channel::Direct),
+            true,
+            Some(RowFocus {
+                row: 0,
+                open: None,
+                button: 0,
+            }),
+            "update-page-switch-focus",
         );
     }
 

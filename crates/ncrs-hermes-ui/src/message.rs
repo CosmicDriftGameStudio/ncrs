@@ -16,6 +16,7 @@ use ncrs_pipeline::Load;
 use crate::condition_editor::ConditionEdit;
 use crate::filing_status::SourceQuestions;
 use crate::hermes_column::{ColumnReading, ColumnStage};
+pub use crate::page_list::ListMessage;
 use crate::read_errors::ReadErrorGroup;
 pub use crate::saved_queries::Message as SavedQueriesMessage;
 pub use crate::sorting_page::SortingMessage;
@@ -51,13 +52,8 @@ pub enum Message {
     /// The tags page offers to show the tags in the file list: the settings
     /// switch of the same name.
     ToggleFileListTags,
-}
-
-/// The keys of the read errors page that act on the cursor row.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReadErrorCursorKey {
-    ProcessAgain,
-    CopyReason,
+    /// What the keyboard and the pointer do in the list of the open page.
+    List(ListMessage),
 }
 
 /// Everything the filing status page sends.
@@ -94,31 +90,24 @@ pub enum FilingStatusMessage {
     ErrorMailActivated(PathBuf),
     /// The button of the detail: these files are read again.
     ProcessFilesAgain(Vec<PathBuf>),
+    /// The same for every marked file.
+    ProcessMarkedAgain,
     /// The button under the list: every file of the list is read again.
     ProcessAllAgain,
     /// The button of a group: its files are read again.
     ProcessGroupAgain(ReadErrorGroup),
-    /// The head of a group of the read errors was pressed: it opens or closes.
-    ToggleGroup(ReadErrorGroup),
-    OpenGroup(ReadErrorGroup),
-    CloseGroup(ReadErrorGroup),
-    /// Shift+Right: every group is open.
-    OpenAllGroups,
-    /// Space on a file: it is marked, or no longer.
-    Mark(PathBuf),
     /// The head of the technical message in the pane was pressed: it folds or opens.
     ToggleTechnical,
     /// The files Hermes leaves alone from now on.
     ExcludeFiles(Vec<PathBuf>),
+    /// The same for every marked file.
+    ExcludeMarked,
     /// The file is part of Hermes again.
     IncludeFile(PathBuf),
     /// The technical message of the file goes to the clipboard.
     CopyReason(PathBuf),
     /// The button that loads the second text recognition.
     LoadOcrModels,
-    /// A key of the page that acts on the file under the cursor. The app turns it into the
-    /// message of that file, since only it knows where the cursor is.
-    CursorKey(ReadErrorCursorKey),
     /// The documents of locations removed from the settings left the index.
     LocationsForgotten(Result<(), String>),
     /// The folders saved after the start, looked up in the background; empty
@@ -166,7 +155,7 @@ pub enum HermesOverviewMessage {
 }
 
 /// The pages of the settings that the Hermes crate fills.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum HermesPage {
     Sorting,
     SavedQueries,
@@ -187,8 +176,6 @@ pub enum TagsMessage {
     /// The tags the file list shows against their group, read when the index
     /// opens.
     ExceptionsRead(Result<TagExceptions, String>),
-    /// Folds a group shut or open.
-    ToggleOpen(TagGroup),
     /// The link behind a long group.
     Unfold(TagGroup),
     /// Opens the rules page, from the message that rules hold a tag.
@@ -201,7 +188,6 @@ pub enum TagsMessage {
         tag: String,
     },
     ToggleGroup(TagGroup),
-    SearchChanged(String),
     StartRename(String),
     RenameChanged(String),
     /// Enter in the field of the new name, or the button of the dialog.
@@ -216,15 +202,6 @@ pub enum TagsMessage {
     DismissProblem,
     /// Closes the dialog that is up.
     CancelStep,
-    /// The menu of the row of an own tag opens: Option tapped on its row or a
-    /// right click on its cells.
-    OpenRowMenu(String),
-    /// Up or Down in the menu of the row.
-    RowMenuStep(isize),
-    RowMenuHover(usize),
-    /// Enter, or a click on the entry.
-    RowMenuPick(Option<usize>),
-    CloseRowMenu,
 }
 
 /// What the Hermes commands do with the file under the cursor of the active
@@ -283,6 +260,8 @@ pub enum RulesMessage {
     },
     /// The answer of that question: yes sets the rule to automatic.
     AutomaticAnswer(bool),
+    /// The filing tab asked about this rule itself and got a yes.
+    MakeAutomatic(RuleId),
     /// The write of a yes is done.
     AutomaticSet(Result<(), String>),
     /// The mail part of every rule (the same generation as `Loaded`).
@@ -393,31 +372,23 @@ pub enum ActivityMessage {
     OpenReadErrors,
     /// "Konten öffnen" beside a mailbox with trouble.
     OpenAccounts,
-    /// The head of a day folds it open or shut; the key at its right and the arrows do the same.
-    ToggleDay(i64),
-    FoldDay(i64),
-    UnfoldDay(i64),
     /// Enter on a row: the detail beside the list already shows what the cursor stands on.
     Pick,
     /// Enter on a row with a button in the detail ("Frage ansehen"): the keyboard goes there.
     FocusDetail,
-    /// The button of the detail the keyboard is on; `None` gives the keyboard back to the list.
-    SetDetailFocus(Option<usize>),
-    /// "/": the filter field takes the keyboard.
-    FocusFilter,
     /// "im Verlauf zeigen": the journal opens with that run under the cursor.
     ShowRunInJournal(ncrs_index::BatchId),
     /// "im Verlauf beantworten": the journal opens with the question under the cursor.
     ShowQuestionInJournal,
     SwitchView(crate::activity_page::ActivityView),
-    /// Typing in the filter field above the list.
-    Filter(String),
     /// "Trotzdem zurücklegen…" on a file whose old place is taken: the question opens.
     AskPutBack {
         run: ncrs_index::BatchId,
         path: PathBuf,
     },
     CancelPutBack,
+    /// Left, Right, Tab, Enter and Escape of that question.
+    PutBackKey(ncrs_ui_kit::page::keys::PageKey),
     /// The answer of the question: beside the other file, or replacing it.
     PutBack(ncrs_filing::filing::PutBack),
     /// "Trotzdem zurücklegen" on a file the user changed: no question follows.
@@ -475,6 +446,4 @@ pub enum ActivityMessage {
     /// "Alles zeigen" under the journal: read the older runs too.
     ShowAll,
     RuleStageSet(Result<(), String>),
-    /// Enter in the dialog that is up.
-    Enter,
 }

@@ -38,15 +38,19 @@ fn board_with(
     status: Option<HermesStatus>,
     filing: &Filing,
 ) -> Board<'static> {
-    board(
-        page,
-        status,
-        None,
-        filing,
-        Path::new(""),
-        Language::German,
-        &Palette::default(),
-    )
+    let tags = ncrs_config::file_list_tags::FileListTags::default();
+    let view = ViewCtx {
+        lang: Language::German,
+        palette: &Palette::default(),
+        window_size: iced::Size::new(1740.0, 1130.0),
+        file_list_tags: &tags,
+        jobs_busy: false,
+        ai_download: None,
+        home: Path::new(""),
+        ocr_models_present: false,
+        system_reads_scans: false,
+    };
+    board(page, &PageList::default(), status, None, filing, &view)
 }
 
 fn now_rows(status: Option<HermesStatus>) -> Vec<SettingRow<'static, Message>> {
@@ -161,7 +165,10 @@ fn files_that_wait_are_a_line_under_waits_for_you_with_a_link_to_their_questions
         .key
         .as_ref()
         .is_some_and(|key| *key == RowKey::Buttons(vec![send(ActivityMessage::OpenWaiting)])));
-    assert_eq!(board.entries.last(), Some(&Some(Entry::Files)));
+    assert_eq!(
+        board.lines.last().map(|line| &line.stop.key),
+        Some(&Line::Files)
+    );
 }
 
 #[test]

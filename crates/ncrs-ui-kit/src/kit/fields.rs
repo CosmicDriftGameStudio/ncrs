@@ -82,6 +82,7 @@ pub fn number_field<'a, M: Clone + 'a>(
     id: impl Into<iced::widget::Id>,
     on_input: Option<impl Fn(String) -> M + 'a>,
     on_submit: M,
+    on_cursor_row: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
     let digits_only = on_input.map(|typed| {
@@ -99,7 +100,7 @@ pub fn number_field<'a, M: Clone + 'a>(
         .width(NUMBER_FIELD_WIDTH),
         iced::widget::text(unit.to_owned())
             .size(crate::theme::font_size::BODY)
-            .color(palette.dim_text),
+            .color(crate::setting_rows::on_cursor(palette, on_cursor_row).dim_text),
     ]
     .spacing(crate::theme::spacing::XS)
     .align_y(iced::alignment::Vertical::Center)
@@ -219,9 +220,26 @@ pub fn checkbox<'a, M: Clone + 'a>(
     on_toggle: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    styled_checkbox(state, on_toggle, theme::dialog_checkbox(palette))
+}
+
+/// [`checkbox`] on the filled cursor row, in the ink of that row.
+pub fn checkbox_on_cursor<'a, M: Clone + 'a>(
+    state: Check,
+    on_toggle: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    styled_checkbox(state, on_toggle, theme::cursor_row_checkbox(palette))
+}
+
+fn styled_checkbox<'a, M: Clone + 'a>(
+    state: Check,
+    on_toggle: Option<M>,
+    style: impl Fn(&iced::Theme, widget_checkbox::Status) -> widget_checkbox::Style + 'a,
+) -> Element<'a, M> {
     let mut boxed = widget_checkbox(state != Check::Off)
         .size(CHECKBOX_SIDE)
-        .style(theme::dialog_checkbox(palette));
+        .style(style);
     if state == Check::Mixed {
         boxed = boxed.icon(widget_checkbox::Icon {
             font: crate::APP_FONT,

@@ -1,9 +1,9 @@
-//! The rules of the sorting page: the confirmed rules in their order, the rule
-//! the last action was on, the delete question, and the sentences the rules are
+//! The rules of the sorting page: the confirmed rules in their order,
+//! the delete question, and the sentences the rules are
 //! shown as. No widgets and no tasks; the Hermes UI state owns it and changes it from
 //! `update`, the views are `ui::targets` and `ui::rules`.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use ncrs_index::{
@@ -22,24 +22,19 @@ use ncrs_ui_kit::kit::condition_kind_name;
 #[derive(Debug, Clone, PartialEq)]
 pub struct RulesPage {
     rows: Vec<ListedRule>,
-    /// The rule the last action was on; the delete question is about it.
-    cursor: usize,
     /// The list is loading or a change is running; the page takes no new one.
     busy: bool,
-    confirming_delete: bool,
+    /// The rule the delete question is about, while it is up.
+    deleting: Option<RuleId>,
     /// The work on the index failed; the technical detail stays English.
     problem: Option<String>,
     /// The form of the dialog: a rule of the list, or one that is not listed
     /// yet. No form, no dialog.
     form: Option<RuleForm>,
-    /// The rule the next load puts the cursor on.
-    select_on_load: Option<RuleId>,
     kinds: Arc<KindCatalog>,
     /// Made only to hold the form: opened from a panel or a plan, with no
     /// page behind it. The list is not shown and nothing loads.
     form_only: bool,
-    /// The targets the user folded; the others show their rules.
-    folded: BTreeSet<TargetId>,
     target_states: Vec<(TargetId, TargetState)>,
     /// The mail part of the rules that have one, read with the list.
     mails: Vec<(RuleId, RuleMail)>,
@@ -58,15 +53,12 @@ impl RulesPage {
     pub fn new() -> Self {
         Self {
             rows: Vec::new(),
-            cursor: 0,
             busy: true,
-            confirming_delete: false,
+            deleting: None,
             problem: None,
             form: None,
-            select_on_load: None,
             kinds: Arc::default(),
             form_only: false,
-            folded: BTreeSet::new(),
             target_states: Vec::new(),
             mails: Vec::new(),
             tag_filter: None,
@@ -122,18 +114,6 @@ impl RulesPage {
             .filter(move |(_, row)| row.rule.target == *target)
     }
 
-    /// Targets start unfolded; only the ones the user folded are remembered.
-    pub fn is_unfolded(&self, target: &TargetId) -> bool {
-        !self.folded.contains(target)
-    }
-
-    /// Folds or unfolds the rules of a target.
-    pub fn toggle_fold(&mut self, target: TargetId) {
-        if !self.folded.remove(&target) {
-            self.folded.insert(target);
-        }
-    }
-
     pub fn set_target_states(&mut self, states: Vec<(TargetId, TargetState)>) {
         self.target_states = states;
     }
@@ -171,8 +151,10 @@ impl RulesPage {
         &self.rows
     }
 
-    pub fn selected(&self) -> Option<&ListedRule> {
-        self.rows.get(self.cursor)
+    /// The rule the delete question is about.
+    pub fn deleting(&self) -> Option<&ListedRule> {
+        let asked = self.deleting?;
+        self.rows.iter().find(|row| row.rule.id == asked)
     }
 
     pub fn is_busy(&self) -> bool {
@@ -180,7 +162,7 @@ impl RulesPage {
     }
 
     pub fn is_confirming_delete(&self) -> bool {
-        self.confirming_delete
+        self.deleting.is_some()
     }
 
     pub fn problem(&self) -> Option<&str> {
@@ -197,7 +179,7 @@ impl RulesPage {
 
     /// A dialog is up: the form or the delete question.
     pub fn dialog_is_open(&self) -> bool {
-        self.form.is_some() || self.confirming_delete
+        self.form.is_some() || self.deleting.is_some()
     }
 
     /// The list takes no change while a change runs.
@@ -210,14 +192,14 @@ impl RulesPage {
         if self.list_is_locked() {
             return;
         }
-        self.confirming_delete = false;
+        self.deleting = None;
         self.problem = None;
         self.form = Some(RuleForm::new_in(target));
     }
 
     /// Opens a form made elsewhere, also while the list still loads.
     pub fn open_form(&mut self, form: RuleForm) {
-        self.confirming_delete = false;
+        self.deleting = None;
         self.problem = None;
         self.form = Some(form);
     }
@@ -230,8 +212,7 @@ impl RulesPage {
         let Some(listed) = self.rows.get(index) else {
             return;
         };
-        self.cursor = index;
-        self.confirming_delete = false;
+        self.deleting = None;
         self.problem = None;
         let mail = self.mail_of(listed.rule.id);
         self.form = Some(RuleForm::edit(&listed.rule).with_mail(&mail));
@@ -253,8 +234,7 @@ impl RulesPage {
     }
 
     /// The write is done: the form closes. The caller loads the list again.
-    pub fn saved(&mut self, id: RuleId) {
-        self.select_on_load = Some(id);
+    pub fn saved(&mut self) {
         self.form = None;
         self.busy = true;
     }
@@ -265,20 +245,10 @@ impl RulesPage {
         }
     }
 
-    /// The list the work returned. The cursor stays on the rule it was on, if
-    /// that is still there.
     pub fn loaded(&mut self, load: RulesLoad) {
-        let selected = self
-            .select_on_load
-            .take()
-            .filter(|id| load.rules.iter().any(|row| row.rule.id == *id))
-            .or_else(|| self.selected().map(|row| row.rule.id));
-        self.cursor = selected
-            .and_then(|id| load.rules.iter().position(|row| row.rule.id == id))
-            .unwrap_or_else(|| self.cursor.min(load.rules.len().saturating_sub(1)));
         self.rows = load.rules;
         self.busy = false;
-        self.confirming_delete = false;
+        self.deleting = None;
         self.problem = None;
     }
 
@@ -292,7 +262,7 @@ impl RulesPage {
 
     pub fn failed(&mut self, detail: String) {
         self.busy = false;
-        self.confirming_delete = false;
+        self.deleting = None;
         self.problem = Some(detail);
     }
 
@@ -339,29 +309,28 @@ impl RulesPage {
     /// The question before the rule at `index` is removed. The form stays
     /// under it, backing out of the question leads back to it.
     pub fn ask_delete(&mut self, index: usize) {
-        if !self.list_is_locked() && index < self.rows.len() {
-            self.cursor = index;
-            self.confirming_delete = true;
+        if !self.list_is_locked() {
+            self.deleting = self.rows.get(index).map(|row| row.rule.id);
         }
     }
 
     pub fn begin_delete(&mut self) -> Option<RuleChange> {
-        if self.list_is_locked() || !self.confirming_delete {
+        if self.list_is_locked() {
             return None;
         }
-        let id = self.selected()?.rule.id;
+        let id = self.deleting()?.rule.id;
         self.form = None;
         self.begin(RuleChange::Delete { id })
     }
 
     /// Backs out of the delete question; whether there was one.
     pub fn cancel_delete(&mut self) -> bool {
-        std::mem::take(&mut self.confirming_delete)
+        self.deleting.take().is_some()
     }
 
     fn begin(&mut self, change: RuleChange) -> Option<RuleChange> {
         self.busy = true;
-        self.confirming_delete = false;
+        self.deleting = None;
         self.problem = None;
         Some(change)
     }

@@ -7,6 +7,7 @@ use iced::{alignment, Element, Length, Size};
 use ncrs_i18n::{Language, Msg};
 
 use crate::activity_rows::{state_chip, ChipTone};
+use crate::confirm::focus_ring;
 use crate::frame::{self, DialogSize, Frame, KeyHints};
 use crate::kit::{self, Tone};
 use crate::palette::Palette;
@@ -163,21 +164,21 @@ pub struct DayHead<M> {
     pub title: String,
     pub date: String,
     pub detail: String,
-    /// "zu" when open, "auf" when shut: what the arrow key does.
-    pub key_word: String,
-    pub on_fold: M,
-    pub on_unfold: M,
+    /// "zu" when open, "auf" when shut: what the arrow key does. None where nothing folds.
+    pub key_word: Option<String>,
+    pub on_press: M,
 }
 
 pub fn day_head_row<'a, M: Clone + 'a>(head: DayHead<M>, palette: &Palette) -> SettingRow<'a, M> {
     let arrow = if head.is_open { "\u{25be}" } else { "\u{25b8}" };
     let key = if head.is_open { "\u{2190}" } else { "\u{2192}" };
-    let on_press = if head.is_open {
-        head.on_fold.clone()
-    } else {
-        head.on_unfold.clone()
-    };
+    let on_press = head.on_press;
     let cells = |colors: &Palette| -> Element<'a, M> {
+        let fold_key = head.key_word.clone().map(|word| {
+            row![kit::key_cap(key, colors), dim_line(word, colors)]
+                .spacing(spacing::M)
+                .align_y(alignment::Vertical::Center)
+        });
         mouse_area(
             row![
                 dim_line(arrow, colors),
@@ -189,8 +190,7 @@ pub fn day_head_row<'a, M: Clone + 'a>(head: DayHead<M>, palette: &Palette) -> S
                 dim_line(head.date.clone(), colors),
                 dim_line(head.detail.clone(), colors),
                 Space::new().width(Length::Fill),
-                kit::key_cap(key, colors),
-                dim_line(head.key_word.clone(), colors),
+                fold_key,
             ]
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center),
@@ -208,10 +208,7 @@ pub fn day_head_row<'a, M: Clone + 'a>(head: DayHead<M>, palette: &Palette) -> S
         )
     }
     .drawn_by(cells, palette)
-    .keyed(RowKey::Choice {
-        previous: head.on_fold,
-        next: head.on_unfold,
-    })
+    .keyed(RowKey::Press(on_press.clone()))
 }
 
 /// What the dialog before a file that stayed goes back anyway says and sends.
@@ -229,6 +226,8 @@ pub struct PutBackDialog<M> {
     pub on_cancel: M,
     pub on_beside: M,
     pub on_replace: M,
+    /// The button that has the keys: 0 cancels, 1 puts it beside the other, 2 replaces it.
+    pub focused: usize,
 }
 
 pub fn put_back_dialog<'a, M: Clone + 'a>(
@@ -276,6 +275,15 @@ pub fn put_back_dialog<'a, M: Clone + 'a>(
     let beside = lang
         .text(Msg::ActivityPutBackBeside)
         .replace("{name}", &dialog.beside_name);
+    let action = |at: usize, label: &str, on_press: M, tone: Tone| {
+        let has_keys = dialog.focused == at;
+        let button = if has_keys {
+            kit::enter_button(label, Some(on_press), tone, palette)
+        } else {
+            kit::button(label, Some(on_press), tone, palette)
+        };
+        focus_ring(button, has_keys, palette)
+    };
     Frame::new(
         lang.text(Msg::ActivityPutBackTitle),
         body,
@@ -286,18 +294,18 @@ pub fn put_back_dialog<'a, M: Clone + 'a>(
     )
     .subtitle(lang.text(Msg::ActivityPutBackSubtitle))
     .buttons(vec![
-        kit::enter_button(
+        action(
+            0,
             lang.text(Msg::DialogCancel),
-            Some(dialog.on_cancel.clone()),
+            dialog.on_cancel.clone(),
             Tone::Primary,
-            palette,
         ),
-        kit::button(&beside, Some(dialog.on_beside), Tone::Secondary, palette),
-        kit::button(
+        action(1, &beside, dialog.on_beside, Tone::Secondary),
+        action(
+            2,
             lang.text(Msg::ActivityPutBackReplace),
-            Some(dialog.on_replace),
+            dialog.on_replace,
             Tone::Secondary,
-            palette,
         ),
     ])
     .on_close(dialog.on_cancel)

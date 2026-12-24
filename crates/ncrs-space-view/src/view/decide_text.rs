@@ -8,7 +8,7 @@ use ncrs_ui_kit::format::{shown_path, time};
 
 use crate::ctx::ViewCtx;
 use crate::decide::{DecideGroupKind, DecideReason, DecideState};
-use crate::shortcuts::Shortcut;
+use crate::rows::folder_name;
 use crate::texts::fill_plural;
 
 pub fn group_msg(kind: DecideGroupKind) -> Msg {
@@ -31,26 +31,19 @@ pub fn hint_msg(kind: DecideGroupKind) -> Msg {
     }
 }
 
-pub fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
-
 /// "Folder<separator>", with the separator of the system: the folder of the original, which
 /// shows where it lies; the detail area shows the full path.
 fn parent_folder(path: &Path) -> String {
     match path.parent().and_then(Path::file_name) {
         Some(parent) => format!("{}{}", parent.to_string_lossy(), std::path::MAIN_SEPARATOR),
-        None => file_name(path),
+        None => folder_name(path),
     }
 }
 
 /// The name of an installed app: the folder name of the app without `.app`.
 fn app_name(app: &InstalledApp) -> String {
     app.path.file_stem().map_or_else(
-        || file_name(&app.path),
+        || folder_name(&app.path),
         |stem| stem.to_string_lossy().into_owned(),
     )
 }
@@ -79,7 +72,7 @@ pub fn reason_text(reason: &DecideReason, ctx: ViewCtx<'_>) -> String {
         },
         DecideReason::Unpacked(folder) => fill_template(
             ctx.lang.text(Msg::SpaceDecideRowUnpacked),
-            &[("{folder}", &file_name(folder))],
+            &[("{folder}", &folder_name(folder))],
         ),
         DecideReason::Duplicate(copy) => fill_template(
             ctx.lang.text(Msg::SpaceDecideRowDuplicate),
@@ -145,7 +138,7 @@ pub fn kind_text(path: &Path, is_folder: bool, ctx: ViewCtx<'_>) -> String {
     let msg = if is_folder {
         Msg::SpaceDecideKindFolder
     } else {
-        let name = file_name(path).to_lowercase();
+        let name = folder_name(path).to_lowercase();
         let ends = |suffixes: &[&str]| suffixes.iter().any(|suffix| name.ends_with(suffix));
         if ends(&[".xip"]) {
             Msg::SpaceDecideKindInstallerArchive
@@ -183,21 +176,6 @@ pub fn kind_text(path: &Path, is_folder: bool, ctx: ViewCtx<'_>) -> String {
         }
     };
     ctx.lang.text(msg).to_owned()
-}
-
-/// The keys the status bar shows while the pane is open.
-pub fn key_hints(ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
-    vec![
-        ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
-        (
-            ctx.lang.text(Msg::SpaceDecideKeySpace).to_owned(),
-            Msg::SpaceKeyToggle,
-        ),
-        ("Enter".to_owned(), Msg::SpaceKeyFold),
-        (ctx.keys.label(Shortcut::Trash), Msg::SpaceKeyTrash),
-        ("Tab".to_owned(), Msg::SpaceKeyNextArea),
-        ("Esc".to_owned(), Msg::SpaceKeyBack),
-    ]
 }
 
 /// How many files and how much the pane has chosen, for the right of the status bar.

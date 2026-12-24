@@ -109,7 +109,6 @@ use ncrs_files::context_menu_flow::{HermesCursor, HermesFacts, MenuFacts, MenuNa
 #[cfg(test)]
 use ncrs_files::hit_list::HitList;
 use ncrs_files::hit_list_flow::HitListAsk;
-use ncrs_files::keys::{ContextMenuKey, VolumeMenuKey};
 use ncrs_files::load_flow::LoadStart;
 use ncrs_files::open_plan::{CopyOf, OpenSource};
 #[cfg(test)]
@@ -143,7 +142,7 @@ use ncrs_monitor::MonitorMessage;
 use ncrs_palette::keys::{CommandLineBound, CommandLineKey};
 use ncrs_search::{SearchKey, SearchKeyFacts};
 use ncrs_settings::focus::FocusKey;
-use ncrs_settings::keys::{SettingsKey, ThemeFetchKey};
+use ncrs_settings::keys::ThemeFetchKey;
 #[cfg(test)]
 use ncrs_settings::theme_fetch::install::download_theme;
 #[cfg(test)]
@@ -597,8 +596,8 @@ pub struct PromptKeyState {
     pub path_editing: bool,
     /// The command line has the focus: its field types, Up and Down walk the history.
     pub command_line: bool,
-    /// The search view is up, so the cursor keys move in its results.
-    pub search: bool,
+    /// What the keyboard does in the search view, while that is up.
+    pub search: Option<ncrs_ui_kit::page::keys::KeyMode>,
     /// The trash view is up, so the cursor keys move in its rows and Enter
     /// restores.
     pub trash: bool,
@@ -634,6 +633,8 @@ pub struct PromptKeyState {
     pub connect_dialog: bool,
     /// A dialog of the folder comparison is up: Enter confirms, Escape closes it.
     pub compare_dialog: bool,
+    /// The panels show a comparison: the bar over them has keys, and Escape ends it.
+    pub comparison: bool,
     /// The page that has the keys, over the panels and under the dialogs.
     pub page: Option<KeyPage>,
     /// The keys of the Repos tab, shared like the keymap.
@@ -689,7 +690,7 @@ impl Default for PromptKeyState {
             batch_rename_dialog: false,
             path_editing: false,
             command_line: false,
-            search: false,
+            search: None,
             trash: false,
             hit_list: false,
             quick_open: false,
@@ -706,6 +707,7 @@ impl Default for PromptKeyState {
             trial_dialog: false,
             connect_dialog: false,
             compare_dialog: false,
+            comparison: false,
             page: None,
             repos_keys: Arc::default(),
             mail_keys: Arc::default(),

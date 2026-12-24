@@ -1,7 +1,14 @@
 //! Ctrl+Tab and Ctrl+Shift+Tab walk through the open tabs: the panels, then
 //! the pages that stand in for them. Tab itself stays inside the shown tab.
 
+use super::keys::hermes_list_message;
 use crate::app::*;
+use ncrs_hermes_ui::ui::target_dialog::{FOLDER_FIELD_ID, NAME_FIELD_ID};
+use ncrs_ui_kit::focus::step_between;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
+
+/// Named, so Tab never walks to a field behind the dialog.
+const TARGET_FIELDS: [&str; 2] = [NAME_FIELD_ID, FOLDER_FIELD_ID];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TabDirection {
@@ -112,9 +119,8 @@ impl App {
         }
     }
 
-    /// Tab inside a shown page: from field to field while a text field has the
-    /// keyboard; on the settings tab otherwise between the page list and the
-    /// rows; on the other pages to the next widget that takes the keyboard.
+    /// Tab inside a shown page. On the settings tab it walks the page's own stops and the fields of
+    /// a dialog; elsewhere it goes to the next widget that takes the keyboard.
     pub(in crate::app) fn tab_inside_page(
         &mut self,
         backward: bool,
@@ -128,45 +134,35 @@ impl App {
             }
         };
         if self.hermes_dialog_keys() == HermesDialogKeys::Target {
-            return next_target_field();
+            return step_between(&TARGET_FIELDS, backward);
         }
-        let picker_open = self.shown_tab == ShownTab::Settings
-            && self
-                .settings
-                .page
-                .as_ref()
-                .is_some_and(|page| page.look.picker.is_some());
-        if picker_open {
-            return self.tab_in_color_picker(field_focused);
-        }
-        if self.shown_tab != ShownTab::Settings || field_focused {
+        if self.shown_tab != ShownTab::Settings {
             return in_widgets();
         }
         let Some(page) = self.settings.page.as_ref() else {
             return Task::none();
         };
-        if page.focus.area == ncrs_settings::focus::Area::Rows
-            && page.feature == crate::messages::SettingsFeature::Activity
-        {
-            return self.switch_activity_view();
-        }
-        use ncrs_settings::focus::{Area, Focus};
-        // Page list, then the handle beside it, then the rows; backwards the other way round.
-        match (page.focus.area, backward) {
-            (Area::Pages, false) | (Area::Rows, true) => {
-                self.update_settings(SettingsMessage::SetFocus(Focus {
-                    area: Area::Bar,
-                    ..Focus::default()
-                }))
+        let next_stop = PageKey::NextStop { back: backward };
+        if let Some(keys) = self.hermes_list_keys() {
+            // A form over the page: its fields come before the areas behind it.
+            if keys.mode == KeyMode::Text {
+                return in_widgets();
             }
-            (Area::Bar, true) => self.update_settings(SettingsMessage::SetFocus(Focus::default())),
-            (Area::Bar, false) => {
-                let pages = self.update_settings(SettingsMessage::SetFocus(Focus::default()));
-                Task::batch([pages, self.settings_focus_key(FocusKey::Right)])
-            }
-            (Area::Pages, true) => self.settings_focus_key(FocusKey::Right),
-            (Area::Rows, false) => self.settings_focus_key(FocusKey::Escape),
+            return self.update(hermes_list_message(next_stop));
         }
+        let mode = page.key_mode();
+        if mode == KeyMode::Text {
+            return step_between(&ncrs_settings::accounts::view::FIELD_IDS, backward);
+        }
+        if mode == KeyMode::List {
+            if page.look.picker.is_some() {
+                return self.tab_in_color_picker(field_focused);
+            }
+            if field_focused {
+                return in_widgets();
+            }
+        }
+        self.settings_focus_key(FocusKey::Page(next_stop))
     }
 
     /// Tab in an open color picker walks between its tones and its hex field.
@@ -192,19 +188,6 @@ impl App {
         self.shown_tab = target;
         Task::none()
     }
-}
-
-/// The dialog of a target has two fields. Named, so Tab never walks to a field
-/// behind the dialog.
-fn next_target_field() -> Task<Message> {
-    use ncrs_hermes_ui::ui::target_dialog::{FOLDER_FIELD_ID, NAME_FIELD_ID};
-    operation::is_focused(NAME_FIELD_ID).then(|on_name| {
-        operation::focus(if on_name {
-            FOLDER_FIELD_ID
-        } else {
-            NAME_FIELD_ID
-        })
-    })
 }
 
 #[cfg(test)]

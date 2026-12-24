@@ -303,7 +303,7 @@ fn menu<'a>(view: &SettingsView<'a>, shown: &Palette) -> Element<'a, Message> {
     let lang = view.lang;
     let nothing = SettingsMessage::Select(view.state.feature);
     let entries = [
-        (Msg::ContextMenuOpen, "\u{23ce}", true, true),
+        (Msg::ContextMenuOpen, "\u{21b5}", true, true),
         (Msg::ContextMenuRename, "\u{21e7}F6", true, false),
         (Msg::ContextMenuTrash, "F8", true, false),
         (Msg::ContextMenuExtractHere, "", false, false),

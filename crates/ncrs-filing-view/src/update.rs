@@ -9,32 +9,35 @@ use ncrs_filing::execute::TrashItem;
 use ncrs_filing::sorting::{RowState, RunRequest};
 use ncrs_i18n::Msg;
 use ncrs_index::TargetId;
-use ncrs_intake::{canonical_path, LocationTransfer, SortSource};
+use ncrs_intake::{canonical_path, LocationTransfer, SortSource, SortTarget};
 use ncrs_ui_kit::row_scroll::row_into_view;
+use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::decide::{decide, Decided};
 use crate::folders::{list_target_folders, read_existing};
-use crate::left::link_of;
+use crate::list::PlanStop;
 use crate::mail::{self, MailMessage};
 use crate::message::Message;
-use crate::question::Question;
+use crate::page;
+use crate::panes::Bar;
+use crate::question::{Choice, Question};
 use crate::run::{carry_answer, carry_out, file_name, problems, Carried, Duplicates, RunProgress};
-use crate::scroll::{LEFT_ROW_ID, LEFT_SCROLL_ID, RIGHT_ROW_ID, RIGHT_SCROLL_ID};
+use crate::scroll::{RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::{Change, Outcome, Row, Session, State};
 use crate::texts::say;
 
 /// The id of the field the new name is typed in.
 pub const RENAME_FIELD: &str = "filing-rename";
 
-type Step = (Task<Message>, Option<Action>);
+pub type Step = (Task<Message>, Option<Action>);
 
-fn nothing() -> Step {
+pub fn nothing() -> Step {
     (Task::none(), None)
 }
 
-fn only(task: Task<Message>) -> Step {
+pub fn only(task: Task<Message>) -> Step {
     (task, None)
 }
 
@@ -63,7 +66,7 @@ pub fn open(state: &mut State, source: SortSource, once: bool, ctx: &Ctx) -> Tas
         return Task::none();
     }
     crate::state::stop(state);
-    state.bar_has_focus = false;
+    state.focus.leave_bar();
     state.mail = None;
     let mut session = Session::new(source, once);
     // What is known is shown at once; the rest is read after that.
@@ -94,16 +97,18 @@ fn decide_when_idle(session: &mut Session, ctx: &Ctx) -> Task<Message> {
 /// on the bar. Any other message is a click or an action of the page itself, so the keys follow
 /// it; a list of the clicks would miss the next button.
 fn takes_the_keys_back(message: &Message) -> bool {
+    if let Message::Page(in_the_list) = message {
+        return in_the_list.goes_to_the_list();
+    }
     !matches!(
         message,
-        Message::Split(_)
-            | Message::ToggleBar
-            | Message::Tick
+        Message::Tick
             | Message::Planned { .. }
             | Message::RulesChanged
             | Message::QuestionToggleMarked
             | Message::QuestionNext
             | Message::QuestionPrevious
+            | Message::QuestionFocus { .. }
             | Message::QuestionLeave
             | Message::FoldersListed(..)
             | Message::ExistingRead(..)
@@ -121,23 +126,70 @@ fn takes_the_keys_back(message: &Message) -> bool {
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
     if let Message::Split(bar) = message {
-        let pane = crate::panes::left_pane(ctx.window_width, ctx.saved_left);
-        let resized = state.split.update(bar, |_| pane);
-        return (Task::none(), resized.map(Action::PaneResized));
+        return split(state, bar, ctx);
     }
     if takes_the_keys_back(&message) {
-        state.bar_has_focus = false;
+        state.focus.leave_bar();
     }
-    match message {
-        Message::ToggleBar => {
-            state.bar_has_focus = !state.bar_has_focus;
-            return nothing();
+    // What the pointer is on is in view, and the list must not move under it.
+    let is_pointed_at = matches!(&message, Message::Page(heard) if heard.goes_to_the_list());
+    let before = state.cursor();
+    let chosen_before = state.chosen(before.as_ref()).cloned();
+    let (task, action) = step(state, message, ctx);
+    let after = settle(state, before.as_ref());
+    let chosen = state.chosen(after.as_ref());
+    if chosen.is_none() || chosen == chosen_before.as_ref() {
+        return (task, action);
+    }
+    let in_the_list = match state.page() {
+        Some(page) if !is_pointed_at => page.into_view().map(Message::Page),
+        _ => Task::none(),
+    };
+    let in_the_tree = row_into_view(RIGHT_SCROLL_ID, RIGHT_ROW_ID);
+    (Task::batch([task, in_the_list, in_the_tree]), action)
+}
+
+pub fn split(state: &mut State, message: SplitMessage<Bar>, ctx: &Ctx) -> Step {
+    let pane = crate::panes::left_pane(ctx.window_width, ctx.saved_left);
+    let resized = state.split.update(message, |_| pane);
+    (Task::none(), resized.map(Action::PaneResized))
+}
+
+/// Puts the cursor on a row that is there and drops what belonged to the row it left. While a plan
+/// is being made its rows come piece by piece, so a cursor without a row waits for its own; with one
+/// its place is remembered, also after a click. Returns the cursor.
+fn settle(state: &mut State, before: Option<&PlanStop>) -> Option<PlanStop> {
+    let is_planning = state.is_planning();
+    let stops = state.stops();
+    if let Some(page) = state.page_mut() {
+        let list = page.list();
+        let is_there = list.cursor(&stops).map(|stop| &stop.key) == list.key();
+        if is_there || !is_planning {
+            page.settle(&stops);
         }
-        Message::QuestionLeave if state.bar_has_focus && !crate::state::question_is_open(state) => {
-            state.bar_has_focus = false;
-            return nothing();
+    }
+    if let Some(mail::MailSession { page, rows, .. }) = state.mail.as_mut().filter(|_| !is_planning)
+    {
+        page.list_mut().retain(
+            |stop| matches!(stop, PlanStop::Mail(mail) if rows.iter().any(|row| row.mail == *mail)),
+        );
+    }
+    let shown = state.page().and_then(|page| page.list().cursor(&stops));
+    let after = shown.map(|stop| stop.key.clone());
+    if after.as_ref() != before {
+        state.mark_link(None);
+        if let Some(session) = &mut state.session {
+            session.renaming = None;
         }
-        _ => {}
+    }
+    after
+}
+
+/// A message without what [`update`] does around it, for the page, which turns a key into another
+/// message.
+pub fn step(state: &mut State, message: Message, ctx: &Ctx) -> Step {
+    if let Message::Page(in_the_list) = message {
+        return page::update(state, in_the_list, ctx);
     }
     if state.mail.is_some() {
         return mail::update(state, message, ctx);
@@ -200,11 +252,10 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
                 session.closed_folders.insert(key);
             }
         }
-        Message::Select(path) => select(session, path),
-        Message::SelectNext => return only(move_selection(session, true)),
-        Message::SelectPrevious => return only(move_selection(session, false)),
-        Message::LinkNext => mark_link(session, true),
-        Message::LinkPrevious => mark_link(session, false),
+        Message::Select(path) => {
+            session.renaming = None;
+            session.select(path);
+        }
         // What follows changes what a run carries out.
         _ if session.running.is_some() => {}
         Message::File(transfer) => return only(file(session, transfer, ctx)),
@@ -220,7 +271,6 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
 /// The changes the user makes to single files.
 fn edit(session: &mut Session, message: Message, ctx: &Ctx) -> Step {
     match message {
-        Message::PressMarkedLink => return press_marked_link(session, ctx),
         Message::MakeRule(from) => {
             let action = session.row(&from).map(|row| Action::OpenRuleForm {
                 target: tried_target(&row.state)
@@ -240,14 +290,14 @@ fn edit(session: &mut Session, message: Message, ctx: &Ctx) -> Step {
             return (Task::none(), action);
         }
         Message::Assign(from) => {
-            select(session, from);
+            session.select(from);
             return pick_folder(session);
         }
         Message::PickFolder => return pick_folder(session),
         Message::FolderPicked(folder) => return only(folder_picked(session, folder, ctx)),
         Message::Leave(from) => return only(change(session, from, Change::Stay, ctx)),
         Message::Stay => return only(stay(session, ctx)),
-        Message::Ask(from) => ask(session, from, ctx),
+        Message::Ask(from) => return only(ask(session, from, ctx)),
         Message::StartRename => return only(start_rename(session)),
         Message::RenameInput(typed) => {
             if session.renaming.is_some() {
@@ -258,17 +308,12 @@ fn edit(session: &mut Session, message: Message, ctx: &Ctx) -> Step {
         Message::RenameCancel => session.renaming = None,
         Message::QuestionAnswer(chosen) => return only(answer_question(session, &chosen, ctx)),
         Message::QuestionConfirm => {
-            let chosen = session
-                .question
-                .as_ref()
-                .map_or_else(Vec::new, Question::confirmed);
-            return only(answer_question(session, &chosen, ctx));
-        }
-        Message::QuestionLeave => {
-            if let Some(question) = session.question.take() {
-                return only(change(session, question.relative, Change::Stay, ctx));
+            let focused = session.question.as_ref().and_then(Question::focused);
+            if let Some(Choice::Places(chosen)) = focused {
+                return only(answer_question(session, &chosen, ctx));
             }
         }
+        Message::QuestionLeave => return only(leave_asked(session, ctx)),
         other => {
             if let Some(question) = session.question.as_mut() {
                 move_in_question(question, &other);
@@ -287,7 +332,15 @@ fn move_in_question(question: &mut Question, message: &Message) {
         Message::QuestionToggleMarked => question.toggle(question.marked),
         Message::QuestionNext => question.move_mark(true),
         Message::QuestionPrevious => question.move_mark(false),
+        Message::QuestionFocus { back } => question.move_focus(*back),
         _ => {}
+    }
+}
+
+fn leave_asked(session: &mut Session, ctx: &Ctx) -> Task<Message> {
+    match session.question.take() {
+        Some(question) => change(session, question.relative, Change::Stay, ctx),
+        None => Task::none(),
     }
 }
 
@@ -383,14 +436,6 @@ fn drop_old_changes(session: &mut Session) {
     {
         session.question = None;
     }
-    if !session
-        .selected
-        .as_ref()
-        .is_some_and(|selected| rows.iter().any(|row| row.relative == *selected))
-    {
-        session.selected = None;
-        session.renaming = None;
-    }
     session.marked_link = None;
 }
 
@@ -399,69 +444,15 @@ fn forget_folders(session: &mut Session) {
     session.reading_folders.clear();
 }
 
-fn select(session: &mut Session, path: PathBuf) {
-    session.renaming = None;
-    session.marked_link = None;
-    session.selected = Some(path);
-}
-
-fn move_selection(session: &mut Session, forward: bool) -> Task<Message> {
-    let at = session.selected.as_ref().and_then(|selected| {
-        session
-            .rows
-            .iter()
-            .position(|row| row.relative == *selected)
-    });
-    let next = match (at, forward) {
-        (None, _) => 0,
-        (Some(index), true) => (index + 1).min(session.rows.len().saturating_sub(1)),
-        (Some(index), false) => index.saturating_sub(1),
-    };
-    if let Some(row) = session.rows.get(next) {
-        let path = row.relative.clone();
-        select(session, path);
-    }
-    Task::batch([
-        row_into_view(LEFT_SCROLL_ID, LEFT_ROW_ID),
-        row_into_view(RIGHT_SCROLL_ID, RIGHT_ROW_ID),
-    ])
-}
-
-fn mark_link(session: &mut Session, forward: bool) {
-    let links = session
-        .selected_row()
-        .map_or(0, |row| session.links(row).len());
-    session.marked_link = match (session.marked_link, forward) {
-        _ if links == 0 => None,
-        (None, true) => Some(0),
-        (None, false) => None,
-        (Some(at), true) => Some((at + 1).min(links - 1)),
-        (Some(at), false) => at.checked_sub(1),
-    };
-}
-
-fn press_marked_link(session: &mut Session, ctx: &Ctx) -> Step {
-    let pressed = session
-        .marked_link
-        .zip(session.selected_row())
-        .and_then(|(at, row)| {
-            let link = *session.links(row).get(at)?;
-            Some(link_of(link, row).1)
-        });
-    match pressed {
-        Some(message) => edit(session, message, ctx),
-        None => nothing(),
-    }
-}
-
 fn start_rename(session: &mut Session) -> Task<Message> {
-    let place = session
+    let named = session
         .selected_row()
         .filter(|_| session.once)
-        .and_then(|row| session.one_place(row));
-    let Some((_, relative)) = place else {
+        .and_then(|row| Some((row.relative.clone(), session.one_place(row)?.1)));
+    let Some((from, relative)) = named else {
         return Task::none();
     };
+    session.select(from);
     session.renaming = Some(file_name(&relative));
     iced::widget::operation::focus(RENAME_FIELD)
 }
@@ -478,10 +469,13 @@ fn submit_rename(session: &mut Session, ctx: &Ctx) -> Task<Message> {
     }
     let place = session.selected_row().and_then(|row| {
         let (target, relative) = session.one_place(row)?;
-        Some((
-            row.relative.clone(),
-            (target, relative.with_file_name(&name)),
-        ))
+        // The name it has already is no change.
+        (file_name(&relative) != name).then(|| {
+            (
+                row.relative.clone(),
+                (target, relative.with_file_name(&name)),
+            )
+        })
     });
     session.renaming = None;
     session.error = None;
@@ -491,11 +485,10 @@ fn submit_rename(session: &mut Session, ctx: &Ctx) -> Task<Message> {
     }
 }
 
-fn pick_folder(session: &Session) -> Step {
-    let Some(row) = session.selected_row() else {
+fn pick_folder(session: &mut Session) -> Step {
+    let Some(row) = session.selected_row().filter(|_| session.can_pick_folder()) else {
         return nothing();
     };
-    let mut targets = session.source_targets().map(|(_, target)| target);
     let current = session.one_place(row).and_then(|(id, relative)| {
         let target = session.targets.iter().find(|target| target.id == id)?;
         let folder = target.path.join(relative.parent()?);
@@ -505,19 +498,24 @@ fn pick_folder(session: &Session) -> Step {
             target.path.clone()
         })
     });
-    let start = current.or_else(|| targets.next().map(|target| target.path.clone()));
-    (
-        Task::none(),
-        start.map(|first_folder| Action::PickFolder {
-            start: first_folder,
-        }),
-    )
+    let first = || {
+        let (_, target) = session.source_targets().next()?;
+        Some(target.path.clone())
+    };
+    let Some(start) = current.or_else(first) else {
+        return nothing();
+    };
+    session.asked_for = Some(row.relative.clone());
+    let shut = session.page.shut().map(Message::Page);
+    (shut, Some(Action::PickFolder { start }))
 }
 
 /// The target of the source that `folder` is in; of nested ones the inner one.
-fn target_of(session: &Session, folder: &std::path::Path) -> Option<(TargetId, PathBuf)> {
-    session
-        .source_targets()
+pub fn target_of<'a>(
+    targets: impl Iterator<Item = (usize, &'a SortTarget)>,
+    folder: &std::path::Path,
+) -> Option<(TargetId, PathBuf)> {
+    targets
         .filter_map(|(_, target)| {
             let relative = folder.strip_prefix(&target.path).ok()?;
             Some((target.id.clone(), relative.to_path_buf()))
@@ -526,14 +524,16 @@ fn target_of(session: &Session, folder: &std::path::Path) -> Option<(TargetId, P
 }
 
 fn folder_picked(session: &mut Session, folder: Option<PathBuf>, ctx: &Ctx) -> Task<Message> {
+    // The dialog of the system leaves time for the cursor to move.
+    let asked_for = session.asked_for.take().or_else(|| session.selected());
     let Some(picked) = folder else {
         return Task::none();
     };
     let real_folder = canonical_path(&picked).unwrap_or(picked);
-    let Some(row) = session.selected_row() else {
+    let Some(row) = asked_for.and_then(|relative| session.row(&relative)) else {
         return Task::none();
     };
-    let Some((target, below)) = target_of(session, &real_folder) else {
+    let Some((target, below)) = target_of(session.source_targets(), &real_folder) else {
         session.error = Some(ctx.lang.text(Msg::FilingViewErrorOutside).to_owned());
         return Task::none();
     };
@@ -552,7 +552,7 @@ fn folder_picked(session: &mut Session, folder: Option<PathBuf>, ctx: &Ctx) -> T
 }
 
 fn stay(session: &mut Session, ctx: &Ctx) -> Task<Message> {
-    let Some(selected) = session.selected.clone() else {
+    let Some(selected) = session.selected() else {
         return Task::none();
     };
     if session.changes.get(&selected) == Some(&Change::Stay) {
@@ -562,13 +562,15 @@ fn stay(session: &mut Session, ctx: &Ctx) -> Task<Message> {
     change(session, selected, Change::Stay, ctx)
 }
 
-fn ask(session: &mut Session, from: PathBuf, ctx: &Ctx) {
+fn ask(session: &mut Session, from: PathBuf, ctx: &Ctx) -> Task<Message> {
     let places = match session.row(&from).map(|row| &row.state) {
         Some(RowState::Several(places)) => places.clone(),
-        _ => return,
+        _ => return Task::none(),
     };
-    select(session, from.clone());
+    session.select(from.clone());
+    session.renaming = None;
     session.question = Some(Question::new(session, from, &places, ctx.lang));
+    session.page.shut().map(Message::Page)
 }
 
 fn answer_question(session: &mut Session, chosen: &[usize], ctx: &Ctx) -> Task<Message> {
@@ -793,7 +795,6 @@ fn cancel(state: &mut State) -> Step {
         }
     }
     crate::state::stop(state);
-    state.bar_has_focus = false;
     state.session = None;
     (Task::none(), Some(Action::Close))
 }

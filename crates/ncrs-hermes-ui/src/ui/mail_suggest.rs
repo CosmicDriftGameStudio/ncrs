@@ -11,7 +11,7 @@ use ncrs_filing::sorting::{
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{Combinator, ConditionKind, KindCatalog, MailSuggestionRecord, TargetId};
 use ncrs_ui_kit::color_chip::color_chip;
-use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints, PageHint, SPACE_BAR};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, GAP_M, GAP_S, GAP_XS};
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit::{self, Check, Tone};
@@ -35,7 +35,7 @@ const ROW_HINT: PageHint = PageHint {
 const NEW_TAB_HINTS: &[PageHint] = &[
     ROW_HINT,
     PageHint {
-        key: "Leertaste",
+        key: SPACE_BAR,
         verb: Msg::MailSuggestHintTick,
     },
     PageHint {

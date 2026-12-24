@@ -15,6 +15,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced::Size;
+use ncrs_config::keymap::Keymap;
 use ncrs_i18n::Language;
 use ncrs_mail_view::{
     list_job, sync_head_text, MailEvent, MailKeys, Message, Scope, SyncProgress, ViewCtx,
@@ -75,6 +76,7 @@ fn the_head_line_counts_the_folder_the_account_and_the_new_mails() {
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     let palette = ThemePreset::Cosmic.palette();
     let keys = MailKeys::defaults_for(true);
+    let keymap = Keymap::default();
     let view_ctx = ViewCtx {
         lang: Language::German,
         palette: &palette,
@@ -82,6 +84,7 @@ fn the_head_line_counts_the_folder_the_account_and_the_new_mails() {
         list_width: 869.5,
         other_width: 869.5,
         keys: &keys,
+        keymap: &keymap,
         now: now(),
         since: since(),
         disk_warning: None,

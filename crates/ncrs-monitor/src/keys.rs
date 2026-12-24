@@ -3,56 +3,11 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_ui_kit::page::keys::{page_key, KeyMode};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::ending::EndForce;
 use crate::message::MonitorMessage;
 use crate::page::SortKey;
-use crate::state::State;
-
-#[derive(Debug, Clone)]
-pub enum MonitorKey {
-    Message(MonitorMessage),
-    /// The key is bound to something that is not the page's: the app sends
-    /// that binding on.
-    Bound,
-}
-
-/// What the page and the app know about the press.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct KeyFacts {
-    pub filter_focused: bool,
-    pub dialog_open: bool,
-    pub menu_open: bool,
-    /// The press is the keymap's key for the context menu (Shift+F10).
-    pub context_menu_pressed: bool,
-    /// The press is bound to something and is not a key a text field types.
-    pub bound_untyped: bool,
-}
-
-impl KeyFacts {
-    pub fn of(state: &State, context_menu_pressed: bool, bound_untyped: bool) -> Self {
-        Self {
-            filter_focused: state.filter_focused,
-            dialog_open: state.end_dialog.is_some(),
-            menu_open: state.menu.is_some(),
-            context_menu_pressed,
-            bound_untyped,
-        }
-    }
-
-    /// What has the keyboard of the page.
-    pub const fn mode(self) -> KeyMode {
-        if self.dialog_open {
-            KeyMode::Question
-        } else if self.menu_open {
-            KeyMode::Menu
-        } else if self.filter_focused {
-            KeyMode::Field
-        } else {
-            KeyMode::List
-        }
-    }
-}
 
 fn is_letter(key: &Key, letter: &str) -> bool {
     matches!(key.as_ref(), Key::Character(typed) if typed.eq_ignore_ascii_case(letter))
@@ -116,28 +71,27 @@ fn own_key(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
     .find_map(|(letter, message)| is_letter(key, letter).then_some(message))
 }
 
-pub fn monitor_key(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorKey> {
-    use MonitorMessage as M;
-    let mode = facts.mode();
-    let message = if matches!(key.as_ref(), Key::Named(Named::Escape)) {
-        Some(M::Escape)
-    } else {
-        force_key(key, modifiers)
-            .filter(|_| mode == KeyMode::Question)
-            .or_else(|| {
-                page_key(
-                    mode,
-                    key,
-                    modifiers,
-                    facts.context_menu_pressed,
-                    || own_key(key, modifiers),
-                    M::Page,
-                )
-            })
-    };
-    message
-        .map(MonitorKey::Message)
-        .or_else(|| facts.bound_untyped.then_some(MonitorKey::Bound))
+/// `on_drives`: the drive list has the keys, so none may act on the programs.
+/// `menu_pressed`: the press is the keymap's key for the context menu.
+pub fn monitor_key(
+    mode: KeyMode,
+    on_drives: bool,
+    key: &Key,
+    held: Modifiers,
+    menu_pressed: bool,
+) -> Option<MonitorMessage> {
+    force_key(key, held)
+        .filter(|_| mode == KeyMode::Question)
+        .or_else(|| {
+            page_key(
+                mode,
+                key,
+                held,
+                menu_pressed,
+                || own_key(key, held).filter(|own| !(on_drives && own.acts_on_programs())),
+                |meant| MonitorMessage::Page(PageMessage::Key(meant)),
+            )
+        })
 }
 
 #[cfg(test)]
@@ -150,24 +104,13 @@ mod tests {
         Key::Character(letter.into())
     }
 
-    fn pressed(key: &Key, modifiers: Modifiers, facts: KeyFacts) -> Option<MonitorMessage> {
-        match monitor_key(key, modifiers, facts)? {
-            MonitorKey::Message(message) => Some(message),
-            MonitorKey::Bound => None,
-        }
+    fn page(key: PageKey) -> Option<MonitorMessage> {
+        Some(MonitorMessage::Page(PageMessage::Key(key)))
     }
 
-    fn on_list(key: &Key, modifiers: Modifiers) -> Option<MonitorMessage> {
-        pressed(key, modifiers, KeyFacts::default())
+    fn on_list(key: &Key, held: Modifiers) -> Option<MonitorMessage> {
+        monitor_key(KeyMode::List, false, key, held, false)
     }
-
-    const DIALOG: KeyFacts = KeyFacts {
-        filter_focused: false,
-        dialog_open: true,
-        menu_open: false,
-        context_menu_pressed: false,
-        bound_untyped: false,
-    };
 
     #[test]
     fn each_letter_sorts_or_acts_while_the_list_has_the_keys() {
@@ -200,91 +143,73 @@ mod tests {
 
     #[test]
     fn letters_are_only_text_while_the_filter_field_has_the_focus() {
-        let facts = KeyFacts {
-            filter_focused: true,
-            ..KeyFacts::default()
-        };
+        let typed = |key: &Key| monitor_key(KeyMode::Field, false, key, Modifiers::empty(), false);
         for letter in ["c", "m", "d", "k", "p", "+"] {
-            assert_eq!(pressed(&character(letter), Modifiers::empty(), facts), None);
+            assert_eq!(typed(&character(letter)), None);
         }
+        assert_eq!(typed(&Key::Named(Named::ArrowLeft)), None);
         assert_eq!(
-            pressed(&Key::Named(Named::ArrowLeft), Modifiers::empty(), facts),
-            None
+            typed(&Key::Named(Named::ArrowDown)),
+            page(PageKey::Move(Step::Down))
         );
-        assert_eq!(
-            pressed(&Key::Named(Named::ArrowDown), Modifiers::empty(), facts),
-            Some(MonitorMessage::Page(PageKey::Move(Step::Down)))
-        );
-        assert_eq!(
-            pressed(&Key::Named(Named::Enter), Modifiers::empty(), facts),
-            Some(MonitorMessage::Page(PageKey::Enter))
-        );
+        assert_eq!(typed(&Key::Named(Named::Enter)), page(PageKey::Enter));
     }
 
     #[test]
     fn find_focuses_the_filter() {
         assert_eq!(
             on_list(&character("f"), Modifiers::COMMAND),
-            Some(MonitorMessage::Page(PageKey::Find))
+            page(PageKey::Find)
         );
     }
 
     #[test]
     fn escape_always_goes_to_the_page_which_closes_the_top_layer_first() {
-        for facts in [
-            KeyFacts::default(),
-            DIALOG,
-            KeyFacts {
-                menu_open: true,
-                ..KeyFacts::default()
-            },
-            KeyFacts {
-                filter_focused: true,
-                ..KeyFacts::default()
-            },
+        for mode in [
+            KeyMode::List,
+            KeyMode::Question,
+            KeyMode::Menu,
+            KeyMode::Field,
         ] {
             assert_eq!(
-                pressed(&Key::Named(Named::Escape), Modifiers::empty(), facts),
-                Some(MonitorMessage::Escape)
+                monitor_key(
+                    mode,
+                    false,
+                    &Key::Named(Named::Escape),
+                    Modifiers::empty(),
+                    false
+                ),
+                page(PageKey::Escape)
             );
         }
     }
 
     #[test]
     fn the_dialog_ends_only_with_a_chord_and_never_with_k_again() {
+        let asked = |key: &Key, held| monitor_key(KeyMode::Question, false, key, held, false);
         let none = Modifiers::empty();
         let enter = Key::Named(Named::Enter);
         for letter in ["k", "c"] {
-            assert_eq!(pressed(&character(letter), none, DIALOG), None);
+            assert_eq!(asked(&character(letter), none), None);
         }
         assert_eq!(
-            pressed(&Key::Named(Named::ArrowDown), none, DIALOG),
+            asked(&Key::Named(Named::ArrowDown), none),
             None,
             "a question has no cursor"
         );
+        assert_eq!(asked(&enter, none), page(PageKey::Enter));
         assert_eq!(
-            pressed(&enter, none, DIALOG),
-            Some(MonitorMessage::Page(PageKey::Enter))
-        );
-        assert_eq!(
-            pressed(&enter, Modifiers::COMMAND, DIALOG),
+            asked(&enter, Modifiers::COMMAND),
             Some(MonitorMessage::ConfirmEnd(EndForce::Ask))
         );
         assert_eq!(
-            pressed(&enter, Modifiers::COMMAND | Modifiers::SHIFT, DIALOG),
+            asked(&enter, Modifiers::COMMAND | Modifiers::SHIFT),
             Some(MonitorMessage::ConfirmEnd(EndForce::Force))
         );
     }
 
     #[test]
-    fn a_bound_key_is_handed_back_to_the_app() {
-        let facts = KeyFacts {
-            bound_untyped: true,
-            ..KeyFacts::default()
-        };
-        assert!(matches!(
-            monitor_key(&Key::Named(Named::F12), Modifiers::empty(), facts),
-            Some(MonitorKey::Bound)
-        ));
+    fn a_key_the_page_has_no_use_for_stays_with_the_app() {
+        assert_eq!(on_list(&Key::Named(Named::F12), Modifiers::empty()), None);
     }
 }

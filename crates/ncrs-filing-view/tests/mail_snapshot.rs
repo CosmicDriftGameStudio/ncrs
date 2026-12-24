@@ -22,7 +22,8 @@ mod mail_ui_tests {
         RowState, Taken,
     };
     use ncrs_filing_view::{
-        update, view, Action, Ctx, MailMessage, MailSession, Message, State, ViewCtx,
+        key_facts, update, view, Action, Ctx, MailMessage, MailSession, Message, PlanStop, State,
+        ViewCtx,
     };
     use ncrs_i18n::Language;
     use ncrs_index::{
@@ -31,6 +32,8 @@ mod mail_ui_tests {
         TargetId,
     };
     use ncrs_intake::{MailSortSource, Place, SortTarget};
+    use ncrs_ui_kit::page::keys::PageKey;
+    use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
@@ -272,7 +275,7 @@ mod mail_ui_tests {
         );
         session.planned = true;
         session.today = Utc.with_ymd_and_hms(2026, 11, 28, 12, 0, 0).unwrap().into();
-        session.selected = Some(DocumentId::from_number(4));
+        session.select(DocumentId::from_number(4));
         session
     }
 
@@ -295,11 +298,17 @@ mod mail_ui_tests {
 
     fn state_of(session: MailSession) -> State {
         State {
-            session: None,
             mail: Some(session),
-            split: Default::default(),
-            bar_has_focus: false,
+            ..State::default()
         }
+    }
+
+    fn page(state: &mut State, message: PageMessage<PlanStop>) {
+        drop(update(state, Message::Page(message), &ctx()));
+    }
+
+    fn tick(state: &mut State, mail: DocumentId) {
+        page(state, PageMessage::Ticked(PlanStop::Mail(mail)));
     }
 
     fn mail_of(state: &State) -> &MailSession {
@@ -378,10 +387,7 @@ mod mail_ui_tests {
         let mut state = state_of(session());
         assert!(shows(&state, "6 warten auf dich"));
         assert!(!shows(&state, "1 markiert"));
-        send(
-            &mut state,
-            MailMessage::ToggleTag(DocumentId::from_number(3)),
-        );
+        tick(&mut state, DocumentId::from_number(3));
         assert!(shows(&state, "1 markiert"));
     }
 
@@ -423,7 +429,7 @@ mod mail_ui_tests {
     #[test]
     fn mail_waiting_picture() {
         let mut session = session();
-        session.selected = Some(DocumentId::from_number(5));
+        session.select(DocumentId::from_number(5));
         session.marked_link = Some(1);
         picture(&state_of(session), "tests/snapshots/mail-waiting-cosmic");
     }
@@ -519,13 +525,7 @@ mod mail_ui_tests {
         let mut state = state_with_question();
         assert_eq!(mail_of(&state).questions.len(), 1);
         let action = send(&mut state, MailMessage::Automatic(true));
-        assert_eq!(
-            action,
-            Some(Action::MakeAutomatic {
-                rule: rules()[0],
-                oks: 3
-            })
-        );
+        assert_eq!(action, Some(Action::MakeAutomatic(rules()[0])));
         assert!(mail_of(&state).questions.is_empty());
     }
 
@@ -617,10 +617,10 @@ mod mail_ui_tests {
         assert!(mail_of(&state).flipped_targets.is_empty());
 
         let mail = DocumentId::from_number(3);
-        send(&mut state, MailMessage::ToggleTag(mail));
-        assert!(mail_of(&state).tagged.contains(&mail));
-        send(&mut state, MailMessage::ToggleTag(mail));
-        assert!(mail_of(&state).tagged.is_empty());
+        tick(&mut state, mail);
+        assert_eq!(mail_of(&state).marked(), [mail]);
+        tick(&mut state, mail);
+        assert!(mail_of(&state).marked().is_empty());
 
         assert_eq!(
             send(&mut state, MailMessage::OpenActivity),
@@ -745,9 +745,15 @@ mod mail_ui_tests {
     #[test]
     fn a_click_on_a_mail_takes_the_keys_from_the_bar() {
         let mut state = state_of(session());
-        drop(update(&mut state, Message::ToggleBar, &ctx()));
-        assert!(state.bar_has_focus);
-        send(&mut state, MailMessage::Select(DocumentId::from_number(3)));
-        assert!(!state.bar_has_focus);
+        let mail = DocumentId::from_number(3);
+        let tab = PageMessage::Key(PageKey::NextStop { back: false });
+        page(&mut state, tab.clone());
+        assert!(key_facts(&state).bar);
+        send(&mut state, MailMessage::Select(mail));
+        assert!(!key_facts(&state).bar);
+
+        page(&mut state, tab);
+        page(&mut state, PageMessage::Pressed(PlanStop::Mail(mail)));
+        assert!(!key_facts(&state).bar);
     }
 }

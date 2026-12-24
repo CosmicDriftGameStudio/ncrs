@@ -2,9 +2,11 @@ use std::path::PathBuf;
 
 use ncrs_core::PanelSide;
 use ncrs_index::{FileProvenance, MailHit, Origin, QueryHit};
+use ncrs_ui_kit::page::keys::PageKey;
 
 use crate::engine::SearchEvent;
 use crate::filters::{Facet, FacetValue, MailFacet, MailFacetValue};
+use crate::view_state::SearchField;
 
 /// Everything the search view sends. Its own enum so the panel messages stay
 /// the panels': the same key means "move the cursor" in both.
@@ -16,6 +18,8 @@ pub enum SearchMessage {
     ExcludeChanged(String),
     /// The folder field was typed in.
     FolderChanged(String),
+    /// A click into a text field, which gives it the keys on its own.
+    FieldPressed(SearchField),
     /// The button next to the folder field: the system dialog asks for one.
     ChooseFolder,
     /// The dialog's answer; `None` when it was cancelled.
@@ -23,8 +27,7 @@ pub enum SearchMessage {
     /// The "search in files" box was clicked.
     ToggleInFiles,
     /// A printable key typed while the result list has the keys: it goes to the
-    /// end of the field that was typed in last, the names unless that was the
-    /// text in files.
+    /// end of the text in files while that is asked, else of the names.
     AppendToQuery(String),
     ToggleCase,
     ToggleWholeWord,
@@ -48,11 +51,11 @@ pub enum SearchMessage {
         events: Vec<SearchEvent>,
     },
     Close,
-    Move(isize),
-    Page(isize),
-    First,
-    Last,
-    /// Enter: open the file in the other panel.
+    /// A key of the shared page keys.
+    Key(PageKey),
+    /// Enter in a text field: the hits get the keys.
+    ToList,
+    /// Opens the hit under the cursor.
     Activate,
     RowClicked(usize),
     /// Double click on a row.
@@ -86,11 +89,6 @@ pub enum SearchMessage {
     MailRemoved(Result<bool, String>),
     /// The origin was clicked: files, mails or both.
     SetOrigin(Origin),
-    /// An arrow key while the origin has the keys: the neighbour of the
-    /// origin chosen.
-    OriginStep(isize),
-    /// The keys go to the choice of the origin.
-    FocusOrigin,
     /// Chooses the account or mailbox of the mails, or drops it when chosen.
     ToggleMailFacet(MailFacetValue),
     ClearMailFacet(MailFacet),

@@ -21,14 +21,15 @@ mod ui_tests {
     use ncrs_space::decide::{DownloadGroups, DownloadItem, DuplicateSet, Matched};
     use ncrs_space::{InstalledApp, VersionRelation};
     use ncrs_space_view::{
-        view, Ctx, DecideMessage, Message, SavedPanes, SpaceKeys, State, ViewCtx,
+        view, Ctx, DecideKey, Done, Message, SavedPanes, SpaceKeys, SpaceStop, State, Ui, ViewCtx,
     };
+    use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     use crate::common::{
-        board_run_rows, board_scan, crowded_scan, ctx, log_lines, log_of, now, path, result_tab,
-        send, tab, GB, HOME,
+        board_run_rows, board_scan, click, crowded_scan, ctx, item as download_named,
+        load_downloads, log_lines, log_of, now, path, press, result_tab, send, tab, GB, HOME,
     };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
@@ -38,14 +39,14 @@ mod ui_tests {
         app: &Ctx,
         ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
     ) -> R {
-        with_simulator_sized(state, app, WINDOW, ask)
+        with_simulator_sized(state, app, WINDOW, |mut simulator| ask(&mut simulator))
     }
 
     fn with_simulator_sized<R>(
         state: &State,
         app: &Ctx,
         window: Size,
-        ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
+        ask: impl FnOnce(Simulator<'_, Message>) -> R,
     ) -> R {
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
@@ -69,7 +70,7 @@ mod ui_tests {
                 "Ctrl+Alt+P"
             }),
         };
-        let mut simulator = Simulator::with_size(
+        let simulator = Simulator::with_size(
             iced::Settings {
                 default_font: ncrs_ui_kit::APP_FONT,
                 ..iced::Settings::default()
@@ -77,7 +78,53 @@ mod ui_tests {
             window,
             view(state, ctx).map(|message: Message| message),
         );
-        ask(&mut simulator)
+        ask(simulator)
+    }
+
+    /// What the view sends when the row under the cursor is clicked twice.
+    fn double_clicked(state: &State, app: &Ctx) -> Vec<Message> {
+        with_simulator_sized(state, app, WINDOW, |mut simulator| {
+            for _ in 0..2 {
+                let row = iced::widget::Id::new(ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID);
+                simulator.click(row).unwrap();
+            }
+            simulator.into_messages().collect()
+        })
+    }
+
+    #[test]
+    fn a_double_click_on_a_row_of_the_overview_opens_it() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(&mut state, click("/Users/marc/.cargo-target/ncrs"), &app);
+
+        let sent = double_clicked(&state, &app);
+
+        let row = SpaceStop::Row(path("/Users/marc/.cargo-target/ncrs"));
+        let opened = Message::Page(PageMessage::Opened(row));
+        assert!(sent.contains(&opened), "{sent:?}");
+    }
+
+    #[test]
+    fn a_double_click_on_an_item_of_the_decide_pane_opens_it() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(&mut state, click(&format!("{HOME}/Downloads")), &app);
+        press(&mut state, "enter", &app);
+        let first = download_named("a.pdf", GB);
+        let line = DecideKey::Item(first.path.clone());
+        let groups = DownloadGroups {
+            untouched_year: vec![first],
+            ..DownloadGroups::default()
+        };
+        load_downloads(&mut state, groups, &app);
+        let pressed = PageMessage::Pressed(line.clone());
+        send(&mut state, Message::Pane(pressed), &app);
+
+        let sent = double_clicked(&state, &app);
+
+        let opened = Message::Pane(PageMessage::Opened(line));
+        assert!(sent.contains(&opened), "{sent:?}");
     }
 
     fn matches_picture(state: &State, app: &Ctx, reference: &str) -> bool {
@@ -106,11 +153,7 @@ mod ui_tests {
     fn space_overview_with_the_cursor_on_a_row() {
         let app = ctx();
         let (mut state, _) = tab(board_scan(true), &app);
-        send(
-            &mut state,
-            Message::RowPressed(path("/Users/marc/.cargo-target/ncrs")),
-            &app,
-        );
+        send(&mut state, click("/Users/marc/.cargo-target/ncrs"), &app);
         assert!(matches_picture(
             &state,
             &app,
@@ -119,10 +162,71 @@ mod ui_tests {
     }
 
     #[test]
+    fn space_overview_with_a_filter_that_nothing_matches() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        press(&mut state, "/", &app);
+        let typed = PageMessage::Typed("no such folder".to_owned());
+        send(&mut state, Message::Page(typed), &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-filter-no-hit"
+        ));
+    }
+
+    #[test]
+    fn space_overview_with_the_menu_of_a_row() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(&mut state, click("/Users/marc/.cargo-target/ncrs"), &app);
+        press(&mut state, "menu", &app);
+        // What the page measures once the row is on the screen.
+        let row = with_simulator(&state, &app, |simulator| {
+            simulator
+                .find(iced::widget::Id::new(
+                    ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID,
+                ))
+                .unwrap()
+                .bounds()
+        });
+        let measured = PageMessage::MenuMeasured(Some(row));
+        send(&mut state, Message::Page(measured), &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-row-menu"
+        ));
+    }
+
+    #[test]
+    fn space_result_while_the_bar_beside_the_list_has_the_keys() {
+        let app = ctx();
+        let mut state = result_tab(&app);
+        press(&mut state, "tab", &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-result-bar-keys"
+        ));
+    }
+
+    #[test]
+    fn space_measuring_before_the_first_row() {
+        let app = ctx();
+        let (state, _task) = ncrs_space_view::open(&app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/space-measuring-empty"
+        ));
+    }
+
+    #[test]
     fn space_rules_view() {
         let app = ctx();
         let (mut state, _) = tab(board_scan(true), &app);
-        send(&mut state, Message::ShowRules, &app);
+        send(&mut state, Message::Ui(Ui::ShowRules), &app);
         assert!(matches_picture(&state, &app, "tests/snapshots/space-rules"));
     }
 
@@ -130,7 +234,7 @@ mod ui_tests {
     fn space_confirm() {
         let app = ctx();
         let (mut state, _) = tab(board_scan(true), &app);
-        send(&mut state, Message::DeleteSafe, &app);
+        send(&mut state, Message::Ui(Ui::DeleteSafe), &app);
         assert!(matches_picture(
             &state,
             &app,
@@ -144,7 +248,7 @@ mod ui_tests {
         app.store_build = true;
         app.processes_known = false;
         let (mut state, _) = tab(board_scan(false), &app);
-        send(&mut state, Message::DeleteSafe, &app);
+        send(&mut state, Message::Ui(Ui::DeleteSafe), &app);
         assert!(matches_picture(
             &state,
             &app,
@@ -162,8 +266,8 @@ mod ui_tests {
     fn space_result_with_a_skipped_row() {
         let app = ctx();
         let (mut state, _) = tab(board_scan(true), &app);
-        send(&mut state, Message::DeleteSafe, &app);
-        send(&mut state, Message::ConfirmAccept, &app);
+        send(&mut state, Message::Ui(Ui::DeleteSafe), &app);
+        send(&mut state, Message::Ui(Ui::Answered(true)), &app);
         let run = state.running().unwrap().run;
         let rows = board_run_rows();
         let freed: u64 = rows
@@ -174,27 +278,27 @@ mod ui_tests {
         let lines = log_lines(&rows);
         send(
             &mut state,
-            Message::RunFinished(ncrs_space_view::Finished {
+            Message::Done(Done::RunFinished(ncrs_space_view::Finished {
                 run,
                 log: log_of(rows),
                 free_after: Some(free_after),
                 log_error: None,
-            }),
+            })),
             &app,
         );
-        send(&mut state, Message::LogRead(lines), &app);
+        send(&mut state, Message::Done(Done::LogRead(lines)), &app);
         let again = state.scan_run();
         send(
             &mut state,
-            Message::Scanned {
+            Message::Done(Done::Scanned {
                 run: again,
                 scan: Some(measured_after_run(free_after)),
-            },
+            }),
             &app,
         );
         send(
             &mut state,
-            Message::RowPressed(path("/Users/marc/Library/Caches/Homebrew")),
+            click("/Users/marc/Library/Caches/Homebrew"),
             &app,
         );
         assert!(matches_picture(
@@ -342,22 +446,10 @@ mod ui_tests {
         let mut app = ctx();
         app.trash_can_purge = true;
         let (mut state, _) = tab(board_scan(true), &app);
-        send(
-            &mut state,
-            Message::RowPressed(path(&format!("{HOME}/Downloads"))),
-            &app,
-        );
-        send(&mut state, Message::Enter, &app);
+        send(&mut state, click(&format!("{HOME}/Downloads")), &app);
+        press(&mut state, "enter", &app);
         let groups = downloads_groups();
-        send(
-            &mut state,
-            Message::Decide(DecideMessage::Loaded {
-                folder: path(&format!("{HOME}/Downloads")),
-                groups: Box::new(groups),
-            }),
-            &app,
-        );
-        send(&mut state, Message::Down, &app);
+        load_downloads(&mut state, groups, &app);
         assert!(matches_picture(
             &state,
             &app,
@@ -373,22 +465,22 @@ mod ui_tests {
         for entry in board_scan(true).entries.iter().take(8) {
             send(
                 &mut state,
-                Message::ScanFound {
+                Message::Done(Done::ScanFound {
                     run,
                     entry: Box::new(entry.clone()),
-                },
+                }),
                 &app,
             );
         }
         send(
             &mut state,
-            Message::ScanProgress {
+            Message::Done(Done::ScanProgress {
                 run,
                 progress: ncrs_space::MeasureProgress {
                     bytes: 162 * GB,
                     ..ncrs_space::MeasureProgress::default()
                 },
-            },
+            }),
             &app,
         );
         assert!(state.is_measuring());
@@ -407,16 +499,16 @@ mod ui_tests {
         for entry in board_scan(true).entries.iter().take(8) {
             send(
                 &mut state,
-                Message::ScanFound {
+                Message::Done(Done::ScanFound {
                     run,
                     entry: Box::new(entry.clone()),
-                },
+                }),
                 &app,
             );
         }
         send(
             &mut state,
-            Message::ScanProgress {
+            Message::Done(Done::ScanProgress {
                 run,
                 progress: ncrs_space::MeasureProgress {
                     bytes: 149 * GB,
@@ -425,7 +517,7 @@ mod ui_tests {
                     current: Some(path("/Users/marc/code/foo/target")),
                     ..ncrs_space::MeasureProgress::default()
                 },
-            },
+            }),
             &app,
         );
         assert!(matches_picture(
@@ -523,21 +615,9 @@ mod ui_tests {
             log: None,
         };
         let (mut state, _) = tab(crowded_scan(true), &app);
-        send(
-            &mut state,
-            Message::RowPressed(path(&format!("{HOME}/Downloads"))),
-            &app,
-        );
-        send(&mut state, Message::Enter, &app);
-        send(
-            &mut state,
-            Message::Decide(DecideMessage::Loaded {
-                folder: path(&format!("{HOME}/Downloads")),
-                groups: Box::new(downloads_groups()),
-            }),
-            &app,
-        );
-        send(&mut state, Message::Down, &app);
+        send(&mut state, click(&format!("{HOME}/Downloads")), &app);
+        press(&mut state, "enter", &app);
+        load_downloads(&mut state, downloads_groups(), &app);
         assert!(matches_picture(
             &state,
             &app,
@@ -549,7 +629,7 @@ mod ui_tests {
     fn space_finished_dense() {
         let app = ctx();
         let (mut state, _) = tab(dense_scan(), &app);
-        assert_eq!(state.small_rows(ncrs_space::Group::Safe).len(), 6);
+        assert_eq!(state.group_parts(ncrs_space::Group::Safe).small.len(), 6);
         assert!(matches_picture(
             &state,
             &app,
@@ -557,7 +637,9 @@ mod ui_tests {
         ));
         send(
             &mut state,
-            Message::SmallToggled(ncrs_space::Group::Safe),
+            Message::Page(PageMessage::Folded(SpaceStop::Small(
+                ncrs_space::Group::Safe,
+            ))),
             &app,
         );
         assert!(matches_picture(
@@ -576,7 +658,7 @@ mod ui_tests {
         };
         let state = result_tab(&app);
         for window in [WINDOW, Size::new(1100.0, 700.0), Size::new(900.0, 560.0)] {
-            let list = with_simulator_sized(&state, &app, window, |simulator| {
+            let list = with_simulator_sized(&state, &app, window, |mut simulator| {
                 simulator
                     .find(iced::widget::Id::new(ncrs_space_view::LIST_ID))
                     .unwrap()
@@ -594,54 +676,27 @@ mod ui_tests {
     }
 
     #[test]
-    fn the_rows_of_a_run_and_of_its_result_start_where_the_menu_expects_them() {
-        let app = ctx();
-        let (mut running, _) = tab(board_scan(true), &app);
-        send(&mut running, Message::DeleteSafe, &app);
-        send(&mut running, Message::ConfirmAccept, &app);
-        assert!(running.running().is_some());
-        let top_of_rows = |state: &State| {
-            with_simulator(state, &app, |simulator| {
-                simulator
-                    .find(iced::widget::Id::new(ncrs_space_view::LIST_ID))
-                    .unwrap()
-                    .bounds()
-                    .y
-            })
-        };
-        for (drawn, expected) in [
-            (top_of_rows(&running), ncrs_space_view::RUN_LIST_TOP),
-            (
-                top_of_rows(&result_tab(&app)),
-                ncrs_space_view::RESULT_LIST_TOP,
-            ),
-        ] {
-            assert!((drawn - expected).abs() < 1.0, "{drawn} is not {expected}");
-        }
-    }
-
-    #[test]
     fn the_result_hides_the_delete_and_remove_buttons_of_the_head() {
         use ncrs_i18n::Msg;
         let app = ctx();
         let (mut state, _) = tab(board_scan(true), &app);
-        let safe_bytes = state.open_ticked_bytes(ncrs_space::Group::Safe);
+        let safe_bytes = state.ticked_bytes(ncrs_space::Group::Safe);
         assert!(safe_bytes > 0);
         let delete = Language::German.text(Msg::SpaceDeleteChosen).to_owned();
         assert!(with_simulator(&state, &app, |simulator| simulator
             .find(delete.as_str())
             .is_ok()));
-        send(&mut state, Message::DeleteSafe, &app);
-        send(&mut state, Message::ConfirmAccept, &app);
+        send(&mut state, Message::Ui(Ui::DeleteSafe), &app);
+        send(&mut state, Message::Ui(Ui::Answered(true)), &app);
         let run = state.running().unwrap().run;
         send(
             &mut state,
-            Message::RunFinished(ncrs_space_view::Finished {
+            Message::Done(Done::RunFinished(ncrs_space_view::Finished {
                 run,
                 log: log_of(Vec::new()),
                 free_after: None,
                 log_error: None,
-            }),
+            })),
             &app,
         );
         assert!(state.result().is_some());
@@ -661,7 +716,7 @@ mod measuring_summary {
     use iced::Size;
     use iced_test::Simulator;
     use ncrs_i18n::{fill_template, Language, Msg};
-    use ncrs_space_view::{open, view, Message, SpaceKeys, ViewCtx};
+    use ncrs_space_view::{open, view, Done, Message, SpaceKeys, ViewCtx};
     use ncrs_ui_kit::format::size_compact_gb;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::native_separators;
@@ -683,7 +738,11 @@ mod measuring_summary {
             ),
             ..ncrs_space::MeasureProgress::default()
         };
-        crate::common::send(&mut state, Message::ScanProgress { run, progress }, &app);
+        crate::common::send(
+            &mut state,
+            Message::Done(Done::ScanProgress { run, progress }),
+            &app,
+        );
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
         let view_ctx = ViewCtx {

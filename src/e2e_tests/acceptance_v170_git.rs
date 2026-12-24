@@ -18,11 +18,10 @@ use iced::Rectangle;
 use iced_test::selector::Candidate;
 use iced_test::Simulator;
 use ncrs_git::PullStrategy;
-use ncrs_git_view::actions::{
-    ChangeSide, ConflictAction, Dialog, MenuTarget, Notice, Question, Side,
-};
+use ncrs_git_view::actions::{ChangeSide, ConflictAction, Dialog, Notice, Question, Side};
 use ncrs_git_view::state::SidebarItem;
-use ncrs_git_view::Message as View;
+use ncrs_git_view::{CommitRow, Message as View, SideRow};
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::theme::size;
 
 use super::acceptance_v160::{shoot_into, Live, World};
@@ -263,32 +262,21 @@ impl<P: Live> Flow<P> {
         shoot_into(SHOT_FOLDER, &self.session.app, name, |_| {});
     }
 
-    /// The row of the left list of the local branch `name`.
-    fn branch_row(&self, name: &str) -> usize {
-        let state = self.view();
-        let overview = state.overview.as_ref().expect("the refs");
-        state
-            .sidebar_items()
-            .iter()
-            .position(|item| {
-                matches!(item, SidebarItem::Local(index) if overview.local[*index].name == name)
-            })
-            .unwrap_or_else(|| panic!("no branch {name}"))
-    }
-
     fn pick_branch(&mut self, name: &str) {
-        let row = self.branch_row(name);
-        self.send(View::SidebarPressed(row));
+        let row = SideRow::Local(name.to_owned());
+        self.send(View::Sidebar(PageMessage::Pressed(row)));
     }
 
     fn pick_stash(&mut self) {
-        let row = self
+        let stash = self
             .view()
-            .sidebar_items()
-            .iter()
-            .position(|item| matches!(item, SidebarItem::Stash(0)))
+            .side_row(SidebarItem::Stash(0))
             .expect("a stash row");
-        self.send(View::SidebarPressed(row));
+        self.send(View::Sidebar(PageMessage::Pressed(stash)));
+    }
+
+    fn show_the_working_copy(&mut self) {
+        self.send(View::Commits(PageMessage::Pressed(CommitRow::Working)));
     }
 
     fn unstaged_row(&self, path: &str) -> usize {
@@ -377,7 +365,7 @@ fn one_hunk_is_staged_a_file_is_discarded_and_undo_brings_it_back() {
     append(&flow.repo, "README.md", "- Die Hilfeseite fehlt noch");
     write(&flow.repo, "docs/idee.md", "# Idee\n");
     flow.refresh();
-    flow.send(View::CommitPressed(0));
+    flow.show_the_working_copy();
     assert!(flow.view().changes_shown());
     let engine = flow.unstaged_row("src/engine.rs");
     flow.send(View::SelectChange(
@@ -437,7 +425,7 @@ fn a_commit_is_made_undone_made_again_and_amended() {
     append(&flow.repo, "docs/install.md", "Zuerst das Paket laden.");
     append(&flow.repo, "src/config.rs", "// Pfad aus der Umgebung");
     flow.refresh();
-    flow.send(View::CommitPressed(0));
+    flow.show_the_working_copy();
     flow.press_shifted("i");
     assert_eq!(
         flow.git(&["diff", "--cached", "--name-only"]),
@@ -748,7 +736,7 @@ fn a_merge_with_conflicts_is_resolved_block_by_block_and_by_file() {
     );
 
     let conflicted = "docs/guide.md".to_owned();
-    flow.send(View::OpenMenu(MenuTarget::Conflict(conflicted.clone())));
+    flow.send(View::OpenConflictMenu(conflicted.clone()));
     assert!(flow.view().actions.menu.is_some());
     flow.shoot("11-konflikt-datei-menue");
     flow.send(View::ConflictPressed(
@@ -905,8 +893,8 @@ fn the_menu_of_a_changed_file_knows_where_its_row_is_below_the_tabs() {
     flow.refresh();
     let row = flow.unstaged_row("docs/neu.md");
     flow.send(View::OpenChangeMenu(ChangeSide::Unstaged, row));
-    let menu = flow.view().actions.menu.as_ref().expect("the menu is open");
-    let measured = menu.row.expect("its row is measured");
+    let menu = flow.view().commits.menu().expect("the menu is open");
+    let measured = menu.row().expect("its row is measured");
     let mut simulator = Simulator::with_size(
         iced::Settings {
             default_font: ncrs_ui_kit::APP_FONT,

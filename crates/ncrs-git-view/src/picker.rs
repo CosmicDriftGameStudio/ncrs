@@ -5,8 +5,8 @@
 use std::path::PathBuf;
 
 use iced::Task;
-use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
+use ncrs_ui_kit::page::keys::Step;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
@@ -14,7 +14,7 @@ use crate::handlers;
 use crate::job::Job;
 use crate::message::Message;
 use crate::state::State;
-use crate::update::{quiet, Outcome};
+use crate::update::{quiet, step, Outcome, PAGE_ROWS};
 
 /// The id of the search field of an open picker.
 pub const PICKER_ID: &str = "git-picker-search";
@@ -170,8 +170,8 @@ pub fn open(state: &mut State, kind: PickerKind, ctx: &Ctx) -> Task<Message> {
     if let Some(picker) = state.picker.as_mut() {
         picker.cursor = at.unwrap_or_default();
     }
-    state.filter_focused = false;
-    iced::widget::operation::focus(PICKER_ID)
+    let shut = state.commits.shut().map(Message::Commits);
+    shut.chain(iced::widget::operation::focus(PICKER_ID))
 }
 
 pub fn close(state: &mut State) -> Task<Message> {
@@ -186,13 +186,10 @@ pub fn set_query(state: &mut State, query: String) {
     }
 }
 
-pub fn move_cursor(state: &mut State, delta: isize) {
+pub fn move_cursor(state: &mut State, moved: Step) {
     let rows = visible(state).len();
     if let Some(picker) = state.picker.as_mut() {
-        picker.cursor = picker
-            .cursor
-            .saturating_add_signed(delta)
-            .min(rows.saturating_sub(1));
+        picker.cursor = step(picker.cursor, moved.rows(PAGE_ROWS), rows);
     }
 }
 
@@ -215,6 +212,14 @@ pub fn press(state: &mut State, id: usize, with_stash: bool, ctx: &Ctx) -> Outco
     }
 }
 
+/// Shuts the picker and asks for the name of a branch from the one checked out.
+pub fn new_branch(state: &mut State) -> Outcome {
+    let closed = close(state);
+    let from = handlers::current_branch(state);
+    let (asked, action) = handlers::begin_new_branch(state, from);
+    (Task::batch([closed, asked]), action)
+}
+
 fn choose(state: &mut State, entry: Entry, with_stash: bool, ctx: &Ctx) -> Outcome {
     match entry.choice {
         Choice::Repository(path) => {
@@ -222,12 +227,7 @@ fn choose(state: &mut State, entry: Entry, with_stash: bool, ctx: &Ctx) -> Outco
             let task = close(state);
             (task, (!same).then_some(Action::OpenRepository(path)))
         }
-        Choice::NewBranch => {
-            let task = close(state);
-            let from = handlers::current_branch(state);
-            let (asked, action) = handlers::begin_new_branch(state, from);
-            (Task::batch([task, asked]), action)
-        }
+        Choice::NewBranch => new_branch(state),
         Choice::Local(_) | Choice::Remote(_) if entry.current => quiet(close(state)),
         Choice::Local(name) => switch(state, name, false, with_stash, ctx),
         Choice::Remote(name) => switch(state, name, true, with_stash, ctx),
@@ -242,10 +242,7 @@ fn switch(state: &mut State, branch: String, remote: bool, with_stash: bool, ctx
     }
     let job = if with_stash {
         Job::StashAndCheckout {
-            message: fill_template(
-                ctx.lang.text(Msg::GitViewStashMessage),
-                &[("{branch}", &handlers::current_branch(state))],
-            ),
+            message: handlers::stash_message(state, ctx),
             branch,
             remote,
         }

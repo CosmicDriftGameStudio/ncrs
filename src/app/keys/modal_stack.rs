@@ -42,22 +42,19 @@ pub enum Modal {
 pub enum HermesDialogKeys {
     #[default]
     Closed,
+    /// A question with buttons.
+    Question,
     /// The rules Hermes proposes.
     Suggest,
     /// A source, or the one-off filing of a folder.
     Source,
     /// A target, over the dialog of a source or alone.
     Target,
-    /// The question before a target is removed.
-    TargetRemoval,
     /// The dialog of a rule, apart from the one over the settings, which have
     /// keys for it.
     Rule,
-    /// A question of the activity page.
-    Activity,
-    /// A report that is edited, exported or about to be deleted. Only the
-    /// dialog that edits it has keys besides Escape.
-    Report { editing: bool },
+    /// The form of a report.
+    Report,
     /// The dialog that sets up the index, which lies over every other.
     IndexSetup,
 }

@@ -7,6 +7,7 @@ use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::kit::{self, checkbox, Check, Tone};
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::theme::spacing;
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
 
@@ -209,7 +210,7 @@ pub fn dialog<'a>(pick: &'a TargetPick, ctx: ViewCtx<'a>) -> Element<'a, Message
             } else {
                 Msg::MailViewTargetFile
             }),
-            Some(Message::MenuEnter),
+            Some(Message::key(PageKey::Enter)),
             Tone::Primary,
         ),
         EnterKey::Cap,

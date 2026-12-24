@@ -15,24 +15,27 @@ use ncrs_ui_kit::git_rows::{
     commit_header, commit_message_width, commit_row, CommitRow, RefChipKind, ShownColumns,
 };
 use ncrs_ui_kit::kit::{button, Tone};
-use ncrs_ui_kit::page_scroll::page_scroll_tracked;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, with_room};
+use ncrs_ui_kit::page_scroll::page_scroll;
 use ncrs_ui_kit::theme::{self, spacing};
 
-use super::{notice, COMMITS_ID};
-use crate::actions::MenuTarget;
+use super::{line_for_a_list, why_empty, COMMITS_ID};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 use crate::range_select;
-use crate::state::{Area, State};
+use crate::state::{Area, CommitRow as Row, State};
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let Some(log) = &state.log else {
-        return notice(ctx, Msg::GitViewLoading);
+    let Some(log) = state.log.as_ref().filter(|_| state.row_count() > 0) else {
+        let why = why_empty(state, state.log.is_some(), Msg::GitViewNoCommits, ctx.lang);
+        return line_for_a_list(&why, ctx);
     };
-    if state.row_count() == 0 {
-        return notice(ctx, Msg::GitViewNoCommits);
-    }
+    let has_keys = state.has_keys(Area::Commits);
+    let cursor = state.commit_place();
+    let range = range_select::rows(state);
+    let in_range = |row: usize| range.as_ref().is_some_and(|rows| rows.contains(&row));
     let graph_width = crate::columns::graph_width(state, ctx.lang);
     let lanes = (graph_width / LANE_WIDTH).round() as usize;
     let columns = super::columns_in_view(state, ctx, graph_width);
@@ -47,22 +50,24 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .local
             .as_ref()
             .map(|local| u32::try_from(local.staged.len()).unwrap_or(u32::MAX));
-        wip_row(
+        let line = wip_row(
             WipRow {
                 changed: u32::try_from(changed).unwrap_or(u32::MAX),
                 staged,
-                chosen: state.area == Area::Commits && state.commit_cursor == 0,
-                marked: state.changes_shown() || rests_on(state, 0),
-                selected: range_select::contains(state, 0),
+                chosen: has_keys && cursor == 0,
+                // Grey while the keys are elsewhere: the row stays in view.
+                marked: state.changes_shown() || (!has_keys && cursor == 0),
+                selected: in_range(0),
                 lanes,
                 columns,
                 shown,
                 message_width,
-                on_press: Message::CommitPressed(0),
+                on_press: Message::Commits(PageMessage::Pressed(Row::Working)),
             },
             ctx.lang,
             palette,
-        )
+        );
+        list_row(line, has_keys && cursor == 0)
     });
     let offset = usize::from(working.is_some());
     let commits = log.commits.iter().enumerate().map(|(index, commit)| {
@@ -91,33 +96,30 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 columns,
                 message_width,
                 shown,
-                chosen: state.area == Area::Commits && state.commit_cursor == row,
-                marked: rests_on(state, row),
-                selected: range_select::contains(state, row),
+                chosen: has_keys && cursor == row,
+                marked: !has_keys && cursor == row,
+                selected: in_range(row),
                 dimmed: commit.is_merge,
                 is_head: log.head.as_deref() == Some(commit.id.as_str()),
-                on_press: Message::CommitPressed(row),
+                on_press: Message::Commits(PageMessage::Pressed(Row::Commit(commit.id.clone()))),
             },
             palette,
         );
-        context_area(
+        let with_menu = context_area(
             commit_line,
-            Message::OpenMenu(MenuTarget::Commit(commit.id.clone())),
-        )
+            Message::Commits(PageMessage::MenuAt(Row::Commit(commit.id.clone()))),
+        );
+        list_row(with_menu, has_keys && cursor == row)
     });
     let mut rows = Column::new();
     rows = rows.extend(working);
     rows = rows.extend(commits);
+    if log.commits.is_empty() {
+        let why = why_empty(state, true, Msg::GitViewNoCommits, ctx.lang);
+        rows = rows.push(line_for_a_list(&why, ctx));
+    }
     if log.has_more {
-        rows = rows.push(
-            container(button(
-                ctx.lang.text(Msg::GitViewLoadMore),
-                Some(Message::LoadMore),
-                Tone::Secondary,
-                palette,
-            ))
-            .padding(spacing::M),
-        );
+        rows = rows.push(load_more(Message::LoadMore, ctx));
     }
     let header = commit_header(
         graph_width,
@@ -140,18 +142,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     column![
         header,
         theme::horizontal_rule(palette.border_inactive),
-        page_scroll_tracked(
-            COMMITS_ID,
-            rows.width(Length::Fill).into(),
-            Message::CommitsScrolled
+        with_room(
+            page_scroll(COMMITS_ID, rows.width(Length::Fill).into()),
+            Message::Commits
         )
     ]
     .into()
-}
-
-/// The cursor row while the keys are elsewhere: it stays in view as a grey row.
-fn rests_on(state: &State, row: usize) -> bool {
-    state.area != Area::Commits && state.commit_cursor == row
 }
 
 pub fn chip_kind(kind: RefKind) -> RefChipKind {
@@ -191,4 +187,12 @@ pub(in crate::view) fn date_of(commit: &LogCommit, ctx: ViewCtx<'_>) -> String {
 pub(in crate::view) fn moment(seconds: i64, ctx: ViewCtx<'_>) -> String {
     let at = UNIX_EPOCH + Duration::from_secs(u64::try_from(seconds).unwrap_or_default());
     format::time_in(Some(at), ctx.date_format, ctx.lang)
+}
+
+/// The button under a list that has more commits than were read.
+pub fn load_more<'a>(message: Message, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let words = ctx.lang.text(Msg::GitViewLoadMore);
+    container(button(words, Some(message), Tone::Secondary, ctx.palette))
+        .padding(spacing::M)
+        .into()
 }

@@ -12,10 +12,11 @@ use ncrs_ui_kit::header_picker::{
 use ncrs_ui_kit::kit::text_field;
 use ncrs_ui_kit::list_below::list_below_own_width;
 use ncrs_ui_kit::open_list::{window_start, OPEN_LIST_ROWS};
+use ncrs_ui_kit::page::view::filter_field;
 use ncrs_ui_kit::theme::git::PickerLook;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
-use super::{toolbar, FILTER_ID};
+use super::toolbar;
 use crate::ctx::ViewCtx;
 use crate::git_keys::chord_label;
 use crate::message::{Chip, Message};
@@ -108,12 +109,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .into(),
         None => Space::new().width(Length::Fill).into(),
     };
-    let filter = text_field(
+    let filter = filter_field(
         lang.text(Msg::GitViewFilterPlaceholder),
-        &state.filter,
-        FILTER_ID,
-        Some(Message::FilterChanged),
-        Message::FilterSubmit,
+        state.commits.filter(),
+        Message::Commits,
         palette,
     );
     container(
@@ -134,10 +133,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn current_branch_label(state: &State, ctx: ViewCtx<'_>) -> String {
-    let Some(overview) = &state.overview else {
+    if state.overview.is_none() {
         return "\u{2026}".to_owned();
-    };
-    match overview.local.iter().find(|branch| branch.is_current) {
+    }
+    match state.current_branch() {
         Some(branch) => branch.name.clone(),
         None => state
             .current_worktree()
@@ -155,11 +154,8 @@ fn current_branch_label(state: &State, ctx: ViewCtx<'_>) -> String {
 /// The chips that have a value; a chip for "nothing" is not drawn.
 fn standings(state: &State) -> Vec<(Standing, Chip)> {
     let mut chips = Vec::new();
-    let current = state
-        .overview
-        .as_ref()
-        .and_then(|overview| overview.local.iter().find(|branch| branch.is_current));
-    if let Some(branch) = current.filter(|branch| branch.has_upstream) {
+    let tracked = state.current_branch().filter(|branch| branch.has_upstream);
+    if let Some(branch) = tracked {
         if branch.behind > 0 {
             chips.push((
                 Standing::Behind {
@@ -202,9 +198,7 @@ fn standings(state: &State) -> Vec<(Standing, Chip)> {
             ));
         }
     }
-    let in_sync =
-        current.is_some_and(|branch| branch.has_upstream && branch.ahead + branch.behind == 0);
-    if in_sync && chips.is_empty() {
+    if tracked.is_some() && chips.is_empty() {
         chips.push((Standing::UpToDate, Chip::Behind));
     }
     chips

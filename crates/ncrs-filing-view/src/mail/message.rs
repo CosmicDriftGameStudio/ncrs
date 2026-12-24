@@ -1,5 +1,5 @@
 //! What happens in the filing tab of a mailbox besides what the tab shares with the folder
-//! plan (arrows, links, Enter, F6, Recheck, Cancel).
+//! plan (the list, F6, F8, Recheck, Cancel).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -31,8 +31,6 @@ pub enum MailMessage {
         result: Result<Box<Decided>, String>,
     },
     Select(DocumentId),
-    /// The selected mail stays; again, it follows its rule.
-    ToggleSelected,
     Choose(DocumentId, TargetId),
     Leave(DocumentId),
     /// Ask for the folder the mail is filed into.
@@ -55,12 +53,6 @@ pub enum MailMessage {
     RereadDone(u64, Result<usize, String>),
     /// A digit key: the link of that place under the mail at the bar (1 is the first link).
     PressLink(usize),
-    /// The folded rows of the plan show, or fold again.
-    ToggleUnfolded,
-    /// After a run: the filed mails show all, or only the first few.
-    ToggleDone,
-    /// After a run: the mails that wait show, or fold into their head.
-    ToggleWaits,
     /// Hide the explanation box, or bring it back.
     ToggleExplanation,
     /// The button of the bar about an account that cannot be reached.
@@ -71,8 +63,6 @@ pub enum MailMessage {
     ToggleOnlyNew,
     /// Open or close the tree of a target.
     ToggleTarget(TargetId),
-    /// Mark or unmark a mail with the space bar or the star.
-    ToggleTag(DocumentId),
     /// The link "Activity" under the plan.
     OpenActivity,
     /// The accounts the server lets nobody in at the moment; the app sends them when it knows.

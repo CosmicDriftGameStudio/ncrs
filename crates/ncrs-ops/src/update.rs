@@ -49,7 +49,7 @@ pub fn update_trash(
                 TrashMessage::Page(direction) => view.page(direction, rows),
                 TrashMessage::First => view.first(rows),
                 TrashMessage::Last => view.last(rows),
-                TrashMessage::ToggleTag => view.toggle_tag(),
+                TrashMessage::ToggleTag => view.tag_and_move(1, rows),
                 TrashMessage::TagMove(delta) => view.tag_and_move(delta, rows),
                 TrashMessage::TagAll => view.tag_all(),
                 TrashMessage::ClearTags => view.clear_tags(),

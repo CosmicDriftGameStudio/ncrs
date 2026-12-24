@@ -116,7 +116,7 @@ fn the_confirm_dialog_and_the_keyed_chip_look_the_same() {
             body: "These are made again by their tools. There is no undo.".to_owned(),
             note: None,
             list: Some(list),
-            cancel: ConfirmButton::new("Cancel", Some("Esc")),
+            cancel: "Cancel".to_owned(),
             confirm: ConfirmButton::new("Delete for good", Some("Mod+Enter")),
             tone: Tone::Danger,
             focus: ConfirmFocus::Cancel,
@@ -157,6 +157,6 @@ fn the_disk_warning_segment_looks_the_same() {
 #[test]
 fn the_number_field_looks_the_same() {
     let p = palette();
-    let field = crate::kit::number_field("%", "90", "number-field", Some(|_| ()), (), &p);
+    let field = crate::kit::number_field("%", "90", "number-field", Some(|_| ()), (), false, &p);
     matches_picture("number-field", Size::new(200.0, 40.0), field);
 }

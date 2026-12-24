@@ -2,13 +2,17 @@
 //! for buttons, each of the same width in every row, so that they stand in line over all groups.
 //! The columns follow the order of the keyboard: the tick first, then the buttons.
 
-use iced::widget::{column, container, mouse_area, row, Space};
+use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 
-use super::{button_row, ink, pressable, status_text, RowButton, RowKey, RowLayout, SettingRow};
+use super::{
+    button_row_after, on_cursor, pressable, row_tone, status_text, switch_on_row, RowButton,
+    RowKey, RowLayout, SettingRow,
+};
 use crate::kit;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
+use ncrs_i18n::Language;
 
 const COUNT_WIDTH: f32 = 110.0;
 const CHECK_WIDTH: f32 = 160.0;
@@ -24,8 +28,6 @@ pub struct TableCells<M> {
     pub change: Vec<RowButton<M>>,
     /// Stands in the area of the buttons, dimmed, where the row has none.
     pub change_note: Option<String>,
-    /// A right click on the cells sends this: the menu of the row.
-    pub on_right_press: Option<M>,
 }
 
 /// One link of the box under a row: the name opens the thing it names, the plain words follow it.
@@ -57,41 +59,29 @@ pub fn table_columns<'a, M: Clone + 'a>(
     .into()
 }
 
+/// `before` is how many keys of the row stand in front of the cells.
 fn cells_element<'a, M: Clone + 'a>(
+    before: usize,
     cells: &TableCells<M>,
     marked: Option<usize>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let colors = ink(palette, marked.is_some());
+    let colors = on_cursor(palette, marked.is_some());
     let tick_is_on = cells.check.as_ref().is_some_and(RowButton::reachable);
-    let before_change = usize::from(tick_is_on);
+    let before_change = before + usize::from(tick_is_on);
     let count = cells.count.clone().map_or_else(
         || Space::new().into(),
         |shown| status_text(shown, colors.dim_text),
     );
     let check = match &cells.check {
-        Some(tick) => button_row(
-            None,
-            std::slice::from_ref(tick),
-            marked.filter(|_| tick_is_on && marked == Some(0)),
-            palette,
-        ),
+        Some(tick) => button_row_after(before, None, std::slice::from_ref(tick), marked, palette),
         None => Space::new().into(),
     };
     let change = match (&cells.change_note, cells.change.is_empty()) {
         (Some(note), true) => status_text(note.clone(), colors.dim_text),
-        _ => button_row(
-            None,
-            &cells.change,
-            marked.and_then(|at| at.checked_sub(before_change)),
-            palette,
-        ),
+        _ => button_row_after(before_change, None, &cells.change, marked, palette),
     };
-    let columns = table_columns(count, check, change);
-    match &cells.on_right_press {
-        Some(message) => mouse_area(columns).on_right_press(message.clone()).into(),
-        None => columns,
-    }
+    table_columns(count, check, change)
 }
 
 fn cell_presses<M: Clone>(cells: &TableCells<M>) -> Vec<M> {
@@ -122,7 +112,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
 
     /// A row of the table: the name set in under its group, the cells after it.
     pub fn table_row(label: String, cells: TableCells<M>, palette: &Palette) -> Self {
-        let build = |marked| cells_element(&cells, marked, palette);
+        let build = |marked| cells_element(0, &cells, marked, palette);
         Self {
             list_indent: Some(GROUP_INDENT),
             ..Self::text(label, None, build(None))
@@ -141,23 +131,20 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
     ) -> Self {
         let (name, example, count) = title;
         let arrow = if open { "\u{25be}" } else { "\u{25b8}" };
-        let quiet = Palette {
-            accent: palette.text,
-            ..*palette
-        };
         let build = |marked: Option<usize>| {
+            let colors = on_cursor(palette, marked.is_some());
             let mut lead = iced::widget::Row::new()
                 .spacing(spacing::M)
                 .align_y(alignment::Vertical::Center)
-                .push(status_text(arrow.to_owned(), palette.text))
-                .push(kit::text_link(name.clone(), on_toggle.clone(), &quiet));
+                .push(status_text(arrow.to_owned(), colors.text))
+                .push(kit::text_link(name.clone(), on_toggle.clone(), &colors));
             if let Some(words) = &example {
-                lead = lead.push(kit::dim_line(words.clone(), palette));
+                lead = lead.push(kit::dim_line(words.clone(), &colors));
             }
-            lead = lead.push(kit::dim_line(format!("\u{b7} {count}"), palette));
+            lead = lead.push(kit::dim_line(format!("\u{b7} {count}"), &colors));
             row![
                 container(lead).width(Length::Fill),
-                cells_element(&cells, marked.and_then(|at| at.checked_sub(1)), palette),
+                cells_element(1, &cells, marked, palette),
             ]
             .align_y(alignment::Vertical::Center)
             .into()
@@ -174,34 +161,45 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
 
     /// "… and 10 more" with the button that shows them, at the left, under the tags of a group.
     pub fn table_more(words: String, button_label: String, on_press: M, palette: &Palette) -> Self {
-        let lead = iced::widget::Row::new()
+        let build = |has_cursor: bool| {
+            let colors = on_cursor(palette, has_cursor);
+            row![
+                kit::dim_line(words.clone(), &colors),
+                kit::button(
+                    &button_label,
+                    Some(on_press.clone()),
+                    row_tone(kit::Tone::Secondary, has_cursor, true),
+                    palette,
+                ),
+            ]
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center)
-            .push(kit::dim_line(words, palette))
-            .push(kit::button(
-                &button_label,
-                Some(on_press.clone()),
-                kit::Tone::Secondary,
-                palette,
-            ));
+            .into()
+        };
         Self {
+            layout: RowLayout::Bare,
             list_indent: Some(GROUP_INDENT),
-            ..Self::text(String::new(), None, Space::new().into())
+            marked_controls: vec![build(true)],
+            ..Self::text(String::new(), None, build(false))
         }
-        .keyed(RowKey::Press(on_press))
-        .with_leading(lead.into())
+        .keyed(RowKey::Press(on_press.clone()))
     }
 
-    /// A row whose tick stands in the tick column of the table.
+    /// A row whose switch stands in the tick column of the table; Enter and Space press it.
     pub fn table_switch(
         label: String,
         description: Option<String>,
-        switch: Element<'a, M>,
+        on: bool,
+        on_press: M,
+        lang: Language,
+        palette: &Palette,
     ) -> Self {
-        Self::text(
-            label,
-            description,
-            table_columns(Space::new().into(), switch, Space::new().into()),
+        Self::text(label, description, Space::new().into()).pressed_as(
+            on_press.clone(),
+            |on_cursor_row| {
+                let switch = switch_on_row(on, on_press.clone(), lang, on_cursor_row, palette);
+                table_columns(Space::new().into(), switch, Space::new().into())
+            },
         )
     }
 
@@ -217,7 +215,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
     ) -> Self {
         let linked = links.len();
         let build = |marked: Option<usize>| {
-            let colors = ink(palette, marked.is_some());
+            let colors = on_cursor(palette, marked.is_some());
             let mut lines = column![kit::paragraph(sentence.clone(), &colors)].spacing(spacing::XS);
             for (at, link) in links.iter().enumerate() {
                 let plain_name =
@@ -225,7 +223,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
                 let name = if marked == Some(at) {
                     container(plain_name)
                         .padding(spacing::XS)
-                        .style(theme::focused_setting(palette))
+                        .style(theme::cursor_row_marked_box(palette))
                         .into()
                 } else {
                     plain_name
@@ -246,16 +244,11 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
                         .color(colors.dim_text),
                 );
             }
-            lines = lines.push(button_row(
-                None,
-                &buttons,
-                marked.and_then(|at| at.checked_sub(linked)),
-                palette,
-            ));
+            lines = lines.push(button_row_after(linked, None, &buttons, marked, palette));
             container(lines)
                 .padding(BOX_PADDING)
                 .width(Length::Fill)
-                .style(theme::outlined_in(palette.border))
+                .style(theme::outlined_in(colors.border))
                 .into()
         };
         let mut presses: Vec<M> = links.iter().map(|link| link.on_press.clone()).collect();

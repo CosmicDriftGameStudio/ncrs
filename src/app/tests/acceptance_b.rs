@@ -9,6 +9,7 @@ use crate::app::tests::support::acceptance_b_search::{
 use crate::app::tests::support::shots::{feed, mail_board_app, matches_snapshot};
 use crate::app::*;
 use ncrs_mail_view::{Job, Message as MailMessage, Mode, Scope};
+use ncrs_ui_kit::page::keys::{PageKey, Step};
 
 fn german_app() -> App {
     let mut app = mail_board_app();
@@ -37,7 +38,7 @@ async fn trouble_the_list_of_a_blocked_account() {
     feed(&mut app, Job::Boxes);
     let list = ncrs_mail_view::list_job(app.mail.as_ref().unwrap());
     feed(&mut app, list);
-    drop(app.update_mail(MailMessage::Down));
+    drop(app.update_mail(MailMessage::key(PageKey::Move(Step::Down))));
     feed(&mut app, Job::Body(ncrs_index::DocumentId::from_number(2)));
     drop(app.update_mail(MailMessage::Reply));
     compose_message(
@@ -50,7 +51,7 @@ async fn trouble_the_list_of_a_blocked_account() {
             }),
         }),
     );
-    drop(app.update_mail(MailMessage::Escape));
+    drop(app.update_mail(MailMessage::key(PageKey::Escape)));
     // The failed send marked Firma as of now; the board's account stands as of 13:58.
     feed(&mut app, Job::Boxes);
     board_accounts(&mut app);
@@ -237,7 +238,7 @@ async fn compose_the_address_proposals() {
 async fn compose_the_question_whether_to_keep_the_draft() {
     let folder = tempfile::tempdir().unwrap();
     let mut app = compose_app(folder.path());
-    drop(app.update_mail(MailMessage::Escape));
+    drop(app.update_mail(MailMessage::key(PageKey::Escape)));
     matches_snapshot(&app, "acceptance_b_compose_ask_de");
 }
 

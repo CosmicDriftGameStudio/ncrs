@@ -1,4 +1,5 @@
 use crate::app::*;
+use ncrs_ui_kit::page::keys::KeyMode;
 
 fn route(state: &PromptKeyState, key: Named, modifiers: Modifiers) -> Option<Message> {
     route_key(state, Key::Named(key), modifiers)
@@ -41,7 +42,7 @@ fn the_chord_opens_it_over_the_panels_and_not_over_the_search() {
         Some(Message::QuickOpen(QuickOpenMessage::Open))
     );
     let search = PromptKeyState {
-        search: true,
+        search: Some(KeyMode::List),
         ..PromptKeyState::default()
     };
     assert_eq!(ctrl_p(&search), None);

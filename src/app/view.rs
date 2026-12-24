@@ -139,8 +139,15 @@ impl App {
                 .favourites_bar_view()
                 .into_iter()
                 .chain(
-                    ncrs_compare::view::bar(&self.compare, self.lang, &self.palette)
-                        .map(|bar| bar.map(Message::from)),
+                    ncrs_compare::view::bar(
+                        &self.compare,
+                        |key, held| {
+                            bound_message(&self.keymap, key, held, KeyScope::Panel).is_some()
+                        },
+                        self.lang,
+                        &self.palette,
+                    )
+                    .map(|bar| bar.map(Message::from)),
                 )
                 .collect();
             let panels_area: Element<'_, Message> = if bars.is_empty() {

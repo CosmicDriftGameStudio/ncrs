@@ -23,8 +23,13 @@ pub const PAGE_GROUPS: [TagGroup; 5] = [
     TagGroup::Year,
 ];
 
-const GROUPS_CLOSED_AT_FIRST: [TagGroup; 3] =
-    [TagGroup::Sender, TagGroup::Recipient, TagGroup::Year];
+/// The long groups are shut when the page opens.
+pub const fn starts_open(group: TagGroup) -> bool {
+    match group {
+        TagGroup::Own | TagGroup::Kind => true,
+        TagGroup::Sender | TagGroup::Recipient | TagGroup::Year => false,
+    }
+}
 
 /// One row of the table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,22 +61,6 @@ pub enum TagStep {
     ConfirmRelease(String),
 }
 
-/// What the menu of the row of an own tag offers, in the order it lists it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RowMenuEntry {
-    Rename,
-    Remove,
-}
-
-pub const ROW_MENU_ENTRIES: [RowMenuEntry; 2] = [RowMenuEntry::Rename, RowMenuEntry::Remove];
-
-/// The menu of the row of an own tag: the tag and the entry the cursor is on.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RowMenu {
-    pub tag: String,
-    pub cursor: usize,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TagsProblem {
     /// Rules ask for this tag, so it stays.
@@ -86,11 +75,8 @@ pub enum TagsProblem {
 #[derive(Debug, Clone)]
 pub struct TagsPage {
     loaded: Option<TagsLoaded>,
-    closed: Vec<TagGroup>,
     unfolded: Vec<TagGroup>,
-    search: String,
     step: Option<TagStep>,
-    row_menu: Option<RowMenu>,
     /// The tag whose deletion is running.
     deleting: Option<String>,
     problem: Option<TagsProblem>,
@@ -103,11 +89,8 @@ impl TagsPage {
     pub fn new(kinds: Kinds) -> Self {
         Self {
             loaded: None,
-            closed: GROUPS_CLOSED_AT_FIRST.to_vec(),
             unfolded: Vec::new(),
-            search: String::new(),
             step: None,
-            row_menu: None,
             deleting: None,
             problem: None,
             busy: true,
@@ -141,10 +124,6 @@ impl TagsPage {
         self.busy = true;
     }
 
-    pub fn search(&self) -> &str {
-        &self.search
-    }
-
     pub fn step(&self) -> Option<&TagStep> {
         self.step.as_ref()
     }
@@ -153,11 +132,7 @@ impl TagsPage {
         self.problem.as_ref()
     }
 
-    pub fn is_open(&self, group: TagGroup) -> bool {
-        !self.closed.contains(&group)
-    }
-
-    /// Typing in the fields takes the keys: the search and the new name.
+    /// Typing in the field of the new name takes the keys.
     pub fn is_editing(&self) -> bool {
         matches!(self.step, Some(TagStep::Rename { .. }))
     }
@@ -198,33 +173,26 @@ impl TagsPage {
         }
     }
 
-    fn matches_search(&self, group: TagGroup, tag: &str) -> bool {
-        let wanted = self.search.trim().to_lowercase();
-        wanted.is_empty()
-            || tag.contains(&wanted)
-            || self.label(group, tag).to_lowercase().contains(&wanted)
-    }
-
-    fn is_searching(&self) -> bool {
-        !self.search.trim().is_empty()
-    }
-
-    /// What the table shows now: the groups, and below the open ones their
-    /// tags. A search shows the tags it finds in every group.
-    pub fn rows(&self) -> Vec<TagRow> {
-        let searching = self.is_searching();
+    /// What the table shows: the groups, and below the open ones their tags. A filter shows the
+    /// tags it finds in every group.
+    pub fn rows(&self, filter: &str, is_open: impl Fn(TagGroup) -> bool) -> Vec<TagRow> {
+        let wanted = filter.trim().to_lowercase();
+        let searching = !wanted.is_empty();
+        let matches = |group, tag: &str| {
+            tag.contains(&wanted) || self.label(group, tag).to_lowercase().contains(&wanted)
+        };
         let mut rows = Vec::new();
         for group in PAGE_GROUPS {
             let tags: Vec<&(String, u64)> = self
                 .tags_of(group)
                 .iter()
-                .filter(|(tag, _)| self.matches_search(group, tag))
+                .filter(|(tag, _)| matches(group, tag))
                 .collect();
             if searching && tags.is_empty() {
                 continue;
             }
             rows.push(TagRow::Group(group));
-            if !searching && !self.is_open(group) {
+            if !searching && !is_open(group) {
                 continue;
             }
             let all = searching
@@ -328,22 +296,10 @@ impl TagsPage {
         });
     }
 
-    pub fn toggle_open(&mut self, group: TagGroup) {
-        if let Some(position) = self.closed.iter().position(|known| *known == group) {
-            self.closed.remove(position);
-        } else {
-            self.closed.push(group);
-        }
-    }
-
     pub fn unfold(&mut self, group: TagGroup) {
         if !self.unfolded.contains(&group) {
             self.unfolded.push(group);
         }
-    }
-
-    pub fn set_search(&mut self, text: String) {
-        self.search = text;
     }
 
     pub fn start_rename(&mut self, tag: String) {
@@ -431,55 +387,6 @@ impl TagsPage {
         matches!(self.problem, Some(TagsProblem::InUse { .. }))
     }
 
-    pub fn row_menu(&self) -> Option<&RowMenu> {
-        self.row_menu.as_ref()
-    }
-
-    /// Opens the menu of an own tag; nothing for another name, while a change
-    /// runs or while a question is up.
-    pub fn open_row_menu(&mut self, tag: &str) {
-        let is_own = self
-            .loaded
-            .as_ref()
-            .is_some_and(|loaded| loaded.tally.own.iter().any(|(name, _)| name == tag));
-        if is_own && !self.busy && self.step.is_none() {
-            self.row_menu = Some(RowMenu {
-                tag: tag.to_owned(),
-                cursor: 0,
-            });
-        }
-    }
-
-    /// The cursor steps through the entries and wraps around.
-    pub fn step_row_menu(&mut self, delta: isize) {
-        if let Some(menu) = &mut self.row_menu {
-            let count = ROW_MENU_ENTRIES.len() as isize;
-            menu.cursor = (menu.cursor as isize + delta).rem_euclid(count) as usize;
-        }
-    }
-
-    pub fn set_row_menu_cursor(&mut self, cursor: usize) {
-        if let Some(menu) = self
-            .row_menu
-            .as_mut()
-            .filter(|_| cursor < ROW_MENU_ENTRIES.len())
-        {
-            menu.cursor = cursor;
-        }
-    }
-
-    /// Closes the menu; whether there was one.
-    pub fn close_row_menu(&mut self) -> bool {
-        self.row_menu.take().is_some()
-    }
-
-    /// Closes the menu and returns what the cursor was on, with the tag.
-    pub fn take_row_menu_choice(&mut self) -> Option<(RowMenuEntry, String)> {
-        let menu = self.row_menu.take()?;
-        let entry = *ROW_MENU_ENTRIES.get(menu.cursor)?;
-        Some((entry, menu.tag))
-    }
-
     /// The rename or the delete question is up.
     pub fn dialog_is_open(&self) -> bool {
         self.step.is_some()
@@ -523,8 +430,12 @@ pub mod fixtures {
         page
     }
 
-    pub fn groups_and_tags(page: &TagsPage) -> Vec<String> {
-        page.rows()
+    pub fn groups_and_tags(
+        page: &TagsPage,
+        filter: &str,
+        is_open: impl Fn(TagGroup) -> bool,
+    ) -> Vec<String> {
+        page.rows(filter, is_open)
             .into_iter()
             .map(|row| match row {
                 TagRow::Group(group) => format!("group {}", group.name()),
@@ -545,7 +456,7 @@ mod tests {
     #[test]
     fn the_first_groups_are_open_and_the_others_folded() {
         assert_eq!(
-            groups_and_tags(&loaded_page()),
+            groups_and_tags(&loaded_page(), "", starts_open),
             [
                 "group own",
                 "steuer",
@@ -565,25 +476,27 @@ mod tests {
     #[test]
     fn a_long_group_shows_two_tags_and_the_rest_behind_a_link() {
         let mut page = loaded_page();
-        page.toggle_open(TagGroup::Sender);
 
-        let rows = groups_and_tags(&page);
+        let rows = groups_and_tags(&page, "", |_| true);
         assert!(rows
             .windows(4)
             .any(|part| part == ["group sender", "telekom", "stadtwerke", "2 more"]));
 
         page.unfold(TagGroup::Sender);
-        assert!(groups_and_tags(&page).contains(&"versicherung".to_owned()));
+        assert!(groups_and_tags(&page, "", |_| true).contains(&"versicherung".to_owned()));
     }
 
     #[test]
     fn a_search_lists_the_matches_of_every_group_even_in_folded_ones() {
-        let mut page = loaded_page();
-        page.set_search("tele".to_owned());
-        assert_eq!(groups_and_tags(&page), ["group sender", "telekom"]);
-
-        page.set_search("invoice".to_owned());
-        assert_eq!(groups_and_tags(&page), ["group kind", "invoice"]);
+        let page = loaded_page();
+        assert_eq!(
+            groups_and_tags(&page, "tele", starts_open),
+            ["group sender", "telekom"]
+        );
+        assert_eq!(
+            groups_and_tags(&page, "invoice", starts_open),
+            ["group kind", "invoice"]
+        );
     }
 
     #[test]
@@ -688,30 +601,5 @@ mod tests {
         refused(&mut page);
         assert!(page.dismiss_problem());
         assert!(!page.shows_in_use());
-    }
-
-    #[test]
-    fn the_menu_of_a_row_opens_for_an_own_tag_only_and_hands_out_the_entry_chosen() {
-        let mut page = loaded_page();
-        page.open_row_menu("telekom");
-        assert_eq!(page.row_menu(), None, "a tag Hermes names");
-
-        page.open_row_menu("steuer");
-        page.step_row_menu(1);
-        assert_eq!(
-            page.take_row_menu_choice(),
-            Some((RowMenuEntry::Remove, "steuer".to_owned()))
-        );
-        assert_eq!(page.row_menu(), None);
-
-        page.open_row_menu("steuer");
-        page.step_row_menu(-1);
-        assert_eq!(
-            page.row_menu().map(|menu| menu.cursor),
-            Some(ROW_MENU_ENTRIES.len() - 1),
-            "up from the first entry wraps"
-        );
-        assert!(page.close_row_menu());
-        assert!(!page.close_row_menu());
     }
 }

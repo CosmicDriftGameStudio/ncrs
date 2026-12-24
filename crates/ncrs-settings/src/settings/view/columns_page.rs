@@ -10,6 +10,7 @@ use ncrs_config::panel_columns::PanelColumns;
 use ncrs_core::{Column, DateFormat, PanelSide, SizeFormat};
 use ncrs_ui_kit::choice_rows::{list_entry_row, ListEntry};
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
+use ncrs_ui_kit::list_kit::segmented_marked;
 
 fn edit(columns_edit: ColumnsEdit) -> Message {
     SettingsMessage::Columns(columns_edit)
@@ -65,48 +66,42 @@ fn panels_row<'a>(
             edit(ColumnsEdit::SameInBoth(false)),
         ),
     ];
-    let mut control = Row::new()
-        .spacing(spacing::M)
-        .align_y(iced::alignment::Vertical::Center)
-        .push(kit::segmented(
-            &panels,
-            usize::from(!columns.same_in_both),
-            true,
-            palette,
-        ));
-    if !columns.same_in_both {
-        let sides = [
-            (
-                lang.text(Msg::SettingsColumnsSideLeft),
-                edit(ColumnsEdit::Side(PanelSide::Left)),
-            ),
-            (
-                lang.text(Msg::SettingsColumnsSideRight),
-                edit(ColumnsEdit::Side(PanelSide::Right)),
-            ),
-        ];
-        control = control.push(kit::segmented(
-            &sides,
-            usize::from(side == PanelSide::Right),
-            true,
-            palette,
-        ));
-    }
-    let panels_key = choice_key(
-        vec![
-            edit(ColumnsEdit::SameInBoth(true)),
-            edit(ColumnsEdit::SameInBoth(false)),
-        ],
-        usize::from(!columns.same_in_both),
-    );
+    let sides = [
+        (
+            lang.text(Msg::SettingsColumnsSideLeft),
+            Some(edit(ColumnsEdit::Side(PanelSide::Left))),
+        ),
+        (
+            lang.text(Msg::SettingsColumnsSideRight),
+            Some(edit(ColumnsEdit::Side(PanelSide::Right))),
+        ),
+    ];
+    let shown_side = usize::from(side == PanelSide::Right);
+    let with_sides = |choice: Element<'a, Message>, on_cursor_row| {
+        let choice_of_side = (!columns.same_in_both)
+            .then(|| segmented_marked(&sides, shown_side, None, on_cursor_row, palette));
+        Row::new()
+            .push(choice)
+            .extend(choice_of_side)
+            .spacing(spacing::M)
+            .align_y(iced::alignment::Vertical::Center)
+            .into()
+    };
     let mut row = simple_row(
         Msg::SettingsRowColumnsPanels,
         Some(Msg::SettingsRowColumnsPanelsNote),
-        control.into(),
+        Space::new().into(),
         lang,
-    );
+    )
+    .segments(&panels, usize::from(!columns.same_in_both), palette);
+    row.control = with_sides(row.control, false);
+    row.marked_controls = row
+        .marked_controls
+        .into_iter()
+        .map(|choice| with_sides(choice, true))
+        .collect();
     row.control_width = Some(SETTINGS_WIDE_CONTROL_WIDTH);
-    row.keyed_maybe(panels_key)
+    row
 }
 
 fn list_rows<'a>(
@@ -138,24 +133,18 @@ fn list_rows<'a>(
                 .filter(|&at| at + 1 < shown_count)
                 .map(|_| edit(ColumnsEdit::Down(column))),
         };
-        entries.push(
-            list_entry_row(entry, lang, palette)
-                .keyed(RowKey::Press(edit(ColumnsEdit::Toggle(column)))),
-        );
+        entries.push(list_entry_row(entry, lang, palette));
     }
-    entries.push(
-        SettingRow::adding(
-            None,
-            None,
-            vec![kit::button(
-                lang.text(Msg::SettingsColumnsRestore),
-                Some(edit(ColumnsEdit::Restore)),
-                Tone::Secondary,
-                palette,
-            )],
-        )
-        .keyed(RowKey::Press(edit(ColumnsEdit::Restore))),
-    );
+    entries.push(SettingRow::adding_buttons(
+        None,
+        None,
+        vec![RowButton::new(
+            lang.text(Msg::SettingsColumnsRestore),
+            Some(edit(ColumnsEdit::Restore)),
+            Tone::Secondary,
+        )],
+        palette,
+    ));
     entries
 }
 

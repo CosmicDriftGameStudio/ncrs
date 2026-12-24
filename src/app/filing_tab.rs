@@ -27,7 +27,7 @@ impl App {
         let ctx = ncrs_filing_view::ViewCtx {
             lang: self.lang,
             palette: &self.palette,
-            window: self.window_size,
+            window: self.page_size(),
             home: &self.home,
             explanation_hidden: self.filing_explanation_hidden,
             saved_left: self.saved_pane_size(PaneKey::FilingLeft),
@@ -109,6 +109,7 @@ impl App {
     pub(in crate::app) fn run_filing_action(&mut self, action: Ask) -> Task<Message> {
         match action {
             Ask::Close => Task::none(),
+            Ask::ToPanels => self.update(Message::ShowTab(ShownTab::Panels)),
             Ask::PaneResized(resized) => self.save_pane_size(PaneKey::FilingLeft, resized.size),
             Ask::OpenActivity => self.show_hermes_page(HermesPage::Activity),
             Ask::PickFolder { start } => self.pick_granted_folder(Some(start), |folder| {
@@ -162,23 +163,10 @@ impl App {
                 Task::none()
             }
             // The tab asked and got a yes: the rule goes through the same answer as on the activity page.
-            Ask::MakeAutomatic { rule, oks } => {
-                let asked = self.run_hermes_flow(|hermes, ctx| {
-                    ncrs_hermes_ui::update_rules(
-                        hermes,
-                        ncrs_hermes_ui::RulesMessage::AskAutomatic { rule, oks },
-                        ctx,
-                    )
-                });
-                let answered = self.run_hermes_flow(|hermes, ctx| {
-                    ncrs_hermes_ui::update_rules(
-                        hermes,
-                        ncrs_hermes_ui::RulesMessage::AutomaticAnswer(true),
-                        ctx,
-                    )
-                });
-                Task::batch([asked, answered])
-            }
+            Ask::MakeAutomatic(rule) => self.run_hermes_flow(|hermes, ctx| {
+                let message = ncrs_hermes_ui::RulesMessage::MakeAutomatic(rule);
+                ncrs_hermes_ui::update_rules(hermes, message, ctx)
+            }),
             Ask::Filed { filed, .. } => {
                 let told = if self.filing_view.mail.is_some() {
                     self.update_mail(ncrs_mail_view::Message::FiledByPlan(filed))

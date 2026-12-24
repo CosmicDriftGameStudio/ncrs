@@ -24,7 +24,7 @@ fn delete_dialog_key(
 }
 
 fn key_scope(prompt: &PromptKeyState) -> KeyScope {
-    if prompt.search {
+    if prompt.search.is_some() {
         KeyScope::Search
     } else {
         KeyScope::Panel
@@ -42,19 +42,28 @@ fn modal_key(
     match modal {
         // A menu takes the arrows and Enter that would otherwise move the
         // panel behind it; any other key does nothing until it is closed.
-        Modal::HeaderMenu => ncrs_files::keys::header_menu_key(&key).map(Message::Panel),
-        Modal::VolumeMenu => ncrs_files::keys::volume_menu_key(&key).map(volume_menu_message),
-        Modal::ConfirmAgain => ncrs_hermes_ui::keys::confirm_again_key(&key).map(Message::from),
+        Modal::HeaderMenu => {
+            ncrs_files::keys::header_menu_key(&key, key_modifiers).map(Message::Panel)
+        }
+        Modal::VolumeMenu => {
+            ncrs_files::keys::volume_menu_key(&key, key_modifiers).map(Message::Panel)
+        }
+        Modal::ConfirmAgain => {
+            ncrs_hermes_ui::keys::question_key(&key, key_modifiers).map(Message::from)
+        }
         Modal::HermesDialog => hermes_dialog_key(prompt.hermes_dialog, &key, key_modifiers)
             .or_else(|| {
-                matches!(prompt.hermes_dialog, HermesDialogKeys::Report { .. })
-                    .then(|| quit_past_dialog(prompt, &key, key_modifiers, scope))
-                    .flatten()
+                matches!(
+                    prompt.hermes_dialog,
+                    HermesDialogKeys::Report | HermesDialogKeys::Question
+                )
+                .then(|| quit_past_dialog(prompt, &key, key_modifiers, scope))
+                .flatten()
             }),
         Modal::FavouriteMenu => {
             ncrs_files::favourites_bar::menu_key(&key).map(Message::FavouritesBar)
         }
-        Modal::ContextMenu => context_menu_key(prompt, &key),
+        Modal::ContextMenu => context_menu_key(prompt, &key, key_modifiers),
         Modal::Delete => delete_dialog_key(prompt, &key, key_modifiers, scope),
         Modal::Quit => card_dialog_key(
             Message::from(ncrs_ops::OpsMessage::QuitCancel),
@@ -202,14 +211,21 @@ fn keys_without_modal(
 
     // Escape is `InputState`'s: the text fields capture it, so it only ever
     // reaches the routing when no field has the focus.
-    if prompt.search {
-        return search_key(prompt, &key, key_modifiers);
+    if let Some(mode) = prompt.search {
+        return search_key(prompt, mode, &key, key_modifiers);
     }
 
     if matches!(key.as_ref(), Key::Named(Named::Escape)) {
         return escape_message(prompt);
     }
     bound_message(&prompt.keymap, &key, key_modifiers, scope)
+        .or_else(|| {
+            prompt
+                .comparison
+                .then(|| ncrs_compare::bar_key(&key, key_modifiers))
+                .flatten()
+                .map(Message::Compare)
+        })
         .or_else(|| type_ahead_message(&key, key_modifiers))
 }
 
@@ -467,21 +483,14 @@ pub(in crate::app) fn repeats(message: &Message) -> bool {
             | Message::ThemeFetch(ThemeFetchMessage::Move(_))
             | Message::GitView(
                 _,
-                ncrs_git_view::Message::Up
-                    | ncrs_git_view::Message::Down
-                    | ncrs_git_view::Message::NextFile
+                ncrs_git_view::Message::NextFile
                     | ncrs_git_view::Message::PreviousFile
                     | ncrs_git_view::Message::NextHunk
                     | ncrs_git_view::Message::PreviousHunk,
             )
-            | Message::Notes(ncrs_notes::Message::Up | ncrs_notes::Message::Down)
             | Message::Search(
                 SearchMessage::ToggleTag
                     | SearchMessage::TagMove(_)
-                    | SearchMessage::Move(_)
-                    | SearchMessage::Page(_)
-                    | SearchMessage::First
-                    | SearchMessage::Last
                     | SearchMessage::AppendToQuery(_),
             )
     )
@@ -520,17 +529,6 @@ fn prompt_key(prompt: &PromptKeyState, key: &Key, modifiers: Modifiers) -> Optio
             Some(Message::Ops(OpsMessage::PromptInput(name)))
         }
         _ => None,
-    }
-}
-
-fn volume_menu_message(pressed: VolumeMenuKey) -> Message {
-    match pressed {
-        VolumeMenuKey::Close => Message::Panel(PanelMessage::VolumeMenuClose),
-        VolumeMenuKey::Activate => Message::Panel(PanelMessage::VolumeMenuActivate),
-        VolumeMenuKey::Move(delta) => Message::Panel(PanelMessage::VolumeMenuMove(delta)),
-        VolumeMenuKey::First => Message::Panel(PanelMessage::VolumeMenuFirst),
-        VolumeMenuKey::Last => Message::Panel(PanelMessage::VolumeMenuLast),
-        VolumeMenuKey::Remove => Message::Panel(PanelMessage::VolumeMenuRemove),
     }
 }
 

@@ -14,14 +14,17 @@ mod common;
 
 use std::sync::Arc;
 
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
+
 use ncrs_mail_view::{
     open_reading, run_job, Action, Done, Failure, Job, MailRef, Message, Pane, PickerPurpose,
     RowEntry, Scope, SourceError, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 
 use common::{
-    all_inboxes, answer, ctx_of, go_to, id, index_of, send, tab_on, Call, Fake, FIRMA, GMAIL,
-    INBOX, PRIVAT,
+    all_inboxes, answer, ctx_of, go_to, id, index_of, key, marked, pick_entry, place, press_row,
+    send, tab_on, Call, Fake, DOWN, FIRMA, GMAIL, INBOX, PRIVAT, TAB, UP,
 };
 
 fn privat_inbox() -> Scope {
@@ -45,18 +48,18 @@ fn all_inboxes_merges_the_inboxes_newest_first() {
 fn cursor_moves_reads_the_mail_and_stops_at_the_ends() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    assert_eq!(state.cursor(), 0);
-    send(&mut state, Message::Up, &ctx);
-    assert_eq!(state.cursor(), 0);
-    send(&mut state, Message::Down, &ctx);
-    send(&mut state, Message::Down, &ctx);
-    assert_eq!(state.cursor(), 2);
-    send(&mut state, Message::Last, &ctx);
-    assert_eq!(state.cursor(), 44);
-    send(&mut state, Message::Down, &ctx);
-    assert_eq!(state.cursor(), 44);
-    send(&mut state, Message::First, &ctx);
-    assert_eq!(state.cursor(), 0);
+    assert_eq!(place(&state), 0);
+    key(&mut state, UP, &ctx);
+    assert_eq!(place(&state), 0);
+    key(&mut state, DOWN, &ctx);
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(place(&state), 2);
+    key(&mut state, PageKey::Move(Step::Last), &ctx);
+    assert_eq!(place(&state), 44);
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(place(&state), 44);
+    key(&mut state, PageKey::Move(Step::First), &ctx);
+    assert_eq!(place(&state), 0);
 }
 
 /// F5 and its answer "Copy" in the question.
@@ -70,26 +73,27 @@ fn enter_and_double_click_open_the_mail_in_the_other_panel_and_f3_reads_it_big()
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     assert_eq!(
-        send(&mut state, Message::Enter, &ctx),
+        key(&mut state, PageKey::Enter, &ctx),
         [Action::OpenedPreview]
     );
     assert!(state.preview_open());
     assert!(!state.is_reading());
     assert_eq!(
-        send(&mut state, Message::Escape, &ctx),
+        key(&mut state, PageKey::Escape, &ctx),
         [Action::ClosedPreview]
     );
     assert!(
         !state.preview_open(),
         "Esc closes the preview and nothing else"
     );
+    let third = state.items()[2].id;
     assert_eq!(
-        send(&mut state, Message::RowOpened(2), &ctx),
+        send(&mut state, Message::Page(PageMessage::Opened(third)), &ctx),
         [Action::OpenedPreview]
     );
-    assert_eq!(state.cursor(), 2);
+    assert_eq!(place(&state), 2);
     state.set_focus(Pane::Preview);
-    assert!(send(&mut state, Message::Enter, &ctx).is_empty());
+    assert!(key(&mut state, PageKey::Enter, &ctx).is_empty());
     assert!(state.is_reading());
 }
 
@@ -101,14 +105,11 @@ fn escape_after_f3_returns_to_the_same_list_and_cursor() {
     let scope = state.scope().clone();
     assert!(send(&mut state, Message::OpenBig, &ctx).is_empty());
     assert!(state.is_reading());
-    assert!(send(&mut state, Message::Escape, &ctx).is_empty());
+    assert!(key(&mut state, PageKey::Escape, &ctx).is_empty());
     assert!(!state.is_reading());
     assert_eq!(state.scope(), &scope);
     assert_eq!(state.current().unwrap().id, id(5));
-    assert_eq!(
-        send(&mut state, Message::Escape, &ctx),
-        vec![Action::Closed]
-    );
+    assert_eq!(key(&mut state, PageKey::Escape, &ctx), vec![Action::Closed]);
 }
 
 #[test]
@@ -127,7 +128,7 @@ fn escape_after_a_mail_was_shown_from_elsewhere_returns_to_its_folder_list() {
     let list = ncrs_mail_view::list_job(&state);
     answer(&mut state, list, &fake, &ctx);
     assert!(state.is_reading());
-    assert!(send(&mut state, Message::Escape, &ctx).is_empty());
+    assert!(key(&mut state, PageKey::Escape, &ctx).is_empty());
     assert!(!state.is_reading());
     assert_eq!(state.scope(), &privat_inbox());
     assert_eq!(state.current().unwrap().id, id(7));
@@ -138,13 +139,19 @@ fn space_marks_mails_and_delete_acts_on_all_marked_mails() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     go_to(&mut state, 3, &fake, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
-    assert_eq!(state.marked(), &[id(3), id(4)]);
+    key(&mut state, PageKey::Space, &ctx);
+    assert_eq!(
+        place(&state),
+        index_of(&state, 3),
+        "Space stays on its mail"
+    );
+    key(&mut state, DOWN, &ctx);
+    key(&mut state, PageKey::Space, &ctx);
+    assert_eq!(marked(&state), [id(3), id(4)]);
     send(&mut state, Message::Delete, &ctx);
     let mails = state.confirm().unwrap().mails.clone();
     assert_eq!(mails.len(), 2);
-    send(&mut state, Message::ConfirmSwitchFocus, &ctx);
+    key(&mut state, TAB, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     answer(&mut state, Job::DeleteMany(mails.clone()), &fake, &ctx);
     assert_eq!(
@@ -156,7 +163,7 @@ fn space_marks_mails_and_delete_acts_on_all_marked_mails() {
         .as_ref()
         .is_some_and(|undo| undo.mails.len() == 2));
     assert!(state.notice().is_some());
-    assert!(state.marked().is_empty());
+    assert!(marked(&state).is_empty());
     assert_eq!(state.items().len(), 43);
 }
 
@@ -196,11 +203,10 @@ fn a_failed_mail_among_deleted_ones_keeps_its_failure_on_screen() {
 fn space_on_a_marked_mail_takes_the_mark_off() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    send(&mut state, Message::ToggleMark, &ctx);
-    assert_eq!(state.marked(), &[id(1)]);
-    send(&mut state, Message::Up, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
-    assert!(state.marked().is_empty());
+    key(&mut state, PageKey::Space, &ctx);
+    assert_eq!(marked(&state), [id(1)]);
+    key(&mut state, PageKey::Space, &ctx);
+    assert!(marked(&state).is_empty());
 }
 
 #[test]
@@ -208,16 +214,13 @@ fn tab_asks_the_app_to_switch_panels_and_the_preview_scrolls_with_the_focus() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     assert_eq!(state.focus(), Pane::List);
-    assert_eq!(
-        send(&mut state, Message::SwitchPane, &ctx),
-        [Action::SwitchPanel]
-    );
+    assert_eq!(key(&mut state, TAB, &ctx), [Action::SwitchPanel]);
     state.set_focus(Pane::Preview);
-    send(&mut state, Message::Down, &ctx);
-    assert_eq!(state.cursor(), 0, "the arrows scroll the mail now");
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(place(&state), 0, "the arrows scroll the mail now");
     state.set_focus(Pane::List);
-    send(&mut state, Message::Down, &ctx);
-    assert_eq!(state.cursor(), 1);
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(place(&state), 1);
 }
 
 #[test]
@@ -326,13 +329,13 @@ fn a_file_that_came_and_left_by_mail_asks_which_mail_to_show() {
         state.move_picker().map(|picker| &picker.purpose),
         Some(PickerPurpose::WhichMail(_))
     ));
-    send(&mut state, Message::MenuDown, &ctx);
-    send(&mut state, Message::MenuEnter, &ctx);
+    key(&mut state, DOWN, &ctx);
+    key(&mut state, PageKey::Enter, &ctx);
     let list = ncrs_mail_view::list_job(&state);
     answer(&mut state, list, &fake, &ctx);
     assert!(state.is_reading());
     assert_eq!(state.current().unwrap().id, wanted.id);
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     assert!(!state.is_reading());
     assert_eq!(state.current().unwrap().id, wanted.id);
 }
@@ -354,12 +357,26 @@ fn reading_big_goes_to_the_next_and_the_previous_mail() {
     answer(&mut state, list, &fake, &ctx);
     assert!(state.is_reading());
     let start = index_of(&state, 2);
-    assert_eq!(state.cursor(), start);
+    assert_eq!(place(&state), start);
     send(&mut state, Message::NextMail, &ctx);
-    assert_eq!(state.cursor(), start + 1);
+    assert_eq!(place(&state), start + 1);
     send(&mut state, Message::PreviousMail, &ctx);
     send(&mut state, Message::PreviousMail, &ctx);
-    assert_eq!(state.cursor(), start - 1);
+    assert_eq!(place(&state), start - 1);
+}
+
+#[test]
+fn a_mail_read_big_is_the_one_deleted_also_while_others_are_marked() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    go_to(&mut state, 3, &fake, &ctx);
+    key(&mut state, PageKey::Space, &ctx);
+    go_to(&mut state, 5, &fake, &ctx);
+    send(&mut state, Message::OpenBig, &ctx);
+    assert_eq!(marked(&state), [id(3)]);
+    let open = state.current().unwrap().reference();
+    send(&mut state, Message::Delete, &ctx);
+    assert_eq!(state.confirm().unwrap().mails, [open]);
 }
 
 #[test]
@@ -372,7 +389,7 @@ fn delete_asks_first_and_cancel_leaves_everything() {
     send(&mut state, Message::ConfirmCancel, &ctx);
     assert!(state.confirm().is_none());
     send(&mut state, Message::Delete, &ctx);
-    send(&mut state, Message::ConfirmEnter, &ctx);
+    key(&mut state, PageKey::Enter, &ctx);
     assert!(
         state.confirm().is_none(),
         "Enter on the default button cancels"
@@ -388,7 +405,7 @@ fn delete_confirmed_calls_the_source_and_drops_the_row() {
     go_to(&mut state, 5, &fake, &ctx);
     let mail = state.current().unwrap().reference();
     send(&mut state, Message::Delete, &ctx);
-    send(&mut state, Message::ConfirmSwitchFocus, &ctx);
+    key(&mut state, TAB, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     assert!(state.confirm().is_none());
     answer(&mut state, Job::Delete(mail.clone()), &fake, &ctx);
@@ -415,6 +432,51 @@ fn a_mail_the_server_lost_cannot_be_deleted_but_stays_readable() {
         .calls()
         .iter()
         .all(|call| !matches!(call, Call::Delete(_))));
+}
+
+#[test]
+fn what_went_wrong_with_a_mail_is_gone_once_the_user_moves_to_another() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    go_to(&mut state, 5, &fake, &ctx);
+    send(
+        &mut state,
+        Message::BodyLoaded {
+            id: id(5),
+            result: Err(SourceError::NotFound),
+        },
+        &ctx,
+    );
+    assert!(state.failure().is_some());
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(state.failure(), None);
+}
+
+#[test]
+fn a_mail_that_was_not_deleted_is_named_after_the_others_left_the_list() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let mails: Vec<_> = state
+        .items()
+        .iter()
+        .take(2)
+        .map(|item| item.reference())
+        .collect();
+    let failure = SourceError::Failed("the server said no".to_owned());
+    let results = vec![
+        (mails[0].clone(), Ok(())),
+        (mails[1].clone(), Err(failure.clone())),
+    ];
+    send(
+        &mut state,
+        Message::FinishedMany {
+            what: Done::Deleted,
+            results,
+        },
+        &ctx,
+    );
+    assert_eq!(state.current().unwrap().id, mails[1].id);
+    assert_eq!(state.failure(), Some(&Failure::Source(failure)));
 }
 
 #[test]
@@ -496,14 +558,14 @@ fn run_job_reports_what_the_source_said() {
 fn the_row_menu_walks_with_the_arrows_and_asks_the_delete_question() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    send(&mut state, Message::OpenMenuKey, &ctx);
-    assert_eq!(state.row_menu().unwrap().cursor, 0);
-    send(&mut state, Message::MenuDown, &ctx);
-    send(&mut state, Message::MenuDown, &ctx);
-    send(&mut state, Message::MenuDown, &ctx);
-    assert_eq!(state.row_menu().unwrap().cursor, 3);
-    send(&mut state, Message::MenuEnter, &ctx);
-    assert!(state.row_menu().is_none());
+    key(&mut state, PageKey::Menu, &ctx);
+    assert_eq!(state.page().menu().unwrap().cursor(), 0);
+    key(&mut state, DOWN, &ctx);
+    key(&mut state, DOWN, &ctx);
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(state.page().menu().unwrap().cursor(), 3);
+    key(&mut state, PageKey::Enter, &ctx);
+    assert!(state.page().menu().is_none());
     assert!(state.confirm().is_some());
 }
 
@@ -511,22 +573,20 @@ fn the_row_menu_walks_with_the_arrows_and_asks_the_delete_question() {
 fn a_right_click_puts_the_cursor_on_the_row_and_opens_its_menu() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    send(&mut state, Message::OpenMenuAt(3), &ctx);
-    assert_eq!(state.cursor(), 3);
-    assert!(state.row_menu().is_some());
+    let fourth = state.items()[3].id;
+    send(&mut state, Message::Page(PageMessage::MenuAt(fourth)), &ctx);
+    assert_eq!(place(&state), 3);
+    assert!(state.page().menu().is_some());
 }
 
 #[test]
 fn escape_closes_the_row_menu_before_the_tab() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
-    send(&mut state, Message::OpenMenuKey, &ctx);
-    assert_eq!(send(&mut state, Message::Escape, &ctx), vec![]);
-    assert!(state.row_menu().is_none());
-    assert_eq!(
-        send(&mut state, Message::Escape, &ctx),
-        vec![Action::Closed]
-    );
+    key(&mut state, PageKey::Menu, &ctx);
+    assert_eq!(key(&mut state, PageKey::Escape, &ctx), vec![]);
+    assert!(state.page().menu().is_none());
+    assert_eq!(key(&mut state, PageKey::Escape, &ctx), vec![Action::Closed]);
 }
 
 #[test]
@@ -534,21 +594,17 @@ fn the_entries_of_the_row_menu_run_the_commands_of_the_tab() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     let mail = state.current().unwrap().reference();
-    send(&mut state, Message::OpenMenuKey, &ctx);
-    assert!(send(&mut state, Message::RowMenuPicked(RowEntry::Read), &ctx).is_empty());
+    key(&mut state, PageKey::Menu, &ctx);
+    assert!(pick_entry(&mut state, RowEntry::Read, &ctx).is_empty());
     assert!(state.is_reading());
-    send(&mut state, Message::Escape, &ctx);
-    send(&mut state, Message::OpenMenuKey, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
+    key(&mut state, PageKey::Menu, &ctx);
     assert_eq!(
-        send(
-            &mut state,
-            Message::RowMenuPicked(RowEntry::RuleFromMail),
-            &ctx
-        ),
+        pick_entry(&mut state, RowEntry::RuleFromMail, &ctx),
         vec![Action::RuleFromMail(mail)]
     );
-    send(&mut state, Message::OpenMenuKey, &ctx);
-    send(&mut state, Message::RowMenuPicked(RowEntry::Move), &ctx);
+    key(&mut state, PageKey::Menu, &ctx);
+    pick_entry(&mut state, RowEntry::Move, &ctx);
     assert!(state.move_picker().is_some());
 }
 
@@ -639,7 +695,11 @@ fn a_failure_the_app_kept_while_no_tab_was_open_shows_at_the_account() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
     ctx.sync_failures = vec![(PRIVAT.to_owned(), SourceError::SignInExpired)];
-    send(&mut state, Message::MeasureRow, &ctx);
+    send(
+        &mut state,
+        Message::Page(PageMessage::MenuMeasured(None)),
+        &ctx,
+    );
     assert!(state.trouble().is_some());
 }
 
@@ -663,7 +723,7 @@ fn saved_attachments_say_the_file_and_the_folder_and_several_say_how_many() {
         &ctx,
     );
     assert_eq!(state.notice(), Some("2 Dateien in Downloads gespeichert"));
-    send(&mut state, Message::Down, &ctx);
+    key(&mut state, DOWN, &ctx);
     assert_eq!(state.notice(), None);
 }
 
@@ -754,13 +814,13 @@ fn the_mailboxes_key_asks_for_the_drive_menu_and_keeps_the_list() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = all_inboxes(&fake);
     let scope = state.scope().clone();
-    let cursor = state.cursor();
+    let cursor = place(&state);
     assert_eq!(
         send(&mut state, Message::OpenMailboxes, &ctx),
         vec![Action::OpenMailboxMenu]
     );
     assert_eq!(state.scope(), &scope);
-    assert_eq!(state.cursor(), cursor);
+    assert_eq!(place(&state), cursor);
     assert_eq!(state.focus(), Pane::List);
 }
 
@@ -778,12 +838,10 @@ fn the_conflict_dialog_walks_its_buttons_with_the_side_keys_and_space_ticks_for_
     save(&mut state, &ctx);
 
     let keys = ncrs_mail_view::MailKeys::default();
-    let mode = ncrs_mail_view::KeyMode {
-        move_open: true,
-        ..ncrs_mail_view::KeyMode::default()
-    };
+    let mode = state.key_mode();
     let press = |named: Named| {
-        ncrs_mail_view::mail_key(&keys, &Key::Named(named), Modifiers::empty(), mode).unwrap()
+        ncrs_mail_view::mail_key(&keys, &Key::Named(named), Modifiers::empty(), mode, false)
+            .unwrap()
     };
     let cursor_after = |target: &mut ncrs_mail_view::State, named: Named| {
         send(target, press(named), &ctx);
@@ -820,7 +878,7 @@ fn the_trouble_of_a_read_mail_is_the_one_of_its_own_account() {
             .unwrap()
     };
     let privat = place_of(&state, PRIVAT);
-    send(&mut state, Message::RowPressed(privat), &ctx);
+    press_row(&mut state, privat, &ctx);
     assert_eq!(
         state.trouble().map(|(account, _)| account),
         Some(FIRMA.to_owned())
@@ -834,7 +892,7 @@ fn the_trouble_of_a_read_mail_is_the_one_of_its_own_account() {
     );
 
     let firma = place_of(&state, FIRMA);
-    send(&mut state, Message::RowPressed(firma), &ctx);
+    press_row(&mut state, firma, &ctx);
     assert_eq!(
         state.trouble_of_current_mail().map(|(account, _)| account),
         Some(FIRMA.to_owned())
@@ -850,14 +908,28 @@ fn deleting_an_unread_mail_lowers_the_unread_count_at_once() {
         .iter()
         .position(|item| item.unread)
         .expect("the crowded inbox has an unread mail");
-    send(&mut state, Message::RowPressed(unread_at), &ctx);
+    press_row(&mut state, unread_at, &ctx);
     let before = state.scope_unread();
     send(&mut state, Message::Delete, &ctx);
     let mails = state.confirm().unwrap().mails.clone();
-    send(&mut state, Message::ConfirmSwitchFocus, &ctx);
+    key(&mut state, TAB, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     for mail in mails {
         answer(&mut state, Job::Delete(mail), &fake, &ctx);
     }
     assert_eq!(state.scope_unread(), before - 1);
+}
+
+#[test]
+fn saving_again_takes_the_old_failure_from_the_status_bar() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, mut ctx) = tab_on(privat_inbox(), &fake);
+    ctx.save_folder = Some("/tmp/Downloads".into());
+    go_to(&mut state, 8, &fake, &ctx);
+    let refused = SourceError::Failed("folder is read only".to_owned());
+    send(&mut state, Message::Saved(Err(refused)), &ctx);
+    assert!(state.failure().is_some());
+
+    send(&mut state, Message::SaveAttachments, &ctx);
+    assert_eq!(state.failure(), None);
 }

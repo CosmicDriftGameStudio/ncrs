@@ -20,9 +20,10 @@ use ncrs_mail_view::{
     Action, Ctx, FilingFacts, FilingTarget, Job, Message, Scope, SourceError, State,
     TargetPickMessage,
 };
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::snapshot_support::native_separators;
 
-use common::{answer, go_to, send, tab_on, Fake, INBOX, INVOICES, PRIVAT};
+use common::{answer, go_to, key, send, tab_on, Fake, DOWN, INBOX, INVOICES, PRIVAT};
 
 fn target(id: &str, path: &str, mail_folder: Option<&str>) -> FilingTarget {
     FilingTarget {
@@ -87,7 +88,7 @@ fn a_target_with_a_mail_folder_checks_the_move_and_names_the_folder() {
     let pick = state.target_pick().unwrap();
     assert!(pick.move_after, "Rechnungen moves its mail to Rechnungen");
     assert_eq!(pick.folders[pick.folder_cursor].0, INVOICES);
-    send(&mut state, Message::MenuDown, &ctx);
+    key(&mut state, DOWN, &ctx);
     assert!(!state.target_pick().unwrap().move_after);
 }
 
@@ -95,7 +96,7 @@ fn a_target_with_a_mail_folder_checks_the_move_and_names_the_folder() {
 fn enter_asks_the_app_to_file_the_attachments_into_the_target_with_the_check() {
     let (mut state, ctx, _fake) = chosen_to_pick();
     let mail = state.current().unwrap().reference();
-    let actions = send(&mut state, Message::MenuEnter, &ctx);
+    let actions = key(&mut state, PageKey::Enter, &ctx);
     assert_eq!(
         actions,
         vec![Action::FileMailTo {
@@ -116,7 +117,7 @@ fn without_the_check_the_mail_is_not_moved() {
         Message::TargetPick(TargetPickMessage::ToggleMove),
         &ctx,
     );
-    let actions = send(&mut state, Message::MenuEnter, &ctx);
+    let actions = key(&mut state, PageKey::Enter, &ctx);
     match actions.as_slice() {
         [Action::FileMailTo { move_after, .. }] => assert_eq!(*move_after, None),
         other => panic!("{other:?}"),
@@ -137,7 +138,7 @@ fn the_question_names_the_one_attachment_of_the_one_mail() {
 #[test]
 fn escape_leaves_the_mail_and_asks_for_nothing() {
     let (mut state, ctx, fake) = chosen_to_pick();
-    let actions = send(&mut state, Message::Escape, &ctx);
+    let actions = key(&mut state, PageKey::Escape, &ctx);
     assert!(actions.is_empty());
     assert!(state.target_pick().is_none());
     assert!(fake.calls().is_empty());
@@ -207,7 +208,7 @@ fn a_listed_subfolder_shows_and_is_the_folder_the_files_go_to() {
         }),
         &ctx,
     );
-    let actions = send(&mut state, Message::MenuEnter, &ctx);
+    let actions = key(&mut state, PageKey::Enter, &ctx);
     assert_eq!(
         actions,
         vec![Action::FileMailTo {

@@ -199,7 +199,7 @@ mod tests {
             reading,
             writing: 0.0,
         });
-        let mut external = row("/dev/disk5s1", "/Volumes/T7 Fotos", "T7 Fotos");
+        let mut external = row("/dev/disk5s1", "/Volumes/T7", "T7");
         external.written_per_second = Some(written);
         external.busy = Some(DriveBusy {
             reading: 0.0,
@@ -226,7 +226,7 @@ mod tests {
             copy_seen(&rounds, false),
             Some(CopySeen {
                 from: "Macintosh HD".to_owned(),
-                to: "T7 Fotos".to_owned(),
+                to: "T7".to_owned(),
                 per_second: 90 * MB,
                 brake: Some(Brake::To),
                 brake_is_external: false,
@@ -273,7 +273,7 @@ mod tests {
         system.read_per_second = Some(90 * MB);
         let mut data = row("/dev/disk3s5", "/System/Volumes/Data", "Data");
         data.written_per_second = Some(90 * MB);
-        let other = row("/dev/disk5s1", "/Volumes/T7 Fotos", "T7 Fotos");
+        let other = row("/dev/disk5s1", "/Volumes/T7", "T7");
         assert_eq!(copy_seen(&five(vec![system, data, other]), false), None);
     }
 

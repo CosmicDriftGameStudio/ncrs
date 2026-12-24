@@ -10,12 +10,11 @@ use ncrs_ui_kit::format::fit_middle;
 use ncrs_ui_kit::git_rows::{
     commit_message_width, commit_row, CommitRow, RefChipKind, ShownColumns,
 };
-use ncrs_ui_kit::kit::{button, Tone};
 use ncrs_ui_kit::page_scroll::{page_rows, RowWindow};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
-use super::commits::date_of;
+use super::commits::{date_of, load_more};
 use super::diff_toolbar::bar;
 use super::{diff, notice, HISTORY_DIFF_ID, HISTORY_ID};
 use crate::ctx::ViewCtx;
@@ -112,15 +111,7 @@ pub fn view<'a>(
             };
             page = page.push(page_rows(HISTORY_ID, window, row, Message::HistoryScrolled));
             if log.has_more {
-                page = page.push(
-                    container(button(
-                        ctx.lang.text(Msg::GitViewLoadMore),
-                        Some(Message::HistoryMore),
-                        Tone::Secondary,
-                        palette,
-                    ))
-                    .padding(spacing::M),
-                );
+                page = page.push(load_more(Message::HistoryMore, ctx));
             }
         }
     }
@@ -144,7 +135,7 @@ pub fn diff_pane<'a>(
         );
     };
     let room = super::detail_width(state, ctx) - 2.0 * spacing::PAGE_INSET;
-    let ink = if state.area == Area::Detail {
+    let ink = if state.has_keys(Area::Files) {
         palette.text
     } else {
         palette.dim_text

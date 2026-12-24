@@ -14,6 +14,8 @@ pub enum Action {
     PaneResized(Resized<Bar>),
     /// The tab is to go.
     Close,
+    /// Escape with nothing left to close: show the file panels. The plan stays open.
+    ToPanels,
     /// Ask the user for a folder, starting in `start`, and answer with
     /// `Message::FolderPicked`.
     PickFolder { start: PathBuf },
@@ -42,7 +44,7 @@ pub enum Action {
     /// Show the mail of the row in the mail tab.
     ShowMail(DocumentId),
     /// The user said yes to the question whether this rule may run by itself from now on.
-    MakeAutomatic { rule: RuleId, oks: u32 },
+    MakeAutomatic(RuleId),
     /// Files were filed or trashed; the tab stays.
     Filed {
         source: PathBuf,

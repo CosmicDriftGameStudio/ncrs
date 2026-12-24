@@ -4,11 +4,16 @@
 use super::support::acceptance_c::matches_board_snapshot;
 use super::support::acceptance_watch::*;
 use crate::messages::Message;
+use ncrs_ui_kit::page::keys::PageKey;
 
 #[tokio::test]
 async fn watch_the_plan_of_all_inboxes() {
     let mut app = watch_app();
-    app.filing_view.mail.as_mut().unwrap().selected = Some(super::support::acceptance_a::id(5));
+    app.filing_view
+        .mail
+        .as_mut()
+        .unwrap()
+        .select(super::support::acceptance_a::id(5));
     matches_board_snapshot(&app, "acceptance_watch_plan");
 }
 
@@ -63,7 +68,7 @@ async fn watch_a_failed_send_shows_as_the_note_of_the_open_plan() {
             }),
         }),
     )));
-    drop(app.update_mail(ncrs_mail_view::Message::Escape));
+    drop(app.update_mail(ncrs_mail_view::Message::key(PageKey::Escape)));
     drop(app.update(Message::FilingView(ncrs_filing_view::Message::Tick)));
 
     let after_tick = app.filing_view.mail.as_ref().unwrap();

@@ -4,6 +4,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_config::keymap::{ChordTableError, ShortcutKeys};
 use ncrs_i18n::Msg;
+use ncrs_ui_kit::page::keys::{page_key, KeyMode as PageKeyMode};
 
 use crate::compose::Message as ComposeMessage;
 use crate::message::Message;
@@ -38,55 +39,49 @@ ncrs_config::tab_shortcuts! {
 
 ncrs_config::tab_shortcut_tests!(Shortcut, OpenBig, SaveAttachments);
 
-/// What has the keyboard besides the list.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+/// What has the keyboard: the rules of every page, and what the form and the plan add to them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeyMode {
-    pub confirm_open: bool,
-    pub move_open: bool,
-    pub row_menu_open: bool,
-    pub compose_open: bool,
-    pub draft_ask_open: bool,
-    pub suggestions_open: bool,
+    pub page: PageKeyMode,
+    /// The form that writes a mail, also under the question about its draft.
+    pub form: bool,
+    /// The form offers addresses, which the arrows walk.
+    pub proposals: bool,
+    /// The plan of "Einsortieren…" beside the list.
+    pub plan: bool,
 }
 
-/// The keys while the form is open: the fields take every other key themselves.
-fn compose_key(key: &Key, modifiers: Modifiers, mode: KeyMode) -> Option<Message> {
+impl KeyMode {
+    pub const LIST: Self = Self {
+        page: PageKeyMode::List,
+        form: false,
+        proposals: false,
+        plan: false,
+    };
+}
+
+/// The keys of the form: its fields take every other one themselves.
+fn form_key(key: &Key, held: Modifiers, proposals: bool) -> Option<ComposeMessage> {
     let command = if cfg!(target_os = "macos") {
         Modifiers::LOGO
     } else {
         Modifiers::CTRL
     };
-    if mode.draft_ask_open {
-        if !modifiers.is_empty() {
-            return None;
-        }
-        return match key.as_ref() {
-            Key::Named(Named::Tab | Named::ArrowLeft | Named::ArrowRight) => {
-                Some(Message::ComposeSwitchAsk)
-            }
-            Key::Named(Named::Enter) => Some(Message::ComposeEnterAsk),
-            _ => None,
-        };
-    }
     match key.as_ref() {
-        Key::Named(Named::Enter) if modifiers == command => {
-            Some(Message::Compose(ComposeMessage::Send))
+        Key::Named(Named::Enter) if held == command => Some(ComposeMessage::Send),
+        Key::Named(Named::Tab) if held.is_empty() => Some(ComposeMessage::NextField),
+        Key::Named(Named::ArrowUp) if held.is_empty() && proposals => {
+            Some(ComposeMessage::SuggestionUp)
         }
-        Key::Named(Named::Tab) if modifiers.is_empty() => {
-            Some(Message::Compose(ComposeMessage::NextField))
-        }
-        Key::Named(Named::ArrowUp) if modifiers.is_empty() && mode.suggestions_open => {
-            Some(Message::Compose(ComposeMessage::SuggestionUp))
-        }
-        Key::Named(Named::ArrowDown) if modifiers.is_empty() && mode.suggestions_open => {
-            Some(Message::Compose(ComposeMessage::SuggestionDown))
+        Key::Named(Named::ArrowDown) if held.is_empty() && proposals => {
+            Some(ComposeMessage::SuggestionDown)
         }
         _ => None,
     }
 }
 
 /// The keys of the plan beside the list: 1 to 3 answer for the mail at the bar, ? the explanation,
-/// Option and Left the tree. Menus that are not the plan ignore them.
+/// Option and Left the tree.
 fn plan_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
     let plain = modifiers.difference(Modifiers::SHIFT).is_empty();
     match key.as_ref() {
@@ -99,62 +94,29 @@ fn plan_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
     }
 }
 
-/// The message of a press. Escape is not here: the app sends [`Message::Escape`] whatever
-/// field took the key.
+/// The message of a press. `menu_pressed`: the key that opens the menu of a row was hit.
 pub fn mail_key(
     keys: &MailKeys,
     key: &Key,
-    modifiers: Modifiers,
+    held: Modifiers,
     mode: KeyMode,
+    menu_pressed: bool,
 ) -> Option<Message> {
-    if mode.compose_open {
-        return compose_key(key, modifiers, mode);
-    }
-    if mode.confirm_open {
-        if !modifiers.is_empty() {
-            return None;
-        }
-        return match key.as_ref() {
-            Key::Named(Named::Tab | Named::ArrowLeft | Named::ArrowRight) => {
-                Some(Message::ConfirmSwitchFocus)
-            }
-            Key::Named(Named::Enter) => Some(Message::ConfirmEnter),
-            _ => None,
-        };
-    }
-    if mode.move_open || mode.row_menu_open {
-        if let Some(message) = plan_key(key, modifiers) {
-            return Some(message);
-        }
-        if !modifiers.is_empty() {
-            return None;
-        }
-        return match key.as_ref() {
-            Key::Named(Named::ArrowUp) => Some(Message::MenuUp),
-            Key::Named(Named::ArrowDown) => Some(Message::MenuDown),
-            Key::Named(Named::Enter) => Some(Message::MenuEnter),
-            Key::Named(Named::ArrowLeft) => Some(Message::MenuSide(-1)),
-            Key::Named(Named::ArrowRight | Named::Tab) => Some(Message::MenuSide(1)),
-            Key::Named(Named::Space) => Some(Message::MenuSpace),
-            _ => None,
-        };
-    }
-    if let Some(shortcut) = keys.pressed(key, modifiers) {
-        return Some(shortcut.message());
-    }
-    if !modifiers.is_empty() {
-        return None;
-    }
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(Message::Up),
-        Key::Named(Named::ArrowDown) => Some(Message::Down),
-        Key::Named(Named::PageUp) => Some(Message::PageUp),
-        Key::Named(Named::PageDown) => Some(Message::PageDown),
-        Key::Named(Named::Home) => Some(Message::First),
-        Key::Named(Named::End) => Some(Message::Last),
-        Key::Named(Named::Enter) => Some(Message::Enter),
-        Key::Named(Named::Tab) => Some(Message::SwitchPane),
-        Key::Named(Named::Space) => Some(Message::ToggleMark),
-        _ => None,
-    }
+    let own = if mode.form && mode.page != PageKeyMode::Question {
+        form_key(key, held, mode.proposals).map(Message::Compose)
+    } else if mode.plan {
+        plan_key(key, held)
+    } else {
+        None
+    };
+    own.or_else(|| {
+        page_key(
+            mode.page,
+            key,
+            held,
+            menu_pressed,
+            || keys.pressed(key, held).map(Shortcut::message),
+            Message::key,
+        )
+    })
 }

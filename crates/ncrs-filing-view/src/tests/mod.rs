@@ -21,19 +21,21 @@ use ncrs_index::{Condition, ConditionKind, Index, RuleConditions, RuleOrigin, Ru
 use ncrs_intake::{
     canonical_path, LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget,
 };
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::test_support::Rig;
 use ncrs_ui_kit::palette::ThemePreset;
-use ncrs_ui_kit::splitter::{Direction, SplitMessage, Step};
+use ncrs_ui_kit::splitter::Resized;
 use tempfile::TempDir;
 
 use crate::decide::{decide_once, decide_questions, Decided};
 use crate::footer::figures;
 use crate::left::what_happens;
-use crate::panes::Bar;
+use crate::panes::{Bar, STOPS};
 use crate::run::{carry_answer, carry_out, Duplicates, RunProgress};
 use crate::tree::{tree_items, Item};
 use crate::{
     busy_source, filing_key, is_running, key_facts, open, question_is_open, tab_title, update,
-    Action, Change, Ctx, Link, Message, Session, State,
+    Action, Change, Ctx, Link, Message, PlanStop, Session, State,
 };
 
 const LANG: Language = Language::German;
@@ -171,9 +173,7 @@ impl Setup {
     fn planned(&self) -> State {
         let mut state = State {
             session: Some(Session::new(self.source(), true)),
-            mail: None,
-            split: Default::default(),
-            bar_has_focus: false,
+            ..State::default()
         };
         self.plan_again(&mut state);
         state
@@ -207,9 +207,7 @@ impl Setup {
         self.watch();
         let mut state = State {
             session: Some(Session::new(self.source(), false)),
-            mail: None,
-            split: Default::default(),
-            bar_has_focus: false,
+            ..State::default()
         };
         let message = Message::Planned {
             session: session(&state).id,
@@ -362,9 +360,7 @@ fn the_plan_of_another_session_is_dropped() {
     one_of_each(&setup);
     let mut state = State {
         session: Some(Session::new(setup.source(), true)),
-        mail: None,
-        split: Default::default(),
-        bar_has_focus: false,
+        ..State::default()
     };
     let message = Message::Planned {
         session: session(&state).id + 1,
@@ -453,7 +449,7 @@ fn the_button_hands_the_run_over_and_no_second_one_starts() {
     one_of_each(&setup);
     let mut state = setup.planned();
     let key = Key::Named(Named::Enter);
-    let message = filing_key(&key, Modifiers::empty(), key_facts(&state)).unwrap();
+    let message = filing_key(&key, Modifiers::COMMAND, key_facts(&state), false).unwrap();
     assert!(matches!(message, Message::File(LocationTransfer::Move)));
     let (_dropped_run, action) = update(&mut state, message, &setup.ctx());
     assert_eq!(action, None);
@@ -473,7 +469,7 @@ fn the_button_hands_the_run_over_and_no_second_one_starts() {
 }
 
 #[test]
-fn a_copying_source_copies_on_enter_and_moves_when_asked() {
+fn a_copying_source_copies_on_cmd_enter_and_moves_with_shift() {
     let setup = setup();
     one_of_each(&setup);
     let mut state = setup.planned();
@@ -481,9 +477,10 @@ fn a_copying_source_copies_on_enter_and_moves_when_asked() {
     send(&mut state, Message::ToggleTrashDupes, &setup.ctx());
     assert!(!session(&state).trash_dupes);
     let key = Key::Named(Named::Enter);
-    let message = filing_key(&key, Modifiers::empty(), key_facts(&state)).unwrap();
+    let message = filing_key(&key, Modifiers::COMMAND, key_facts(&state), false).unwrap();
     assert!(matches!(message, Message::File(LocationTransfer::Copy)));
-    let shifted_message = filing_key(&key, Modifiers::SHIFT, key_facts(&state)).unwrap();
+    let shifted = Modifiers::COMMAND | Modifiers::SHIFT;
+    let shifted_message = filing_key(&key, shifted, key_facts(&state), false).unwrap();
     assert!(matches!(
         shifted_message,
         Message::File(LocationTransfer::Move)
@@ -617,9 +614,18 @@ fn a_new_name_keeps_the_folder_and_is_checked() {
     assert!(filing_key(
         &Key::Named(Named::Enter),
         Modifiers::empty(),
-        key_facts(&state)
+        key_facts(&state),
+        false
     )
     .is_none());
+    send(&mut state, Message::RenameSubmit, &ctx);
+    assert!(session(&state).renaming.is_none());
+    assert!(
+        session(&state).changes.is_empty(),
+        "the name it has already is no change"
+    );
+
+    send(&mut state, Message::StartRename, &ctx);
     for bad in ["", "..", "x/y.txt"] {
         send(&mut state, Message::RenameInput(bad.to_owned()), &ctx);
         send(&mut state, Message::RenameSubmit, &ctx);
@@ -697,27 +703,26 @@ fn staying_is_taken_back_by_pressing_it_again() {
 fn the_question_about_two_targets_is_answered_by_keys() {
     let setup = setup();
     one_of_each(&setup);
-    let ctx = setup.ctx();
-    let mut state = setup.planned();
-    select(&mut state, "both.txt", &ctx);
-    for key in [Named::ArrowRight, Named::Enter] {
-        let message = filing_key(&Key::Named(key), Modifiers::empty(), key_facts(&state)).unwrap();
-        send(&mut state, message, &ctx);
-    }
-    assert!(question_is_open(&state));
+    let mut rig = rig(setup.planned(), setup.ctx());
+    rig.press("down down enter enter");
+    assert!(question_is_open(&rig.state));
+    rig.press("esc");
+    assert!(!question_is_open(&rig.state));
+    assert!(session(&rig.state).changes.is_empty(), "nothing is decided");
+
+    rig.press("right enter enter");
+    assert!(!question_is_open(&rig.state));
     assert!(setup.path("Inbox/both.txt").exists());
-    let message = filing_key(
-        &Key::Named(Named::Enter),
-        Modifiers::empty(),
-        key_facts(&state),
-    )
-    .unwrap();
-    send(&mut state, message, &ctx);
-    assert!(!question_is_open(&state));
-    assert_eq!(
-        places(&state, "both.txt"),
-        [in_target("t1", "Invoices", "B1.txt")]
-    );
+    let first = [in_target("t1", "Invoices", "B1.txt")];
+    assert_eq!(places(&rig.state, "both.txt"), first);
+
+    rig.press("right enter shift+tab enter");
+    let second = [in_target("t2", "Letters", "B1.txt")];
+    assert_eq!(places(&rig.state, "both.txt"), second);
+
+    rig.press("right enter tab enter");
+    let left = session(&rig.state).changes.get(Path::new("both.txt"));
+    assert_eq!(left, Some(&Change::Stay));
 }
 
 #[test]
@@ -739,32 +744,26 @@ fn both_targets_get_a_copy_and_the_file_stays() {
 fn the_links_reach_the_app() {
     let setup = setup();
     one_of_each(&setup);
-    let ctx = setup.ctx();
-    let mut state = setup.planned();
+    let mut rig = rig(setup.planned(), setup.ctx());
     let path = setup.path("Inbox/none.txt");
-    select(&mut state, "none.txt", &ctx);
-    send(&mut state, Message::LinkNext, &ctx);
-    let action = send(&mut state, Message::PressMarkedLink, &ctx);
+    let action = rig.press("end right enter");
     assert!(
         matches!(
-            &action,
-            Some(Action::OpenRuleForm { target, path: asked, .. })
-                if *asked == path && target.as_ref() == session(&state).source.targets.first()
+            action.as_slice(),
+            [Action::OpenRuleForm { target, path: asked, .. }]
+                if *asked == path && target.as_ref() == session(&rig.state).source.targets.first()
         ),
         "{action:?}"
     );
-    send(&mut state, Message::LinkNext, &ctx);
-    let suggest_action = send(&mut state, Message::PressMarkedLink, &ctx);
     assert_eq!(
-        suggest_action,
-        Some(Action::SuggestRule {
+        rig.press("right enter"),
+        [Action::SuggestRule {
             source: setup.path("Inbox"),
             path
-        })
+        }]
     );
-    send(&mut state, Message::LinkPrevious, &ctx);
-    send(&mut state, Message::LinkPrevious, &ctx);
-    assert_eq!(session(&state).marked_link, None);
+    rig.press("left left");
+    assert_eq!(session(&rig.state).marked_link, None);
 }
 
 #[test]
@@ -904,73 +903,91 @@ fn rows_decided_so_far_show_before_the_plan_is_done() {
     assert!(!session(&state).planned);
 }
 
-fn press(key: Key, modifiers: Modifiers, state: &State) -> Option<Message> {
-    filing_key(&key, modifiers, key_facts(state))
+type FilingRig = Rig<State, Ctx, Message, Action>;
+
+/// The tab with real key presses, as the app sends them.
+fn rig(state: State, ctx: Ctx) -> FilingRig {
+    Rig {
+        state,
+        ctx,
+        key: |shown, _, key, held| {
+            let menu_pressed = *key == Key::Named(Named::ContextMenu);
+            filing_key(key, held, key_facts(shown), menu_pressed)
+        },
+        update: |current, message, current_ctx| {
+            send(current, message, current_ctx).into_iter().collect()
+        },
+        answers: |_| None,
+    }
+}
+
+fn bar_has_keys(state: &State) -> bool {
+    state.focus.bar(&STOPS).is_some()
 }
 
 #[test]
 fn tab_gives_the_keys_to_the_handle_and_escape_takes_them_back() {
     let setup = setup();
     one_of_each(&setup);
-    let mut state = setup.planned();
-    let ctx = setup.ctx();
-    let tab = Key::Named(Named::Tab);
-    assert!(matches!(
-        press(tab, Modifiers::empty(), &state),
-        Some(Message::ToggleBar)
-    ));
-    assert!(send(&mut state, Message::ToggleBar, &ctx).is_none());
-    assert!(state.bar_has_focus);
+    let mut rig = rig(setup.planned(), setup.ctx());
+    assert!(rig.press("tab").is_empty());
+    assert!(bar_has_keys(&rig.state));
 
-    let arrow = press(Key::Named(Named::ArrowRight), Modifiers::empty(), &state);
-    let Some(Message::Split(SplitMessage::Nudge(Bar::Between, Step::Fine, Direction::Wider))) =
-        arrow
+    let wider = rig.press("right");
+    let [Action::PaneResized(Resized {
+        id: Bar::Between,
+        size: Some(saved),
+    })] = wider.as_slice()
     else {
-        panic!("an arrow moves the handle by a fine step, got {arrow:?}");
+        panic!("an arrow moves the handle, got {wider:?}");
     };
-    assert!(matches!(
-        press(Key::Named(Named::Home), Modifiers::empty(), &state),
-        Some(Message::Split(SplitMessage::Reset(Bar::Between)))
-    ));
+    rig.ctx.saved_left = Some(*saved);
+    let reset = Resized {
+        id: Bar::Between,
+        size: None,
+    };
+    assert_eq!(rig.press("home"), [Action::PaneResized(reset)]);
 
-    send(&mut state, Message::QuestionLeave, &ctx);
-    assert!(!state.bar_has_focus);
+    assert!(rig.press("esc").is_empty());
+    assert!(!bar_has_keys(&rig.state));
 }
 
 #[test]
 fn without_the_handle_the_arrows_stay_with_the_rows() {
     let setup = setup();
     one_of_each(&setup);
-    let state = setup.planned();
-    assert!(!matches!(
-        press(Key::Named(Named::ArrowRight), Modifiers::empty(), &state),
-        Some(Message::Split(_))
-    ));
+    let mut rig = rig(setup.planned(), setup.ctx());
+    assert!(rig.press("right").is_empty());
+    assert!(!bar_has_keys(&rig.state));
 }
 
 #[test]
 fn a_click_on_a_file_takes_the_keys_from_the_bar() {
     let setup = setup();
     one_of_each(&setup);
-    let ctx = setup.ctx();
-    let mut state = setup.planned();
-    send(&mut state, Message::ToggleBar, &ctx);
-    assert!(state.bar_has_focus);
-    send(&mut state, Message::Select(PathBuf::from("a.txt")), &ctx);
-    assert!(!state.bar_has_focus);
+    let mut rig = rig(setup.planned(), setup.ctx());
+    for click in [
+        Message::Select(PathBuf::from("a.txt")),
+        Message::Page(PageMessage::Pressed(PlanStop::File("a.txt".into()))),
+    ] {
+        rig.press("tab");
+        assert!(bar_has_keys(&rig.state));
+        rig.send(click);
+        assert!(!bar_has_keys(&rig.state));
+    }
 }
 
 #[test]
 fn the_first_escape_closes_an_open_question_even_after_the_bar_had_the_keys() {
     let setup = setup();
     one_of_each(&setup);
-    let ctx = setup.ctx();
-    let mut state = setup.planned();
-    send(&mut state, Message::ToggleBar, &ctx);
-    send(&mut state, Message::Ask(PathBuf::from("both.txt")), &ctx);
-    assert!(question_is_open(&state));
-    send(&mut state, Message::QuestionLeave, &ctx);
-    assert!(!question_is_open(&state));
+    let mut rig = rig(setup.planned(), setup.ctx());
+    rig.press("tab");
+    rig.send(Message::Ask(PathBuf::from("both.txt")));
+    assert!(question_is_open(&rig.state));
+    rig.press("esc");
+    assert!(!question_is_open(&rig.state));
 }
 
+mod page_keys;
 mod run_rules;

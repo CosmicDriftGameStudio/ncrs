@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.1.0] — 2026-12-24
 
 ### Added
 
@@ -29,16 +29,61 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - Monitor: ending a program names everything that ends with it and starts on "Cancel".
+- Every page answers the same keys: `↑` and `↓` walk the list, `Space` marks, `←` and
+  `→` fold, `/` goes to the filter, a tap on `⌥` opens the menu of the row, `Tab` reaches
+  every area and every divider, and `Esc` goes back one step at a time. This now holds
+  wherever a page has these things: Git, Space, Mail, Notes, Monitor, filing, search, the
+  comparison and the settings.
+- Every page names in the status bar the keys that work right now, and an empty list
+  says why it is empty.
+- Every question starts on "Cancel" when undo cannot bring something back, and `Tab`,
+  `←` and `→` change the button.
+- Every question shows `↵` on the button that `Enter` presses.
+- Mail: the list has a filter (`/`) that says how many of the loaded mails fit. `Space`
+  marks without stepping on. Beside the count stands the key of the search that finds
+  older mails.
+- Mail read big: `↑` and `↓` scroll the text and go on from its end to the earlier mails
+  of the sender.
+- Settings: the menu of a rule can remove it, after a question.
+- Filing: `⌘Enter` files the plan, `⇧⌘Enter` copies instead of moving or the other way
+  round. `Enter` only acts on the row under the cursor.
+- Sources and targets, activity: undoing a whole run asks first.
+- Git tab: `Esc` in the files goes back to the commits before it closes the tab.
 - Repos tab: the status bar names the keys that work right now, marked
-  repositories are purple as in the file panes, and an empty list says why it is
-  empty. `Esc` closes the tab, `Tab` reaches every area, `←` and `→` fold a
-  group, and `Home` and `End` work in the menu of a row.
+  repositories have the color of marked files, and an empty list says why it is
+  empty. `Esc` closes the tab, `←` and `→` fold a group, and `Home` and `End`
+  work in the menu of a row.
 - Cleaning up branches and worktrees asks before it deletes, in the Git tab and
   in the Repos tab. It names what undo does not bring back.
 - Git tab: a question about something undo cannot bring back starts on "Cancel".
 
+### Removed
+
+- Settings: the switch that let Hermes read and write notes. It did nothing since the chat
+  is gone.
+
 ### Fixed
 
+- Mail read big: the green row is the earlier mail that `Enter` opens. It used to stand on
+  the attachment, where no key did anything.
+- Mail read big: deleting, moving and filing act on the mail you read, also while other
+  mails are marked in the list.
+- The Enter key and the space bar are written the same way in every key hint, and the window with the
+  suggestions for mails names the space bar in the language of the app.
+- Buttons, ticks and choices on the row under the cursor can be read in every theme.
+- Mail: without targets, the folder you pick now takes all marked mails, not only the
+  one under the cursor.
+- Mail: "Send by mail" no longer adds files to a mail that is being sent or was sent.
+- Mail: the question before deleting says how many of the marked mails the filter hides.
+- Filing: when several rules wait for "run by itself", your yes goes to the rule that was
+  asked about.
+- Filing: a double click on a file in the plan works.
+- Filing: a new target opens with the caret in its name.
+- Filing: a rule without a pattern says so under the field.
+- Settings: when notes are copied and when they lock again can be read in full.
+- Settings: the keyboard reaches the tiles that add the first mailbox.
+- A mailbox that cannot be read says so in the list, with "Try again".
+- Notes: `⌘V` no longer pastes files into the pane behind the notes.
 - "Go to path", the other name and pattern prompts and the connect dialog close
   with one `Esc`, also while you are typing in them.
 - A shortcut with `⌘` (`Ctrl` on Windows and Linux) no longer types its letter

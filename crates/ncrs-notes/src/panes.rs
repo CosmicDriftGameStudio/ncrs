@@ -2,6 +2,7 @@
 //! editor and the preview, and what the panes at their sides may be.
 
 use iced::Task;
+use ncrs_ui_kit::page::tab_stops::TabStop;
 use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide};
 use ncrs_ui_kit::theme::size;
 
@@ -9,7 +10,6 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message;
 use crate::state::State;
-use crate::view::EDITOR_ID;
 
 /// The two bars: right of the list and left of the preview.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -18,12 +18,28 @@ pub enum Split {
     Preview,
 }
 
-/// Where the keys are: in the tree, or on one of the bars (reached with Tab).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub enum Focus {
-    #[default]
-    Tree,
-    Bar(Split),
+/// The parts of the tab that can have the keys.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Area {
+    /// The tree, or the hits of the search.
+    List,
+    /// The note on the right, read or edited.
+    Note,
+}
+
+/// Where Tab stops, from left to right.
+pub fn tab_stops(state: &State, preview_is_shown: bool) -> Vec<TabStop<Area, Split>> {
+    let mut stops = vec![
+        TabStop::Area(Area::List),
+        TabStop::Bar(Split::Sidebar, Axis::Columns, PaneSide::Start),
+    ];
+    if state.shown().is_some() {
+        stops.push(TabStop::Area(Area::Note));
+    }
+    if state.editing() && preview_is_shown {
+        stops.push(TabStop::Bar(Split::Preview, Axis::Columns, PaneSide::End));
+    }
+    stops
 }
 
 /// The sizes the user dragged to, as the app remembers them.
@@ -116,44 +132,6 @@ pub fn preview_width(state: &State, window_width: f32, saved: SavedPanes) -> f32
         .size_of(Split::Preview, layout.pane(Split::Preview))
 }
 
-/// The bar a Tab moves on to, `None` for the way back to the tree.
-fn bar_after(focus: Focus, preview: bool, forwards: bool) -> Focus {
-    match (focus, forwards, preview) {
-        (Focus::Tree, true, _) => Focus::Bar(Split::Sidebar),
-        (Focus::Tree, false, true) => Focus::Bar(Split::Preview),
-        (Focus::Tree, false, false) => Focus::Bar(Split::Sidebar),
-        (Focus::Bar(Split::Sidebar), true, true) => Focus::Bar(Split::Preview),
-        (Focus::Bar(Split::Sidebar), true, false) => Focus::Tree,
-        (Focus::Bar(Split::Sidebar), false, _) => Focus::Tree,
-        (Focus::Bar(Split::Preview), true, _) => Focus::Tree,
-        (Focus::Bar(Split::Preview), false, _) => Focus::Bar(Split::Sidebar),
-    }
-}
-
-/// Tab and Shift+Tab: the next stop among the tree and the bars.
-pub fn move_focus(state: &mut State, ctx: &Ctx, forwards: bool) -> Task<Message> {
-    let layout = Layout::of(state, ctx.window_width, ctx.panes);
-    let preview = state.editing() && layout.preview_is_shown();
-    state.focus = bar_after(state.focus, preview, forwards);
-    keys_taken_or_given_back(state)
-}
-
-/// Where the keys are now: on a bar the text lets go of them, back from a bar
-/// a note being edited gets its input focus again.
-fn keys_taken_or_given_back(state: &State) -> Task<Message> {
-    if state.focus == Focus::Tree && state.editing() {
-        iced::widget::operation::focus(EDITOR_ID)
-    } else {
-        ncrs_ui_kit::focus::release_focus()
-    }
-}
-
-/// Escape on a bar: back to the tree, or to the text of a note being edited.
-pub fn leave_bar(state: &mut State) -> Task<Message> {
-    state.focus = Focus::Tree;
-    keys_taken_or_given_back(state)
-}
-
 /// Moves a bar, and tells the app what to save.
 pub fn split(
     state: &mut State,
@@ -163,35 +141,4 @@ pub fn split(
     let layout = Layout::of(state, ctx.window_width, ctx.panes);
     let resized = state.split.update(message, |bar| layout.pane(bar));
     (Task::none(), resized.map(Action::PaneResized))
-}
-
-/// Only the keys of the tree and of a bar and what arrives on its own leave the keys on a bar.
-/// Any other message is a click or an action (a click into the editor too), so the keys follow
-/// it; a list of the clicks would miss the next button.
-pub fn takes_the_keys_back(message: &Message) -> bool {
-    !matches!(
-        message,
-        Message::Up
-            | Message::Down
-            | Message::Left
-            | Message::Right
-            | Message::Enter
-            | Message::Escape
-            | Message::Split(_)
-            | Message::NextStop
-            | Message::PreviousStop
-            | Message::DialogToggleFocus
-            | Message::Tick(_)
-            | Message::Loaded(_)
-            | Message::Saved(..)
-            | Message::SaveDue(_)
-            | Message::FolderMade(_)
-            | Message::LinksResolved(..)
-            | Message::Unlocked(..)
-            | Message::UnlockDenied(_)
-            | Message::RecoveryReady(_)
-            | Message::RecoveryDenied(_)
-            | Message::Restored(..)
-            | Message::SyncDone(_)
-    )
 }

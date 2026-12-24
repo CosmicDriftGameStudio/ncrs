@@ -189,3 +189,26 @@ fn a_draggable_line_shows_on_the_ground_and_on_a_panel_but_stays_quieter_than_th
         );
     }
 }
+
+#[test]
+fn every_word_on_the_cursor_row_is_readable_in_every_preset() {
+    for preset in ThemePreset::ALL {
+        let p = preset.palette();
+        let faint = faint_on_cursor(&p);
+        let as_drawn = mix(p.cursor_text, p.cursor, faint.a);
+        assert!(
+            contrast_ratio(as_drawn, p.cursor) >= 3.0,
+            "{preset:?}: faint"
+        );
+        let marked = cursor_row_marked_button(&p)(&iced::Theme::Dark, button::Status::Active);
+        assert_eq!(
+            marked.background,
+            Some(Background::Color(p.cursor_text)),
+            "{preset:?}"
+        );
+        assert!(
+            contrast_ratio(marked.text_color, p.cursor_text) >= 4.5,
+            "{preset:?}: marked"
+        );
+    }
+}

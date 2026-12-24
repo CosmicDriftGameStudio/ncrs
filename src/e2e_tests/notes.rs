@@ -6,6 +6,8 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use iced::widget::text_editor::{Action, Edit};
 use ncrs_notes::Mode;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use super::*;
 
@@ -31,7 +33,9 @@ fn command_shift_n_makes_a_note_on_the_file_and_the_note_follows_a_moved_file() 
     session.send(Message::Notes(ncrs_notes::Message::Edited(Action::Edit(
         Edit::Paste("Valid until December".to_owned().into()),
     ))));
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
     session.settle();
     assert_eq!(session.app.notes_for_test().mode, Mode::View);
 

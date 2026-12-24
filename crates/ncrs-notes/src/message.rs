@@ -5,6 +5,7 @@ use std::time::Instant;
 
 use iced::widget::text_editor;
 use ncrs_core::NoteLink;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::crypt::NoteKey;
 use crate::state::Seal;
@@ -28,13 +29,10 @@ pub enum Message {
     Reload,
     /// The blocking read of the folder is done.
     Loaded(Box<Result<Scan, String>>),
-    /// A row of the tree was pressed.
+    /// The cursor, the folding, the search field and the menu of the list.
+    Page(PageMessage<RowKey>),
+    /// A row was pressed: a note is shown at once, a folder folds.
     Pressed(RowKey),
-    /// A hit of the search was pressed.
-    HitPressed(usize),
-    SearchChanged(String),
-    SearchSubmit,
-    FocusSearch,
     NewNote,
     NewFolder,
     FolderMade(Result<PathBuf, String>),
@@ -53,21 +51,8 @@ pub enum Message {
     LinksResolved(Vec<PathBuf>, Result<Vec<NoteLink>, String>),
     /// Open the note on this file, make it when there is none, and edit it.
     EditNoteOn(PathBuf),
-    Up,
-    Down,
-    /// ←: folds the folder under the cursor, else goes to the folder above.
-    Left,
-    /// →: unfolds the folder under the cursor.
-    Right,
-    Enter,
-    /// Escape: leaves the editor, then the search, then the tab.
-    Escape,
     /// A bar of the tab was pressed, dragged or moved with the keys.
     Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
-    /// Tab: the next stop among the tree and the bars.
-    NextStop,
-    /// Shift+Tab: the stop before.
-    PreviousStop,
     /// The cross of the tab.
     Close,
     /// The disk warning in the status bar was pressed.
@@ -86,11 +71,6 @@ pub enum Message {
     UnlockDenied(ncrs_user_verify::Denied),
     /// Drop the key from memory now.
     Lock,
-    /// A right press on a row of the tree.
-    OpenMenu(RowKey),
-    /// The menu key or an Option tap: the menu of the row under the cursor.
-    OpenMenuKey,
-    CloseMenu,
     /// Shift+F6: ask for a new name for the row under the cursor.
     Rename,
     RenameInput(String),
@@ -99,13 +79,13 @@ pub enum Message {
     MoveTo,
     /// A folder of the choice was pressed.
     MoveChoose(usize),
+    /// Moves into the folder the choice is on.
+    MoveSubmit,
     /// F8: ask before the row under the cursor goes to the trash.
     Delete,
     /// The buttons of the delete question.
     DeleteConfirm,
-    /// Tab: the other button of the question has the focus.
-    DialogToggleFocus,
-    /// Closes a dialog or the menu of a row without doing anything.
+    /// Closes a question without doing anything.
     DialogCancel,
     /// Encrypt (`true`) or decrypt (`false`) a note, a folder or every note.
     Seal(Seal, bool),

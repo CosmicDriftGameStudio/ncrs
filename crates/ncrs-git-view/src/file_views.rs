@@ -13,20 +13,19 @@ use ncrs_git::{
     Blame, BlameGroup, ChangeKind, ChangedFile, DiffTarget, FileDiff, FileHistory,
     FileHistoryEntry, LogCommit,
 };
-use ncrs_ui_kit::focus::release_focus;
-use ncrs_ui_kit::page_scroll::scroll_page_by;
+use ncrs_ui_kit::page::keys::Step;
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
-use crate::actions::{MenuTarget, OpenMenu};
+use crate::actions::MenuTarget;
 use crate::ctx::Ctx;
-use crate::image_preview::{ImagePreview, LoadedDiff};
+use crate::image_preview::ImagePreview;
 use crate::load;
 use crate::message::Message;
 use crate::navigate;
-use crate::state::{Area, DetailRow, DiffState, State, Subject, PAGE};
-use crate::update::{failed, quiet, reload_diff, scroll_to_hunk, step, Outcome, SCROLL_LINES};
-use crate::view::{BLAME_ID, COMMITS_ID, HISTORY_DIFF_ID, HISTORY_ID};
+use crate::state::{Area, DiffState, State, Subject, PAGE};
+use crate::update::{answered, quiet, reload_diff, scroll_to_hunk, step, Outcome, PAGE_ROWS};
+use crate::view::{BLAME_ID, HISTORY_DIFF_ID, HISTORY_ID};
 use crate::wip;
 
 /// Rows above the cursor of a long list while the keys move it.
@@ -116,7 +115,7 @@ pub fn middle(state: &State) -> Middle {
 /// takes the place of another has to go where it was left.
 pub fn scroll_into_place(state: &State) -> Task<Message> {
     match middle(state) {
-        Middle::Commits => scroll_to(COMMITS_ID, state.commits_scroll),
+        Middle::Commits => navigate::scroll_to_cursor(state),
         Middle::History => {
             let offset = state.history.as_ref().map_or(0.0, |history| history.scroll);
             scroll_to(HISTORY_ID, offset)
@@ -132,12 +131,8 @@ pub fn scroll_into_place(state: &State) -> Task<Message> {
 
 /// The keys of the list in the middle go to the blame or the history.
 pub fn has_keys(state: &State) -> bool {
-    if state.blame.is_some() {
-        return state.area == Area::Commits;
-    }
-    state.diff.is_none()
-        && state.history.is_some()
-        && matches!(state.area, Area::Commits | Area::Detail)
+    let list = state.blame.is_some() || (state.diff.is_none() && state.history.is_some());
+    list && state.has_keys(Area::Commits)
 }
 
 /// The commit the keys mean while the commit list is covered: full id and short id.
@@ -177,26 +172,21 @@ pub fn current_file(state: &State) -> Option<(String, Option<String>)> {
         return Some((entry.path_at_commit.clone(), Some(entry.commit.id.clone())));
     }
     if let Some(merge) = &state.actions.merge {
-        let conflict = merge.conflicts.get(merge.selected)?;
+        let conflict = merge.chosen()?;
         return Some((conflict.path.clone(), None));
     }
     if state.changes_shown() {
         let path = wip::selected_path(state.actions.local.as_ref()?)?;
         return Some((path.to_owned(), None));
     }
-    if state.area != Area::Detail {
+    if !state.has_keys(Area::Files) {
         return None;
     }
-    let file = state.files_in_detail().get(detail_file(state)?)?;
+    let file = state.files_in_detail().get(state.file_place())?;
     Some((
         file.path.clone(),
         commit_of(&state.detail.as_ref()?.subject),
     ))
-}
-
-/// The file of the detail pane under the cursor.
-fn detail_file(state: &State) -> Option<usize> {
-    (state.file_cursor < state.files_in_detail().len()).then_some(state.file_cursor)
 }
 
 pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
@@ -212,46 +202,31 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             _ => quiet(Task::none()),
         },
         Message::HistoryLoaded(generation, result) => {
-            if !state.loads.history.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *result {
-                Ok(log) => quiet(show_history(state, log)),
-                Err(reason) => failed(state, ctx, &reason),
-            }
+            let is_current = state.loads.history.is_current(generation);
+            answered(is_current, state, ctx, *result, show_history)
         }
         Message::HistoryDiffLoaded(generation, result) => {
-            if !state.loads.history_diff.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *result {
-                Ok(LoadedDiff { diff, preview }) => {
-                    if let Some(history) = state.history.as_mut() {
-                        history.diff = Some(diff);
-                        history.preview = preview;
-                    }
-                    quiet(scroll_to(HISTORY_DIFF_ID, 0.0))
+            let is_current = state.loads.history_diff.is_current(generation);
+            answered(is_current, state, ctx, *result, |page, loaded| {
+                if let Some(history) = page.history.as_mut() {
+                    history.diff = Some(loaded.diff);
+                    history.preview = loaded.preview;
                 }
-                Err(reason) => failed(state, ctx, &reason),
-            }
+                scroll_to(HISTORY_DIFF_ID, 0.0)
+            })
         }
         Message::BlameLoaded(generation, result) => {
-            if !state.loads.blame.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *result {
-                Ok(found) => {
-                    if let Some(blame) = state.blame.as_mut() {
-                        blame.cursor = step(blame.cursor, 0, found.lines.len());
-                        blame.blame = Some(found);
-                    }
-                    quiet(Task::none())
+            let is_current = state.loads.blame.is_current(generation);
+            answered(is_current, state, ctx, *result, |page, found| {
+                if let Some(blame) = page.blame.as_mut() {
+                    blame.cursor = step(blame.cursor, 0, found.lines.len());
+                    blame.blame = Some(found);
                 }
-                Err(reason) => failed(state, ctx, &reason),
-            }
+                Task::none()
+            })
         }
         Message::HistoryPressed(row) => {
-            state.area = Area::Commits;
+            state.focus.go_to(Area::Commits);
             quiet(choose_history_row(state, row))
         }
         Message::HistoryMore => quiet(more_history(state)),
@@ -262,7 +237,7 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(Task::none())
         }
         Message::BlamePressed(line) => {
-            state.area = Area::Commits;
+            state.focus.go_to(Area::Commits);
             if let Some(blame) = state.blame.as_mut() {
                 blame.cursor = line;
             }
@@ -279,21 +254,14 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     }
 }
 
-/// An arrow or Enter while [`has_keys`].
-pub fn key(state: &mut State, message: &Message) -> Task<Message> {
-    let delta = match message {
-        Message::Up => -1,
-        Message::Down => 1,
-        _ => return enter(state),
-    };
+/// A key that moves the cursor while [`has_keys`].
+pub fn key(state: &mut State, moved: Step) -> Task<Message> {
+    let delta = moved.rows(PAGE_ROWS);
     if let Some(blame) = state.blame.as_mut() {
         let lines = blame.blame.as_ref().map_or(0, |found| found.lines.len());
         blame.cursor = step(blame.cursor, delta, lines);
         blame.scroll = offset_around(blame.cursor);
         return scroll_to(BLAME_ID, blame.scroll);
-    }
-    if state.area == Area::Detail {
-        return scroll_page_by(HISTORY_DIFF_ID, delta as f32 * SCROLL_LINES * size::ROW);
     }
     let Some(history) = state.history.as_mut() else {
         return Task::none();
@@ -313,7 +281,7 @@ pub fn key(state: &mut State, message: &Message) -> Task<Message> {
 }
 
 /// Enter: the commit of the line in the list, or the diff of the commit.
-fn enter(state: &mut State) -> Task<Message> {
+pub fn enter(state: &mut State) -> Task<Message> {
     if state.blame.is_some() {
         return match commit_of_layer(state) {
             Some((sha, _)) => navigate::jump_to(state, sha),
@@ -330,28 +298,21 @@ fn enter(state: &mut State) -> Task<Message> {
         .log
         .as_ref()
         .is_some_and(|log| !log.has_more && history.cursor + 1 == log.commits.len());
-    state.diff = Some(DiffState {
-        subject: Subject::Commit(entry.commit.id.clone()),
-        files: vec![ChangedFile {
-            path: entry.path_at_commit.clone(),
-            old_path: entry.old_path.clone(),
-            kind: match entry.old_path {
-                Some(_) => ChangeKind::Renamed,
-                None if is_first => ChangeKind::Added,
-                None => ChangeKind::Modified,
-            },
-            added: 0,
-            removed: 0,
-            binary: false,
-            untracked: false,
-        }],
-        file: 0,
-        diff: None,
-        unified: false,
-        ignore_whitespace: false,
-        hunk: 0,
-        preview: None,
-    });
+    let file = ChangedFile {
+        path: entry.path_at_commit.clone(),
+        old_path: entry.old_path.clone(),
+        kind: match entry.old_path {
+            Some(_) => ChangeKind::Renamed,
+            None if is_first => ChangeKind::Added,
+            None => ChangeKind::Modified,
+        },
+        added: 0,
+        removed: 0,
+        binary: false,
+        untracked: false,
+    };
+    let subject = Subject::Commit(entry.commit.id.clone());
+    state.diff = Some(DiffState::new(subject, vec![file], 0));
     reload_diff(state)
 }
 
@@ -374,11 +335,16 @@ pub fn escape_step(state: &mut State) -> bool {
     false
 }
 
+/// Closes the menu and the filter field: the list in the middle gets the keys.
+fn keys_to_the_middle(state: &mut State) -> Task<Message> {
+    state.close_menu();
+    state.focus.go_to(Area::Commits);
+    state.commits.shut().map(Message::Commits)
+}
+
 fn open_history(state: &mut State, path: String) -> Task<Message> {
     state.close_layers();
-    state.actions.menu = None;
-    state.filter_focused = false;
-    state.area = Area::Commits;
+    let shut = keys_to_the_middle(state);
     state.history = Some(HistoryState {
         path,
         log: None,
@@ -388,17 +354,11 @@ fn open_history(state: &mut State, path: String) -> Task<Message> {
         preview: None,
         scroll: 0.0,
     });
-    Task::batch([
-        release_focus(),
-        scroll_to(HISTORY_ID, 0.0),
-        load::file_history(state),
-    ])
+    Task::batch([shut, scroll_to(HISTORY_ID, 0.0), load::file_history(state)])
 }
 
 fn open_blame(state: &mut State, path: String, at: Option<String>) -> Task<Message> {
-    state.actions.menu = None;
-    state.filter_focused = false;
-    state.area = Area::Commits;
+    let shut = keys_to_the_middle(state);
     state.blame = Some(BlameState {
         path,
         at,
@@ -406,11 +366,7 @@ fn open_blame(state: &mut State, path: String, at: Option<String>) -> Task<Messa
         cursor: 0,
         scroll: 0.0,
     });
-    Task::batch([
-        release_focus(),
-        scroll_to(BLAME_ID, 0.0),
-        load::blame(state),
-    ])
+    Task::batch([shut, scroll_to(BLAME_ID, 0.0), load::blame(state)])
 }
 
 /// Reads again what is open.
@@ -488,7 +444,7 @@ fn offset_around(cursor: usize) -> f32 {
     cursor.saturating_sub(ROWS_ABOVE_CURSOR) as f32 * size::ROW
 }
 
-fn scroll_to(id: &'static str, offset: f32) -> Task<Message> {
+pub fn scroll_to(id: &'static str, offset: f32) -> Task<Message> {
     operation::scroll_to(
         id,
         AbsoluteOffset {
@@ -509,7 +465,7 @@ pub fn menu_of_current(state: &State) -> Option<MenuTarget> {
         .as_ref()
         .filter(|_| state.diff.is_none())
     {
-        let conflict = merge.conflicts.get(merge.selected)?;
+        let conflict = merge.chosen()?;
         return Some(MenuTarget::Conflict(conflict.path.clone()));
     }
     let (path, at) = current_file(state)?;
@@ -529,16 +485,8 @@ fn shown_files(state: &State) -> Vec<&ChangedFile> {
     state.files_in_detail().iter().collect()
 }
 
-/// The place of the file among the rows of the pane at the right.
-pub fn row_of_file(state: &State, path: &str) -> Option<usize> {
-    if !state.diff_has_own_list() && !state.changes_shown() {
-        let files = state.files_in_detail();
-        return state.detail_rows().iter().position(|row| match row {
-            DetailRow::File { index, .. } => files.get(*index).is_some_and(|it| it.path == path),
-            DetailRow::Folder { .. } => false,
-        });
-    }
-    shown_files(state).iter().position(|file| file.path == path)
+pub fn is_listed(state: &State, path: &str) -> bool {
+    shown_files(state).iter().any(|file| file.path == path)
 }
 
 /// The entries of the menu of a file and whether they work. "Ignore…" is only
@@ -564,68 +512,9 @@ pub fn menu_entries(state: &State, path: &str) -> Vec<(FileAction, bool)> {
     entries
 }
 
-/// A freshly opened menu of a file starts on its first entry that works, not
-/// on a greyed one.
-pub fn start_menu_on_first_enabled(state: &mut State) {
-    let Some(MenuTarget::File { path, .. }) =
-        state.actions.menu.as_ref().map(|open| open.target.clone())
-    else {
-        return;
-    };
-    let first = menu_entries(state, &path)
-        .iter()
-        .position(|(_, enabled)| *enabled)
-        .unwrap_or(0);
-    if let Some(open) = state.actions.menu.as_mut() {
-        open.cursor = first;
-    }
-}
-
-/// The menu of a file is open: its entries and the cursor.
-pub fn menu_is_open(state: &State) -> bool {
-    state
-        .actions
-        .menu
-        .as_ref()
-        .is_some_and(|open| matches!(open.target, MenuTarget::File { .. }))
-}
-
-/// An arrow or Enter while the menu of a file is open.
-pub fn menu_key(state: &mut State, message: &Message) -> Outcome {
-    state.close_menu_if_stale();
-    let Some(OpenMenu {
-        target: MenuTarget::File { path, .. },
-        cursor,
-        ..
-    }) = state.actions.menu.clone()
-    else {
-        return quiet(Task::none());
-    };
-    let entries = menu_entries(state, &path);
-    let delta = match message {
-        Message::Up => -1,
-        Message::Down => 1,
-        Message::Enter => {
-            return match entries.get(cursor) {
-                Some((action, true)) => menu_pressed(state, *action),
-                _ => quiet(Task::none()),
-            }
-        }
-        _ => return quiet(Task::none()),
-    };
-    if let Some(open) = state.actions.menu.as_mut() {
-        open.cursor = step(cursor, delta, entries.len());
-    }
-    quiet(Task::none())
-}
-
 fn menu_pressed(state: &mut State, action: FileAction) -> Outcome {
     state.close_menu_if_stale();
-    let Some(OpenMenu {
-        target: MenuTarget::File { path, at },
-        ..
-    }) = state.actions.menu.take()
-    else {
+    let Some(MenuTarget::File { path, at }) = state.actions.menu.take() else {
         return quiet(Task::none());
     };
     match action {

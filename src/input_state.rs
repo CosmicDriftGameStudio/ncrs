@@ -6,6 +6,7 @@ use crate::messages::MenuMessage;
 use crate::messages::OpsMessage;
 use iced::keyboard::{self, key::Named, Key, Modifiers};
 use iced::{event, mouse, window, Point};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
 
 use crate::messages::PanelMessage;
 use crate::messages::{
@@ -65,9 +66,8 @@ pub struct InputState {
     /// The command line has the focus: its text field captures Escape before
     /// the key routing.
     pub command_line: bool,
-    /// The search view is up and nothing is on top of it: Escape closes it,
-    /// and an Option tap opens no menu on the panel it hides.
-    pub search_open: bool,
+    /// What the keyboard does in the search view, while that is up and nothing is on top of it.
+    pub search: Option<KeyMode>,
     /// The trash hides the panel, so an Option tap opens no menu on it.
     pub trash_open: bool,
     /// A job is running, so Escape stops it before it closes the search.
@@ -138,7 +138,7 @@ impl InputState {
         // keyboard: that was the step.
         let page_escape = uncovered
             .filter(|page| status == event::Status::Ignored || page.takes_text())
-            .and_then(|page| page.escape());
+            .map(|page| page.escape());
         if uncovered.is_some_and(|page| page.escape_goes_before_the_command_line())
             && page_escape.is_some()
         {
@@ -187,11 +187,12 @@ impl InputState {
         // The search's text fields capture Escape, so the routing never sees
         // it there.
         .or_else(|| {
-            self.search_open.then_some(if self.job_running {
-                Message::Ops(OpsMessage::AbortJob)
-            } else {
-                Message::Search(SearchMessage::Close)
-            })
+            let mode = self.search?;
+            if self.job_running {
+                return Some(Message::Ops(OpsMessage::AbortJob));
+            }
+            (status == event::Status::Ignored || mode.takes_text())
+                .then_some(Message::Search(SearchMessage::Key(PageKey::Escape)))
         })
     }
 
@@ -201,7 +202,7 @@ impl InputState {
         let something_else_has_the_keys = self.page_covered
             || self.path_editing
             || self.command_line
-            || self.search_open
+            || self.search.is_some_and(KeyMode::takes_text)
             || self.quick_open
             || self.command_palette
             || self.key_bindings
@@ -279,9 +280,9 @@ impl InputState {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::{MonitorKeyFacts, SettingsKeyFacts};
-    use crate::messages::ShownTab;
     use iced::keyboard::{key::Physical, Location};
+    use ncrs_hermes_ui::{HermesPage, ListKeys, ListMessage};
+    use ncrs_ui_kit::page::list_page::PageMessage;
 
     fn key_pressed(key: Key) -> event::Event {
         event::Event::Keyboard(keyboard::Event::KeyPressed {
@@ -300,7 +301,21 @@ mod tests {
     }
 
     fn settings_page() -> KeyPage {
-        KeyPage::Settings(SettingsKeyFacts::default())
+        KeyPage::Settings {
+            mode: KeyMode::List,
+            list: None,
+        }
+    }
+
+    /// The tags of the settings with the keyboard in their rows.
+    fn tags_page(mode: KeyMode) -> KeyPage {
+        KeyPage::Settings {
+            mode: KeyMode::List,
+            list: Some(ListKeys {
+                mode,
+                page: HermesPage::Tags,
+            }),
+        }
     }
 
     fn feed(input: &mut InputState, events: &[event::Event]) -> Vec<Message> {
@@ -333,19 +348,62 @@ mod tests {
             modifiers(Modifiers::empty()),
         ];
         let mut tags = InputState {
-            page: Some(KeyPage::Settings(SettingsKeyFacts {
-                tags_menu_key: true,
-                ..SettingsKeyFacts::default()
-            })),
+            page: Some(tags_page(KeyMode::List)),
             ..InputState::default()
         };
-        assert_eq!(feed(&mut tags, &tap), [Message::OpenTagsRowMenu]);
+        let menu = Message::HermesList(ListMessage::Page(PageMessage::Key(PageKey::Menu)));
+        assert_eq!(feed(&mut tags, &tap), [menu]);
 
         let mut other = InputState {
             page: Some(settings_page()),
             ..InputState::default()
         };
         assert_eq!(feed(&mut other, &tap), []);
+    }
+
+    #[test]
+    fn a_tap_with_the_menu_open_goes_to_the_page_which_shuts_it() {
+        const MENU: KeyMode = KeyMode::Menu;
+        let git = ncrs_git_view::KeyContext {
+            mode: MENU,
+            ..ncrs_git_view::State::default().key_context()
+        };
+        let pages = [
+            tags_page(MENU),
+            KeyPage::Monitor {
+                mode: MENU,
+                on_drives: false,
+            },
+            KeyPage::Notes {
+                mode: MENU,
+                editing: false,
+            },
+            KeyPage::Git {
+                id: crate::messages::GitTabId(1),
+                context: git,
+            },
+            KeyPage::Repos(MENU),
+            KeyPage::Space(MENU),
+            KeyPage::Mail(ncrs_mail_view::KeyMode {
+                page: MENU,
+                ..ncrs_mail_view::KeyMode::LIST
+            }),
+            KeyPage::Filing(ncrs_filing_view::KeyFacts {
+                session: true,
+                mode: MENU,
+                ..ncrs_filing_view::KeyFacts::default()
+            }),
+        ];
+        for page in pages {
+            let mut input = InputState {
+                page: Some(page),
+                ..InputState::default()
+            };
+            let tap = [modifiers(Modifiers::ALT), modifiers(Modifiers::empty())];
+            let sent = format!("{:?}", feed(&mut input, &tap));
+            let told = sent.trim_end_matches([')', ']']);
+            assert!(told.ends_with("Key(Menu"), "{page:?}: {sent}");
+        }
     }
 
     #[test]
@@ -477,16 +535,16 @@ mod tests {
     }
 
     #[test]
-    fn escape_closes_the_search_whatever_captured_it_and_a_tap_opens_no_menu_over_it() {
+    fn escape_goes_to_the_search_whatever_captured_it_and_a_tap_opens_no_menu_over_it() {
         let mut input = InputState::default();
         let escape = key_pressed(Key::Named(Named::Escape));
         assert_eq!(input.handle(&escape, event::Status::Captured), None);
 
-        input.search_open = true;
+        input.search = Some(KeyMode::Field);
         for status in [event::Status::Captured, event::Status::Ignored] {
             assert_eq!(
                 input.handle(&escape, status),
-                Some(Message::Search(SearchMessage::Close))
+                Some(Message::Search(SearchMessage::Key(PageKey::Escape)))
             );
         }
         input.job_running = true;
@@ -540,7 +598,7 @@ mod tests {
     }
 
     #[test]
-    fn escape_goes_back_from_the_filing_tab_to_the_panels() {
+    fn escape_goes_to_the_filing_tab() {
         let mut input = InputState {
             page: Some(KeyPage::Filing(ncrs_filing_view::KeyFacts::default())),
             ..InputState::default()
@@ -550,7 +608,9 @@ mod tests {
                 &key_pressed(Key::Named(Named::Escape)),
                 event::Status::Ignored
             ),
-            Some(Message::ShowTab(ShownTab::Panels))
+            Some(Message::FilingView(ncrs_filing_view::Message::Page(
+                PageMessage::Key(PageKey::Escape)
+            )))
         );
     }
 
@@ -558,20 +618,22 @@ mod tests {
     fn an_escape_a_field_took_that_the_page_does_not_know_of_only_leaves_the_field() {
         let escape = key_pressed(Key::Named(Named::Escape));
         let mut space = InputState {
-            page: Some(KeyPage::Space(ncrs_space_view::KeyMode::default())),
+            page: Some(KeyPage::Space(KeyMode::List)),
             ..InputState::default()
         };
         assert_eq!(space.handle(&escape, event::Status::Captured), None);
         assert_eq!(
             space.handle(&escape, event::Status::Ignored),
-            Some(Message::Space(ncrs_space_view::Message::Escape))
+            Some(Message::Space(ncrs_space_view::Message::Page(
+                PageMessage::Key(PageKey::Escape)
+            )))
         );
     }
 
     #[test]
     fn under_a_card_the_tap_opens_nothing_on_a_page_or_the_panels() {
         let tap = [modifiers(Modifiers::ALT), modifiers(Modifiers::empty())];
-        let space = KeyPage::Space(ncrs_space_view::KeyMode::default());
+        let space = KeyPage::Space(KeyMode::List);
         for page in [None, Some(space)] {
             let mut input = InputState {
                 page,
@@ -592,10 +654,10 @@ mod tests {
         };
         assert!(feed(&mut trash, &tap).is_empty());
         let mut question = InputState {
-            page: Some(KeyPage::Monitor(MonitorKeyFacts {
-                dialog: true,
-                ..MonitorKeyFacts::default()
-            })),
+            page: Some(KeyPage::Monitor {
+                mode: KeyMode::Question,
+                on_drives: false,
+            }),
             ..InputState::default()
         };
         assert!(feed(&mut question, &tap).is_empty());
@@ -606,12 +668,12 @@ mod tests {
     #[test]
     fn every_overlay_escape_closes_also_blocks_the_tap() {
         type OpenOverlay = fn(&mut InputState);
-        let overlays: [(&str, OpenOverlay); 19] = [
+        let overlays: [(&str, OpenOverlay); 20] = [
             ("monitor_filter", |input| {
-                input.page = Some(KeyPage::Monitor(MonitorKeyFacts {
-                    filter: true,
-                    ..MonitorKeyFacts::default()
-                }));
+                input.page = Some(KeyPage::Monitor {
+                    mode: KeyMode::Field,
+                    on_drives: false,
+                });
             }),
             ("command_line", |input| input.command_line = true),
             ("quick_open", |input| input.quick_open = true),
@@ -633,40 +695,45 @@ mod tests {
             ("settings", |input| input.page = Some(settings_page())),
             ("notes", |input| {
                 input.page = Some(KeyPage::Notes {
-                    mode: ncrs_notes::KeyMode::Question,
-                    searching: false,
+                    mode: KeyMode::Question,
+                    editing: false,
                 });
             }),
             ("repos", |input| {
-                input.page = Some(KeyPage::Repos(ncrs_ui_kit::page::keys::KeyMode::Field));
+                input.page = Some(KeyPage::Repos(KeyMode::Field));
             }),
             ("mail", |input| {
                 input.page = Some(KeyPage::Mail(ncrs_mail_view::KeyMode {
-                    confirm_open: true,
-                    ..ncrs_mail_view::KeyMode::default()
+                    page: KeyMode::Question,
+                    ..ncrs_mail_view::KeyMode::LIST
+                }));
+            }),
+            ("mail_filter", |input| {
+                input.page = Some(KeyPage::Mail(ncrs_mail_view::KeyMode {
+                    page: KeyMode::Field,
+                    ..ncrs_mail_view::KeyMode::LIST
                 }));
             }),
             ("space", |input| {
-                input.page = Some(KeyPage::Space(ncrs_space_view::KeyMode {
-                    confirm_open: true,
-                    ..ncrs_space_view::KeyMode::default()
-                }));
+                input.page = Some(KeyPage::Space(KeyMode::Question));
             }),
             ("filing_renaming", |input| {
                 input.page = Some(KeyPage::Filing(ncrs_filing_view::KeyFacts {
-                    renaming: true,
+                    session: true,
+                    mode: KeyMode::Field,
                     ..ncrs_filing_view::KeyFacts::default()
                 }));
             }),
             ("filing_question", |input| {
                 input.page = Some(KeyPage::Filing(ncrs_filing_view::KeyFacts {
-                    question: true,
+                    session: true,
+                    mode: KeyMode::Question,
                     ..ncrs_filing_view::KeyFacts::default()
                 }));
             }),
         ];
         // These have no text field that takes the key first; in all others one may.
-        let without_field = ["mail", "space", "filing_question"];
+        let without_field = ["notes", "mail", "space", "filing_question"];
         for (name, open) in overlays {
             let mut input = InputState::default();
             open(&mut input);

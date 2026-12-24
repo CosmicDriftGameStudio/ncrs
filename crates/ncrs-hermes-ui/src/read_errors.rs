@@ -1,5 +1,5 @@
 //! The read errors page: the files that could not be read, sorted by reason, and the files the
-//! user excluded from Hermes. What is folded open and what is marked is state of the page.
+//! user excluded from Hermes.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use ncrs_pipeline::FailureKind;
 use crate::filing_status::FilingStatus;
 
 /// The reasons the page sorts by, in the order it lists them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ReadErrorGroup {
     Crashed,
     NoText,
@@ -87,13 +87,11 @@ pub struct ReadErrorFile {
     pub size: Option<u64>,
 }
 
-/// What is folded open and marked on the page.
+/// What the page remembers between two looks at the pipeline.
 #[derive(Debug, Default)]
 pub struct ReadErrorsPage {
-    open: HashSet<ReadErrorGroup>,
-    /// Until the user folds a group, the page opens the first one so a file is in sight.
-    folded_by_user: bool,
-    marked: HashSet<PathBuf>,
+    /// The group that starts open, so that a file is in sight.
+    first: Option<ReadErrorGroup>,
     /// The size of every file the page has seen, measured once.
     sizes: HashMap<PathBuf, Option<u64>>,
     /// The technical message in the pane is folded away.
@@ -126,46 +124,6 @@ impl ReadErrorsPage {
     pub fn toggle_technical(&mut self) {
         self.technical_folded = !self.technical_folded;
     }
-
-    pub fn is_open(&self, group: ReadErrorGroup) -> bool {
-        self.open.contains(&group)
-    }
-
-    pub fn folded_by_user(&self) -> bool {
-        self.folded_by_user
-    }
-
-    pub fn set_open(&mut self, group: ReadErrorGroup, open: bool) {
-        self.folded_by_user = true;
-        if open {
-            self.open.insert(group);
-        } else {
-            self.open.remove(&group);
-        }
-    }
-
-    pub fn toggle(&mut self, group: ReadErrorGroup) {
-        self.set_open(group, !self.is_open(group));
-    }
-
-    pub fn open_all(&mut self) {
-        self.folded_by_user = true;
-        self.open.extend(ReadErrorGroup::ALL);
-    }
-
-    pub fn is_marked(&self, file: &Path) -> bool {
-        self.marked.contains(file)
-    }
-
-    pub fn toggle_mark(&mut self, file: PathBuf) {
-        if !self.marked.remove(&file) {
-            self.marked.insert(file);
-        }
-    }
-
-    pub fn marked(&self) -> &HashSet<PathBuf> {
-        &self.marked
-    }
 }
 
 pub fn reason_without_path<'a>(file: &Path, message: &'a str) -> &'a str {
@@ -175,15 +133,20 @@ pub fn reason_without_path<'a>(file: &Path, message: &'a str) -> &'a str {
 }
 
 impl FilingStatus {
-    /// Makes the group the page showed open by default a real choice, before the user changes
-    /// any group.
-    pub fn keep_default_group_open(&mut self) {
-        if self.read_errors().folded_by_user() {
-            return;
-        }
-        if let Some(first) = self.read_error_files().first().map(|listed| listed.group) {
-            self.read_errors_mut().set_open(first, true);
-        }
+    /// The group that starts open: the first one there was, as long as it has files. A group that
+    /// comes above it later does not shut the one in use.
+    pub fn first_group(&self, files: &[ReadErrorFile]) -> Option<ReadErrorGroup> {
+        let kept = self.read_errors().first.filter(|first| {
+            let mut groups = files.iter().map(|listed| listed.group);
+            groups.any(|group| group == *first)
+        });
+        kept.or_else(|| files.first().map(|listed| listed.group))
+    }
+
+    /// Remembers the group that starts open; returns it when it is another one than before.
+    pub fn keep_first_group(&mut self) -> Option<ReadErrorGroup> {
+        let first = self.first_group(&self.read_error_files())?;
+        (self.read_errors_mut().first.replace(first) != Some(first)).then_some(first)
     }
 
     /// Every file of the page by group in the order of [`ReadErrorGroup::ALL`], newest first
@@ -222,17 +185,6 @@ impl FilingStatus {
                 .position(|group| *group == file.group)
         });
         files
-    }
-
-    /// Opens the group the file is in, so the cursor can be put on it.
-    pub fn reveal_read_error(&mut self, file: &Path) {
-        let found = self
-            .read_error_files()
-            .into_iter()
-            .find(|listed| listed.file == file);
-        if let Some(listed) = found {
-            self.read_errors_mut().set_open(listed.group, true);
-        }
     }
 }
 
@@ -304,27 +256,17 @@ mod tests {
     }
 
     #[test]
-    fn a_page_folds_groups_and_marks_files() {
-        let mut page = ReadErrorsPage::default();
-        assert!(!page.is_open(ReadErrorGroup::NoText));
-        page.toggle(ReadErrorGroup::NoText);
-        assert!(page.is_open(ReadErrorGroup::NoText));
-        page.open_all();
-        assert!(page.is_open(ReadErrorGroup::Excluded));
-        page.toggle_mark(PathBuf::from("/a.pdf"));
-        assert!(page.is_marked(Path::new("/a.pdf")));
-        page.toggle_mark(PathBuf::from("/a.pdf"));
-        assert!(!page.is_marked(Path::new("/a.pdf")));
-    }
+    fn a_group_that_comes_above_does_not_shut_the_one_that_is_open() {
+        let mut status = status(vec![error("/b.pdf", "disk full", 2)], vec![]);
+        assert_eq!(status.keep_first_group(), Some(ReadErrorGroup::Other));
 
-    #[test]
-    fn revealing_a_file_opens_only_its_group() {
-        let mut status = status(
-            vec![error("/a.pdf", NO_TEXT, 1), error("/b.pdf", "disk full", 2)],
-            vec![],
-        );
-        status.reveal_read_error(Path::new("/a.pdf"));
-        assert!(status.read_errors().is_open(ReadErrorGroup::NoText));
-        assert!(!status.read_errors().is_open(ReadErrorGroup::Other));
+        let mut snapshot = Snapshot::off();
+        snapshot.errors = vec![error("/b.pdf", "disk full", 2), error("/a.pdf", NO_TEXT, 3)];
+        status.set_snapshot(snapshot, SystemTime::UNIX_EPOCH);
+
+        assert_eq!(status.keep_first_group(), None);
+        let files = status.read_error_files();
+        assert_eq!(files[0].group, ReadErrorGroup::NoText);
+        assert_eq!(status.first_group(&files), Some(ReadErrorGroup::Other));
     }
 }

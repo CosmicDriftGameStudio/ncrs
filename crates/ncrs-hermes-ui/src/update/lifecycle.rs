@@ -85,6 +85,19 @@ fn restart_in_background(hermes: &mut Hermes, filing: Filing, ctx: &Ctx<'_>) -> 
     )
 }
 
+/// The written filing settings take over, and a line says when.
+pub fn take_up(
+    hermes: &mut Hermes,
+    filing: Filing,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Task<Message> {
+    let (applies, applying) = apply_saved_filing(hermes, filing, ctx);
+    actions.push(Action::ShowNotice(saved_filing_notice(applies, ctx)));
+    actions.push(Action::RulesChanged);
+    applying
+}
+
 pub fn saved_filing_notice(applies: SavedFilingApplies, ctx: &Ctx<'_>) -> String {
     match applies {
         SavedFilingApplies::AtNextStart => ctx.lang.text(Msg::FilingSetupSavedNextStart).to_owned(),

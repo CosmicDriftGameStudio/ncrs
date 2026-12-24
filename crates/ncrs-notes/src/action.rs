@@ -4,8 +4,13 @@ use std::path::PathBuf;
 
 use ncrs_core::NoteLink;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+use crate::message::Message;
+
+#[derive(Debug, Clone, PartialEq)]
 pub enum Action {
+    /// An entry of the menu was picked: the app sends it through its own `update`, which asks
+    /// first whether it may run.
+    Picked(Box<Message>),
     /// A pane got another size; the app keeps it.
     PaneResized(ncrs_ui_kit::splitter::Resized<crate::panes::Split>),
     /// The disk warning in the status bar was pressed: ask Hermes why the drive is full.

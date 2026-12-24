@@ -288,9 +288,6 @@ impl App {
                 return Some(over.map(Message::Mail));
             }
         }
-        if let Some(menu) = ncrs_monitor::menu_view(&self.monitor, self.monitor_view_ctx()) {
-            return Some(menu.map(Message::Monitor));
-        }
         if let Some(dialog) = ncrs_monitor::dialog_view(&self.monitor, self.monitor_view_ctx()) {
             return Some(scrim(dialog.map(Message::Monitor)));
         }

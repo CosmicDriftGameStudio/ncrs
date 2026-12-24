@@ -10,6 +10,7 @@ use iced::keyboard::key::Named;
 use iced::keyboard::Key;
 use ncrs_files::context_menu::{ContextAction, SubChoice, SubmenuKind};
 use ncrs_ui_kit::git_mark::GitMark;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use super::acceptance_v160::{go_to, pump_until, shoot, Live, World};
 use super::Session;
@@ -601,9 +602,10 @@ fn the_git_view_shows_the_graph_details_diff_and_filter() {
             .iter()
             .position(|commit| commit.is_merge)
             .expect("the merge commit");
+    let merge = view.row_at(merge_row).unwrap();
     session.send(Message::GitView(
         shown_git_tab(&session),
-        ncrs_git_view::Message::CommitPressed(merge_row),
+        ncrs_git_view::Message::Commits(PageMessage::Pressed(merge)),
     ));
     let detail = session
         .app
@@ -621,9 +623,14 @@ fn the_git_view_shows_the_graph_details_diff_and_filter() {
         .iter()
         .position(|commit| commit.summary == "Add the command palette")
         .expect("the commit with two hunks");
+    let wanted = session
+        .app
+        .git_view_for_test()
+        .row_at(working_row + two_hunks)
+        .unwrap();
     session.send(Message::GitView(
         shown_git_tab(&session),
-        ncrs_git_view::Message::CommitPressed(working_row + two_hunks),
+        ncrs_git_view::Message::Commits(PageMessage::Pressed(wanted)),
     ));
     let file_detail = session
         .app
@@ -702,7 +709,7 @@ fn the_git_view_shows_the_graph_details_diff_and_filter() {
         .len();
     session.send(Message::GitView(
         shown_git_tab(&session),
-        ncrs_git_view::Message::FilterChanged("Anna".to_owned()),
+        ncrs_git_view::Message::Commits(PageMessage::Typed("Anna".to_owned())),
     ));
     let filtered = session.app.git_view_for_test().log.clone().unwrap();
     assert!(!filtered.commits.is_empty() && filtered.commits.len() < everyone);

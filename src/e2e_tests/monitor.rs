@@ -18,9 +18,11 @@ use iced_test::core::{Point, Rectangle};
 use ncrs_monitor::ListKind;
 #[cfg(not(feature = "sandbox"))]
 use ncrs_monitor::RowKey;
-#[cfg(not(feature = "sandbox"))]
-use ncrs_monitor::FILTER_ID;
 use ncrs_monitor::{MonitorMessage, SortKey};
+#[cfg(all(unix, not(feature = "sandbox")))]
+use ncrs_ui_kit::page::list_page::PageMessage;
+#[cfg(not(feature = "sandbox"))]
+use ncrs_ui_kit::page::list_page::FILTER_ID;
 
 use super::*;
 
@@ -136,7 +138,9 @@ fn select_process<P: iced::Program<State = App, Message = Message> + 'static>(
         session.send(Message::Monitor(MonitorMessage::Tick));
         session.settle();
     };
-    session.send(Message::Monitor(MonitorMessage::SelectRow(key.clone())));
+    session.send(Message::Monitor(MonitorMessage::Page(
+        PageMessage::Pressed(key.clone()),
+    )));
     assert_eq!(selected(session.app.monitor_for_test()), Some(key.clone()));
     key
 }
@@ -236,11 +240,11 @@ fn the_arrows_move_the_row_and_go_back_in_time() {
     session.press(Key::Named(Named::ArrowDown));
     let first = selected(session.app.monitor_for_test());
     assert!(first.is_some(), "Down put the cursor on no row");
-    assert_eq!(session.app.monitor_for_test().cursor_index, 1);
+    assert_eq!(session.app.monitor_for_test().cursor_index(), 1);
     session.press(Key::Named(Named::ArrowDown));
     assert_ne!(selected(session.app.monitor_for_test()), first);
     session.press(Key::Named(Named::ArrowUp));
-    assert_eq!(session.app.monitor_for_test().cursor_index, 1);
+    assert_eq!(session.app.monitor_for_test().cursor_index(), 1);
 
     assert_eq!(session.app.monitor_for_test().looking().at, None);
     session.press(Key::Named(Named::ArrowLeft));
@@ -306,13 +310,16 @@ fn a_click_on_a_column_title_gives_the_keys_back() {
 
 #[cfg(not(feature = "sandbox"))]
 #[test]
-fn escape_with_the_filter_in_use_clears_it_then_closes() {
+fn escape_leaves_the_filter_field_then_clears_it_then_closes() {
     let (_dir, mut session) = open_page("monitor-escape-order");
     focus_filter_and_type(&mut session, "x");
     session.press_in_widgets(Key::Named(Named::Escape), Modifiers::default());
     assert!(session.app.monitor_for_test().is_open());
-    assert_eq!(session.app.monitor_for_test().filter_text(), "");
+    assert_eq!(session.app.monitor_for_test().filter_text(), "x");
     assert!(!session.app.monitor_for_test().filter_has_focus());
+    session.press(Key::Named(Named::Escape));
+    assert!(session.app.monitor_for_test().is_open());
+    assert_eq!(session.app.monitor_for_test().filter_text(), "");
     session.press(Key::Named(Named::Escape));
     assert!(!session.app.monitor_for_test().is_open());
 }
@@ -448,7 +455,9 @@ fn copy_command_line_puts_the_whole_line_on_the_clipboard() {
     let task = Sleeper::start("7003");
     let (_dir, mut session) = open_page("monitor-copy");
     let key = select_process(&mut session, task.0.id());
-    session.send(Message::Monitor(MonitorMessage::OpenMenu(key)));
+    session.send(Message::Monitor(MonitorMessage::Page(PageMessage::MenuAt(
+        key,
+    ))));
     assert!(session.app.monitor_for_test().menu_is_open());
     // Kill, then Copy command line.
     session.press(Key::Named(Named::ArrowDown));
@@ -608,14 +617,14 @@ fn shift_f10_right_after_f12_opens_the_menu_on_the_first_row() {
 fn the_page_opens_with_the_cursor_on_row_zero_and_a_tick_does_not_move_it() {
     let (_dir, mut session) = open_page("monitor-row-zero");
     let monitor = session.app.monitor_for_test();
-    assert_eq!(monitor.cursor_index, 0);
+    assert_eq!(monitor.cursor_index(), 0);
     assert_eq!(monitor.window.offset(monitor.list.rows.len(), 1), 0);
 
     session.send(Message::Monitor(MonitorMessage::Tick));
     session.settle();
     let measured = session.app.monitor_for_test();
     assert!(measured.snapshot().is_some());
-    assert_eq!(measured.cursor_index, 0, "a measurement moved the cursor");
+    assert_eq!(measured.cursor_index(), 0, "a measurement moved the cursor");
     assert_eq!(
         measured.window.offset(measured.list.rows.len(), 1),
         0,

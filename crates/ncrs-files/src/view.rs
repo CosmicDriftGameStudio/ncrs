@@ -1,13 +1,15 @@
 //! The view of a file panel: a pure function of [`PanelState`]. The component
 //! owns no state; it lives in the app state and is only mutated by `update`.
 
-use iced::widget::{column, mouse_area, Column, Row};
-use iced::{Element, Length};
-use ncrs_i18n::{Language, Msg};
+use iced::widget::{column, container, mouse_area, Column, Row};
+use iced::{Element, Length, Padding};
+use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::compare_cell::CompareCell;
 use ncrs_ui_kit::file_row::{file_row, tag_star, RowClick, RowExtras, SizeProgress};
 use ncrs_ui_kit::git_mark::{git_legend, GitCell};
 use ncrs_ui_kit::kit::panel_frame;
+use ncrs_ui_kit::layout::TAG_COLUMN_WIDTH;
+use ncrs_ui_kit::page_text::page_wrapped;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::panel_footer::panel_footer;
 use ncrs_ui_kit::panel_footer_mail::panel_footer_mail;
@@ -19,8 +21,11 @@ use crate::message::PanelMessage;
 use crate::panel::PanelState;
 use crate::panel_totals::{footer_text, panel_totals};
 use crate::special_folders::special_folder_of;
-use ncrs_ui_kit::column_header::{column_header, HeaderDrag, HeaderEvents, TrailingColumn};
+use ncrs_ui_kit::column_header::{
+    column_header, ColumnLayout, HeaderDrag, HeaderEvents, TrailingColumn,
+};
 use ncrs_ui_kit::splitter::{column_size_layer, with_layer};
+use ncrs_ui_kit::theme::{font_size, spacing};
 
 /// Renders one panel.
 ///
@@ -177,7 +182,10 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
                     on_context: PanelMessage::HeaderContext(side),
                 }),
             ),
-            Column::with_children(rows).height(Length::Fill).clip(true),
+            Column::with_children(rows)
+                .extend(empty_text(state, lang).map(|said| empty_line(said, layout, palette)))
+                .height(Length::Fill)
+                .clip(true),
             footer_of(state, &ctx),
         ]
         .extend(git_legend_of(state, lang, palette)),
@@ -187,6 +195,51 @@ pub fn view<'a>(state: &'a PanelState, ctx: ViewCtx<'a>) -> Element<'a, PanelMes
         .on_scroll(move |delta| PanelMessage::PanelScrolled { side, delta })
         .on_enter(PanelMessage::PanelEntered(side))
         .on_exit(PanelMessage::PanelExited(side))
+        .into()
+}
+
+/// What a panel without a single file says; `None` while there is one, or before the first read.
+fn empty_text(state: &PanelState, lang: Language) -> Option<String> {
+    if state.entries.iter().any(|entry| !entry.is_parent) {
+        return None;
+    }
+    let said = if state.entries.is_empty() && state.loading {
+        Msg::StatusLoading
+    } else if state.error.is_some() {
+        Msg::PanelEmptyFailed
+    } else if !state.compare_hidden.is_empty() {
+        return Some(fill_template(
+            lang.text(Msg::PanelEmptySame),
+            &[("{switch}", lang.text(Msg::CompareOnlyDifferences))],
+        ));
+    } else if state.is_hit_list() {
+        Msg::PanelEmptyHits
+    } else if state.request_id == 0 {
+        return None;
+    } else {
+        Msg::PanelEmptyFolder
+    };
+    Some(lang.text(said).to_owned())
+}
+
+/// `said` under the rows, starting where the names start.
+fn empty_line<'a>(
+    said: String,
+    layout: ColumnLayout<'_>,
+    palette: &Palette,
+) -> Element<'a, PanelMessage> {
+    let before_the_name: f32 = layout
+        .shown()
+        .take_while(|column| *column != ncrs_core::Column::Name)
+        .map(|column| layout.width_of(column))
+        .sum();
+    container(page_wrapped(said, font_size::BODY, palette.dim_text))
+        .padding(Padding {
+            top: spacing::M,
+            right: spacing::L,
+            bottom: 0.0,
+            left: spacing::CELL_PADDING_X + TAG_COLUMN_WIDTH + before_the_name,
+        })
         .into()
 }
 
@@ -246,5 +299,174 @@ fn git_legend_of<'a>(
         ))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+
+    use iced::Size;
+    use iced_test::Simulator;
+    use ncrs_core::{EntryDetails, FileEntry, PanelSide};
+    use ncrs_fs::ReadError;
+    use ncrs_ui_kit::palette::ThemePreset;
+    use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+
+    use super::*;
+    use crate::ctx::ColumnSettings;
+    use crate::hit_list::HitList;
+
+    const ROWS: usize = 20;
+
+    fn entry(name: &str) -> FileEntry {
+        let is_parent = name == "..";
+        FileEntry {
+            name: OsString::from(name),
+            path: PathBuf::from("/work").join(name),
+            is_dir: is_parent,
+            is_symlink: false,
+            is_parent,
+            size: 0,
+            modified: None,
+            folder_size: None,
+            details: EntryDetails::default(),
+        }
+    }
+
+    /// A panel whose read of `/work` brought `names` and `error`.
+    fn read(names: &[&str], error: Option<ReadError>) -> PanelState {
+        let mut state = PanelState::new(PathBuf::from("/work"));
+        state.begin_load();
+        let entries = names.iter().copied().map(entry).collect();
+        state.apply_listing(PathBuf::from("/work"), entries, error, None, ROWS);
+        state
+    }
+
+    fn hits() -> PanelState {
+        let mut state = read(&["..", "a.txt"], None);
+        state.begin_hit_list(HitList {
+            query: "a".to_owned(),
+            scope: PathBuf::from("/work"),
+            return_to: PathBuf::from("/work"),
+        });
+        state
+    }
+
+    fn said(state: &PanelState) -> Option<String> {
+        empty_text(state, Language::English)
+    }
+
+    #[test]
+    fn a_panel_without_rows_says_that_it_is_reading() {
+        let mut state = PanelState::new(PathBuf::from("/work"));
+        state.begin_load();
+        let reading = Language::English.text(Msg::StatusLoading);
+        assert_eq!(said(&state).as_deref(), Some(reading));
+        assert_eq!(said(&hits()).as_deref(), Some(reading));
+    }
+
+    #[test]
+    fn the_old_rows_never_give_way_to_the_reading_text() {
+        let mut state = read(&["..", "a.txt"], None);
+        state.begin_load();
+        assert_eq!(said(&state), None);
+        let mut empty = read(&[".."], None);
+        let before = said(&empty);
+        empty.begin_load();
+        assert_eq!(said(&empty), before);
+    }
+
+    #[test]
+    fn a_folder_that_could_not_be_read_sends_to_the_status_bar() {
+        let error = ReadError::AccessBlocked {
+            reason: "Operation not permitted".to_owned(),
+        };
+        assert_eq!(
+            said(&read(&[".."], Some(error))).as_deref(),
+            Some("Nothing can be shown here. The status bar says why.")
+        );
+    }
+
+    #[test]
+    fn a_folder_without_differences_names_the_switch_that_hides_the_rest() {
+        let mut state = read(&["..", "a.txt"], None);
+        state.hide_rows_except(|_| false, ROWS);
+        assert_eq!(
+            said(&state).as_deref(),
+            Some(
+                "Nothing differs here. Without the tick at \"Only differences\" you see everything."
+            )
+        );
+    }
+
+    #[test]
+    fn a_hit_list_whose_files_are_gone_names_the_way_back() {
+        let mut state = hits();
+        state.apply_hit_entries(Vec::new(), ROWS);
+        assert_eq!(
+            said(&state).as_deref(),
+            Some("None of the hits are left here. Esc goes back to the search.")
+        );
+    }
+
+    #[test]
+    fn a_panel_that_never_read_says_nothing() {
+        assert_eq!(said(&PanelState::new(PathBuf::from("/work"))), None);
+    }
+
+    #[test]
+    fn an_empty_folder_says_so() {
+        let empty = Some("This folder is empty.");
+        assert_eq!(said(&read(&[".."], None)).as_deref(), empty);
+        assert_eq!(said(&read(&[], None)).as_deref(), empty);
+    }
+
+    #[test]
+    fn one_file_is_enough_to_say_nothing() {
+        assert_eq!(said(&read(&["..", "a.txt"], None)), None);
+        let error = ReadError::AccessBlocked {
+            reason: "Operation not permitted".to_owned(),
+        };
+        assert_eq!(said(&read(&["a.txt"], Some(error))), None);
+    }
+
+    #[test]
+    fn the_line_of_an_empty_folder_starts_under_the_names() {
+        let state = read(&[".."], None);
+        let noted = std::collections::HashSet::new();
+        let mut simulator = Simulator::with_size(
+            iced::Settings {
+                default_font: ncrs_ui_kit::APP_FONT,
+                ..iced::Settings::default()
+            },
+            Size::new(720.0, 200.0),
+            view(
+                &state,
+                ViewCtx {
+                    side: PanelSide::Left,
+                    lang: Language::German,
+                    palette: ThemePreset::Dracula.palette(),
+                    is_active: true,
+                    visible_rows: 6,
+                    compare_marks: None,
+                    hermes_cell: None,
+                    columns: ColumnSettings::STANDARD,
+                    special_folders: &[],
+                    noted: &noted,
+                    header_drag: None,
+                    size_run: None,
+                    mail_origin: None,
+                    today: std::time::UNIX_EPOCH,
+                },
+            ),
+        );
+        let matches = simulator
+            .snapshot(&iced::Theme::Dark)
+            .unwrap()
+            .matches_reference_image("tests/snapshots/panel-empty-folder.png")
+            .unwrap();
+        assert!(matches, "the empty panel differs from its image");
     }
 }

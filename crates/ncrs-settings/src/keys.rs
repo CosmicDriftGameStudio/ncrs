@@ -5,9 +5,11 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_config::keymap::recorded_binding;
+use ncrs_ui_kit::page::keys::{page_key, KeyMode};
 
+use crate::focus::FocusKey;
 use crate::key_bindings::VISIBLE_ROWS;
-use crate::message::{KeyBindingsMessage, ThemeFetchMessage};
+use crate::message::{KeyBindingsMessage, SettingsMessage, SpaceListKey, ThemeFetchMessage};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ThemeFetchKey {
@@ -73,21 +75,19 @@ pub fn key_bindings_key(
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsKey {
-    /// Escape: closes the tab, or the filing setup that stands in its place.
-    Close,
-    /// The press is bound to one of the few commands that reach through.
-    Bound,
-}
-
-/// The tab shows no panel, so the panel keys do nothing. Of the bindings the
-/// command list, the key that closes the tab and quitting reach through.
-/// `passes` says whether the press is bound to one of them and is no key a
-/// text field types.
-pub fn settings_key(key: &Key, passes: impl FnOnce() -> bool) -> Option<SettingsKey> {
-    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
-        return Some(SettingsKey::Close);
-    }
-    passes().then_some(SettingsKey::Bound)
+/// The keys of the settings tab itself; `mode` is [`crate::settings::SettingsState::key_mode`].
+pub fn settings_page_key(mode: KeyMode, key: &Key, held: Modifiers) -> Option<SettingsMessage> {
+    let own = || match key.as_ref() {
+        Key::Named(Named::Backspace) if held.is_empty() => {
+            Some(SettingsMessage::FocusKey(FocusKey::Back))
+        }
+        // Caps Lock makes it a capital.
+        Key::Character("n" | "N") if held == Modifiers::COMMAND => {
+            Some(SettingsMessage::SpaceListKey(SpaceListKey::Add))
+        }
+        _ => None,
+    };
+    page_key(mode, key, held, false, own, |found| {
+        SettingsMessage::FocusKey(FocusKey::Page(found))
+    })
 }

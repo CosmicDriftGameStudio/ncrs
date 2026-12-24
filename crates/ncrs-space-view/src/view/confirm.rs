@@ -16,8 +16,8 @@ use ncrs_ui_kit::theme::{self, spacing};
 use super::list::group_color;
 use crate::confirm::{ConfirmKind, ConfirmState};
 use crate::ctx::ViewCtx;
-use crate::message::Message;
-use crate::rows::{DisplayRow, RowKind};
+use crate::message::{Message, Ui};
+use crate::rows::{folder_name, DisplayRow, RowKind};
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 use crate::texts::{confirm_name, fill_count, fill_count_size, fill_plural, fill_size, row_check};
@@ -26,13 +26,6 @@ use ncrs_space::{CatalogId, Group};
 
 /// The lines of the list that show before it scrolls.
 const CONFIRM_ROWS_SHOWN: usize = 8;
-
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
-}
 
 /// The check of a line: the list's short words, but a simulator row says no simulator runs.
 fn short_check(row: &DisplayRow, ctx: ViewCtx<'_>) -> Option<String> {
@@ -89,7 +82,7 @@ fn lines(ask: &ConfirmState, state: &State, ctx: ViewCtx<'_>) -> Vec<ConfirmLine
                     group_color(listed.group, ctx.palette),
                 ),
                 None => (
-                    file_name(path),
+                    folder_name(path),
                     shown_path(path, ctx.home),
                     None,
                     theme::space::safe(ctx.palette),
@@ -203,7 +196,7 @@ pub fn dialog<'a>(
         };
         list = list.push(kit::labelled_checkbox(
             checked,
-            Some(Message::ConfirmWithWorktreesToggled),
+            Some(Message::Ui(Ui::ConfirmWithWorktreesToggled)),
             Some(&label),
             palette,
         ));
@@ -244,7 +237,7 @@ pub fn dialog<'a>(
         };
         list = list.push(kit::labelled_checkbox(
             checked,
-            Some(Message::ConfirmInUseToggled),
+            Some(Message::Ui(Ui::ConfirmInUseToggled)),
             Some(&label),
             palette,
         ));
@@ -265,18 +258,15 @@ pub fn dialog<'a>(
             body,
             note,
             list: Some(list.into()),
-            cancel: ConfirmButton::new(
-                ctx.lang.text(Msg::DialogCancel),
-                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
-            ),
+            cancel: ctx.lang.text(Msg::DialogCancel).to_owned(),
             confirm: ConfirmButton {
                 label: ask.confirm_label(ctx.lang),
                 key: Some(ctx.keys.label(delete_key)).filter(|label| !label.is_empty()),
             },
             tone: Tone::Danger,
-            focus: ask.focus,
-            on_cancel: Message::ConfirmCancel,
-            on_confirm: Message::ConfirmAccept,
+            focus: ask.focus.focus(),
+            on_cancel: Message::Ui(Ui::Answered(false)),
+            on_confirm: Message::Ui(Ui::Answered(true)),
             window: ctx.window,
             lang: ctx.lang,
             size: DialogSize::ConfirmList,

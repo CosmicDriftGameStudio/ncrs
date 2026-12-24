@@ -15,7 +15,9 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::filing_status::SourceQuestions;
 use crate::message::{FilingStatusMessage, HermesPage, Message};
+use crate::read_errors::ReadErrorGroup;
 use crate::state::Hermes;
+use crate::ui::filing_status::marked_files;
 
 /// Reads the counts of Hermes and the questions of the sources on the blocking
 /// pool: the intake may hold the index for as long as it hashes a large file.
@@ -177,11 +179,7 @@ impl Hermes {
     }
 
     pub fn set_pipeline_load(&mut self, load: Load, now: SystemTime) {
-        let Some(runner) = self
-            .pipeline
-            .as_ref()
-            .filter(|runner| runner.state() != RunnerState::Off)
-        else {
+        let Some(runner) = self.live_pipeline() else {
             return;
         };
         runner.set_load(load);
@@ -216,31 +214,18 @@ fn filing_status_step(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
-        FilingStatusMessage::Open => {
-            actions.push(Action::ShowPage(HermesPage::Activity));
-            Task::none()
+        FilingStatusMessage::Open | FilingStatusMessage::OpenQuestion => {
+            actions.push(Action::ShowPage(HermesPage::Activity))
         }
-        FilingStatusMessage::OpenWaiting => {
-            open_waiting(hermes, actions);
-            Task::none()
-        }
-        FilingStatusMessage::OpenQuestion => {
-            actions.push(Action::ShowPage(HermesPage::Activity));
-            Task::none()
-        }
-        FilingStatusMessage::OpenQuestionOf(file) => {
-            open_question_of(hermes, file, actions);
-            Task::none()
-        }
+        FilingStatusMessage::OpenWaiting => open_waiting(hermes, actions),
+        FilingStatusMessage::OpenQuestionOf(file) => open_question_of(hermes, file, actions),
         FilingStatusMessage::Restarted(generation) => {
-            actions.push(Action::FilingRestarted(generation));
-            Task::none()
+            actions.push(Action::FilingRestarted(generation))
         }
-        FilingStatusMessage::Tick => tick(hermes, ctx, actions),
+        FilingStatusMessage::Tick => return tick(hermes, ctx, actions),
         FilingStatusMessage::TogglePause => {
             hermes.toggle_pause();
             hermes.refresh_filing_snapshot(ctx.now);
-            Task::none()
         }
         FilingStatusMessage::HermesCounts {
             counts,
@@ -252,82 +237,36 @@ fn filing_status_step(
             hermes.filing_status.excluded_arrived(excluded);
             hermes.filing_status.counts_arrived(counts);
             hermes.filing_status.questions_arrived(questions);
-            Task::none()
         }
-        FilingStatusMessage::ErrorActivated(path) => {
-            actions.push(Action::RevealFile(path));
-            Task::none()
-        }
-        FilingStatusMessage::ErrorMailActivated(path) => {
-            actions.push(Action::ShowMailOfFile(path));
-            Task::none()
-        }
+        FilingStatusMessage::ErrorActivated(path) => actions.push(Action::RevealFile(path)),
+        FilingStatusMessage::ErrorMailActivated(path) => actions.push(Action::ShowMailOfFile(path)),
         FilingStatusMessage::ProcessFilesAgain(files) => {
+            actions.push(Action::ReadPathsAgain(files))
+        }
+        FilingStatusMessage::ProcessMarkedAgain => {
+            let listed = hermes.filing_status.read_error_files();
+            let files = marked_files(&listed, &hermes.list);
             actions.push(Action::ReadPathsAgain(files));
-            Task::none()
         }
         FilingStatusMessage::ProcessAllAgain => {
-            let files: Vec<_> = hermes
-                .filing_status
-                .read_error_files()
-                .into_iter()
-                .filter(|listed| listed.group.is_in_read_all())
-                .map(|listed| listed.file)
-                .collect();
-            if !files.is_empty() {
-                actions.push(Action::ReadPathsAgain(files));
-            }
-            Task::none()
+            read_errors_again(hermes, |group| group.is_in_read_all(), actions)
         }
         FilingStatusMessage::ProcessGroupAgain(group) => {
-            let files: Vec<_> = hermes
-                .filing_status
-                .read_error_files()
-                .into_iter()
-                .filter(|listed| listed.group == group)
-                .map(|listed| listed.file)
-                .collect();
-            if !files.is_empty() {
-                actions.push(Action::ReadPathsAgain(files));
-            }
-            Task::none()
-        }
-        FilingStatusMessage::ToggleGroup(group) => {
-            hermes.filing_status.keep_default_group_open();
-            hermes.filing_status.read_errors_mut().toggle(group);
-            Task::none()
-        }
-        FilingStatusMessage::OpenGroup(group) => {
-            hermes.filing_status.keep_default_group_open();
-            hermes.filing_status.read_errors_mut().set_open(group, true);
-            Task::none()
-        }
-        FilingStatusMessage::CloseGroup(group) => {
-            hermes.filing_status.keep_default_group_open();
-            hermes
-                .filing_status
-                .read_errors_mut()
-                .set_open(group, false);
-            Task::none()
-        }
-        FilingStatusMessage::OpenAllGroups => {
-            hermes.filing_status.keep_default_group_open();
-            hermes.filing_status.read_errors_mut().open_all();
-            Task::none()
+            read_errors_again(hermes, |found| found == group, actions)
         }
         FilingStatusMessage::ToggleTechnical => {
-            hermes.filing_status.read_errors_mut().toggle_technical();
-            Task::none()
-        }
-        FilingStatusMessage::Mark(file) => {
-            hermes.filing_status.read_errors_mut().toggle_mark(file);
-            Task::none()
+            hermes.filing_status.read_errors_mut().toggle_technical()
         }
         FilingStatusMessage::ExcludeFiles(files) => {
-            super::hermes_file::exclude_from_hermes(hermes, files, actions)
+            return super::hermes_file::exclude_from_hermes(hermes, files, actions);
+        }
+        FilingStatusMessage::ExcludeMarked => {
+            let listed = hermes.filing_status.read_error_files();
+            let files = marked_files(&listed, &hermes.list);
+            return super::hermes_file::exclude_from_hermes(hermes, files, actions);
         }
         FilingStatusMessage::IncludeFile(file) => {
-            super::hermes_file::toggle_hermes_exclusion(hermes, file, true, actions)
+            return super::hermes_file::toggle_hermes_exclusion(hermes, file, true, actions);
         }
         FilingStatusMessage::CopyReason(file) => {
             let technical = hermes
@@ -341,24 +280,30 @@ fn filing_status_step(
                         .map(|reason| format!("{}: {reason}", file.display()))
                 });
             actions.extend(technical.map(Action::CopyText));
-            Task::none()
         }
-        // Resolved by the app into the message of the file under the cursor.
-        FilingStatusMessage::CursorKey(_) => Task::none(),
-        FilingStatusMessage::LoadOcrModels => {
-            actions.push(Action::OpenOcrModels);
-            Task::none()
-        }
+        FilingStatusMessage::LoadOcrModels => actions.push(Action::OpenOcrModels),
         FilingStatusMessage::LocationsResolved(resolved) => {
-            super::lifecycle::take_up_resolved_locations(hermes, resolved);
-            Task::none()
+            super::lifecycle::take_up_resolved_locations(hermes, resolved)
         }
         FilingStatusMessage::LocationsForgotten(result) => {
-            if let Err(reason) = result {
-                actions.push(Action::ShowError(reason));
-            }
-            Task::none()
+            actions.extend(result.err().map(Action::ShowError))
         }
+    }
+    Task::none()
+}
+
+fn read_errors_again(
+    hermes: &Hermes,
+    wanted: impl Fn(ReadErrorGroup) -> bool,
+    actions: &mut Vec<Action>,
+) {
+    let listed = hermes.filing_status.read_error_files().into_iter();
+    let files: Vec<_> = listed
+        .filter(|error| wanted(error.group))
+        .map(|error| error.file)
+        .collect();
+    if !files.is_empty() {
+        actions.push(Action::ReadPathsAgain(files));
     }
 }
 

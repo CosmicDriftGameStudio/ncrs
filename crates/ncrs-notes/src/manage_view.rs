@@ -18,8 +18,6 @@ use crate::state::State;
 use crate::tree::RowKey;
 use crate::view::RENAME_ID;
 
-const ESCAPE_KEY: &str = "Esc";
-
 /// The question that is open, on a dimmed backdrop.
 pub fn question<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     let dialog = match state.dialog.as_ref()? {
@@ -126,7 +124,7 @@ fn delete<'a>(state: &State, ask: &DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, M
             body,
             note,
             list: None,
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            cancel: ctx.lang.text(Msg::DialogCancel).to_owned(),
             confirm: ConfirmButton::new(
                 ctx.lang.text(if windows {
                     Msg::DeleteConfirmTrashWindows
@@ -136,7 +134,7 @@ fn delete<'a>(state: &State, ask: &DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, M
                 None,
             ),
             tone: Tone::Danger,
-            focus: ask.focus,
+            focus: ask.question.focus(),
             on_cancel: Message::DialogCancel,
             on_confirm: Message::DeleteConfirm,
             window: ctx.window,
@@ -188,7 +186,7 @@ fn move_to<'a>(state: &State, ask: &MoveAsk, ctx: ViewCtx<'a>) -> Element<'a, Me
         Message::DialogCancel,
         (
             ctx.lang.text(Msg::NotesMoveConfirm),
-            Some(Message::Enter),
+            Some(Message::MoveSubmit),
             Tone::Primary,
         ),
         EnterKey::Cap,

@@ -105,10 +105,17 @@ impl App {
             } => self.save_server(&server, typed_path.as_deref(), key_file),
             Ask::StopWaiting { side, request_id } => {
                 let panel = self.panel_mut(side);
-                if panel.request_id == request_id {
-                    panel.loading = false;
+                if panel.request_id != request_id {
+                    return Task::none();
                 }
-                Task::none()
+                panel.loading = false;
+                // A server opened out of a hit list took the rows of the list with it. A panel
+                // that is on a server itself would connect again and ask for the password again.
+                if panel.entries.is_empty() && panel.remote().is_none() {
+                    self.reload_keeping_cursor(side)
+                } else {
+                    Task::none()
+                }
             }
             Ask::LeaveServer(server) => {
                 let mut tasks = Vec::new();

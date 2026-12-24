@@ -18,19 +18,17 @@ use std::sync::Arc;
 
 use ncrs_filing::sorting::{ReadProblem, RowState};
 use ncrs_filing_view::{Change, Row, Session, State as FilingState};
-use ncrs_git_view::{Message as GitMessage, State as GitState};
+use ncrs_git_view::{CommitRow, Message as GitMessage, State as GitState};
 use ncrs_i18n::Language;
 use ncrs_index::{
     Condition, ConditionKind, ContentHash, DocumentFields, DocumentId, Index, RuleConditions,
     RuleId, RuleOrigin, RuleSpec, TargetId,
 };
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSource, SortTarget};
-use ncrs_monitor::{
-    CpuInfo, DriveRow, HostInfo, LoadInfo, MonitorMessage, NetworkRow, SensorRow, Snapshot,
-    TaskRow, Usage,
-};
+use ncrs_monitor::sample_day;
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::screenshot_words::{
     filing_existing_name, filing_folders, filing_source_name, filing_target_file,
@@ -100,21 +98,21 @@ impl Scenes {
         );
         let log = ncrs_git::log(root, state.limit, "", &stop).expect("the log");
         let generation = state.loads.log.begin().0;
-        let position = log
+        let sha = log
             .commits
             .iter()
-            .position(|commit| {
-                commit.summary == crate::e2e_tests::acceptance_v160_git::STORE_COMMIT
-            })
+            .find(|commit| commit.summary == crate::e2e_tests::acceptance_v160_git::STORE_COMMIT)
+            .map(|commit| commit.id.clone())
             .expect("the commit with two hunks");
-        let row = usize::from(state.has_working_row()) + position;
-        let sha = log.commits[position].id.clone();
         feed(
             &mut state,
             GitMessage::LogLoaded(generation, Box::new(Ok(log))),
         );
 
-        feed(&mut state, GitMessage::CommitPressed(row));
+        feed(
+            &mut state,
+            GitMessage::Commits(PageMessage::Pressed(CommitRow::Commit(sha.clone()))),
+        );
         let detail = ncrs_git::commit_detail(root, &sha, &stop).expect("the commit");
         let first_file = detail.files.first().cloned();
         let generation = state.loads.detail.begin().0;
@@ -123,7 +121,10 @@ impl Scenes {
             GitMessage::DetailLoaded(generation, Box::new(Ok(detail))),
         );
         if let (true, Some(file)) = (open_diff, first_file) {
-            feed(&mut state, GitMessage::FilePressed(0));
+            feed(
+                &mut state,
+                GitMessage::Files(PageMessage::Pressed(file.path.clone())),
+            );
             let target = ncrs_git::DiffTarget {
                 commit: Some(sha),
                 path: file.path,
@@ -161,7 +162,7 @@ impl Scenes {
             &ctx,
         ));
         for folder in words.folders {
-            state.expanded.insert(folder.into());
+            state.open_folder(Path::new(folder));
         }
         let note = self.notes.join(format!("{}.md", words.opened));
         drop(ncrs_notes::update(
@@ -343,7 +344,7 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
             .insert((filing_target(), PathBuf::from(folder)), there);
     }
     let selected = PathBuf::from(filing_source_name(language, 4));
-    session.selected = Some(selected.clone());
+    session.select(selected.clone());
     if done {
         session.changes.insert(
             selected,
@@ -365,152 +366,17 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
     }
 }
 
-const PROCESSES: [(&str, &str, f32, u64); 14] = [
-    ("WindowServer", "_windowserver", 14.2, 612),
-    ("Safari", "alex", 9.8, 1_480),
-    ("ncrs", "alex", 6.1, 214),
-    ("Xcode", "alex", 5.4, 3_210),
-    ("kernel_task", "root", 4.9, 1_820),
-    ("Slack", "alex", 3.7, 902),
-    ("Music", "alex", 2.2, 388),
-    ("Mail", "alex", 1.9, 540),
-    ("Finder", "alex", 1.4, 256),
-    ("Terminal", "alex", 1.1, 120),
-    ("mds_stores", "root", 0.9, 410),
-    ("cloudd", "alex", 0.6, 88),
-    ("Dock", "alex", 0.4, 96),
-    ("launchd", "root", 0.1, 18),
-];
-
-fn task(index: usize, name: &str, user: &str, cpu: f32, megabytes: u64) -> TaskRow {
-    let pid = 100 + 37 * index as u32;
-    TaskRow {
-        pid,
-        start_time: MONITOR_NOW - 3_600 - u64::from(pid),
-        name: name.to_owned(),
-        user: user.to_owned(),
-        cpu: Some(cpu),
-        resident: megabytes << 20,
-        cpu_seconds: 61 * u64::from(pid),
-        command: format!("/Applications/{name}.app/Contents/MacOS/{name}"),
-        program: Some(PathBuf::from(format!("/Applications/{name}.app/Contents/MacOS")).join(name)),
-        ..TaskRow::default()
-    }
-}
-
-/// 2026-12-23 14:24:20 in Berlin, the zone of `.cargo/config.toml`.
-const MONITOR_NOW: u64 = 1_798_032_260;
-
-/// The system page of a Mac with 24 programs, drives and sensors.
+/// The Monitor page while a build keeps the computer busy, with the day before it.
 pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
-    let mut tasks: Vec<TaskRow> = PROCESSES
-        .iter()
-        .enumerate()
-        .map(|(index, (name, user, cpu, megabytes))| task(index, name, user, *cpu, *megabytes))
-        .collect();
-    for index in 0..12 {
-        tasks.push(task(
-            PROCESSES.len() + index,
-            &format!("helper-{index:02}"),
-            "alex",
-            0.3 - index as f32 * 0.02,
-            20 + 9 * index as u64,
-        ));
-    }
-    let snapshot = Snapshot {
-        host: Some(HostInfo {
-            name: "studio".to_owned(),
-            os: "macOS 15.4".to_owned(),
-            kernel: "Darwin 24.4.0".to_owned(),
-            arch: "arm64".to_owned(),
-            uptime_seconds: Some(3 * 86_400 + 4 * 3_600),
-        }),
-        cpu: Some(CpuInfo {
-            brand: "Apple M3 Pro".to_owned(),
-            cores: 12,
-            percent: Some(41.0),
-            per_core: Vec::new(),
-            kinds: None,
-        }),
-        memory: Some(Usage {
-            total: 36 << 30,
-            used: 24 << 30,
-            free: 12 << 30,
-        }),
-        swap: Some(Usage {
-            total: 4 << 30,
-            used: 1 << 30,
-            free: 3 << 30,
-        }),
-        load: Some(LoadInfo {
-            one: 2.4,
-            five: 1.9,
-            fifteen: 1.5,
-        }),
-        networks: vec![NetworkRow {
-            name: "en0".to_owned(),
-            received_per_second: Some(1_240_000),
-            transmitted_per_second: Some(86_000),
-            has_traffic: true,
-        }],
-        sensors: vec![
-            SensorRow {
-                label: "CPU efficiency cores".to_owned(),
-                celsius: 41.0,
-            },
-            SensorRow {
-                label: "CPU performance cores".to_owned(),
-                celsius: 54.0,
-            },
-            SensorRow {
-                label: "GPU".to_owned(),
-                celsius: 46.0,
-            },
-        ],
-        tasks,
-        ..Snapshot::default()
-    };
     let ctx = ncrs_monitor::Ctx {
         window_size: window,
-        pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
         panes: ncrs_monitor::SavedPanes::default(),
-        unix_now: MONITOR_NOW,
+        unix_now: sample_day::NOW,
         lang: language,
         own_copy_rate: None,
     };
-    let mut state = ncrs_monitor::State::default();
-    drop(ncrs_monitor::update(
-        &mut state,
-        MonitorMessage::Toggle,
-        &ctx,
-    ));
-    let drives = vec![
-        drive("Macintosh HD", "/", "apfs", 994, 412),
-        drive("Backup", "/Volumes/Backup", "apfs", 2_000, 1_150),
-    ];
-    state.show_recording(
-        ncrs_monitor::Recording::of(snapshot, drives, MONITOR_NOW),
-        &ctx,
-    );
-    state
-}
-
-fn drive(name: &str, mount: &str, file_system: &str, total_gb: u64, available_gb: u64) -> DriveRow {
-    DriveRow {
-        name: name.to_owned(),
-        mount: PathBuf::from(mount),
-        file_system: file_system.to_owned(),
-        total: total_gb << 30,
-        available: available_gb << 30,
-        read_per_second: Some(3 << 20),
-        written_per_second: Some(1 << 20),
-        is_system_volume: false,
-        removable: false,
-        read_only: false,
-        device: name.to_owned(),
-        busy: None,
-    }
+    sample_day::opened_on(sample_day::recorded(), &ctx)
 }
 
 /// A document: file, month, sender, kind, tags and euro cents.
@@ -720,12 +586,12 @@ pub fn space_tab(language: Language) -> ncrs_space_view::State {
     let run = state.scan_run();
     drop(ncrs_space_view::update(
         &mut state,
-        ncrs_space_view::Message::Scanned {
+        ncrs_space_view::Message::Done(ncrs_space_view::Done::Scanned {
             run,
             scan: Some(Arc::new(invented_names(
                 ncrs_space::test_support::board_scan(ctx.now, true),
             ))),
-        },
+        }),
         &ctx,
     ));
     state
@@ -769,12 +635,12 @@ pub fn store_space_tab(language: Language) -> ncrs_space_view::State {
     let run = state.scan_run();
     drop(ncrs_space_view::update(
         &mut state,
-        ncrs_space_view::Message::Scanned {
+        ncrs_space_view::Message::Done(ncrs_space_view::Done::Scanned {
             run,
             scan: Some(Arc::new(store_build_scan(invented_names(
                 ncrs_space::test_support::board_scan(ctx.now, true),
             )))),
-        },
+        }),
         &ctx,
     ));
     state

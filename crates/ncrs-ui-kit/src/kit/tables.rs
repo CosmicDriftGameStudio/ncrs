@@ -8,8 +8,9 @@ use iced::{alignment, Background, Color, Element, Length, Padding, Theme};
 
 use crate::format;
 use crate::frame::{AVERAGE_GLYPH_WIDTH, SCROLLBAR_MARGIN, SCROLLBAR_WIDTH};
+use crate::kit::{checkbox, checkbox_on_cursor, checkbox_unavailable, Check};
 use crate::palette::Palette;
-use crate::theme::{self, font_size, size, spacing};
+use crate::theme::{self, font_size, git, size, spacing};
 
 /// One row of a list; a click sends `on_press`. The row under the cursor is
 /// filled while the list has the keyboard focus (`focused`), else only
@@ -40,6 +41,50 @@ pub fn list_row_of_height<'a, M: Clone + 'a>(
         .height(row_height)
         .style(theme::row(palette, false, selected, focused))
         .into()
+}
+
+/// A box with its words as a line of a list. `on_press: None`: dim and not to be pressed.
+pub fn check_line<'a, M: Clone + 'a>(
+    label: &str,
+    state: Check,
+    on_press: Option<M>,
+    cursor: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let ink = if cursor {
+        palette.cursor_text
+    } else if on_press.is_none() {
+        palette.dim_text
+    } else {
+        palette.text
+    };
+    let tick = if on_press.is_none() && state == Check::Off {
+        checkbox_unavailable(palette)
+    } else if cursor {
+        checkbox_on_cursor(state, None, palette)
+    } else {
+        checkbox(state, None, palette)
+    };
+    let line = container(
+        row![
+            tick,
+            text(label.to_owned())
+                .size(font_size::BODY)
+                .color(ink)
+                .wrapping(Wrapping::None),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center),
+    )
+    .padding([0.0, spacing::CELL_PADDING_X])
+    .width(Length::Fill)
+    .height(size::ROW)
+    .align_y(alignment::Vertical::Center)
+    .style(git::marked_row(palette, cursor, false));
+    match on_press {
+        Some(message) => mouse_area(line).on_press(message).into(),
+        None => line.into(),
+    }
 }
 
 /// Room kept right of a table for the bar of a scrolling list.
@@ -141,6 +186,28 @@ impl Columns<'_> {
     /// One row of the table, each cell in its own color.
     pub fn row_colored<'a, M: Clone + 'a>(&self, cells: &[(&str, Color)]) -> Element<'a, M> {
         self.line(cells, alignment::Horizontal::Left, size::ROW.into())
+    }
+
+    /// [`Self::row_colored`] that can be pressed; under the cursor green, every cell in
+    /// `cursor_text`.
+    pub fn list_row<'a, M: Clone + 'a>(
+        &self,
+        cells: &[(&str, Color)],
+        on_press: M,
+        cursor: bool,
+        palette: &Palette,
+    ) -> Element<'a, M> {
+        let inked: Vec<(&str, Color)> = cells
+            .iter()
+            .map(|(content, ink)| (*content, if cursor { palette.cursor_text } else { *ink }))
+            .collect();
+        mouse_area(
+            container(self.row_colored(&inked))
+                .width(Length::Fill)
+                .style(git::marked_row(palette, cursor, false)),
+        )
+        .on_press(on_press)
+        .into()
     }
 
     fn line<'a, M: Clone + 'a>(
@@ -346,6 +413,46 @@ pub fn cells_row<'a, M: Clone + 'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::palette::ThemePreset;
+    use iced_test::Simulator;
+
+    #[test]
+    fn a_list_row_without_the_cursor_looks_like_a_plain_row() {
+        let palette = ThemePreset::Dracula.palette();
+        let columns = Columns {
+            portions: &[2, 1],
+            line_chars: 40,
+        };
+        let cells = [("Rechnungen", palette.text), ("12", palette.dim_text)];
+        let folder = std::env::temp_dir().join(format!("ncrs-list-row-{}", std::process::id()));
+        let picture = folder.join("row.png");
+        let looks_the_same = |row: Element<'_, ()>| {
+            Simulator::with_size(iced::Settings::default(), iced::Size::new(300.0, 30.0), row)
+                .snapshot(&Theme::Dark)
+                .unwrap()
+                .matches_image(&picture)
+                .unwrap()
+        };
+        let plain = looks_the_same(columns.row_colored(&cells));
+        let pressable = looks_the_same(columns.list_row(&cells, (), false, &palette));
+        let on_cursor = looks_the_same(columns.list_row(&cells, (), true, &palette));
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert!(plain && pressable);
+        assert!(!on_cursor);
+    }
+
+    #[test]
+    fn a_check_line_sends_its_message_and_one_without_sends_nothing() {
+        let palette = ThemePreset::Dracula.palette();
+        let sent = |on_press| {
+            let mut page =
+                Simulator::new(check_line("Belege", Check::Off, on_press, false, &palette));
+            page.click("Belege").unwrap();
+            page.into_messages().collect::<Vec<u8>>()
+        };
+        assert_eq!(sent(Some(7)), [7]);
+        assert!(sent(None).is_empty());
+    }
 
     #[test]
     fn a_column_holds_its_share_of_the_line_less_the_gap() {

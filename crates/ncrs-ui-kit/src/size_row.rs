@@ -12,6 +12,7 @@ use crate::kit::{self, icon, Check};
 use crate::layout::SIZE_COLUMN_WIDTH;
 use crate::page_text::{ellipsis_line, CutAt};
 use crate::palette::Palette;
+use crate::setting_rows::row_tone;
 use crate::theme::git;
 use crate::theme::{self, font_size, size, spacing};
 use crate::APP_FONT_BOLD;
@@ -215,7 +216,7 @@ fn size_cell<'a, M: 'a>(words: String, ink: Color, gone: bool) -> Element<'a, M>
 }
 
 fn row_inks<M>(cursor: bool, ext: &SizeRowExt<M>, palette: &Palette) -> (Color, Color) {
-    if cursor && !ext.result_layout {
+    if cursor {
         (palette.cursor_text, palette.cursor_text)
     } else if ext.gone {
         (palette.dim_text, palette.dim_text)
@@ -233,6 +234,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     let has_tick = item.check.is_some();
     let tick: Element<'a, M> = match item.check {
         Some(_) if ext.unavailable => kit::checkbox_unavailable(palette),
+        Some(state) if item.cursor => kit::checkbox_on_cursor(state, item.on_toggle, palette),
         Some(state) => kit::checkbox(state, item.on_toggle, palette),
         None => Space::new().into(),
     };
@@ -305,7 +307,11 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     let mark_kind = item.outcome.as_ref().map(|(kind, _)| *kind);
     let reason: Element<'a, M> = match item.outcome {
         Some((outcome, words)) => {
-            let outcome_ink = outcome.color(palette);
+            let outcome_ink = if item.cursor {
+                palette.cursor_text
+            } else {
+                outcome.color(palette)
+            };
             row![
                 outcome_glyph(outcome, ext.result_layout, outcome_ink),
                 if ext.result_layout {
@@ -334,7 +340,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         None => wrapped_line(item.reason, font_size::SMALL, dim_ink),
     };
     // On the cursor fill the row's own colour would vanish into it.
-    let bar_color = if item.cursor && !ext.result_layout {
+    let bar_color = if item.cursor {
         palette.cursor_text
     } else {
         item.color
@@ -345,7 +351,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         size_bar(item.fraction, bar_color)
     };
     if ext.result_layout {
-        let mark = result_mark(mark_kind, has_tick.then_some(tick), palette);
+        let mark = result_mark(mark_kind, has_tick.then_some(tick), item.cursor, palette);
         let folder = ellipsis_line(
             item.path.clone(),
             font_size::SMALL,
@@ -380,23 +386,12 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
         if ext.action_column {
-            let cell: Element<'a, M> = match ext.action {
-                Some((label, message)) => {
-                    kit::button(&label, Some(message), kit::Tone::Secondary, palette)
-                }
-                None => Space::new().into(),
-            };
-            cells = cells.push(
-                container(cell)
-                    .width(size::SIZE_ACTION_WIDTH)
-                    .align_x(alignment::Horizontal::Right),
-            );
+            cells = cells.push(action_cell(ext.action, item.cursor, palette));
         }
         return finish_row(
             cells,
             row_height,
             item.cursor,
-            ext.result_layout,
             ext.page_edge,
             item.on_press,
             palette,
@@ -455,23 +450,12 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             .align_x(alignment::Horizontal::Right),
     );
     if ext.action_column {
-        let cell: Element<'a, M> = match ext.action {
-            Some((label, message)) => {
-                kit::button(&label, Some(message), kit::Tone::Secondary, palette)
-            }
-            None => Space::new().into(),
-        };
-        cells = cells.push(
-            container(cell)
-                .width(size::SIZE_ACTION_WIDTH)
-                .align_x(alignment::Horizontal::Right),
-        );
+        cells = cells.push(action_cell(ext.action, item.cursor, palette));
     }
     finish_row(
         cells,
         row_height,
         item.cursor,
-        ext.result_layout,
         ext.page_edge,
         item.on_press,
         palette,
@@ -534,13 +518,12 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     if slim.action_column {
-        cells = cells.push(action_cell(slim.action, palette));
+        cells = cells.push(action_cell(slim.action, slim.cursor, palette));
     }
     finish_row(
         cells,
         SIZE_ROW_COMPACT,
         slim.cursor,
-        false,
         slim.page_edge,
         slim.on_press,
         palette,
@@ -549,10 +532,12 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
 
 fn action_cell<'a, M: Clone + 'a>(
     action: Option<(String, M)>,
+    on_cursor_row: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let tone = row_tone(kit::Tone::Secondary, on_cursor_row, false);
     let cell: Element<'a, M> = match action {
-        Some((label, message)) => kit::button(&label, Some(message), kit::Tone::Secondary, palette),
+        Some((label, message)) => kit::button(&label, Some(message), tone, palette),
         None => Space::new().into(),
     };
     container(cell)
@@ -561,18 +546,14 @@ fn action_cell<'a, M: Clone + 'a>(
         .into()
 }
 
-/// `quiet`: the cursor row stays grey with the focus frame, as in the decide list, instead of the
-/// cursor fill.
 fn finish_row<'a, M: Clone + 'a>(
     cells: iced::widget::Row<'a, M>,
     row_height: f32,
     cursor: bool,
-    quiet: bool,
     page_edge: bool,
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let colors = *palette;
     let framed = container(cells)
         .padding([
             0.0,
@@ -587,15 +568,7 @@ fn finish_row<'a, M: Clone + 'a>(
         .height(row_height)
         .clip(true)
         .align_y(alignment::Vertical::Center)
-        .style(move |theme: &iced::Theme| {
-            if cursor && quiet {
-                let mut style = git::marked_row(&colors, false, false)(theme);
-                style.background = Some(iced::Background::Color(colors.tagged_inactive));
-                style.border = theme::focus_border(&colors);
-                return style;
-            }
-            git::marked_row(&colors, cursor, false)(theme)
-        });
+        .style(git::marked_row(palette, cursor, false));
     match on_press {
         Some(message) => mouse_area(framed).on_press(message).into(),
         None => framed.into(),
@@ -671,10 +644,18 @@ fn outcome_glyph<'a, M: 'a>(outcome: RunOutcome, bare: bool, ink: Color) -> Elem
 fn result_mark<'a, M: 'a>(
     outcome: Option<RunOutcome>,
     box_cell: Option<Element<'a, M>>,
+    cursor: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
     match (outcome, box_cell) {
-        (Some(kind), _) => outcome_glyph(kind, true, kind.color(palette)),
+        (Some(kind), _) => {
+            let ink = if cursor {
+                palette.cursor_text
+            } else {
+                kind.color(palette)
+            };
+            outcome_glyph(kind, true, ink)
+        }
         (None, Some(cell)) => cell,
         (None, None) => Space::new().into(),
     }

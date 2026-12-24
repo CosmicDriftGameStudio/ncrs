@@ -178,6 +178,7 @@ impl App {
         let source = self.mail_source.clone()?;
         let mut ctx = ncrs_mail_view::Ctx::new(self.lang, source);
         ctx.window = self.page_size();
+        ctx.keys = Arc::clone(&self.mail_keys);
         ctx.now = self.wall_clock.now();
         ctx.since = since_of(&self.mail_accounts, ctx.now);
         ctx.plan_sources = self.mail_plan_sources();
@@ -285,6 +286,7 @@ impl App {
             list_width: self.panel_side_width(self.mail_side),
             other_width: self.panel_side_width(self.mail_side.other()),
             keys: &self.mail_keys,
+            keymap: &self.keymap,
             now,
             since: since_of(&self.mail_accounts, now),
             disk_warning: self.disk_warning_percent(),
@@ -343,7 +345,9 @@ impl App {
             .iter()
             .map(|(key, label)| ncrs_ui_kit::fkeys_hinted::SideHint { key, label })
             .collect();
-        ncrs_ui_kit::fkeys_hinted::view_hinted(&keys, &dimmed, &side, &self.palette)
+        let fitted =
+            ncrs_ui_kit::fkeys_hinted::fit_side_hints(&keys, &side, self.window_size.width);
+        ncrs_ui_kit::fkeys_hinted::view_hinted(&keys, &dimmed, &fitted, &self.palette)
     }
 
     /// The bar under mail panels; `None` when the active panel shows no mail.
@@ -395,6 +399,22 @@ impl App {
             } else {
                 ncrs_mail_view::Pane::List
             });
+        }
+    }
+
+    /// The panels can change behind the filter of the mail list, as by a click into the other one:
+    /// the filter then lets go of the keys, whether that panel shows a mail or files.
+    pub(in crate::app) fn let_covered_mail_filter_go(&mut self) -> Task<Message> {
+        let is_covered = self.panels.active != self.mail_side
+            && self.mail.as_ref().is_some_and(|state| {
+                state.key_mode().page == ncrs_ui_kit::page::keys::KeyMode::Field
+            });
+        if is_covered {
+            self.update_mail(ncrs_mail_view::Message::Page(
+                ncrs_ui_kit::page::list_page::PageMessage::Submitted,
+            ))
+        } else {
+            Task::none()
         }
     }
 

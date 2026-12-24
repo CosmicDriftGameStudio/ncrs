@@ -305,6 +305,8 @@ pub fn commit_row<'a, M: Clone + 'a>(
         palette.cursor_text
     } else if commit.selected && !commit.marked {
         theme::tagged_text_color(palette, true)
+    } else if commit.is_head {
+        palette.text
     } else {
         palette.dim_text
     };

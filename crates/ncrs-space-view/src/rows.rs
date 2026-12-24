@@ -60,6 +60,15 @@ impl DisplayRow {
         !matches!(&self.kind, RowKind::Place(kind) if !kind.can_trash())
     }
 
+    /// The row as a stop of the keyboard.
+    pub fn stop(&self) -> SpaceStop {
+        if self.kind == RowKind::Catalog(CatalogId::CargoTargetHome) {
+            SpaceStop::Builds
+        } else {
+            SpaceStop::Row(self.path.clone())
+        }
+    }
+
     pub fn name(&self) -> String {
         match &self.kind {
             RowKind::Worktree(branch) => branch.clone(),
@@ -79,13 +88,17 @@ pub fn folder_name(path: &Path) -> String {
 }
 
 /// One stop of the keyboard in the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Item {
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SpaceStop {
     Head(Group),
     /// The line that stands for the small rows of the group.
     Small(Group),
-    /// The place in `State::rows`.
-    Row(usize),
+    /// The line that stands for the rows after the first ones.
+    More(Group),
+    /// The row of the folder at this path.
+    Row(PathBuf),
+    /// The one row of the old Rust builds: the folder its path names changes with every measure.
+    Builds,
 }
 
 fn rank(group: Group) -> usize {

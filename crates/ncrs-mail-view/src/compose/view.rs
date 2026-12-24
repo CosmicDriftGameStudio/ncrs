@@ -699,12 +699,9 @@ pub fn ask_dialog<'a>(
         DraftDialog {
             title: ctx.lang.text(title).to_owned(),
             body,
-            keep: ask.can_keep.then(|| {
-                ConfirmButton::new(
-                    ctx.lang.text(Msg::MailViewComposeKeep),
-                    Some(kit::ENTER_KEY),
-                )
-            }),
+            keep: ask
+                .can_keep
+                .then(|| ConfirmButton::new(ctx.lang.text(Msg::MailViewComposeKeep), None)),
             discard: ConfirmButton::new(ctx.lang.text(Msg::MailViewComposeDiscard), None),
             cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), None),
             focus: ask.focus,

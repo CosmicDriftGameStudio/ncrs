@@ -167,6 +167,7 @@ fn file_part<'a>(
 
 /// The files of an undone run that are back at their old place.
 pub(in crate::ui::activity) fn back_block<'a>(
+    keys: &DetailButtons,
     batch: &ActivityBatch,
     has_stayed: bool,
     home: &Path,
@@ -199,20 +200,11 @@ pub(in crate::ui::activity) fn back_block<'a>(
         .iter()
         .take(MAX_FILES_SHOWN)
         .map(|(from, _)| {
-            SettingRow::listed_buttons(
-                file_name(from),
-                Some(fill_template(
-                    lang.text(Msg::ActivityPageBackIn),
-                    &[("{folder}", &folder_of(from, home))],
-                )),
-                None,
-                vec![RowButton::new(
-                    lang.text(Msg::HermesPagesShowFile),
-                    Some(send(ActivityMessage::ShowFile(from.clone()))),
-                    Tone::Secondary,
-                )],
-                palette,
-            )
+            let place = fill_template(
+                lang.text(Msg::ActivityPageBackIn),
+                &[("{folder}", &folder_of(from, home))],
+            );
+            keys.file_row(from, place, lang, palette)
         })
         .collect();
     for section in ncrs_ui_kit::setting_rows::sections(

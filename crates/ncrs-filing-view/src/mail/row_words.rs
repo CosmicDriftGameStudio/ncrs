@@ -1,14 +1,17 @@
 //! The words of a mail of the plan, line by line, as the plan shows them.
 
+use std::path::Path;
+
 use ncrs_filing::sorting::{AttachmentRow, MailPlanRow, NameAnswer, RowPlace, RowState, Taken};
 use ncrs_i18n::{Language, Msg};
-use ncrs_index::DocumentFields;
+use ncrs_index::{DocumentFields, RuleId, TargetId};
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::mail_kit::PlanInk;
 
 use super::state::{
-    kind_of, Change, FiledMail, Kind, MailSession, NotFiled, NotFiledCause, Reread,
+    candidates, kind_of, Change, FiledMail, Kind, MailSession, NotFiled, NotFiledCause, Reread,
 };
+use crate::run::file_name;
 use crate::texts::say;
 
 /// What the lines of one mail say.
@@ -24,19 +27,39 @@ pub struct RowWords {
     pub extra: Vec<(String, PlanInk)>,
 }
 
-fn place_words(session: &MailSession, place: &RowPlace, lang: Language) -> String {
+fn place_words(
+    session: &MailSession,
+    target: &TargetId,
+    relative: &Path,
+    lang: Language,
+) -> String {
     say(
         lang,
         Msg::FilingViewMailAttachmentPlace,
         &[
-            ("target", &target_label(session, &place.target, lang)),
-            ("path", &path_words(&place.relative)),
+            ("target", &target_label(session, target, lang)),
+            ("path", &path_words(relative)),
         ],
     )
 }
 
+/// `Z5 Reisen › 2026 › Ticket.pdf`: the target and the way below it, if there is one.
+pub(in crate::mail) fn target_path(
+    session: &MailSession,
+    target: &TargetId,
+    relative: &Path,
+    lang: Language,
+) -> String {
+    let label = target_label(session, target, lang);
+    let below = path_words(relative);
+    if below.is_empty() {
+        return label;
+    }
+    format!("{label} \u{203a} {below}")
+}
+
 /// The whole path inside the target, folders and file name, as the line shows it uncut.
-fn path_words(relative: &std::path::Path) -> String {
+fn path_words(relative: &Path) -> String {
     relative
         .components()
         .map(|part| part.as_os_str().to_string_lossy().into_owned())
@@ -44,53 +67,14 @@ fn path_words(relative: &std::path::Path) -> String {
         .join(" \u{203a} ")
 }
 
-/// The folder of the target stands in the tree on the right already; the line keeps the name.
-fn file_name_of(relative: &std::path::Path) -> String {
-    relative.file_name().map_or_else(
-        || relative.display().to_string(),
-        |part| part.to_string_lossy().into_owned(),
-    )
-}
-
-fn taken_words(session: &MailSession, place: &RowPlace, lang: Language) -> String {
-    say(
-        lang,
-        Msg::FilingViewMailTaken,
-        &[
-            ("target", &session.target_number(&place.target, lang)),
-            ("name", &file_name_of(&place.relative)),
-        ],
-    )
-}
-
 /// `Z5 Reisen`: the number of the target and its name.
-pub fn target_label(
-    session: &MailSession,
-    target: &ncrs_index::TargetId,
-    lang: Language,
-) -> String {
+pub fn target_label(session: &MailSession, target: &TargetId, lang: Language) -> String {
     let name = session
         .targets
         .iter()
         .find(|known| known.id == *target)
         .map_or("", |known| known.name.as_str());
     format!("{} {name}", session.target_number(target, lang))
-}
-
-/// What the mail says while it waits for the answer to a taken name.
-fn taken_question_words(session: &MailSession, place: &RowPlace, lang: Language) -> String {
-    say(
-        lang,
-        Msg::FilingViewMailTakenWhat,
-        &[(
-            "path",
-            &format!(
-                "{} \u{203a} {}",
-                target_label(session, &place.target, lang),
-                path_words(&place.relative)
-            ),
-        )],
-    )
 }
 
 /// Where the file goes after the user answered a taken name.
@@ -105,14 +89,7 @@ fn answered_words(
         (NameAnswer::Suffix, Some(free)) => place.relative.with_file_name(free),
         _ => place.relative.clone(),
     };
-    let words = say(
-        lang,
-        Msg::FilingViewMailAttachmentPlace,
-        &[
-            ("target", &target_label(session, &place.target, lang)),
-            ("path", &path_words(&placed)),
-        ],
-    );
+    let words = place_words(session, &place.target, &placed, lang);
     match answer {
         NameAnswer::Suffix => words,
         NameAnswer::Replace => format!(
@@ -122,26 +99,6 @@ fn answered_words(
     }
 }
 
-fn exists_words(
-    session: &MailSession,
-    target: &ncrs_index::TargetId,
-    path: &std::path::Path,
-    lang: Language,
-) -> String {
-    let name = path
-        .file_name()
-        .map(|part| part.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    say(
-        lang,
-        Msg::FilingViewMailExists,
-        &[
-            ("target", &target_label(session, target, lang)),
-            ("name", &name),
-        ],
-    )
-}
-
 /// What the rule would do with one attachment, and in which colour.
 fn attachment_words(
     session: &MailSession,
@@ -149,11 +106,32 @@ fn attachment_words(
     lang: Language,
 ) -> (String, PlanInk) {
     match &attachment.state {
-        RowState::Place(place) => (place_words(session, place, lang), PlanInk::New),
-        RowState::AlreadyThere { target, path } => {
-            (exists_words(session, target, path, lang), PlanInk::Dim)
-        }
-        RowState::NameTaken { place, .. } => (taken_words(session, place, lang), PlanInk::Error),
+        RowState::Place(place) => (
+            place_words(session, &place.target, &place.relative, lang),
+            PlanInk::New,
+        ),
+        RowState::AlreadyThere { target, path } => (
+            say(
+                lang,
+                Msg::FilingViewMailExists,
+                &[
+                    ("target", &target_label(session, target, lang)),
+                    ("name", &file_name(path)),
+                ],
+            ),
+            PlanInk::Dim,
+        ),
+        RowState::NameTaken { place, .. } => (
+            say(
+                lang,
+                Msg::FilingViewMailTaken,
+                &[
+                    ("target", &session.target_number(&place.target, lang)),
+                    ("name", &file_name(&place.relative)),
+                ],
+            ),
+            PlanInk::Error,
+        ),
         _ => (attachment.file_name.clone(), PlanInk::Dim),
     }
 }
@@ -183,13 +161,21 @@ fn read_words(fields: &DocumentFields) -> Option<String> {
 
 /// `Privat › Rechnungen`: the folder the rule moves the mail to.
 pub fn mail_folder(session: &MailSession, row: &MailPlanRow, lang: Language) -> Option<String> {
-    row.rule_mail.move_to_folder.as_ref().map(|folder| {
-        format!(
-            "{} \u{203a} {}",
-            session.account_label(&row.facts.account),
-            ncrs_ui_kit::format::folder_name_shown(folder, lang)
-        )
-    })
+    let folder = row.rule_mail.move_to_folder.as_ref()?;
+    Some(folder_place(session, row, folder, lang))
+}
+
+pub(in crate::mail) fn folder_place(
+    session: &MailSession,
+    row: &MailPlanRow,
+    folder: &str,
+    lang: Language,
+) -> String {
+    format!(
+        "{} \u{203a} {}",
+        session.account_label(&row.facts.account),
+        ncrs_ui_kit::format::folder_name_shown(folder, lang)
+    )
 }
 
 /// `Mail nach Privat › Rechnungen`, or that the mail stays.
@@ -214,13 +200,7 @@ fn recognised(session: &MailSession, row: &MailPlanRow, lang: Language) -> Strin
     let rule = row
         .rule
         .filter(|rule| already_there || !sender.contains(&session.rule_name(*rule).to_lowercase()))
-        .map(|rule| {
-            say(
-                lang,
-                Msg::FilingViewMailAskHead,
-                &[("rule", session.rule_name(rule))],
-            )
-        });
+        .map(|rule| rule_words(session, rule, lang));
     let taken = (session.asks(row) && kind_of(row) == Kind::Taken)
         .then(|| session.taken_attachment(row))
         .flatten()
@@ -232,7 +212,7 @@ fn recognised(session: &MailSession, row: &MailPlanRow, lang: Language) -> Strin
             .to_owned()
         });
     // A mail that fits several targets says in each candidate what happens to the mail.
-    let note = (super::state::kind_of(row) != Kind::Several).then(|| mail_note(session, row, lang));
+    let note = (kind_of(row) != Kind::Several).then(|| mail_note(session, row, lang));
     [taken, rule, read, note]
         .into_iter()
         .flatten()
@@ -240,27 +220,31 @@ fn recognised(session: &MailSession, row: &MailPlanRow, lang: Language) -> Strin
         .join(" \u{b7} ")
 }
 
-fn ok_words(row: &MailPlanRow, lang: Language) -> String {
+fn rule_words(session: &MailSession, rule: RuleId, lang: Language) -> String {
+    say(
+        lang,
+        Msg::FilingViewMailAskHead,
+        &[("rule", session.rule_name(rule))],
+    )
+}
+
+fn ok_words(row: &MailPlanRow, now: u32, lang: Language) -> String {
     if row.rule.is_none() {
         return String::new();
     }
     say(
         lang,
         Msg::FilingViewMailStageOk,
-        &[("done", &row.rule_mail.unchanged_oks.min(3).to_string())],
+        &[(
+            "done",
+            &(row.rule_mail.unchanged_oks + now).min(3).to_string(),
+        )],
     )
 }
 
 /// The words after "Wartet auf dich": why the mail waits.
-pub fn wait_note(row: &MailPlanRow, lang: Language) -> String {
-    let fitting = row
-        .attachments
-        .iter()
-        .find_map(|attachment| match &attachment.state {
-            RowState::Several(places) => Some(places.len()),
-            _ => None,
-        });
-    match fitting {
+fn wait_note(row: &MailPlanRow, lang: Language) -> String {
+    match candidates(row).next().map(Vec::len) {
         Some(2) => lang.text(Msg::FilingViewMailNoteTwo).to_owned(),
         Some(count) => say(
             lang,
@@ -278,61 +262,34 @@ fn done_words(
     done: &FiledMail,
     lang: Language,
 ) -> (String, PlanInk) {
-    let placed = |place: &RowPlace, relative: &std::path::Path| {
-        format!(
-            "{} \u{203a} {}",
-            target_label(session, &place.target, lang),
-            path_words(relative)
-        )
+    let went_to = |words: Msg, target: &TargetId, relative: &Path| {
+        let path = target_path(session, target, relative, lang);
+        say(lang, words, &[("path", &path)])
     };
-    match (&attachment.state, done.answer) {
-        (RowState::Place(place), _) => (
-            say(
-                lang,
-                Msg::FilingViewMailDoneFiled,
-                &[("path", &placed(place, &place.relative))],
-            ),
-            PlanInk::New,
-        ),
-        (RowState::AlreadyThere { target, path }, _) => (
-            say(
-                lang,
-                Msg::FilingViewMailDoneThere,
-                &[(
-                    "path",
-                    &format!(
-                        "{} \u{203a} {}",
-                        target_label(session, target, lang),
-                        file_name_of(path)
-                    ),
-                )],
-            ),
-            PlanInk::Dim,
-        ),
+    let words = match (&attachment.state, done.answer) {
+        (RowState::Place(place), _) => {
+            went_to(Msg::FilingViewMailDoneFiled, &place.target, &place.relative)
+        }
+        (RowState::AlreadyThere { target, path }, _) => {
+            let name = file_name(path);
+            let words = went_to(Msg::FilingViewMailDoneThere, target, Path::new(&name));
+            return (words, PlanInk::Dim);
+        }
         (RowState::NameTaken { place, .. }, Some(NameAnswer::Suffix)) => {
             let relative = match &done.suffixed {
                 Some(free) => place.relative.with_file_name(free),
                 None => place.relative.clone(),
             };
-            (
-                say(
-                    lang,
-                    Msg::FilingViewMailDoneSuffix,
-                    &[("path", &placed(place, &relative))],
-                ),
-                PlanInk::New,
-            )
+            went_to(Msg::FilingViewMailDoneSuffix, &place.target, &relative)
         }
-        (RowState::NameTaken { place, .. }, _) => (
-            say(
-                lang,
-                Msg::FilingViewMailDoneReplace,
-                &[("path", &placed(place, &place.relative))],
-            ),
-            PlanInk::New,
+        (RowState::NameTaken { place, .. }, _) => went_to(
+            Msg::FilingViewMailDoneReplace,
+            &place.target,
+            &place.relative,
         ),
-        _ => (attachment.file_name.clone(), PlanInk::Dim),
-    }
+        _ => return (attachment.file_name.clone(), PlanInk::Dim),
+    };
+    (words, PlanInk::New)
 }
 
 /// The words of a mail the run filed: what happened to its files, and where the mail is now.
@@ -355,18 +312,7 @@ pub fn filed_words(session: &MailSession, done: &FiledMail, lang: Language) -> R
     RowWords {
         what,
         what_ink,
-        ok: if row.rule.is_some() {
-            say(
-                lang,
-                Msg::FilingViewMailStageOk,
-                &[(
-                    "done",
-                    &(row.rule_mail.unchanged_oks + 1).min(3).to_string(),
-                )],
-            )
-        } else {
-            String::new()
-        },
+        ok: ok_words(row, 1, lang),
         recognised: mail_now,
         name_extra: String::new(),
         extra: shown.collect(),
@@ -411,7 +357,9 @@ pub fn row_words(session: &MailSession, row: &MailPlanRow, lang: Language) -> Ro
         ),
         (None, true) => match session.taken_attachment(row) {
             Some((_, place, _)) if kind_of(row) == Kind::Taken => {
-                (taken_question_words(session, place, lang), PlanInk::Warn)
+                let path = target_path(session, &place.target, &place.relative, lang);
+                let words = say(lang, Msg::FilingViewMailTakenWhat, &[("path", &path)]);
+                (words, PlanInk::Warn)
             }
             _ => (
                 format!(
@@ -463,19 +411,12 @@ pub fn row_words(session: &MailSession, row: &MailPlanRow, lang: Language) -> Ro
         ok: if waits {
             String::new()
         } else {
-            ok_words(row, lang)
+            ok_words(row, 0, lang)
         },
         recognised: if row.attachments.is_empty() {
             let no_attachment = lang.text(Msg::FilingViewMailNoAttachment).to_owned();
             let none = match row.rule {
-                Some(rule) => format!(
-                    "{no_attachment} \u{b7} {}",
-                    say(
-                        lang,
-                        Msg::FilingViewMailAskHead,
-                        &[("rule", session.rule_name(rule))]
-                    )
-                ),
+                Some(rule) => format!("{no_attachment} \u{b7} {}", rule_words(session, rule, lang)),
                 None => no_attachment,
             };
             match session.unsent_drafts.get(&row.mail) {

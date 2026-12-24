@@ -19,20 +19,23 @@ mod ui_tests {
 
     use iced::Size;
     use iced_test::Simulator;
+    use ncrs_config::keymap::Keymap;
     use ncrs_i18n::Language;
     use ncrs_index::{RuleId, RuleStage, TargetId};
     use ncrs_mail_view::{
-        open_reading, start_files, view, ComposeField, ComposeMessage, Ctx, FilingFacts,
-        FilingSuggestion, FilingTarget, Job, MailEvent, MailKeys, MailRef, Message, Scope, State,
-        SyncProgress, ViewCtx,
+        open, open_reading, start_files, view, ComposeField, ComposeMessage, Ctx, FilingFacts,
+        FilingSuggestion, FilingTarget, Job, MailEvent, MailKeys, MailRef, Message, Scope,
+        SourceError, State, SyncProgress, ViewCtx,
     };
+    use ncrs_ui_kit::page::keys::PageKey;
+    use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     use crate::common::{
-        all_inboxes, answer, ctx_of, go_to, id, now, read_current, send, since, tab_on, Fake,
-        FIRMA, GMAIL, INBOX, INVOICES, PRIVAT,
+        all_inboxes, answer, ctx_of, go_to, id, key, now, read_current, send, since, tab_on, Fake,
+        DOWN, FIRMA, GMAIL, INBOX, INVOICES, PRIVAT,
     };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
@@ -57,6 +60,7 @@ mod ui_tests {
         let panel = Size::new(1000.0, 1130.0);
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
+        let keymap = Keymap::default();
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
@@ -64,6 +68,7 @@ mod ui_tests {
             list_width: (panel.width - 1.0) / 2.0,
             other_width: (panel.width - 1.0) / 2.0,
             keys: &keys,
+            keymap: &keymap,
             now: now(),
             since: since(),
             disk_warning: None,
@@ -110,6 +115,7 @@ mod ui_tests {
     ) -> bool {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
+        let keymap = Keymap::default();
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
@@ -117,6 +123,7 @@ mod ui_tests {
             list_width: (WINDOW.width - 1.0) / 2.0,
             other_width: (WINDOW.width - 1.0) / 2.0,
             keys: &keys,
+            keymap: &keymap,
             now: now(),
             since: since(),
             disk_warning: None,
@@ -143,10 +150,29 @@ mod ui_tests {
             .unwrap()
     }
 
+    /// Space and Down, once for each of the `count` mails.
+    fn mark_from_here(state: &mut State, count: usize, app: &Ctx) {
+        for _ in 0..count {
+            key(state, PageKey::Space, app);
+            key(state, DOWN, app);
+        }
+    }
+
     /// Where the marked row lies in the window, as the app measures it.
     fn marked_row(state: &State) -> Option<iced::Rectangle> {
+        in_the_window(state, |simulator| {
+            let row = iced::advanced::widget::Id::new(FOCUSED_ROW_ID);
+            simulator.find(row).ok().map(|found| found.bounds())
+        })
+    }
+
+    fn in_the_window(
+        state: &State,
+        find: impl FnOnce(&mut Simulator<'_, Message>) -> Option<iced::Rectangle>,
+    ) -> Option<iced::Rectangle> {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
+        let keymap = Keymap::default();
         let ctx = ViewCtx {
             lang: Language::German,
             palette: &palette,
@@ -154,6 +180,7 @@ mod ui_tests {
             list_width: (WINDOW.width - 1.0) / 2.0,
             other_width: (WINDOW.width - 1.0) / 2.0,
             keys: &keys,
+            keymap: &keymap,
             now: now(),
             since: since(),
             disk_warning: None,
@@ -172,10 +199,7 @@ mod ui_tests {
             WINDOW,
             view(state, ctx).map(|message: Message| message),
         );
-        let target = simulator
-            .find(iced::advanced::widget::Id::new(FOCUSED_ROW_ID))
-            .ok()?;
-        Some(target.bounds())
+        find(&mut simulator)
     }
 
     #[test]
@@ -187,12 +211,61 @@ mod ui_tests {
         assert!(matches_picture(&state, &app, "tests/snapshots/mail-main"));
     }
 
+    fn filter_for(state: &mut State, text: &str, app: &Ctx) {
+        key(state, PageKey::Find, app);
+        send(
+            state,
+            Message::Page(PageMessage::Typed(text.to_owned())),
+            app,
+        );
+    }
+
+    #[test]
+    fn mail_filter() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        filter_for(&mut state, "hetzner", &app);
+        assert!(matches_picture(&state, &app, "tests/snapshots/mail-filter"));
+    }
+
+    #[test]
+    fn mail_filter_without_a_hit() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, app) = all_inboxes(&fake);
+        filter_for(&mut state, "zahnarzt", &app);
+        assert!(state.stops.is_empty());
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-filter-empty"
+        ));
+    }
+
+    #[test]
+    fn mail_list_that_could_not_be_read() {
+        let fake = Arc::new(Fake::crowded());
+        let app = ctx_of(&fake);
+        let (mut state, _task) = open(Scope::AllInboxes, &app);
+        answer(&mut state, Job::Boxes, &fake, &app);
+        let failed = Message::Listed {
+            generation: state.generation,
+            result: Err(SourceError::Failed(
+                "database disk image is malformed".to_owned(),
+            )),
+        };
+        send(&mut state, failed, &app);
+        assert!(matches_picture(
+            &state,
+            &app,
+            "tests/snapshots/mail-list-failed"
+        ));
+    }
+
     #[test]
     fn mail_mailboxes() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        send(&mut state, Message::ToggleMark, &app);
-        send(&mut state, Message::ToggleMark, &app);
+        mark_from_here(&mut state, 2, &app);
         go_to(&mut state, 12, &fake, &app);
         assert!(matches_picture(
             &state,
@@ -311,9 +384,7 @@ mod ui_tests {
     fn mail_filing_plan_several_mails() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        send(&mut state, Message::ToggleMark, &app);
-        send(&mut state, Message::ToggleMark, &app);
-        send(&mut state, Message::ToggleMark, &app);
+        mark_from_here(&mut state, 3, &app);
         send(&mut state, Message::File, &app);
         let first = state.filing().unwrap().mails[0].id;
         fake.suggestions.lock().unwrap().push(FilingSuggestion {
@@ -379,7 +450,7 @@ mod ui_tests {
         plan_answered(&fake, &mut state, &app);
         send(&mut state, Message::MenuRow(0), &app);
         for _ in 0..5 {
-            send(&mut state, Message::MenuDown, &app);
+            key(&mut state, DOWN, &app);
         }
         assert!(matches_picture(
             &state,
@@ -393,10 +464,14 @@ mod ui_tests {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
         go_to(&mut state, 3, &fake, &app);
-        send(&mut state, Message::OpenMenuKey, &app);
+        key(&mut state, PageKey::Menu, &app);
         let row = marked_row(&state);
         assert!(row.is_some());
-        send(&mut state, Message::RowMeasured(row), &app);
+        send(
+            &mut state,
+            Message::Page(PageMessage::MenuMeasured(row)),
+            &app,
+        );
         assert!(matches_picture(
             &state,
             &app,
@@ -430,8 +505,7 @@ mod ui_tests {
     fn mail_two_marked() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        send(&mut state, Message::ToggleMark, &app);
-        send(&mut state, Message::ToggleMark, &app);
+        mark_from_here(&mut state, 2, &app);
         read_current(&mut state, &fake, &app);
         assert!(matches_picture(&state, &app, "tests/snapshots/mail-marked"));
     }
@@ -440,8 +514,7 @@ mod ui_tests {
     fn mail_delete_question_for_marked_mails() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        send(&mut state, Message::ToggleMark, &app);
-        send(&mut state, Message::ToggleMark, &app);
+        mark_from_here(&mut state, 2, &app);
         send(&mut state, Message::Delete, &app);
         assert!(matches_picture(
             &state,
@@ -454,7 +527,7 @@ mod ui_tests {
     fn mail_preview_has_the_focus() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        send(&mut state, Message::SwitchPane, &app);
+        state.set_focus(ncrs_mail_view::Pane::Preview);
         assert!(matches_picture(
             &state,
             &app,
@@ -512,6 +585,41 @@ mod ui_tests {
             &app,
             "tests/snapshots/mail-which-mail"
         ));
+    }
+
+    /// How far the first line of the which-mail menu lies below the row of the cursor.
+    fn menu_below_the_row(state: &mut State, app: &Ctx) -> f32 {
+        const LINE: &str = "Telekom Deutschland · Ihre Rechnung";
+        let mail = state.items()[1].reference();
+        let labelled = format!("{LINE} · {}", state.items()[1].account_label);
+        let mails = vec![
+            (mail, LINE.to_owned()),
+            (state.items()[3].reference(), "Steuerbüro Lange".to_owned()),
+        ];
+        let row = marked_row(state).unwrap();
+        send(state, Message::WhichMail(mails), app);
+        let line = in_the_window(state, |simulator| {
+            simulator
+                .find(labelled.as_str())
+                .ok()
+                .map(|found| found.bounds())
+        });
+        line.unwrap().y - row.y
+    }
+
+    #[test]
+    fn the_which_mail_menu_stands_at_its_mail_under_a_filter() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut plain, app) = all_inboxes(&fake);
+        let (mut filtered, _) = all_inboxes(&fake);
+        filter_for(&mut filtered, "hetzner", &app);
+        let without_filter = menu_below_the_row(&mut plain, &app);
+        let with_filter = menu_below_the_row(&mut filtered, &app);
+        assert_eq!(filtered.page().filter(), "hetzner");
+        assert!(
+            (with_filter - without_filter).abs() < 0.5,
+            "{with_filter} under the row with a filter, {without_filter} without"
+        );
     }
 
     #[test]
@@ -735,7 +843,7 @@ mod ui_tests {
     fn mail_form_keep_draft_question() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app, home) = files_form(&fake);
-        send(&mut state, Message::Escape, &app);
+        key(&mut state, PageKey::Escape, &app);
         assert!(matches_compose(
             &state,
             &app,
@@ -768,7 +876,7 @@ mod ui_tests {
         let outgoing = ncrs_mail_view::sending(&state).unwrap();
         let finished = ncrs_mail_view::run_send(fake.as_ref(), &outgoing, |_, _| {});
         send(&mut state, finished, &app);
-        send(&mut state, Message::Escape, &app);
+        key(&mut state, PageKey::Escape, &app);
         assert!(matches_picture(
             &state,
             &app,

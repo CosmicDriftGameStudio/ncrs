@@ -3,18 +3,18 @@
 use std::path::Path;
 
 use iced::widget::{column, container, mouse_area, row};
-use iced::{alignment, Element, Length, Padding, Point};
+use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::kit::{button, segmented, text_area, text_field, Tone};
+use ncrs_ui_kit::kit::{button, segmented, text_area, Tone};
 use ncrs_ui_kit::markdown_view::markdown_view;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{filter_field, list_row, scrolling_list, with_row_menu};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
-use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::page_text::{page_heading, page_line};
+use ncrs_ui_kit::page_text::{page_heading, page_line, page_wrapped};
 use ncrs_ui_kit::palette::Palette;
-use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
-use ncrs_ui_kit::theme::{font_size, size, spacing};
+use ncrs_ui_kit::theme::{font_size, spacing};
 use ncrs_ui_kit::titled_area::{titled_area, AreaKind};
 use ncrs_ui_kit::tree_list::{
     result_row, tree_row_with_lock, ResultRow, TreeRow, ROW_OVERHEAD, TREE_INDENT,
@@ -23,61 +23,28 @@ use ncrs_user_verify::Check;
 
 use crate::crypt::is_encrypted_path;
 use crate::ctx::ViewCtx;
-use crate::manage::menu_entries;
 use crate::manage_view::question;
 use crate::message::{Message, Mode};
-use crate::panes::{preview_width, sidebar_width, Focus, Layout, Split};
+use crate::panes::{preview_width, sidebar_width, tab_stops, Layout, Split};
+use crate::search::Hit;
 use crate::secure::denied_text;
 use crate::state::State;
+use crate::status::status_bar;
 use crate::store::{Kind, Note};
 use crate::tree::RowKey;
 
-/// Where the first row of the sidebar tree starts below the notes tab: the
-/// edge of the pane, the search field, the buttons and the head gap. Measured
-/// from the drawn page, as the layout is made of widgets, not of numbers.
-pub const SIDEBAR_ROWS_TOP: f32 = 75.0;
-
 /// The ids of the fields, for the focus tasks.
-pub const SEARCH_ID: &str = "notes-search";
 pub const EDITOR_ID: &str = "notes-editor";
 pub const RENAME_ID: &str = "notes-rename";
-const TREE_ID: &str = "notes-tree";
-const NOTE_ID: &str = "notes-note";
+pub const TREE_ID: &str = "notes-tree";
+pub const NOTE_ID: &str = "notes-note";
 
 /// The margin the tree keeps at its sides: the rows bring `CELL_PADDING_X` of their own, so the
 /// fold mark stands where the search field starts.
 const TREE_SIDE: f32 = spacing::PANE_INSET - spacing::CELL_PADDING_X;
 
-pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Element<'a, Message> {
+pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let hint = match (state.searching(), state.editing()) {
-        _ if state.focus != Focus::Tree => fill_template(
-            ctx.lang.text(Msg::SplitterStatus),
-            &[(
-                "{escape}",
-                ctx.lang.text(if state.editing() {
-                    Msg::SplitterEscapeText
-                } else {
-                    Msg::SplitterEscapeBack
-                }),
-            )],
-        ),
-        (_, true) => ctx.lang.text(Msg::NotesStatusEdit).to_owned(),
-        (true, false) => ctx.lang.text(Msg::NotesStatusSearch).to_owned(),
-        (false, false) => fill_template(
-            ctx.lang.text(Msg::NotesStatusView),
-            &[("{key}", new_note_key)],
-        ),
-    };
-    let line = state
-        .problem
-        .as_deref()
-        .map_or(PageStatusLine::Hint(&hint), PageStatusLine::Failure);
-    let bar = PageStatusBar {
-        mode: ctx.lang.text(Msg::ActionNotes),
-        line,
-        right: None,
-    };
     let list_width = sidebar_width(state, ctx.window.width, ctx.panes);
     let body = row![
         container(sidebar(state, ctx, list_width)).width(list_width),
@@ -85,77 +52,50 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>, new_note_key: &str) -> Eleme
         container(note_pane(state, ctx)).width(Length::Fill),
     ]
     .height(Length::Fill);
-    let page: Element<'a, Message> = column![
-        body,
-        page_status_bar(
-            bar,
-            DiskWarning::of(ctx.disk_warning, ctx.lang, Message::AskWhyDiskFull)
-                .map(|warning| warning.with_key(ctx.space_key)),
-            palette
-        )
-    ]
-    .width(Length::Fill)
-    .height(Length::Fill)
-    .into();
-    with_split_layer(
-        page,
+    let layout: Element<'a, Message> = column![body, status_bar(state, ctx)]
+        .width(Length::Fill)
+        .height(Length::Fill)
+        .into();
+    let page = with_split_layer(
+        layout,
         &state.split,
         Message::Split,
-        question(state, ctx).or_else(|| context_menu(state, ctx)),
+        None,
+        ctx.lang,
+        palette,
+    );
+    with_row_menu(
+        page,
+        &state.nav.page,
+        Message::Page,
+        ctx.window,
         ctx.lang,
         palette,
     )
+    .push(question(state, ctx))
+    .into()
 }
 
 fn bar_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let stops = tab_stops(state, true);
+    let bar_with_keys = state.nav.focus.bar(&stops).map(|(bar, ..)| bar);
     handle(
         &state.split,
         split,
         Axis::Columns,
-        state.focus == Focus::Bar(split),
+        bar_with_keys == Some(split),
         Message::Split,
         ctx.lang,
         ctx.palette,
     )
 }
 
-/// The menu of the row that was pressed with the right button or the menu
-/// key: rename, move, delete, encrypt or decrypt it, and lock everything now.
-fn context_menu<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    let key = state.menu.clone()?;
-    state
-        .rows()
-        .iter()
-        .any(|entry| entry.key == key)
-        .then_some(())?;
-    let entries: Vec<PopupEntry<Message>> = menu_entries(state, &key)
-        .into_iter()
-        .enumerate()
-        .map(|(index, (label, on_press))| PopupEntry {
-            label: ctx.lang.text(label).to_owned(),
-            key: None,
-            is_selected: state.menu_cursor == Some(index),
-            on_press: Some(on_press),
-            on_hover: None,
-        })
-        .collect();
-    // The pointer is a position in the window; the tab starts below the title bar.
-    let origin = Point::new(state.menu_pointer.x, state.menu_pointer.y - size::TITLE_BAR);
-    Some(popup_layer(
-        popup_menu(entries, origin, ctx.palette),
-        Some(Message::CloseMenu),
-        RightPress::Dismiss,
-    ))
-}
-
 fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let search = text_field(
+    let search = filter_field(
         ctx.lang.text(Msg::NotesSearchPlaceholder),
-        &state.query,
-        SEARCH_ID,
-        Some(Message::SearchChanged),
-        Message::SearchSubmit,
+        state.query(),
+        Message::Page,
         palette,
     );
     let buttons = row![
@@ -173,10 +113,12 @@ fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Me
         ),
     ]
     .spacing(spacing::XS);
-    let list = if state.searching() {
-        hits(state, ctx)
-    } else {
-        tree(state, ctx, width)
+    let list = match empty_text(state, ctx) {
+        Some(text) => container(page_wrapped(text, font_size::BODY, palette.dim_text))
+            .padding(spacing::CELL_PADDING_X)
+            .into(),
+        None if state.searching() => hits(state, ctx),
+        None => tree(state, ctx, width),
     };
     titled_area(
         column![search, buttons].spacing(spacing::XS),
@@ -186,27 +128,40 @@ fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Me
                 right: TREE_SIDE,
                 ..area_margin
             };
-            page_scroll_padded(TREE_ID, list, list_margin)
+            scrolling_list(&state.nav.page, list, list_margin, Message::Page)
         },
         AreaKind::Pane,
     )
 }
 
-fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Message> {
-    let empty_hint = match (state.loaded, state.rows().is_empty()) {
-        (false, _) => Some(Msg::NotesLoading),
-        (true, true) => Some(Msg::NotesEmpty),
-        (true, false) => None,
-    };
-    if let Some(hint) = empty_hint {
-        return container(page_line(
-            ctx.lang.text(hint),
-            font_size::BODY,
-            ctx.palette.dim_text,
-        ))
-        .padding(spacing::CELL_PADDING_X)
-        .into();
+/// What stands in the list instead of rows.
+fn empty_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
+    let text = |label| Some(ctx.lang.text(label).to_owned());
+    if !state.loaded && state.problem.is_none() {
+        return text(Msg::NotesLoading);
     }
+    if !state.stops().is_empty() {
+        return None;
+    }
+    if state.problem.is_some() {
+        return state.problem.clone();
+    }
+    if !state.searching() {
+        return text(Msg::NotesEmpty);
+    }
+    let mut said = fill_template(
+        ctx.lang.text(Msg::NotesSearchNone),
+        &[("{filter}", state.query().trim())],
+    );
+    if state.notes.iter().any(|note| state.is_locked(note)) {
+        said.push('\n');
+        said.push_str(ctx.lang.text(Msg::NotesSearchLocked));
+    }
+    Some(said)
+}
+
+fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Message> {
+    let cursor = state.cursor();
     let rows = state.rows().into_iter().map(|entry| {
         let mut whole_path = None;
         let label = match &entry.key {
@@ -236,12 +191,13 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Messa
             RowKey::Files => false,
         };
         let key = entry.key.clone();
+        let has_cursor = cursor.as_ref() == Some(&key);
         let row: Element<'a, Message> = tree_row_with_lock(
             TreeRow {
                 depth: entry.depth,
                 open: entry.open,
                 label,
-                chosen: state.cursor.as_ref() == Some(&entry.key),
+                chosen: has_cursor,
                 dim: entry.key == RowKey::Files,
                 lead: None,
                 trail: Vec::new(),
@@ -255,7 +211,7 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Messa
             }),
             ctx.palette,
         );
-        let row_with_menu = Element::from(mouse_area(row).on_right_press(Message::OpenMenu(key)));
+        let row_with_menu = list_row(with_menu(row, key), has_cursor);
         match whole_path {
             Some(path) => ncrs_ui_kit::kit::tooltip(
                 row_with_menu,
@@ -267,6 +223,13 @@ fn tree<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Messa
         }
     });
     column(rows).into()
+}
+
+/// A right press opens the menu of the row.
+fn with_menu(row: Element<'_, Message>, key: RowKey) -> Element<'_, Message> {
+    mouse_area(row)
+        .on_right_press(Message::Page(PageMessage::MenuAt(key)))
+        .into()
 }
 
 /// The file as the tree lists it: below home with a leading slash, elsewhere
@@ -302,32 +265,23 @@ fn place(note: &Note, ctx: ViewCtx<'_>) -> String {
 }
 
 fn hits<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    if state.hits.is_empty() {
-        return container(page_line(
-            ctx.lang.text(Msg::NotesSearchNone),
-            font_size::BODY,
-            ctx.palette.dim_text,
-        ))
-        .padding(spacing::CELL_PADDING_X)
-        .into();
-    }
-    let rows = state
-        .hits
-        .iter()
-        .enumerate()
-        .filter_map(|(index, hit)| Some((index, hit, state.note(&hit.note)?)))
-        .map(|(index, hit, note)| {
-            result_row(
-                ResultRow {
-                    title: note.title.clone(),
-                    place: place(note, ctx),
-                    snippet: hit.snippet.clone(),
-                    chosen: index == state.hit_cursor,
-                    on_press: Message::HitPressed(index),
-                },
-                ctx.palette,
-            )
-        });
+    let cursor = state.cursor();
+    let shown = |hit: &'a Hit| Some((hit, state.note(&hit.note)?));
+    let rows = state.hits.iter().filter_map(shown).map(|(hit, note)| {
+        let key = RowKey::Note(note.path.clone());
+        let has_cursor = cursor.as_ref() == Some(&key);
+        let row = result_row(
+            ResultRow {
+                title: note.title.clone(),
+                place: place(note, ctx),
+                snippet: hit.snippet.clone(),
+                chosen: has_cursor,
+                on_press: Message::Pressed(key.clone()),
+            },
+            ctx.palette,
+        );
+        list_row(with_menu(row, key), has_cursor)
+    });
     column(rows).into()
 }
 

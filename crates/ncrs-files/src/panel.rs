@@ -191,16 +191,24 @@ impl PanelState {
         self.select(self.selected, visible_rows);
     }
 
-    /// Takes the rows out of the list for which `keep` is false.
+    /// Takes the rows out of the list for which `keep` is false. The cursor stays on its file, or
+    /// goes to the next one that is left.
     pub fn hide_rows_except(&mut self, keep: impl Fn(&FileEntry) -> bool, visible_rows: usize) {
         self.restore_hidden_rows(visible_rows);
+        let stays = |entry: &FileEntry| entry.is_parent || keep(entry);
+        let staying_above_cursor = self
+            .entries
+            .iter()
+            .take(self.selected)
+            .filter(|entry| stays(entry))
+            .count();
         let (kept, hidden) = std::mem::take(&mut self.entries)
             .into_iter()
-            .partition(|entry| entry.is_parent || keep(entry));
+            .partition(stays);
         self.entries = kept;
         self.compare_hidden = hidden;
         self.selection.retain_present(&self.entries);
-        self.select(self.selected, visible_rows);
+        self.select(staying_above_cursor, visible_rows);
     }
 
     /// Puts the rows `hide_rows_except` took out back into the list.
@@ -735,6 +743,28 @@ mod sort_tests {
         assert_eq!(names(&panel), ["c"]);
         panel.restore_hidden_rows(5);
         assert_eq!(names(&panel), ["a", "b", "c"]);
+    }
+
+    #[test]
+    fn hiding_rows_leaves_the_cursor_on_its_file_also_after_every_reload() {
+        let mut panel = loaded(5);
+        panel.select(1, 5);
+        for _ in 0..3 {
+            panel.hide_rows_except(|entry| entry.name != "a", 5);
+            assert_eq!(names(&panel), ["b", "c"]);
+            assert_eq!(panel.selected_entry().unwrap().name, "b");
+            panel.apply_listing(PathBuf::from("/d"), files(), None, None, 5);
+        }
+    }
+
+    #[test]
+    fn the_cursor_of_a_hidden_row_goes_to_the_next_one_that_is_left() {
+        let mut panel = loaded(5);
+        panel.select(1, 5);
+        panel.hide_rows_except(|entry| entry.name != "b", 5);
+        assert_eq!(panel.selected_entry().unwrap().name, "c");
+        panel.hide_rows_except(|entry| entry.name == "a", 5);
+        assert_eq!(panel.selected_entry().unwrap().name, "a");
     }
 
     #[test]

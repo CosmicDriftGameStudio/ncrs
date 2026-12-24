@@ -1,11 +1,13 @@
 //! "Einsortieren…": the rules of the filing that would move the marked mails, each with its
 //! reason and how far it is trusted, and the way out to a place of the user's own choice.
 
-use iced::Task;
 use ncrs_filing::sorting::PlannedFile;
 use ncrs_index::{DocumentId, RuleId, RuleStage};
+use ncrs_ui_kit::page::keys::PageKey;
 
-use super::{can_act_on, job_task, move_mails, note_error, nothing, quiet, refusal, Job, Outcome};
+use super::{
+    ask, can_act_on, job_task, move_mails, note_error, nothing, quiet, refusal, Job, Outcome,
+};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message;
@@ -70,31 +72,28 @@ impl FilingAsk {
             .collect()
     }
 
-    /// The line that stands for this mail: its rule, or "liegen lassen" when none fits.
-    pub fn row_of_mail(&self, mail: ncrs_index::DocumentId) -> usize {
+    /// The place in `options` of the rule that fits this mail.
+    pub fn option_of(&self, mail: DocumentId) -> Option<usize> {
         self.options
             .iter()
             .position(|option| option.mails.iter().any(|fitted| fitted.id == mail))
-            .unwrap_or(self.options.len() + 2)
+    }
+
+    /// The line that stands for this mail: its rule, or "liegen lassen" when none fits.
+    pub fn row_of_mail(&self, mail: DocumentId) -> usize {
+        self.option_of(mail).unwrap_or(self.options.len() + 2)
     }
 
     pub fn has_rule(&self, mail: DocumentId) -> bool {
-        self.options
-            .iter()
-            .any(|option| option.mails.iter().any(|fitted| fitted.id == mail))
-    }
-
-    fn is_choice_row(&self) -> bool {
-        matches!(
-            self.current_row(),
-            FilingRow::Choose | FilingRow::RuleFromMail | FilingRow::Leave
-        )
+        self.option_of(mail).is_some()
     }
 
     /// The mail the choice stands under: the one at the bar when no rule fits it.
     pub fn mail_at_the_bar(&self) -> Option<DocumentId> {
-        self.bar.filter(|_| self.is_choice_row()).filter(|mail| {
-            self.mails.iter().any(|listed| listed.id == *mail) && !self.has_rule(*mail)
+        self.bar.filter(|mail| {
+            !matches!(self.current_row(), FilingRow::Suggestion(_))
+                && self.mails.iter().any(|listed| listed.id == *mail)
+                && !self.has_rule(*mail)
         })
     }
 
@@ -103,6 +102,25 @@ impl FilingAsk {
         self.cursor = self.row_of_mail(mail);
         if !self.has_rule(mail) {
             self.bar = Some(mail);
+        }
+    }
+
+    fn hover(&mut self, row: usize) {
+        self.cursor = row.min(self.options.len() + 2);
+    }
+
+    fn step(&mut self, delta: isize) {
+        let stops = self.stops();
+        let here = stops
+            .iter()
+            .position(|(row, bare)| *row == self.cursor && (bare.is_none() || *bare == self.bar))
+            .unwrap_or(0);
+        let next = here
+            .saturating_add_signed(delta)
+            .min(stops.len().saturating_sub(1));
+        if let Some((row, bare)) = stops.get(next) {
+            self.cursor = *row;
+            self.bar = bare.or(self.bar);
         }
     }
 
@@ -165,16 +183,8 @@ fn options_of(suggestions: Vec<FilingSuggestion>, mails: &[MailRef]) -> Vec<Fili
     options
 }
 
-fn facts_of(ctx: &Ctx) -> FilingFacts {
-    FilingFacts {
-        access: ctx.filing_access.clone(),
-        sources: ctx.plan_sources.clone(),
-    }
-}
-
-/// "Einsortieren…": the marked mails, or the one under the cursor, across all accounts.
-pub fn open(state: &mut State, ctx: &Ctx) -> Outcome {
-    let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
+/// "Einsortieren…" for `targets`, across all accounts.
+pub fn open(state: &mut State, targets: &[MailItem], ctx: &Ctx) -> Outcome {
     let Some(first) = targets.iter().find(|item| can_act_on(state, item)) else {
         state.failure = targets.first().map(|item| refusal(state, item));
         return nothing();
@@ -199,7 +209,10 @@ pub fn open(state: &mut State, ctx: &Ctx) -> Outcome {
     let job = Job::Filing {
         round: state.filing_round,
         mails,
-        facts: facts_of(ctx),
+        facts: FilingFacts {
+            access: ctx.filing_access.clone(),
+            sources: ctx.plan_sources.clone(),
+        },
     };
     quiet(job_task(ctx, job))
 }
@@ -240,91 +253,84 @@ pub fn suggested(
     nothing()
 }
 
-/// The arrows, the pointer and Enter of the open question.
-pub fn menu_key(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
-    match message {
-        Message::MenuUp => step(state, -1),
-        Message::MenuDown => step(state, 1),
-        Message::MenuCursor(index) => hover(state, *index),
-        Message::MenuEnter => return enter(state, ctx),
-        Message::MenuRow(index) => {
-            hover(state, *index);
-            return enter(state, ctx);
+/// A key of every page while the question is open.
+pub fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    match key {
+        PageKey::Move(way) => {
+            if let Some(ask) = state.filing.as_mut() {
+                ask.step(way.rows(isize::MAX));
+            }
         }
-        Message::PlanMail(mail) => focus(state, *mail),
-        Message::MenuChoice(digit) => return choose(state, *digit, ctx),
-        Message::ToggleTree => toggle_tree(state),
+        PageKey::Enter => return enter(state, ctx),
+        PageKey::Escape | PageKey::Menu => state.filing = None,
         _ => {}
     }
     nothing()
 }
 
-fn step(state: &mut State, delta: isize) {
+/// The pointer and the digits of the open question.
+pub fn menu_key(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
     let Some(ask) = state.filing.as_mut() else {
-        return;
+        return nothing();
     };
-    let stops = ask.stops();
-    let here = stops
-        .iter()
-        .position(|(row, bare)| *row == ask.cursor && (bare.is_none() || *bare == ask.bar))
-        .unwrap_or(0);
-    let next = here
-        .saturating_add_signed(delta)
-        .min(stops.len().saturating_sub(1));
-    if let Some((row, bare)) = stops.get(next) {
-        ask.cursor = *row;
-        ask.bar = bare.or(ask.bar);
+    match message {
+        Message::MenuCursor(index) => ask.hover(*index),
+        Message::MenuRow(index) => {
+            ask.hover(*index);
+            return enter(state, ctx);
+        }
+        Message::PlanMail(mail) => ask.focus(*mail),
+        // 1 the folder, 2 the rule, 3 leave, for the mail at the bar.
+        Message::MenuChoice(digit @ 1..=3) if ask.mail_at_the_bar().is_some() => {
+            ask.hover(ask.options.len() + digit - 1);
+            return enter(state, ctx);
+        }
+        Message::ToggleTree => ask.tree_open = !ask.tree_open,
+        _ => {}
     }
-}
-
-/// The pointer on a mail of the plan: the bar goes there.
-pub fn focus(state: &mut State, mail: DocumentId) {
-    if let Some(ask) = state.filing.as_mut() {
-        ask.focus(mail);
-    }
-}
-
-pub fn hover(state: &mut State, index: usize) {
-    if let Some(ask) = state.filing.as_mut() {
-        ask.cursor = index.min(ask.rows().len().saturating_sub(1));
-    }
+    nothing()
 }
 
 /// Enter on the line under the cursor: moves by a rule, opens the folders, or opens the rule
 /// form.
-pub fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
-    let Some(ask) = state.filing.take() else {
+fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
+    let Some(plan) = state.filing.take() else {
         return nothing();
     };
-    match ask.current_row() {
-        FilingRow::Suggestion(index) => match ask.options.get(index) {
+    match plan.current_row() {
+        FilingRow::Suggestion(index) => match plan.options.get(index) {
             Some(option) => move_mails(state, option.mails.clone(), option.folder.clone(), ctx),
             None => nothing(),
         },
         FilingRow::Choose => {
-            let alone = alone_at_the_bar(state, ask);
-            super::target_pick::open(state, alone, ctx)
+            // Without targets the mails only move to a folder, all marked ones together.
+            let asked = if ctx.filing_targets.is_empty() {
+                plan
+            } else {
+                alone_at_the_bar(state, plan)
+            };
+            super::target_pick::open(state, asked, ctx)
         }
-        FilingRow::RuleFromMail => match ask
+        FilingRow::RuleFromMail => match plan
             .bar
-            .and_then(|bar| ask.mails.iter().find(|mail| mail.id == bar))
-            .or(ask.mails.first())
+            .and_then(|bar| plan.mails.iter().find(|mail| mail.id == bar))
+            .or(plan.mails.first())
         {
-            Some(mail) => ask_action(Action::RuleFromMail(mail.clone())),
+            Some(mail) => ask(Action::RuleFromMail(mail.clone())),
             None => nothing(),
         },
         FilingRow::Leave => {
             // Other mails of the plan still wait for their answer; the one left alone
             // only closes the plan when nothing else is in it.
-            if !ask.options.is_empty() {
-                state.filing = Some(ask);
+            if !plan.options.is_empty() {
+                state.filing = Some(plan);
             }
             nothing()
         }
     }
 }
 
-/// The plan with only the mail at the bar: the folder that is picked is for this mail alone.
+/// The plan with only the mail at the bar: the target that is picked is for this mail alone.
 fn alone_at_the_bar(state: &State, mut ask: FilingAsk) -> FilingAsk {
     let Some(bar) = ask.bar else {
         return ask;
@@ -334,31 +340,4 @@ fn alone_at_the_bar(state: &State, mut ask: FilingAsk) -> FilingAsk {
         ask.subject.clone_from(&item.subject);
     }
     ask
-}
-
-/// A digit key of the choice under the mail at the bar: 1 the folder, 2 the rule, 3 leave.
-pub fn choose(state: &mut State, digit: usize, ctx: &Ctx) -> Outcome {
-    let Some(ask) = state.filing.as_ref() else {
-        return nothing();
-    };
-    if ask.mail_at_the_bar().is_none() || !(1..=3).contains(&digit) {
-        return nothing();
-    }
-    let row = ask.options.len() + digit - 1;
-    hover(state, row);
-    enter(state, ctx)
-}
-
-pub fn toggle_tree(state: &mut State) {
-    if let Some(ask) = state.filing.as_mut() {
-        ask.tree_open = !ask.tree_open;
-    }
-}
-
-fn ask_action(action: Action) -> Outcome {
-    (Task::none(), vec![action])
-}
-
-pub fn close(state: &mut State) -> bool {
-    state.filing.take().is_some()
 }

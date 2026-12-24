@@ -28,14 +28,12 @@ mod ui_tests {
     use ncrs_hermes_ui::activity_page::{ActivityPage, ActivityView};
     use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
     use ncrs_hermes_ui::filing_status::SourceQuestions;
-    use ncrs_hermes_ui::ui::activity::Entry;
-    use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Message, ViewCtx};
+    use ncrs_hermes_ui::{dialogs, page_content, Hermes, HermesPage, Line, Message, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_index::{BatchId, BatchKind, DocumentId, RuleId, RuleMail, RuleStage};
     use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource};
     use ncrs_pipeline::{RunnerState, Snapshot};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
-    use ncrs_ui_kit::setting_rows::RowFocus;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
@@ -267,7 +265,9 @@ mod ui_tests {
     }
 
     /// `on` is the row of the list the cursor stands on; its detail is on the picture.
-    fn picture(hermes: &Hermes, name: &str, on: Entry) {
+    fn picture(mut hermes: Hermes, name: &str, on: Line) {
+        hermes.go_to(on);
+        let viewed = &hermes;
         let palette = ThemePreset::Cosmic.palette();
         let tags = FileListTags::default();
         let ctx = ViewCtx {
@@ -281,22 +281,11 @@ mod ui_tests {
             ocr_models_present: false,
             system_reads_scans: false,
         };
-        let shown: Element<'_, Message> = match dialogs(hermes, &ctx).pop() {
+        let shown: Element<'_, Message> = match dialogs(viewed, &ctx).pop() {
             Some(dialog) => container(dialog).center(Length::Fill).into(),
             None => container(
-                container(page_content(
-                    hermes,
-                    HermesPage::Activity,
-                    &ctx,
-                    ncrs_hermes_ui::activity_entry_row(hermes, &on, &ctx).map(|row| RowFocus {
-                        row,
-                        open: None,
-                        button: 0,
-                    }),
-                    |message| message,
-                    |_, pressed| pressed,
-                ))
-                .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH),
+                container(page_content(viewed, HermesPage::Activity, &ctx, true))
+                    .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH),
             )
             .center_x(Length::Fill)
             .into(),
@@ -319,25 +308,34 @@ mod ui_tests {
     #[test]
     fn the_journal_with_a_mail_run_folded_open_picture() {
         picture(
-            &page(|_| {}),
+            page(|_| {}),
             "activity-mail-runs",
-            Entry::Run(BatchId::from_number(8)),
+            Line::Run(BatchId::from_number(8)),
+        );
+    }
+
+    #[test]
+    fn the_focused_button_of_a_mail_picture() {
+        picture(
+            page(|page| page.set_detail_focus(Some(3))),
+            "activity-mail-button-focus",
+            Line::Run(BatchId::from_number(8)),
         );
     }
 
     #[test]
     fn the_question_before_an_undo_picture() {
         picture(
-            &page(|page| page.ask_undo(BatchId::from_number(8))),
+            page(|page| page.ask_undo(BatchId::from_number(8))),
             "activity-undo-question",
-            Entry::Run(BatchId::from_number(8)),
+            Line::Run(BatchId::from_number(8)),
         );
     }
 
     #[test]
     fn the_result_of_an_undo_with_a_file_that_stayed_picture() {
         picture(
-            &page(|page| {
+            page(|page| {
                 page.ask_undo(BatchId::from_number(8));
                 page.begin_undo();
                 page.undone(&ActivityUndo {
@@ -351,18 +349,18 @@ mod ui_tests {
                 });
             }),
             "activity-undo-result",
-            Entry::Run(BatchId::from_number(8)),
+            Line::Run(BatchId::from_number(8)),
         );
     }
 
     #[test]
     fn the_question_before_one_mail_is_taken_back_picture() {
         picture(
-            &page(|page| {
+            page(|page| {
                 page.ask_undo_mail(BatchId::from_number(8), DocumentId::from_number(801));
             }),
             "activity-undo-mail-question",
-            Entry::Run(BatchId::from_number(8)),
+            Line::Run(BatchId::from_number(8)),
         );
     }
 
@@ -374,9 +372,9 @@ mod ui_tests {
             oks: 3,
         });
         picture(
-            &hermes,
+            hermes,
             "activity-automatic-ask",
-            Entry::Rule(RuleId::from_number(2)),
+            Line::Stage(RuleId::from_number(2)),
         );
     }
 
@@ -388,16 +386,16 @@ mod ui_tests {
             oks: 1,
         });
         picture(
-            &hermes,
+            hermes,
             "activity-automatic-ask-early",
-            Entry::Rule(RuleId::from_number(3)),
+            Line::Stage(RuleId::from_number(3)),
         );
     }
 
     #[test]
     fn the_question_about_a_rule_after_an_automatic_run_picture() {
         picture(
-            &page(|page| {
+            page(|page| {
                 page.undone(&ActivityUndo {
                     undone: 6,
                     left: 0,
@@ -418,7 +416,7 @@ mod ui_tests {
                 });
             }),
             "activity-rule-question",
-            Entry::RuleQuestion,
+            Line::RuleQuestion,
         );
     }
 }

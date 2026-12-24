@@ -7,9 +7,12 @@ use iced::{Element, Length};
 use ncrs_filing::sorting::RowPlace;
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::TargetId;
-use ncrs_ui_kit::frame::{content_width, DialogSize, Frame, KeyHints};
+use ncrs_ui_kit::confirm::focus_ring;
+use ncrs_ui_kit::frame::{content_width, DialogSize, Frame, PageHint};
 use ncrs_ui_kit::hermes_kit::{target_place_row, TargetPlace};
 use ncrs_ui_kit::kit::{button, enter_button, scrim, Check, Tone};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::theme::spacing;
 
 use crate::ctx::ViewCtx;
@@ -17,6 +20,12 @@ use crate::message::Message;
 use crate::run::file_name;
 use crate::state::{place_of, Session};
 use crate::texts::{count, say};
+
+/// Under the buttons: beside them there is only room for Esc.
+const KEYS: &[PageHint] = &[PageHint {
+    key: "Tab",
+    verb: Msg::DialogHintTabButton,
+}];
 
 /// Up to this many places the answer is one button per place.
 const PLACES_AS_BUTTONS: usize = 2;
@@ -27,6 +36,16 @@ pub struct Question {
     pub relative: PathBuf,
     pub places: Vec<AskedPlace>,
     pub marked: usize,
+    /// The button that has the keys, counted from the right.
+    pub focus: usize,
+}
+
+/// What a button of the question answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Choice {
+    Leave,
+    /// The places of the question by their index.
+    Places(Vec<usize>),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -73,6 +92,7 @@ impl Question {
             relative,
             places: asked_places,
             marked: 0,
+            focus: 0,
         }
     }
 
@@ -95,15 +115,31 @@ impl Question {
         };
     }
 
-    /// The places Enter answers with.
-    pub fn confirmed(&self) -> Vec<usize> {
-        if !self.is_list() {
-            return vec![0];
+    /// The buttons from left to right.
+    pub fn choices(&self) -> Vec<Choice> {
+        let all = 0..self.places.len();
+        let mut choices = vec![Choice::Leave];
+        if self.places.len() > 1 {
+            choices.push(Choice::Places(all.clone().collect()));
         }
-        (0..)
-            .zip(&self.places)
-            .filter_map(|(at, place)| place.ticked.then_some(at))
-            .collect()
+        if self.is_list() {
+            let ticked = (0..).zip(&self.places).filter(|(_, place)| place.ticked);
+            choices.push(Choice::Places(ticked.map(|(at, _)| at).collect()));
+        } else {
+            choices.extend(all.rev().map(|at| Choice::Places(vec![at])));
+        }
+        choices
+    }
+
+    /// What Enter answers.
+    pub fn focused(&self) -> Option<Choice> {
+        self.choices().into_iter().rev().nth(self.focus)
+    }
+
+    /// To the button beside, and from the last one round to the first.
+    pub fn move_focus(&mut self, back: bool) {
+        let count = self.choices().len();
+        self.focus = (self.focus + if back { 1 } else { count - 1 }) % count;
     }
 
     pub fn places_at(&self, chosen: &[usize]) -> Vec<(TargetId, PathBuf)> {
@@ -126,8 +162,9 @@ pub fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<
         ctx.palette,
     )
     .buttons(buttons(question, ctx))
-    .on_close(Message::QuestionLeave)
-    .hints(KeyHints { tab: false });
+    .on_close(Message::Page(PageMessage::Key(PageKey::Escape)))
+    .escape_verb(Msg::SpaceKeyCancel)
+    .under_keys(KEYS);
     match question.places.len() {
         0 | 1 => {}
         2 => frame = frame.subtitle(lang.text(Msg::SortingQuestionMatches)),
@@ -157,55 +194,46 @@ fn places<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<'a, Message> 
 }
 
 fn buttons<'a>(question: &Question, ctx: ViewCtx<'_>) -> Vec<Element<'a, Message>> {
-    let (lang, palette) = (ctx.lang, ctx.palette);
-    let all: Vec<usize> = (0..question.places.len()).collect();
-    let mut shown = vec![button(
-        lang.text(Msg::SortingQuestionLeave),
-        Some(Message::QuestionLeave),
-        Tone::Secondary,
-        palette,
-    )];
-    if question.is_list() {
-        shown.push(button(
-            lang.text(Msg::FilingViewQuestionAll),
-            Some(Message::QuestionAnswer(all)),
-            Tone::Secondary,
-            palette,
-        ));
-        let chosen = question.confirmed();
-        shown.push(enter_button(
-            lang.text(Msg::FilingViewQuestionFile),
-            (!chosen.is_empty()).then_some(Message::QuestionAnswer(chosen)),
-            Tone::Primary,
-            palette,
-        ));
-        return shown;
+    let choices = question.choices();
+    let count = choices.len();
+    let shown = choices.into_iter().enumerate().map(|(at, choice)| {
+        let label = choice_label(question, at, &choice, ctx.lang);
+        let on_press = match choice {
+            Choice::Leave => Some(Message::QuestionLeave),
+            Choice::Places(chosen) if chosen.is_empty() => None,
+            Choice::Places(chosen) => Some(Message::QuestionAnswer(chosen)),
+        };
+        let from_the_right = count - 1 - at;
+        let has_focus = from_the_right == question.focus;
+        let tone = if from_the_right == 0 {
+            Tone::Primary
+        } else {
+            Tone::Secondary
+        };
+        let shown = if has_focus {
+            enter_button(&label, on_press, tone, ctx.palette)
+        } else {
+            button(&label, on_press, tone, ctx.palette)
+        };
+        focus_ring(shown, has_focus, ctx.palette)
+    });
+    shown.collect()
+}
+
+fn choice_label(question: &Question, at: usize, choice: &Choice, lang: Language) -> String {
+    let fixed = |msg: Msg| lang.text(msg).to_owned();
+    match choice {
+        Choice::Leave => fixed(Msg::SortingQuestionLeave),
+        Choice::Places(_) if question.is_list() && at == 1 => fixed(Msg::FilingViewQuestionAll),
+        Choice::Places(_) if question.is_list() => fixed(Msg::FilingViewQuestionFile),
+        Choice::Places(chosen) => match chosen.as_slice() {
+            [only] => question
+                .places
+                .get(*only)
+                .map_or_else(String::new, |asked| {
+                    say(lang, Msg::SortingQuestionOnly, &[("target", &asked.number)])
+                }),
+            _ => fixed(Msg::SortingQuestionBoth),
+        },
     }
-    let only =
-        |asked: &AskedPlace| say(lang, Msg::SortingQuestionOnly, &[("target", &asked.number)]);
-    if question.places.len() > 1 {
-        shown.push(button(
-            lang.text(Msg::SortingQuestionBoth),
-            Some(Message::QuestionAnswer(all)),
-            Tone::Secondary,
-            palette,
-        ));
-    }
-    if let Some(second) = question.places.get(1) {
-        shown.push(button(
-            &only(second),
-            Some(Message::QuestionAnswer(vec![1])),
-            Tone::Secondary,
-            palette,
-        ));
-    }
-    if let Some(first) = question.places.first() {
-        shown.push(enter_button(
-            &only(first),
-            Some(Message::QuestionAnswer(vec![0])),
-            Tone::Primary,
-            palette,
-        ));
-    }
-    shown
 }

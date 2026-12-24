@@ -62,14 +62,6 @@ pub enum ActivityView {
     Rules,
 }
 
-/// A row of the journal a link leads to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Reveal {
-    /// The question about a rule among what waits.
-    Question,
-    Run(BatchId),
-}
-
 /// How many of the newest days with runs are open when the page opens.
 const OPEN_DAYS: usize = 3;
 
@@ -84,7 +76,12 @@ pub struct PutBackAsk {
     /// Size and change time of the file that stayed and of the one at the old place.
     pub restored: FileFacts,
     pub existing: FileFacts,
+    /// The button the keyboard is on: cancel, beside the other file, replace it.
+    pub focused: usize,
 }
+
+/// The buttons of the question before a file goes back to a taken place.
+pub const PUT_BACK_BUTTONS: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FileFacts {
@@ -106,9 +103,6 @@ impl FileFacts {
 pub struct ActivityPage {
     reading: Reading,
     view: ActivityView,
-    filter: String,
-    /// Days whose open or shut state the user turned against the default.
-    day_toggles: Vec<i64>,
     putting_back: Option<PutBackAsk>,
     /// The run whose undo `result` tells about.
     result_run: Option<BatchId>,
@@ -120,6 +114,7 @@ pub struct ActivityPage {
     asking_mail: Option<(BatchId, DocumentId)>,
     /// The rules that work on mail, with their stage.
     stages: Vec<ActivityRuleStage>,
+    has_read_stages: bool,
     /// An undo is under way.
     undoing: bool,
     /// The run the undo under way takes back; `None` for one mail of a run.
@@ -142,8 +137,6 @@ pub struct ActivityPage {
     now: std::time::SystemTime,
     /// The button of the detail pane the keyboard is on; `None` while it is in the list.
     detail_focus: Option<usize>,
-    /// What the list was asked to bring under the cursor; the app moves the cursor and takes it.
-    reveal: Option<Reveal>,
 }
 
 impl ActivityPage {
@@ -151,8 +144,6 @@ impl ActivityPage {
         Self {
             reading: Reading::Loading,
             view: ActivityView::Journal,
-            filter: String::new(),
-            day_toggles: Vec::new(),
             putting_back: None,
             result_run: None,
             utc_times: false,
@@ -160,6 +151,7 @@ impl ActivityPage {
             asking: None,
             asking_mail: None,
             stages: Vec::new(),
+            has_read_stages: false,
             undoing: false,
             undoing_run: None,
             result: None,
@@ -174,7 +166,6 @@ impl ActivityPage {
             older_runs_until: None,
             now: std::time::SystemTime::now(),
             detail_focus: None,
-            reveal: None,
         }
     }
 
@@ -238,11 +229,6 @@ impl ActivityPage {
         self.mailbox_trouble
             .iter()
             .any(|trouble| trouble.split_once(':').is_some_and(|(who, _)| who == name))
-    }
-
-    pub fn with_mailbox_trouble(mut self, trouble: Vec<String>) -> Self {
-        self.mailbox_trouble = trouble;
-        self
     }
 
     pub fn set_mailbox_trouble(&mut self, trouble: Vec<String>) {
@@ -426,7 +412,6 @@ impl ActivityPage {
 
     pub fn switch_view(&mut self, view: ActivityView) {
         self.view = view;
-        self.filter.clear();
         self.detail_focus = None;
     }
 
@@ -436,29 +421,6 @@ impl ActivityPage {
 
     pub fn set_detail_focus(&mut self, focus: Option<usize>) {
         self.detail_focus = focus;
-    }
-
-    /// The journal shows that row under the cursor next: the view switches, a shut day opens.
-    pub fn reveal(&mut self, target: Reveal) {
-        self.switch_view(ActivityView::Journal);
-        if let Reveal::Run(run) = target {
-            if let Some(at) = self.batch(run).map(|batch| batch.at) {
-                self.set_day_open(self.day_of(at), true);
-            }
-        }
-        self.reveal = Some(target);
-    }
-
-    pub fn take_reveal(&mut self) -> Option<Reveal> {
-        self.reveal.take()
-    }
-
-    pub fn filter(&self) -> &str {
-        &self.filter
-    }
-
-    pub fn set_filter(&mut self, filter: String) {
-        self.filter = filter;
     }
 
     /// The day a moment falls on, as a day number the days are told apart by.
@@ -476,7 +438,7 @@ impl ActivityPage {
     }
 
     /// The newest days with runs: open when the page opens, the older ones shut.
-    fn default_open_days(&self) -> Vec<i64> {
+    pub fn default_open_days(&self) -> Vec<i64> {
         let mut days: Vec<i64> = self
             .batches()
             .iter()
@@ -488,27 +450,6 @@ impl ActivityPage {
         days
     }
 
-    /// A day is open when it is one of the newest, or the user opened it, unless the user shut it.
-    pub fn day_is_open(&self, day: i64) -> bool {
-        self.default_open_days().contains(&day) != self.day_toggles.contains(&day)
-    }
-
-    pub fn set_day_open(&mut self, day: i64, open: bool) {
-        if self.day_is_open(day) == open {
-            return;
-        }
-        match self.day_toggles.iter().position(|turned| *turned == day) {
-            Some(at) => {
-                self.day_toggles.remove(at);
-            }
-            None => self.day_toggles.push(day),
-        }
-    }
-
-    pub fn toggle_day(&mut self, day: i64) {
-        self.set_day_open(day, !self.day_is_open(day));
-    }
-
     /// The question before a file goes back to a place that is taken opens.
     pub fn ask_put_back(&mut self, ask: PutBackAsk) {
         self.putting_back = Some(ask);
@@ -516,6 +457,10 @@ impl ActivityPage {
 
     pub fn put_back_ask(&self) -> Option<&PutBackAsk> {
         self.putting_back.as_ref()
+    }
+
+    pub fn put_back_ask_mut(&mut self) -> Option<&mut PutBackAsk> {
+        self.putting_back.as_mut()
     }
 
     pub fn cancel_put_back(&mut self) -> bool {
@@ -601,6 +546,11 @@ impl ActivityPage {
 
     pub fn set_stages(&mut self, stages: Vec<ActivityRuleStage>) {
         self.stages = stages;
+        self.has_read_stages = true;
+    }
+
+    pub fn has_read_stages(&self) -> bool {
+        self.has_read_stages
     }
 
     pub fn stages(&self) -> &[ActivityRuleStage] {
@@ -687,15 +637,6 @@ impl ActivityPage {
 
     pub fn dialog_is_open(&self) -> bool {
         self.asking.is_some() || self.asking_mail.is_some() || self.putting_back.is_some()
-    }
-
-    /// Enter answers the question that is up with its default, "Abbrechen". Not while the
-    /// keyboard is in the detail pane: there Enter presses the button it is on, and a question
-    /// in a dialog still takes it.
-    pub fn enter_cancels(&self) -> bool {
-        self.putting_back.is_some()
-            || ((self.asking.is_some() || self.asking_mail.is_some())
-                && self.detail_focus.is_none())
     }
 }
 

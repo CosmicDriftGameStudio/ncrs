@@ -1,6 +1,5 @@
 //! A row of tiles side by side, each with an icon, a bold title and a dim
-//! line; a press chooses one. The first has the focus frame, or the chosen one
-//! where the caller keeps a choice.
+//! line; a press chooses one. The one Enter presses stands out.
 
 use iced::widget::text::Wrapping;
 use iced::widget::{button, column, container, row, text};
@@ -18,8 +17,20 @@ pub struct Tile<M> {
     pub on_press: M,
 }
 
-pub fn choice_tiles<'a, M: Clone + 'a>(tiles: Vec<Tile<M>>, palette: &Palette) -> Element<'a, M> {
-    tiles_row(tiles, 0, Wrapping::None, palette)
+/// Tiles as the row of a page: the one the keyboard is on, if any, is filled like the marked
+/// button of any other row.
+pub fn choice_tiles<'a, M: Clone + 'a>(
+    tiles: Vec<Tile<M>>,
+    marked: Option<usize>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let colors = crate::setting_rows::on_cursor(palette, marked.is_some());
+    let filled = Palette {
+        text: colors.cursor,
+        dim_text: colors.cursor,
+        ..colors
+    };
+    tiles_row(tiles, marked, Wrapping::None, &colors, Some(filled))
 }
 
 /// Tiles of which one is chosen: it has the focus frame, and the notes wrap
@@ -29,17 +40,21 @@ pub fn choice_tiles_selected<'a, M: Clone + 'a>(
     selected: usize,
     palette: &Palette,
 ) -> Element<'a, M> {
-    tiles_row(tiles, selected, Wrapping::Word, palette)
+    tiles_row(tiles, Some(selected), Wrapping::Word, palette, None)
 }
 
 fn tiles_row<'a, M: Clone + 'a>(
     tiles: Vec<Tile<M>>,
-    selected: usize,
+    framed: Option<usize>,
     note_wrapping: Wrapping,
     palette: &Palette,
+    filled: Option<Palette>,
 ) -> Element<'a, M> {
-    let colors = *palette;
+    let outside = *palette;
     let shown = tiles.into_iter().enumerate().map(|(index, tile)| {
+        let is_framed = framed == Some(index);
+        let fill = filled.filter(|_| is_framed);
+        let colors = fill.unwrap_or(outside);
         let body = column![
             row![
                 kit::icon(tile.icon, colors.text),
@@ -57,16 +72,15 @@ fn tiles_row<'a, M: Clone + 'a>(
                 .wrapping(note_wrapping),
         ]
         .spacing(spacing::XS);
-        let framed = index == selected;
         Element::from(
             button(container(body).padding(spacing::L).width(Length::Fill))
                 .padding(0)
                 .width(Length::FillPortion(1))
                 .on_press(tile.on_press)
                 .style(move |_, _| button::Style {
-                    background: None,
+                    background: fill.map(|_| outside.text.into()),
                     text_color: colors.text,
-                    border: if framed {
+                    border: if is_framed {
                         theme::focus_border(&colors)
                     } else {
                         Border {

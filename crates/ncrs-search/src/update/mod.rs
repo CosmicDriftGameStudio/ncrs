@@ -7,12 +7,14 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::filters::SearchFilters;
 use crate::message::SearchMessage;
-use crate::state::Search;
-use crate::view::{field_id, NAMES_ID, QUERY_ID};
+use crate::state::{on_blocking_thread, Search};
+use crate::view::field_id;
 use crate::view_state::{resolve_folder, SearchField, SearchView};
 
-/// Tagging comes from the keys only, and the keys are the panel's when the
-/// other one is active. The toggles are not guarded the same way: a click on
+mod keys;
+
+/// Tagging and the page keys come from the keyboard only, and the keys are the
+/// panel's when the other one is active. The toggles are not guarded the same way: a click on
 /// one has to work from the other panel and activates this one.
 pub fn needs_keys(message: &SearchMessage) -> bool {
     matches!(
@@ -21,6 +23,7 @@ pub fn needs_keys(message: &SearchMessage) -> bool {
             | SearchMessage::TagMove(_)
             | SearchMessage::TagAll
             | SearchMessage::ClearTags
+            | SearchMessage::Key(_)
     )
 }
 
@@ -80,40 +83,6 @@ fn widen_when_only_mails_match(search: &mut Search, ctx: &Ctx) -> Task<SearchMes
     }
 }
 
-/// The messages of the folded-out filters and of the buttons of an empty result; `None` for all
-/// others. Esc folds the part that was opened as long as the focus is in it; a value in exclude
-/// keeps it open, and then Esc leaves the search as everywhere. On the buttons Enter presses the
-/// green one.
-fn update_more_or_buttons(
-    search: &mut Search,
-    message: &SearchMessage,
-    ctx: &Ctx,
-) -> Option<(Task<SearchMessage>, Option<Action>)> {
-    let view = search.view.as_ref()?;
-    match message {
-        SearchMessage::ToggleMore => Some((toggle_more(search, ctx), None)),
-        SearchMessage::Close if view.escape_folds_more() => Some((toggle_more(search, ctx), None)),
-        SearchMessage::Activate if view.focused == SearchField::Actions => {
-            Some(press_empty_fix(search, ctx))
-        }
-        _ => None,
-    }
-}
-
-/// Enter on the buttons of an empty result: the green one, then the focus is back in the field.
-fn press_empty_fix(search: &mut Search, ctx: &Ctx) -> (Task<SearchMessage>, Option<Action>) {
-    let Some(view) = search.view.as_mut() else {
-        return (Task::none(), None);
-    };
-    let Some(fix) = view.empty_fix() else {
-        return (Task::none(), None);
-    };
-    view.focused = view.content_field();
-    let focus = operation::focus(field_id(view.focused));
-    let (task, action) = update_view(search, fix.message(), ctx);
-    (Task::batch([task, focus]), action)
-}
-
 /// Opens the folded-out filters or folds them again; the focus goes to the first field of them
 /// on opening and back to the content field on folding.
 fn toggle_more(search: &mut Search, ctx: &Ctx) -> Task<SearchMessage> {
@@ -143,9 +112,6 @@ fn update_view(
     if needs_keys(&message) && !ctx.has_keys {
         return (Task::none(), None);
     }
-    if let Some(handled) = update_more_or_buttons(search, &message, ctx) {
-        return handled;
-    }
     let rows = search.rows;
     let Some(view) = search.view.as_mut() else {
         return (Task::none(), None);
@@ -162,18 +128,20 @@ fn update_view(
             view.focused = SearchField::Names;
             only(search.schedule())
         }
+        SearchMessage::FieldPressed(field) => {
+            view.focused = field;
+            only(Task::none())
+        }
         SearchMessage::ToggleInFiles => {
             view.in_files = !view.in_files;
-            view.focused = if view.in_files {
-                SearchField::Query
-            } else {
-                SearchField::Names
-            };
+            view.focused = view.content_field();
             let focus = operation::focus(field_id(view.focused));
             search.refresh_rows(ctx);
             only(Task::batch([search.schedule(), focus]))
         }
         SearchMessage::ExcludeChanged(text) => {
+            // Emptied while it is typed in, the field must not fold away.
+            view.more_requested |= view.more_is_open();
             view.exclude = text;
             view.focused = SearchField::Exclude;
             search.refresh_rows(ctx);
@@ -211,14 +179,14 @@ fn update_view(
         }
         SearchMessage::FolderPicked(None) => only(Task::none()),
         SearchMessage::AppendToQuery(typed) => {
-            let id = if view.in_files && view.focused == SearchField::Query {
-                view.query.push_str(&typed);
-                QUERY_ID
+            view.focused = view.content_field();
+            let words = if view.in_files {
+                &mut view.query
             } else {
-                view.names.push_str(&typed);
-                view.focused = SearchField::Names;
-                NAMES_ID
+                &mut view.names
             };
+            words.push_str(&typed);
+            let id = field_id(view.focused);
             let scheduled = search.schedule();
             only(Task::batch([
                 scheduled,
@@ -241,6 +209,12 @@ fn update_view(
         SearchMessage::ToggleRegex => {
             view.regex = !view.regex;
             only(search.schedule())
+        }
+        // The origin choice takes the keys of a list, but has nothing to mark.
+        SearchMessage::ToggleTag | SearchMessage::TagMove(_) | SearchMessage::TagAll
+            if view.focused == SearchField::Origin =>
+        {
+            only(Task::none())
         }
         SearchMessage::ToggleTag => {
             view.tag_and_move(1, rows);
@@ -279,8 +253,7 @@ fn update_view(
         // A list taken while the search runs would hold only the hits so far.
         SearchMessage::OpenHitList(_) if view.running => only(Task::none()),
         SearchMessage::OpenHitList(side) => (Task::none(), Some(Action::OpenHitList(side))),
-        // Handled before this match, with the folding by Esc and the buttons of an empty result.
-        SearchMessage::ToggleMore => only(Task::none()),
+        SearchMessage::ToggleMore => only(toggle_more(search, ctx)),
         SearchMessage::OpenAccounts => (Task::none(), Some(Action::OpenAccounts)),
         SearchMessage::SetUpIndex => (Task::none(), Some(Action::SetUpIndex)),
         SearchMessage::IndexRan { generation, result } => {
@@ -296,15 +269,10 @@ fn update_view(
                 Err(detail) => filters.failed(detail),
             }
             if view.is_filtered() {
-                let shown_rows = search.rows;
-                if let Some(kept) = search.view.as_mut() {
-                    kept.mirror_index(shown_rows);
-                }
-                search.refresh_rows(ctx);
-                return only(search.request_snippets(ctx));
+                view.mirror_index(rows);
             }
             search.refresh_rows(ctx);
-            only(Task::none())
+            only(search.request_snippets(ctx))
         }
         SearchMessage::SnippetsLoaded { generation, result } => {
             if let (Some(filters), Ok(found)) = (
@@ -327,16 +295,17 @@ fn update_view(
             ) else {
                 return only(Task::none());
             };
-            only(Task::perform(
-                tokio::task::spawn_blocking(move || access.remove_gone_mail(id)),
-                |joined| {
-                    SearchMessage::MailRemoved(joined.unwrap_or_else(|join| Err(join.to_string())))
-                },
+            only(on_blocking_thread(
+                move || access.remove_gone_mail(id),
+                SearchMessage::MailRemoved,
             ))
         }
         // A mail that stays (an error, or the server has it again) shows up
         // again in the search that follows.
-        SearchMessage::MailRemoved(_) => only(search.restart(ctx)),
+        SearchMessage::MailRemoved(_) => {
+            view.mail.expire_answer();
+            only(search.restart(ctx))
+        }
         SearchMessage::ProvenanceLoaded(result) => {
             if let Ok(found) = result {
                 view.add_provenance(found);
@@ -361,28 +330,6 @@ fn update_view(
                 search.origin_changed(origin, ctx),
                 release_focus(),
             ]))
-        }
-        SearchMessage::OriginStep(step) => {
-            if view.focused != SearchField::Origin {
-                return only(Task::none());
-            }
-            view.origin_chosen = true;
-            let at = Origin::CHOICES
-                .iter()
-                .position(|origin| *origin == view.origin)
-                .unwrap_or_default();
-            let next = Origin::CHOICES
-                .get(at.saturating_add_signed(step))
-                .copied()
-                .unwrap_or(view.origin);
-            only(search.origin_changed(next, ctx))
-        }
-        SearchMessage::FocusOrigin => {
-            if view.filters.is_none() {
-                return only(Task::none());
-            }
-            view.focused = SearchField::Origin;
-            only(search.focus_field())
         }
         SearchMessage::ToggleMailFacet(value) => {
             view.toggle_mail_facet(value);
@@ -425,22 +372,16 @@ fn update_view(
             )
         }
         SearchMessage::UpdateReport => {
-            let Some((id, spec)) = view
+            let report = view
                 .filters
                 .as_ref()
-                .and_then(|filters| Some((filters.report()?, filters.spec())))
-            else {
+                .and_then(|filters| Some((filters.report()?, filters.spec())));
+            let (Some((id, spec)), Some(access)) = (report, ctx.index.clone()) else {
                 return only(Task::none());
             };
-            let Some(access) = ctx.index.clone() else {
-                return only(Task::none());
-            };
-            only(Task::perform(
-                tokio::task::spawn_blocking(move || access.replace_spec(id, &spec)),
-                |joined| {
-                    let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                    SearchMessage::ReportUpdated(result)
-                },
+            only(on_blocking_thread(
+                move || access.replace_spec(id, &spec),
+                SearchMessage::ReportUpdated,
             ))
         }
         SearchMessage::ReportUpdated(result) => match result {
@@ -461,49 +402,34 @@ fn update_view(
                 only(Task::none())
             }
         },
-        SearchMessage::Move(delta) => {
-            view.move_cursor(delta, rows);
-            only(Task::none())
-        }
-        SearchMessage::Page(direction) => {
-            view.page(direction, rows);
-            only(Task::none())
-        }
-        SearchMessage::First => {
-            view.first(rows);
-            only(Task::none())
-        }
-        SearchMessage::Last => {
-            view.last(rows);
-            only(Task::none())
-        }
+        SearchMessage::Key(key) => keys::press(search, key, ctx),
+        SearchMessage::ToList => only(keys::to_list(search, ctx)),
         SearchMessage::Activate => (Task::none(), Some(cursor_activation(view))),
         SearchMessage::RowClicked(index) => {
-            view.select_row(index, rows);
+            view.point_at(index, rows);
             only(release_focus())
         }
         SearchMessage::RowActivated(index) => {
-            view.select_row(index, rows);
+            view.point_at(index, rows);
             (Task::none(), Some(cursor_activation(view)))
         }
         SearchMessage::ToggleTagAt(index) => {
-            view.select_row(index, rows);
+            view.point_at(index, rows);
             view.tag_and_move(0, rows);
             only(release_focus())
         }
-        // The menu is the files'; a mail has none yet.
-        SearchMessage::ContextAt(index) if view.mail_at(index).is_some() => {
-            view.select_row(index, rows);
-            only(release_focus())
-        }
         SearchMessage::ContextAt(index) => {
+            view.point_at(index, rows);
+            // The menu is the files'; a mail has none yet.
+            if view.mail_at(index).is_some() {
+                return only(release_focus());
+            }
             // As in the panel: a click outside the tags drops them, so the
             // menu cannot act on files the user did not point at.
             if !view.is_tagged(index) {
                 view.tagged.clear();
             }
-            view.select_row(index, rows);
-            (Task::none(), Some(Action::OpenContextMenu))
+            (release_focus(), Some(Action::OpenContextMenu))
         }
         SearchMessage::Scrolled(delta) => {
             view.scroll(delta, rows);

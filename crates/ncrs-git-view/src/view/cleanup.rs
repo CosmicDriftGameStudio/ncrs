@@ -15,10 +15,11 @@ use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{button, dim, enter_button, error_line, labelled_checkbox, Check, Tone};
+use ncrs_ui_kit::page::view::list_row;
 use ncrs_ui_kit::section_head::{section_head, SectionHead};
 use ncrs_ui_kit::theme::spacing;
 
-use crate::cleanup::{CleanupDialog, CleanupMessage, Line, Phase, Pick};
+use crate::cleanup::{CleanupDialog, CleanupMessage, Line, Phase, Pick, LIST_ID};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
 
@@ -67,7 +68,7 @@ fn offer_text(
     match (
         &branch.upstream,
         branch.remote_tip.is_some(),
-        dialog.delete_remote,
+        dialog.is_ticked(Line::Remote),
     ) {
         (Some(remote), true, true) => format!("{base} + {remote}"),
         _ => base,
@@ -118,8 +119,8 @@ fn result_line(counts: CleanupCounts, lang: Language) -> String {
 
 fn item_row<'a>(
     dialog: &CleanupDialog,
-    index: usize,
     pick: Pick,
+    has_cursor: bool,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let (branch, worktree) = match &pick {
@@ -144,9 +145,10 @@ fn item_row<'a>(
         return column![].into();
     };
     let ready = dialog.shows_choice();
-    check_row(
+    let line = Line::Item(pick.clone());
+    let row = check_row(
         CheckRow {
-            check: if dialog.ticked.contains(&pick) {
+            check: if dialog.is_ticked(line.clone()) {
                 Check::On
             } else {
                 Check::Off
@@ -157,12 +159,13 @@ fn item_row<'a>(
             reason: offer_text(dialog, offered_branch, worktree.is_some(), ctx.lang),
             worktree: worktree.is_some(),
             kept: false,
-            cursor: dialog.cursor == index,
-            on_toggle: ready.then(|| Message::Cleanup(CleanupMessage::Toggle(pick.clone()))),
+            cursor: has_cursor,
+            on_toggle: ready.then_some(Message::Cleanup(CleanupMessage::Press(line))),
             outcome: outcome(dialog, &pick, ctx),
         },
         ctx.palette,
-    )
+    );
+    list_row(row, has_cursor)
 }
 
 fn remote_line<'a>(dialog: &CleanupDialog, on_it: bool, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -192,14 +195,14 @@ fn remote_line<'a>(dialog: &CleanupDialog, on_it: bool, ctx: ViewCtx<'a>) -> Ele
     );
     column![
         labelled_checkbox(
-            if dialog.delete_remote {
+            if dialog.is_ticked(Line::Remote) {
                 Check::On
             } else {
                 Check::Off
             },
             dialog
                 .shows_choice()
-                .then_some(Message::Cleanup(CleanupMessage::ToggleRemote)),
+                .then_some(Message::Cleanup(CleanupMessage::Press(Line::Remote))),
             Some(&label),
             ctx.palette,
         ),
@@ -209,21 +212,27 @@ fn remote_line<'a>(dialog: &CleanupDialog, on_it: bool, ctx: ViewCtx<'a>) -> Ele
     .into()
 }
 
-fn kept_section<'a>(dialog: &CleanupDialog, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+fn kept_section<'a>(
+    dialog: &CleanupDialog,
+    has_cursor: bool,
+    ctx: ViewCtx<'a>,
+) -> Option<Element<'a, Message>> {
     if dialog.list.kept.is_empty() {
         return None;
     }
-    let mut section = column![section_head(
+    let open = dialog.keeps_open();
+    let head = section_head(
         SectionHead {
             title: ctx.lang.text(Msg::ReposCleanupKeepTitle),
             count: dialog.list.kept.len(),
-            open: dialog.keep_open,
-            has_focus: false,
-            on_toggle: Message::Cleanup(CleanupMessage::ToggleKeep),
+            open,
+            has_focus: has_cursor,
+            on_toggle: Message::Cleanup(CleanupMessage::Press(Line::Keep)),
         },
         ctx.palette,
-    )];
-    if dialog.keep_open {
+    );
+    let mut section = column![list_row(head, has_cursor)];
+    if open {
         for kept in &dialog.list.kept {
             let name = if kept.is_worktree {
                 folder_name(Path::new(&kept.name))
@@ -306,23 +315,28 @@ pub fn cleanup_dialog<'a>(
         ));
     }
     let mut list = column![];
-    let picks = dialog.picks();
-    for (index, pick) in picks.into_iter().enumerate() {
-        list = list.push(item_row(dialog, index, pick, ctx));
+    let cursor = dialog.line_at_cursor();
+    for pick in dialog.picks() {
+        let has_cursor = matches!(&cursor, Some(Line::Item(at)) if *at == pick);
+        list = list.push(item_row(dialog, pick, has_cursor, ctx));
     }
-    if let Some(kept) = kept_section(dialog, ctx) {
+    if let Some(kept) = kept_section(dialog, cursor == Some(Line::Keep), ctx) {
         list = list.push(kept);
     }
-    body = body.push(scrollable(list).height(Length::Fixed(LIST_HEIGHT)));
+    body = body.push(
+        scrollable(list)
+            .id(LIST_ID)
+            .height(Length::Fixed(LIST_HEIGHT)),
+    );
     if dialog.remote_count() > 0 {
-        let on_it = dialog.line_at_cursor() == Some(Line::Remote);
-        body = body.push(remote_line(dialog, on_it, ctx));
+        body = body.push(remote_line(dialog, cursor == Some(Line::Remote), ctx));
     }
     body = body.push(dim(lang.text(Msg::ReposCleanupUndoHint), palette));
     let content: Element<'a, Message> = container(body)
         .padding(Padding::from([spacing::M, 0.0]))
         .into();
-    let chosen = dialog.ticked.len();
+    let is_chosen = |pick: &Pick| dialog.is_ticked(Line::Item(pick.clone()));
+    let chosen = dialog.picks().iter().filter(|pick| is_chosen(pick)).count();
     let buttons = match dialog.phase {
         Phase::Done => vec![enter_button(
             lang.text(Msg::GitViewCleanupClose),

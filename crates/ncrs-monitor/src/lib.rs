@@ -14,6 +14,7 @@ mod history;
 mod keys;
 mod layout;
 mod list_data;
+mod menu;
 mod message;
 mod page;
 mod panes;
@@ -22,6 +23,8 @@ mod program_history;
 mod programs;
 mod recorder;
 mod refresh;
+#[cfg(any(test, feature = "test-support"))]
+pub mod sample_day;
 mod sampler;
 mod snapshot;
 mod space_hint;
@@ -39,7 +42,7 @@ pub use ctx::{Ctx, ViewCtx};
 pub use drives::{DriveDepth, DriveProbe};
 pub use ending::{EndFailure, EndForce, Ended};
 pub use history::{History, Metric, Sample, Window, KEPT_SECONDS};
-pub use keys::{monitor_key, KeyFacts, MonitorKey};
+pub use keys::monitor_key;
 pub use message::MonitorMessage;
 pub use page::{ListKind, Looking, RowKey, SortKey, Span};
 pub use panes::{SavedPanes, Split};
@@ -58,7 +61,7 @@ pub use space_hint::{
 pub use state::{SpaceFacts, State};
 pub use status::{status_parts, StatusPart, BADGE_TRAIL_WIDTH};
 pub use update::{tick_every, update};
-pub use view::{dialog_view, menu_view, view, FILTER_ID};
+pub use view::{dialog_view, view};
 
 #[cfg(test)]
 mod tests;

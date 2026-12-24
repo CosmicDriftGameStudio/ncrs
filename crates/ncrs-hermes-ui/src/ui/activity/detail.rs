@@ -18,17 +18,17 @@ const RECENT_RUNS: usize = 5;
 fn build<'a>(
     keys: &DetailButtons,
     state: &ActivityPage,
-    entry: Option<&Entry>,
+    entry: Option<&Line>,
     home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let body = match entry {
-        None | Some(Entry::Older) => {
+        None | Some(Line::Older) => {
             column![kit::dim(lang.text(Msg::ActivityPageDetailHint), palette)]
         }
-        Some(Entry::RuleQuestion) => question_part(keys, state, lang, palette),
-        Some(Entry::Plan) => about_part(
+        Some(Line::RuleQuestion) => question_part(keys, state, lang, palette),
+        Some(Line::Plan) => about_part(
             keys,
             Msg::ActivityPageDetailPlanHead,
             fill_template(
@@ -42,7 +42,7 @@ fn build<'a>(
             lang,
             palette,
         ),
-        Some(Entry::Files) => about_part(
+        Some(Line::Files) => about_part(
             keys,
             Msg::ActivityPageDetailAboutHead,
             lang.text(Msg::ActivityPageFilesDetail).to_owned(),
@@ -53,7 +53,7 @@ fn build<'a>(
             lang,
             palette,
         ),
-        Some(Entry::Mailbox(at)) => about_part(
+        Some(Line::Mailbox(at)) => about_part(
             keys,
             Msg::ActivityPageDetailTroubleHead,
             fill_template(
@@ -70,7 +70,7 @@ fn build<'a>(
             lang,
             palette,
         ),
-        Some(Entry::ReadErrors) => about_part(
+        Some(Line::ReadErrors) => about_part(
             keys,
             Msg::ActivityPageDetailTroubleHead,
             lang.text(Msg::ActivityPageReadErrorsDetail).to_owned(),
@@ -81,7 +81,7 @@ fn build<'a>(
             lang,
             palette,
         ),
-        Some(Entry::Day(day)) => state
+        Some(Line::Day(day)) => state
             .batches()
             .iter()
             .find(|batch| state.day_of(batch.at) == *day)
@@ -89,11 +89,12 @@ fn build<'a>(
                 || column![],
                 |batch| run_part(keys, state, batch, home, lang, palette),
             ),
-        Some(Entry::Run(run)) => state.batch(*run).map_or_else(
+        Some(Line::Run(run)) => state.batch(*run).map_or_else(
             || column![],
             |batch| run_part(keys, state, batch, home, lang, palette),
         ),
-        Some(Entry::Rule(rule)) => rule_part(keys, state, *rule, lang, palette),
+        Some(Line::Stage(rule)) => rule_part(keys, state, *rule, lang, palette),
+        Some(_) => column![],
     };
     container(body.spacing(spacing::L))
         .padding(spacing::XL)
@@ -102,17 +103,19 @@ fn build<'a>(
         .into()
 }
 
-/// The pane for the row the cursor is on; `focus` is the button of the pane the keyboard is on.
+/// The pane for the row the cursor is on; `focus` is the button of the pane the keyboard is on,
+/// `answer` the one of the question that is up.
 pub fn detail<'a>(
     state: &ActivityPage,
-    entry: Option<&Entry>,
+    entry: Option<&Line>,
     home: &Path,
     lang: Language,
     palette: &Palette,
     focus: Option<usize>,
+    answer: Option<ConfirmFocus>,
 ) -> Element<'a, Message> {
     build(
-        &DetailButtons::new(focus),
+        &DetailButtons::new(focus, answer),
         state,
         entry,
         home,
@@ -124,12 +127,12 @@ pub fn detail<'a>(
 /// What each button of the pane sends, in the order the keyboard walks them.
 pub fn detail_messages(
     state: &ActivityPage,
-    entry: Option<&Entry>,
+    entry: Option<&Line>,
     home: &Path,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Message> {
-    let keys = DetailButtons::new(None);
+    let keys = DetailButtons::new(None, None);
     drop(build(&keys, state, entry, home, lang, palette));
     keys.into_messages()
 }
@@ -398,7 +401,8 @@ fn run_part<'a>(
         body = body.push(stayed::block(keys, batch, home, lang, palette));
     }
     if batch.undone {
-        if let Some(back) = stayed::back_block(batch, !batch.stayed.is_empty(), home, lang, palette)
+        if let Some(back) =
+            stayed::back_block(keys, batch, !batch.stayed.is_empty(), home, lang, palette)
         {
             body = body.push(back);
         }
@@ -406,7 +410,7 @@ fn run_part<'a>(
     }
     let rows = match &batch.mail {
         Some(mail) => mail_rows(keys, state, batch, &mail.mails, home, lang, palette),
-        None => move_rows(batch, home, lang, palette),
+        None => move_rows(keys, batch, home, lang, palette),
     };
     for section in sections(
         vec![Group {

@@ -6,6 +6,13 @@ use crate::app::*;
 use crate::messages::{SpaceTrashRun, SpaceUndo};
 use iced::keyboard::key::Named;
 use iced::{event, keyboard, Event};
+use ncrs_space_view::{Done, Message as Space, SpaceStop, Ui};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
+
+const fn on_page(key: PageKey) -> Space {
+    Space::Page(PageMessage::Key(key))
+}
 
 fn modifiers(held: Modifiers) -> Event {
     Event::Keyboard(keyboard::Event::ModifiersChanged(held))
@@ -45,10 +52,7 @@ async fn the_key_of_the_tab_opens_it_and_escape_closes_it() {
 
     app.publish_key_state();
     let escape = key_pressed(&app, Key::Named(Named::Escape), Modifiers::empty());
-    assert_eq!(
-        escape,
-        Some(Message::Space(ncrs_space_view::Message::Escape))
-    );
+    assert_eq!(escape, Some(Message::Space(on_page(PageKey::Escape))));
     // The scan is still running in this test, so Escape stops it first and only then asks to close.
     drop(app.update(escape.unwrap()));
     assert!(app.space.is_some());
@@ -126,10 +130,7 @@ async fn a_tap_of_option_alone_opens_the_menu_of_the_row() {
         .input
         .lock()
         .handle(&modifiers(Modifiers::empty()), event::Status::Ignored);
-    assert_eq!(
-        tapped,
-        Some(Message::Space(ncrs_space_view::Message::OpenMenuKey))
-    );
+    assert_eq!(tapped, Some(Message::Space(on_page(PageKey::Menu))));
 }
 
 /// A trash that is a folder, remembering where each entry came from.
@@ -372,17 +373,12 @@ async fn the_undo_command_takes_back_the_space_tabs_run_with_and_without_a_decid
         measured_at: std::time::SystemTime::UNIX_EPOCH,
         took: std::time::Duration::ZERO,
     };
-    drop(
-        app.update(Message::Space(ncrs_space_view::Message::Scanned {
-            run,
-            scan: Some(Arc::new(scan)),
-        })),
-    );
-    drop(
-        app.update(Message::Space(ncrs_space_view::Message::OpenDecide(
-            ncrs_space_view::DecideTarget::Downloads,
-        ))),
-    );
+    drop(app.update(Message::Space(Space::Done(Done::Scanned {
+        run,
+        scan: Some(Arc::new(scan)),
+    }))));
+    let decide = Space::Ui(Ui::OpenDecide(ncrs_space_view::DecideTarget::Downloads));
+    drop(app.update(Message::Space(decide)));
     assert!(app.space_decide_open());
     drop(app.run_command(KeyAction::RestoreLastDeletion));
     assert!(app.last_own_runs.is_empty(), "the pane's run was undone");
@@ -463,7 +459,6 @@ async fn a_delete_in_the_space_tab_shows_the_license_notice_when_the_trial_is_ov
 
 /// A tab with a result up and a file of the user's own ticked in each of two folders, confirmed.
 fn delete_own_files_in_two_folders(app: &mut App) {
-    use ncrs_space_view::Message as Space;
     let entry = |path: PathBuf, group, kind| ncrs_space::Entry {
         path,
         group,
@@ -506,13 +501,14 @@ fn delete_own_files_in_two_folders(app: &mut App) {
     let send = |shown: &mut App, message: Space| drop(shown.update(Message::Space(message)));
     send(
         app,
-        Space::Scanned {
+        Space::Done(Done::Scanned {
             run,
             scan: Some(Arc::new(scan)),
-        },
+        }),
     );
-    send(app, Space::DeleteSafe);
-    send(app, Space::ConfirmAccept);
+    let tick = |path| Space::Page(PageMessage::Ticked(SpaceStop::Row(path)));
+    send(app, Space::Ui(Ui::DeleteSafe));
+    send(app, Space::Ui(Ui::Answered(true)));
     let finished = ncrs_space_view::Finished {
         run: app.space.as_ref().unwrap().run_id(),
         log: Arc::new(ncrs_space::RunLog {
@@ -524,15 +520,15 @@ fn delete_own_files_in_two_folders(app: &mut App) {
         free_after: None,
         log_error: None,
     };
-    send(app, Space::RunFinished(finished));
-    send(app, Space::RowToggled(movies));
-    send(app, Space::RowToggled(projects));
-    send(app, Space::DeleteSafe);
+    send(app, Space::Done(Done::RunFinished(finished)));
+    send(app, tick(movies));
+    send(app, tick(projects));
+    send(app, Space::Ui(Ui::DeleteSafe));
     // The skipped cache stays ticked; untick it so only the own files go.
-    send(app, Space::ConfirmCancel);
-    send(app, Space::RowToggled(app.home.join(".yarn/cache")));
-    send(app, Space::DeleteSafe);
-    send(app, Space::ConfirmAccept);
+    send(app, Space::Ui(Ui::Answered(false)));
+    send(app, tick(app.home.join(".yarn/cache")));
+    send(app, Space::Ui(Ui::DeleteSafe));
+    send(app, Space::Ui(Ui::Answered(true)));
 }
 
 #[tokio::test]

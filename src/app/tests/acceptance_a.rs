@@ -7,6 +7,8 @@ use crate::app::tests::support::acceptance_a::{self as board, BoardClock, BoardS
 use crate::app::tests::support::shots::{mail_board_app, matches_snapshot};
 use crate::app::*;
 use ncrs_mail_view::{Job, Message as MailMessage};
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 fn feed(app: &mut App, source: &Arc<dyn ncrs_mail_view::MailSource>, job: Job) {
     drop(app.update_mail(ncrs_mail_view::run_job(source.as_ref(), job)));
@@ -48,15 +50,8 @@ fn read_current(app: &mut App) {
 }
 
 fn go_to(app: &mut App, number: i64) {
-    let place = app
-        .mail
-        .as_ref()
-        .unwrap()
-        .items()
-        .iter()
-        .position(|mail| mail.id == board::id(number))
-        .unwrap();
-    drop(app.update_mail(MailMessage::RowPressed(place)));
+    let row = PageMessage::Pressed(board::id(number));
+    drop(app.update_mail(MailMessage::Page(row)));
     read_current(app);
 }
 
@@ -81,8 +76,9 @@ async fn mailboxes_the_list_of_all_inboxes_with_its_preview() {
         })
         .collect();
     go_to(&mut app, 11);
-    drop(app.update_mail(MailMessage::ToggleMark));
-    drop(app.update_mail(MailMessage::ToggleMark));
+    for key in [PageKey::Space, PageKey::Move(Step::Down), PageKey::Space] {
+        drop(app.update_mail(MailMessage::key(key)));
+    }
     go_to(&mut app, 5);
     drop(app.update_mail(MailMessage::FiledToday(1)));
     app.mail.as_mut().unwrap().synced_at = Some(board::at(0, 14, 19));

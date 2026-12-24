@@ -33,19 +33,51 @@ fn paths(view: &SearchView) -> Vec<&str> {
         .collect()
 }
 
+/// Every stop from the names on, or back from the hits.
+fn stops(view: &mut SearchView, back: bool) -> Vec<SearchField> {
+    view.focused = if back {
+        SearchField::List
+    } else {
+        SearchField::Names
+    };
+    let mut walked = vec![view.focused];
+    while let Some(next) = view.next_stop(back, false) {
+        view.focused = next;
+        walked.push(next);
+    }
+    walked
+}
+
 #[test]
-fn the_fields_cycle() {
-    assert_eq!(SearchField::Names.next(true), SearchField::Folder);
-    assert_eq!(SearchField::Folder.next(true), SearchField::Query);
-    assert_eq!(SearchField::Query.next(true), SearchField::Exclude);
-    assert_eq!(SearchField::Exclude.next(true), SearchField::Names);
+fn the_stops_run_from_the_names_to_the_hits_and_back() {
+    let mut view = SearchView::new(PathBuf::from("/root"));
+    view.in_files = true;
+    let mut order = [
+        SearchField::Names,
+        SearchField::Folder,
+        SearchField::Query,
+        SearchField::Exclude,
+        SearchField::List,
+    ];
+
+    assert_eq!(stops(&mut view, false), order);
+    order.reverse();
+    assert_eq!(stops(&mut view, true), order);
 }
 
 #[test]
 fn the_text_field_is_skipped_while_it_is_not_shown() {
-    assert_eq!(SearchField::Names.next(false), SearchField::Folder);
-    assert_eq!(SearchField::Folder.next(false), SearchField::Exclude);
-    assert_eq!(SearchField::Exclude.next(false), SearchField::Names);
+    let mut view = SearchView::new(PathBuf::from("/root"));
+
+    assert_eq!(
+        stops(&mut view, false),
+        [
+            SearchField::Names,
+            SearchField::Folder,
+            SearchField::Exclude,
+            SearchField::List
+        ]
+    );
 }
 
 #[test]
@@ -681,7 +713,89 @@ fn the_mails_are_searched_for_the_names_unless_the_text_in_files_is_on() {
 }
 
 #[test]
-fn the_choice_of_the_origin_is_not_on_the_alt_f7_round() {
-    assert_eq!(SearchField::Origin.next(false), SearchField::Names);
-    assert_eq!(SearchField::Exclude.next(false), SearchField::Names);
+fn the_choice_of_the_origin_is_a_stop_while_there_are_filters() {
+    let mut view = SearchView::new(PathBuf::from("/root"));
+    view.filters = Some(SearchFilters::new(std::sync::Arc::default()));
+
+    assert_eq!(
+        stops(&mut view, false),
+        [
+            SearchField::Names,
+            SearchField::Folder,
+            SearchField::Origin,
+            SearchField::List
+        ]
+    );
+}
+
+#[test]
+fn a_narrowed_index_answer_keeps_the_file_or_the_row_number_of_a_moved_cursor() {
+    let mut view = SearchView::new(PathBuf::from("archive"));
+    view.filters = Some(crate::filters::tests::loaded_search());
+    view.mirror_index(10);
+    let files = view.found_files();
+    let without = |file: usize| {
+        files[file]
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+
+    view.select_row(2, 10);
+    view.exclude = without(0);
+    view.mirror_index(10);
+    assert_eq!(view.cursor_target().unwrap().0, files[2], "its file");
+    assert_eq!(view.cursor, Some(1));
+
+    view.exclude = without(2);
+    view.mirror_index(10);
+    assert_eq!(view.cursor, Some(1), "its row number");
+
+    view.exclude.clear();
+    view.mirror_index(10);
+    view.last(10);
+    view.exclude = without(files.len() - 1);
+    view.mirror_index(10);
+    assert_eq!(view.cursor, Some(files.len() - 2), "the last row left");
+
+    view.forget_place();
+    view.exclude.clear();
+    view.mirror_index(10);
+    assert_eq!(view.cursor, Some(0), "another question");
+}
+
+#[test]
+fn mails_without_files_put_the_cursor_on_the_first_row() {
+    let mut view = SearchView::new(PathBuf::from("/root"));
+    view.origin = Origin::Mails;
+    view.mail.ask("rent");
+    view.mail_ran(vec![dated_mail(7, 20), dated_mail(8, 40)]);
+    assert_eq!(view.cursor, Some(0));
+
+    view.last(10);
+    view.clear_results();
+    assert_eq!(view.cursor, Some(0));
+}
+
+#[test]
+fn a_new_answer_of_mails_moves_only_a_cursor_the_user_put_somewhere() {
+    let answer = || vec![dated_mail(9, 50), dated_mail(8, 40), dated_mail(7, 20)];
+    let mut untouched = mixed_view();
+    assert_eq!(untouched.cursor_mail(), Some(DocumentId::from_number(8)));
+    untouched.mail_ran(answer());
+    assert_eq!(untouched.cursor, Some(0), "the newest hit");
+
+    let mut moved = mixed_view();
+    moved.first(10);
+    moved.mail_ran(answer());
+    assert_eq!(moved.cursor_mail(), Some(DocumentId::from_number(8)));
+
+    moved.last(10);
+    moved.choose_origin(Origin::Mails);
+    moved.last(10);
+    moved.mail_ran(vec![dated_mail(9, 50)]);
+    assert_eq!(moved.rows.len(), 1, "no file is left in the list");
+    assert_eq!(moved.cursor, Some(0), "the last row left");
 }

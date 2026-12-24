@@ -1,8 +1,12 @@
 //! The fixture repository and the picture helpers of the Git action screens.
 
 use super::*;
+use iced::Rectangle;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::theme::size;
+use std::sync::LazyLock;
 
-pub const CTX: Ctx = Ctx::new(Language::German);
+pub static CTX: LazyLock<Ctx> = LazyLock::new(|| Ctx::new(Language::German));
 pub const WINDOW: Size = Size::new(1740.0, 1130.0);
 pub const SUMMARIES: [&str; 10] = [
     "Rechnungen als PDF exportieren",
@@ -167,6 +171,7 @@ pub fn repository() -> State {
         Message::RefsLoaded(read_refs, Box::new(Ok(overview))),
         &CTX,
     ));
+    state.set_head_open(SideRow::Section(Section::Remotes), true);
     state.actions.stashes = vec![
         StashEntry {
             message: "WIP auf main: Mahnwesen umbauen".to_owned(),
@@ -183,12 +188,54 @@ pub fn repository() -> State {
     ];
     state.actions.sync = Some(sync());
     state.actions.local = Some(local_changes());
+    state.actions.stash_ids = (0..state.actions.stashes.len())
+        .map(|index| format!("stash-{index}"))
+        .collect();
     state
 }
 
-/// The second row of the list chosen, with its commit on the right.
+pub fn on_row(state: &mut State, place: usize) {
+    let row = state.row_at(place).expect("a row at this place");
+    state.commits.list_mut().move_to(row);
+}
+
+/// The keys in the left list, on the row at `place`.
+pub fn on_side(state: &mut State, place: usize) {
+    state.focus.go_to(Area::Sidebar);
+    let stop = state.sidebar_stops().into_iter().nth(place);
+    let row = stop.expect("a row at this place").key;
+    state.sidebar.list_mut().move_to(row);
+}
+
+/// Opens the menu under its row, which the picture shows at `left` and `row_top`; the page itself
+/// would measure them.
+pub fn open_menu(state: &mut State, target: MenuTarget, left: f32, row_top: f32) {
+    let side = |row| Message::Sidebar(PageMessage::MenuAt(row));
+    let opening = match target {
+        MenuTarget::Commit(sha) => Message::Commits(PageMessage::MenuAt(
+            ncrs_git_view::state::CommitRow::Commit(sha),
+        )),
+        MenuTarget::LocalBranch(name) => side(SideRow::Local(name)),
+        MenuTarget::RemoteBranch(name) => side(SideRow::RemoteBranch(name)),
+        MenuTarget::Worktree(path) => side(SideRow::Worktree(path)),
+        MenuTarget::Stash(id) => side(SideRow::Stash(id)),
+        MenuTarget::File { path, .. } => Message::Files(PageMessage::MenuAt(path)),
+        MenuTarget::Conflict(path) => Message::OpenConflictMenu(path),
+    };
+    open_menu_with(state, opening, left, row_top);
+}
+
+pub fn open_menu_with(state: &mut State, opening: Message, left: f32, row_top: f32) {
+    let row = Rectangle::new(Point::new(left, row_top), Size::new(200.0, size::ROW_TALL));
+    let measured = Message::Commits(PageMessage::MenuMeasured(Some(row)));
+    for message in [opening, measured] {
+        drop(update(state, message, &CTX));
+    }
+}
+
+/// The first row of the list chosen, with a commit on the right.
 pub fn on_commit(state: &mut State) {
-    state.commit_cursor = 0;
+    on_row(state, 0);
     let first = commit(0);
     state.detail = Some(Detail {
         subject: Subject::Commit(first.id.clone()),

@@ -81,6 +81,7 @@ pub struct NotesSection {
     pub lock_minutes: Option<u32>,
     #[serde(default)]
     pub encrypt_all: Option<bool>,
+    /// Does nothing any more; read so that a file that still has it loads.
     #[serde(default)]
     pub hermes: Option<bool>,
 }
@@ -104,7 +105,6 @@ impl NotesSection {
                 .unwrap_or(default.when),
             lock_minutes: self.lock_minutes.unwrap_or(default.lock_minutes),
             encrypt_all: self.encrypt_all.unwrap_or(false),
-            hermes_access: self.hermes.unwrap_or(false),
         }
     }
 }

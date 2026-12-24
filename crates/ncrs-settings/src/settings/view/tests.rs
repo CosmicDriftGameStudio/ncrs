@@ -13,7 +13,7 @@ use ncrs_ui_kit::palette::{ColorRole, Palette, ThemePreset};
 
 use super::*;
 
-fn state_of(source: &str) -> SettingsState {
+pub(in crate::settings::view) fn state_of(source: &str) -> SettingsState {
     SettingsState::new(
         false,
         Ok(Box::new(ncrs_config::config::from_text(source).unwrap())),
@@ -669,7 +669,7 @@ fn own_colors_open_their_section_and_the_search_finds_a_color_by_its_config_name
         .any(|label| label == Language::English.text(Msg::SettingsColorTagged)));
 }
 
-fn ai_view<'a>(
+pub(in crate::settings::view) fn ai_view<'a>(
     state: &'a SettingsState,
     filing: &'a Filing,
     palette: &'a Palette,
@@ -708,6 +708,38 @@ fn the_keyboard_starts_the_ai_page_on_the_hermes_switch() {
         keys.first(),
         Some(ncrs_ui_kit::setting_rows::RowKey::Choice { .. })
     ));
+}
+
+#[test]
+fn the_keyboard_skips_the_column_that_cannot_be_switched_off() {
+    let state = state_of("");
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let view = ai_view(&state, &filing, &palette, Language::English);
+    let pressed: Vec<_> =
+        ncrs_ui_kit::setting_rows::keyed_rows(groups_of(SettingsFeature::Columns, &view), |_| true)
+            .into_iter()
+            .filter_map(|key| match key {
+                ncrs_ui_kit::setting_rows::RowKey::Press(SettingsMessage::Columns(
+                    crate::message::ColumnsEdit::Toggle(column),
+                )) => Some(column),
+                _ => None,
+            })
+            .collect();
+    assert!(!pressed.is_empty());
+    assert!(!pressed.contains(&ncrs_core::Column::Name));
+}
+
+#[test]
+fn the_keyboard_reaches_every_tile_that_adds_the_first_mailbox() {
+    let state = state_of("");
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let view = ai_view(&state, &filing, &palette, Language::English);
+    let keys =
+        ncrs_ui_kit::setting_rows::keyed_rows(groups_of(SettingsFeature::Servers, &view), |_| true);
+    assert!(keys.iter().any(|key| matches!(
+        key,
+        ncrs_ui_kit::setting_rows::RowKey::Buttons(tiles) if tiles.len() == 3
+    )));
 }
 
 const FAR_SERVER: &str = "[modules.filing.ai]\nenabled = true\nprovider = \"http\"\n\
@@ -890,63 +922,39 @@ mod ui_tests {
 }
 
 #[test]
-fn only_the_hermes_pages_name_their_place_in_the_status_bar() {
-    assert_eq!(
-        hermes_place(SettingsFeature::Activity, Language::German).as_deref(),
-        Some("Hermes \u{203a} Aktivität")
-    );
-    assert_eq!(hermes_place(SettingsFeature::Look, Language::German), None);
-}
-
-#[test]
-fn the_accounts_summary_counts_in_singular_and_plural() {
-    assert_eq!(
-        accounts_summary(1, 1, Language::English),
-        "Accounts \u{b7} 1 mailbox \u{b7} 1 server"
-    );
-    assert_eq!(
-        accounts_summary(3, 2, Language::English),
-        "Accounts \u{b7} 3 mailboxes \u{b7} 2 servers"
-    );
-    assert_eq!(
-        accounts_summary(1, 0, Language::German),
-        "Konten \u{b7} 1 Postfach \u{b7} 0 Server"
-    );
-}
-
-#[test]
-fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
-    let palette = Palette::default();
-    let bar = |trouble: Option<&str>| StatusBar {
-        changed: 0,
-        failure: None,
-        notice: None,
-        platz_keys: false,
-        dialog_keys: false,
-        accounts_count: None,
-        tags_keys: None,
-        page_keys: None,
-        look_keys: None,
-        read_errors_documents: None,
-        handle_keys: false,
-        space_free: None,
-        mail_sync: None,
-        mail_trouble: trouble.map(str::to_owned),
-        config_broken: false,
-        feature: SettingsFeature::Activity,
-        disk_warning: None,
-        space_key: "",
-        lang: Language::German,
-        palette: &palette,
+fn the_theme_file_row_of_the_look_page_names_its_buttons_not_a_fold() {
+    let mut state = state_of("");
+    state.feature = SettingsFeature::Look;
+    let open = crate::look::LookEdit::Toggle(crate::look::LookSection::Advanced, true);
+    assert_eq!(state.look_edit(open), None);
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let theme_file = "/home/test/nord.json";
+    let at = {
+        let view = SettingsView {
+            vscode_theme: Some(theme_file),
+            ..ai_view(&state, &filing, &palette, Language::English)
+        };
+        let rows =
+            ncrs_ui_kit::setting_rows::keyed_rows(groups_of(SettingsFeature::Look, &view), |_| {
+                true
+            });
+        rows.iter()
+            .position(|key| {
+                matches!(key, ncrs_ui_kit::setting_rows::RowKey::Buttons(buttons)
+                    if buttons.first() == Some(&SettingsMessage::PickThemeFile) && buttons.len() == 2)
+            })
+            .unwrap()
     };
-    let shown = |trouble: Option<&str>| {
-        let mut simulator = iced_test::Simulator::with_size(
-            iced::Settings::default(),
-            iced::Size::new(1200.0, 40.0),
-            status_bar(&bar(trouble)),
-        );
-        simulator.find("Firma: Passwort abgelehnt").is_ok()
+    state.focus = crate::focus::Focus::in_rows(at);
+    let view = SettingsView {
+        vscode_theme: Some(theme_file),
+        ..ai_view(&state, &filing, &palette, Language::English)
     };
-    assert!(shown(Some("Firma: Passwort abgelehnt")));
-    assert!(!shown(None));
+    assert!(matches!(
+        look_keys(&view),
+        Some(LookKeys::Page {
+            sideways: Some(Msg::SpaceKeyNextButton),
+            enter: Msg::SpaceKeyFocusedButton,
+        })
+    ));
 }

@@ -7,17 +7,21 @@ use iced::{alignment, Element, Length};
 use ncrs_filing::query_work::{copies_of, QueryHit};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{KindCatalog, QuerySpec};
+use ncrs_ui_kit::confirm::{confirm_dialog, ConfirmFocus};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, Frame};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, MenuItem, RowAction, RowTwo, GAP_S, TEXT_BODY};
 use ncrs_ui_kit::kit::{self, Check, Tone};
-use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
+use ncrs_ui_kit::setting_rows::{RowButton, SettingRow};
 use ncrs_ui_kit::theme::size::FIELD_WIDE;
 use ncrs_ui_kit::ui::Ui;
 
 use super::{
     templates, totals, Dialog, EditFocus, Message, Problem, SavedQueries, NAME_ID, VISIBLE_HITS,
 };
+use crate::message::Message as PageMessage;
+use crate::page_list::{danger_entry, entry, Board, BoardLine, Item, Line};
+use crate::ui::question;
 use crate::view::ViewCtx;
 
 /// Characters of a file name in the list of hits, with the amount beside it,
@@ -25,15 +29,14 @@ use crate::view::ViewCtx;
 const HIT_NAME_CHARS: usize = 48;
 const EXPORT_FOLDER_CHARS: usize = 36;
 
-/// The sections of the page: the reports with the button under them.
-pub fn groups<'a>(page: &SavedQueries, ui: Ui<'_>) -> Vec<Group<'a, Message>> {
+/// The reports with the button under them.
+pub fn board<'a>(page: &SavedQueries, ui: Ui<'_>) -> Board<'a> {
     let lang = ui.lang;
-    let button = |label, message| {
-        let on_press = (!page.busy).then_some(message);
-        RowButton::new(lang.text(label), on_press, Tone::Secondary)
-    };
+    let unless_busy = |message| (!page.busy).then_some(PageMessage::SavedQueries(message));
+    let button =
+        |label, message| RowButton::new(lang.text(label), unless_busy(message), Tone::Secondary);
     let reports = page.rows.iter().enumerate().map(|(index, query)| {
-        SettingRow::listed_buttons(
+        let row = SettingRow::listed_buttons(
             query.name.clone(),
             Some(criteria_text(&query.spec, &page.kinds.catalog, lang)),
             page.hit_counts.get(&query.id).map(|&hits| {
@@ -46,9 +49,22 @@ pub fn groups<'a>(page: &SavedQueries, ui: Ui<'_>) -> Vec<Group<'a, Message>> {
                 button(Msg::SettingsRemove, Message::AskDelete(index)),
             ],
             ui.palette,
-        )
+        );
+        let edit = unless_busy(Message::Edit(index));
+        let export = unless_busy(Message::StartExport(index));
+        let remove = unless_busy(Message::AskDelete(index));
+        let line = BoardLine::row(Line::Report(query.id), 0)
+            .enter(edit.clone())
+            .menu(vec![
+                vec![
+                    entry(Msg::HermesPagesChange, kit::ENTER_KEY, edit),
+                    entry(Msg::SavedQueriesExport, "", export),
+                ],
+                vec![danger_entry(Msg::SettingsRemove, remove)],
+            ]);
+        Item::of(row, line)
     });
-    let mut rows: Vec<_> = reports.collect();
+    let mut items: Vec<_> = reports.collect();
     let note = match &page.shown.exported {
         Some(done) => Some(lang.fill(
             Msg::SavedQueriesExportedNote,
@@ -59,23 +75,20 @@ pub fn groups<'a>(page: &SavedQueries, ui: Ui<'_>) -> Vec<Group<'a, Message>> {
                 ("csv", &file_name(&done.csv_path)),
             ],
         )),
-        None if !rows.is_empty() => None,
+        None if !items.is_empty() => None,
         None if page.busy => Some(lang.text(Msg::SavedQueriesLoading).to_owned()),
         None => Some(lang.text(Msg::SavedQueriesEmpty).to_owned()),
     };
     let problem = problem_text(page, lang).filter(|_| page.dialog().is_none());
-    let add = button(Msg::SavedQueriesNew, Message::New);
-    rows.push(SettingRow::adding_buttons(
-        note,
-        problem,
-        vec![add],
-        ui.palette,
+    let add = [button(Msg::SavedQueriesNew, Message::New)];
+    let new_line = BoardLine::of_buttons(Line::NewReport, &add);
+    items.push(Item::of(
+        SettingRow::adding_buttons(note, problem, add.into(), ui.palette),
+        new_line,
     ));
-    vec![Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    }]
+    let mut board = Board::default();
+    board.push(None, String::new(), items);
+    board
 }
 
 fn problem_text(page: &SavedQueries, lang: Language) -> Option<String> {
@@ -128,31 +141,57 @@ fn criteria_text(spec: &QuerySpec, kinds: &KindCatalog, lang: Language) -> Strin
 
 /// The dialog that is up: the question before a report is deleted, the export, or the name and
 /// criteria of a report.
-pub fn dialog<'a>(page: &SavedQueries, cx: &ViewCtx<'_>) -> Option<Element<'a, Message>> {
+pub fn dialog<'a>(
+    page: &SavedQueries,
+    focus: ConfirmFocus,
+    cx: &ViewCtx<'_>,
+) -> Option<Element<'a, PageMessage>> {
     let ui = cx.ui();
     let cancel = Message::CancelStep;
-    let (title, size, body, confirm) = match page.dialog()? {
+    let (title, size, body, buttons) = match page.dialog()? {
         Dialog::Delete => {
             let name = page.selected().map_or("", |query| query.name.as_str());
-            let question = ui
+            let text = ui
                 .lang
                 .fill(Msg::SavedQueriesDeleteQuestion, &[("name", &name)]);
-            let delete = (!page.busy).then_some(Message::ConfirmDelete);
-            (
-                Msg::SavedQueriesDeleteConfirm,
-                DialogSize::Small,
-                kit::paragraph(question, ui.palette),
-                ui.button(Msg::SavedQueriesDeleteConfirm, delete, Tone::Danger),
-            )
+            let send = PageMessage::SavedQueries;
+            let asked = question::confirm(
+                ui.lang.text(Msg::SavedQueriesDeleteConfirm).to_owned(),
+                text,
+                (Msg::SavedQueriesCancel, send(cancel)),
+                (
+                    Msg::SavedQueriesDeleteConfirm,
+                    send(Message::ConfirmDelete),
+                    Tone::Danger,
+                ),
+                (focus, cx.window_size, ui.lang),
+            );
+            return Some(confirm_dialog(asked, ui.palette));
         }
         Dialog::Export(folder) => {
-            let can_export = !page.busy && copies_of(page.hits()) > 0;
-            let export = can_export.then_some(Message::Export);
+            let export = page.can_export().then_some(Message::Export);
+            let answer = |label, message, tone, side| {
+                let caption = ui.lang.text(label);
+                question::answer(caption, message, tone, focus == side, ui.palette)
+            };
             (
                 Msg::SavedQueriesExportTitle,
                 DialogSize::Medium,
                 export_form(page, folder, ui),
-                ui.button(Msg::SavedQueriesExportConfirm, export, Tone::Primary),
+                vec![
+                    answer(
+                        Msg::SavedQueriesCancel,
+                        Some(cancel.clone()),
+                        Tone::Secondary,
+                        ConfirmFocus::Cancel,
+                    ),
+                    answer(
+                        Msg::SavedQueriesExportConfirm,
+                        export,
+                        Tone::Primary,
+                        ConfirmFocus::Confirm,
+                    ),
+                ],
             )
         }
         Dialog::Edit => {
@@ -164,25 +203,26 @@ pub fn dialog<'a>(page: &SavedQueries, cx: &ViewCtx<'_>) -> Option<Element<'a, M
             };
             let save = kit::key_button(
                 ui.lang.text(Msg::SavedQueriesSave),
-                "\u{2318}\u{23ce}",
+                "\u{2318}\u{21b5}",
                 can_save.then_some(Message::Save),
                 Tone::filled_if(can_save),
                 ui.palette,
             );
-            (title, DialogSize::Board, edit_form(page, cx.home, ui), save)
+            let leave = ui.button(
+                Msg::SavedQueriesCancel,
+                Some(cancel.clone()),
+                Tone::Secondary,
+            );
+            let body = edit_form(page, cx.home, ui);
+            (title, DialogSize::Board, body, vec![leave, save])
         }
     };
     let (heading, window) = (ui.lang.text(title), cx.window_size);
-    let cancel_label = Msg::SavedQueriesCancel;
-    Some(
-        Frame::new(heading, body, size, window, ui.lang, ui.palette)
-            .buttons(vec![
-                ui.button(cancel_label, Some(cancel.clone()), Tone::Secondary),
-                confirm,
-            ])
-            .on_close(cancel)
-            .into_element(),
-    )
+    let frame = Frame::new(heading, body, size, window, ui.lang, ui.palette)
+        .buttons(buttons)
+        .on_close(cancel)
+        .into_element();
+    Some(frame.map(PageMessage::SavedQueries))
 }
 
 /// The problem, then the rows of a form.
@@ -441,11 +481,12 @@ fn remove_missing_box<'a>(page: &SavedQueries, ui: Ui<'_>) -> Element<'a, Messag
         palette,
     );
     let mark = lang.text(Msg::SavedQueriesMarkHintLead);
+    let space_bar = lang.text(Msg::SpaceKeyNameSpace);
     let notes = Column::new()
         .push(ui.hint(Msg::SavedQueriesRemoveMissingNote))
-        .push(around_key(mark, "\u{2423}", Msg::SavedQueriesMarkHint))
+        .push(around_key(mark, space_bar, Msg::SavedQueriesMarkHint))
         .spacing(GAP_S);
-    let look = around_key("", "\u{23ce}", Msg::SavedQueriesLookFirst);
+    let look = around_key("", kit::ENTER_KEY, Msg::SavedQueriesLookFirst);
     let rows = Column::new()
         .push(page_kit::sentence(title, palette))
         .push(ui.row(Msg::SavedQueriesLookLabel, look))

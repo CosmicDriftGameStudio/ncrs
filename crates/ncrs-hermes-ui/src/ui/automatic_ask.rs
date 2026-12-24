@@ -1,24 +1,25 @@
 //! The question "Ab jetzt automatisch?" over a rule of mail that was confirmed
 //! often enough without a change.
 
-use iced::widget::Column;
 use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::UNCHANGED_OKS_FOR_AUTOMATIC;
 use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
-use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
-use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::confirm::{confirm_dialog, ConfirmFocus};
+use ncrs_ui_kit::kit::Tone;
 
 use crate::automatic_ask::AutomaticAsk;
 use crate::message::{Message, RulesMessage};
 use crate::rules_page::{rule_title, RulesPage};
+use crate::ui::question;
 
 /// `rules` names the rule when its list is loaded; a rule that is not in it is
 /// called "the rule".
-pub fn question<'a>(
+pub fn dialog<'a>(
     ask: &AutomaticAsk,
     rules: Option<&RulesPage>,
+    focus: ConfirmFocus,
     window: Size,
     lang: Language,
     palette: &Palette,
@@ -29,37 +30,32 @@ pub fn question<'a>(
             Some(rule_title(&listed.rule.spec, lang, page.kinds()))
         })
         .unwrap_or_else(|| lang.text(Msg::RulesAutomaticAskThisRule).to_owned());
-    let times = if ask.oks == 3 {
-        lang.text(Msg::RulesTimesThree).to_owned()
-    } else {
-        fill_template(
-            lang.text(Msg::RulesTimesN),
-            &[("{count}", &ask.oks.to_string())],
-        )
-    };
+    let times = times_text(ask.oks, lang);
     let text = fill_template(
         lang.text(Msg::RulesAutomaticAskQuestion),
         &[("{rule}", &name), ("{times}", &times)],
     );
-    Frame::new(
-        lang.text(Msg::RulesAutomaticAskTitle),
-        Column::new().push(kit::paragraph(text, palette)),
-        DialogSize::Small,
-        window,
-        lang,
+    confirm_dialog(
+        question::confirm(
+            lang.text(Msg::RulesAutomaticAskTitle).to_owned(),
+            text,
+            (Msg::RulesAutomaticAskLater, answer(false)),
+            (Msg::RulesAutomaticAskYes, answer(true), Tone::Primary),
+            (focus, window, lang),
+        ),
         palette,
     )
-    .ask(
-        Msg::RulesAutomaticAskLater,
-        answer(false),
-        (
-            lang.text(Msg::RulesAutomaticAskYes),
-            Some(answer(true)),
-            Tone::Primary,
-        ),
-        EnterKey::None,
-    )
-    .into_element()
+}
+
+fn times_text(oks: u32, lang: Language) -> String {
+    if oks == 3 {
+        lang.text(Msg::RulesTimesThree).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::RulesTimesN),
+            &[("{count}", &oks.to_string())],
+        )
+    }
 }
 
 fn answer(yes: bool) -> Message {
@@ -72,18 +68,12 @@ pub fn inline<'a>(
     ask: &AutomaticAsk,
     rule_name: &str,
     earlier_mails: u64,
+    focus: ConfirmFocus,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
     let enough = ask.oks >= UNCHANGED_OKS_FOR_AUTOMATIC;
-    let times = if ask.oks == 3 {
-        lang.text(Msg::RulesTimesThree).to_owned()
-    } else {
-        fill_template(
-            lang.text(Msg::RulesTimesN),
-            &[("{count}", &ask.oks.to_string())],
-        )
-    };
+    let times = times_text(ask.oks, lang);
     let (title, note, yes, later) = if enough {
         (
             fill_template(
@@ -119,27 +109,35 @@ pub fn inline<'a>(
             title,
             detail: None,
             lines: vec![lang.text(Msg::ActivityAskNoteEarly).to_owned()],
-            fine_print: {
-                let mut lines = Vec::new();
-                if enough && earlier_mails > 0 {
-                    lines.push(fill_template(
+            fine_print: if enough {
+                let earlier = (earlier_mails > 0).then(|| {
+                    fill_template(
                         lang.text(Msg::ActivityAskNoteEarlierMails),
                         &[("{count}", &earlier_mails.to_string())],
-                    ));
-                }
-                if enough {
-                    lines.push(lang.text(note).to_owned());
-                }
-                lines
+                    )
+                });
+                earlier
+                    .into_iter()
+                    .chain([lang.text(note).to_owned()])
+                    .collect()
+            } else {
+                Vec::new()
             },
             head_link: None,
             note: None,
             buttons: vec![
-                kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),
-                kit::enter_button(
+                question::answer(
+                    lang.text(yes),
+                    Some(answer(true)),
+                    Tone::Secondary,
+                    focus == ConfirmFocus::Confirm,
+                    palette,
+                ),
+                question::answer(
                     lang.text(later),
                     Some(answer(false)),
                     Tone::Primary,
+                    focus == ConfirmFocus::Cancel,
                     palette,
                 ),
             ],

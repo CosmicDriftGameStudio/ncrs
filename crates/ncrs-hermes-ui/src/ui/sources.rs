@@ -17,6 +17,7 @@ use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 
 use crate::message::Message;
+use crate::page_list::{menu_with_removal, Board, BoardLine, Item, Line};
 use crate::sorting_page::{
     source_folder_name, SortingMessage, SortingPage, SourceFacts, SourceState,
 };
@@ -27,14 +28,15 @@ fn send(message: SortingMessage) -> Message {
     Message::Sorting(message)
 }
 
-pub fn group<'a>(
+pub fn push<'a>(
+    board: &mut Board<'a>,
     page: &SortingPage,
     filing: &Filing,
     home: &Path,
     lang: Language,
     palette: &Palette,
-) -> Group<'a, Message> {
-    let mut rows: Vec<SettingRow<'a, Message>> = filing
+) {
+    let mut items: Vec<Item<'a>> = filing
         .sources
         .iter()
         .enumerate()
@@ -43,36 +45,39 @@ pub fn group<'a>(
             source_row(index, setting, state, filing, home, lang, palette)
         })
         .collect();
-    rows.extend(
+    items.extend(
         filing
             .mail_sources
             .iter()
             .enumerate()
             .map(|(index, setting)| mail_row(index, setting, page, filing, lang, palette)),
     );
-    let no_source = rows.is_empty();
+    let no_source = items.is_empty();
     if no_source {
-        rows.push(SettingRow::text(
+        items.push(Item::plain(SettingRow::text(
             lang.text(Msg::SortingSourcesEmpty).to_owned(),
             None,
             container("").into(),
-        ));
+        )));
     }
-    Group::headed(
-        lang.text(Msg::SortingSourcesTitle),
-        None,
-        vec![RowButton::new(
-            lang.text(Msg::SortingAddSource),
-            Some(send(SortingMessage::AddSource)),
-            if no_source {
-                Tone::Primary
-            } else {
-                Tone::Secondary
-            },
-        )],
-        rows,
-        palette,
-    )
+    let buttons = vec![RowButton::new(
+        lang.text(Msg::SortingAddSource),
+        Some(send(SortingMessage::AddSource)),
+        if no_source {
+            Tone::Primary
+        } else {
+            Tone::Secondary
+        },
+    )];
+    let line = BoardLine::of_buttons(Line::SourcesHead, &buttons);
+    let title = lang.text(Msg::SortingSourcesTitle);
+    let head = Group::headed(title, None, buttons, Vec::new(), palette);
+    board.push_headed(head, line, items);
+}
+
+/// Enter presses the first button of a source, the last one removes it.
+fn source_line(line: Line, buttons: &[RowButton<Message>]) -> BoardLine {
+    BoardLine::of_buttons(line, buttons).menu(menu_with_removal(buttons))
 }
 
 fn source_row<'a>(
@@ -83,7 +88,7 @@ fn source_row<'a>(
     home: &Path,
     lang: Language,
     palette: &Palette,
-) -> SettingRow<'a, Message> {
+) -> Item<'a> {
     let source = &setting.source;
     let name = source_folder_name(&source.path);
     let status = state_text(state, source_summary(setting, lang), lang);
@@ -115,23 +120,29 @@ fn source_row<'a>(
         Some(send(SortingMessage::AskRemoveSource(index))),
         Tone::Secondary,
     ));
-    SettingRow::listed_columns(
+    let line = source_line(Line::Source(source.path.clone()), &buttons);
+    let row = SettingRow::listed_columns(
         name,
         Some(shown_path(&source.path, home)),
         |colors| route(&source.include, &source.targets, filing, lang, colors),
         Some(status),
         buttons,
         palette,
-    )
+    );
+    Item::of(row, line)
 }
 
 /// "Work › Invoices": the name of the account, else its id, and the folder.
 pub fn mail_source_label(source: &MailSortSource, accounts: &[MailAccountChoice]) -> String {
-    let account = accounts
+    let account = account_name(source, accounts);
+    format!("{account} › {}", source.folder)
+}
+
+fn account_name<'a>(source: &'a MailSortSource, accounts: &'a [MailAccountChoice]) -> &'a str {
+    accounts
         .iter()
         .find(|listed| listed.id == source.account)
-        .map_or(source.account.as_str(), |listed| listed.name.as_str());
-    format!("{account} › {}", source.folder)
+        .map_or(source.account.as_str(), |listed| listed.name.as_str())
 }
 
 /// A mailbox that attachments are filed from: its folder as the name, the
@@ -143,7 +154,7 @@ fn mail_row<'a>(
     filing: &Filing,
     lang: Language,
     palette: &Palette,
-) -> SettingRow<'a, Message> {
+) -> Item<'a> {
     let source = &setting.source;
     let status = match &setting.paused {
         Some(PauseReason::UnknownAccount(_)) => lang.text(Msg::SortingStateNoAccount).to_owned(),
@@ -159,44 +170,47 @@ fn mail_row<'a>(
         ),
         RowButton::new(
             lang.text(Msg::SortingRemove),
-            Some(send(SortingMessage::RemoveMailSource(index))),
+            Some(send(SortingMessage::AskRemoveMailSource(index))),
             Tone::Secondary,
         ),
     ];
-    let account_name = page
-        .accounts
-        .iter()
-        .find(|listed| listed.id == source.account)
-        .map_or(source.account.as_str(), |listed| listed.name.as_str());
+    let account_name = account_name(source, &page.accounts);
     let counts = page
         .facts
         .iter()
         .find(|facts| facts.account == source.account)
         .map(|facts| counts_text(facts, lang));
-    SettingRow::listed_columns(
+    let line = Line::MailSource {
+        account: source.account.clone(),
+        folder: source.folder.clone(),
+    };
+    let board_line = source_line(line, &buttons);
+    let row = SettingRow::listed_columns(
         mail_source_label(source, &page.accounts),
         None,
         move |colors| {
-            let mut line = Row::new()
+            let mut columns = Row::new()
                 .spacing(GAP_S)
                 .align_y(alignment::Vertical::Center)
                 .push(state_chip(account_name, ChipTone::Plain, colors));
             if let Some(shown) = &counts {
-                line = line.push(kit::dim(shown.clone(), colors));
+                columns = columns.push(kit::dim(shown.clone(), colors));
             }
-            line.push(route(
-                &source.include,
-                &source.targets,
-                filing,
-                lang,
-                colors,
-            ))
-            .into()
+            columns
+                .push(route(
+                    &source.include,
+                    &source.targets,
+                    filing,
+                    lang,
+                    colors,
+                ))
+                .into()
         },
         Some(status),
         buttons,
         palette,
-    )
+    );
+    Item::of(row, board_line)
 }
 
 /// "2.876 Mails · ab 27.11.2024 · 14 neu".

@@ -2,6 +2,7 @@
 //! in [`Shown`], which `update` keeps current, because the kit's mail pieces hold them for as
 //! long as the element lives.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
 use ncrs_i18n::{fill_template, Language, Msg};
@@ -24,9 +25,20 @@ pub struct RowText {
     pub stand: String,
 }
 
+/// What the words of the rows are made of; they are built again only when it changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowsKey {
+    items_revision: u64,
+    lang: Language,
+    day: chrono::NaiveDate,
+    /// The "Stand 13:58" of each account out of reach.
+    stands: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Shown {
     pub rows: Vec<RowText>,
+    pub rows_key: Option<RowsKey>,
     /// Date and clock time of the mail under the cursor.
     pub date: String,
     /// Account and folder of the mail under the cursor.
@@ -53,11 +65,6 @@ pub struct Shown {
     pub attachment_targets: Vec<String>,
     /// "Anhang Eingeordnet → Rechnung.pdf": the footer of the list, when an attachment is filed.
     pub footer_attachment: String,
-    /// "Frühere Mails von {sender}".
-    pub earlier_title: String,
-    pub earlier_lines: Vec<String>,
-    /// The address "Für … immer" names.
-    pub images_sender: String,
 }
 
 /// What follows the word "Eingeordnet": "27.11. 14:02 · automatisch · Regel Telekom".
@@ -165,10 +172,41 @@ fn stand_text(state: &AccountState, lang: Language) -> String {
     })
 }
 
-/// Rebuilds [`Shown`] from what the state holds now.
-pub fn refresh(state: &mut State, ctx: &Ctx) {
+/// The stands the rows show. The list of one folder has the strip over it for that; only a list of
+/// several accounts needs the stamp per row to tell which rows are stale.
+fn stands(state: &State, lang: Language) -> BTreeMap<String, String> {
+    if matches!(state.scope(), Scope::Folder { .. }) {
+        return BTreeMap::new();
+    }
+    let accounts: BTreeSet<&String> = state
+        .mailboxes
+        .iter()
+        .map(|mailbox| &mailbox.account)
+        .chain(state.account_states.keys())
+        .collect();
+    accounts
+        .into_iter()
+        .map(|account| {
+            let stand = stand_text(&state.account_state(account), lang);
+            (account.clone(), stand)
+        })
+        .filter(|(_, stand)| !stand.is_empty())
+        .collect()
+}
+
+fn refresh_rows(state: &mut State, ctx: &Ctx) {
     let lang = ctx.lang;
-    let rows = state
+    let now: chrono::DateTime<chrono::Local> = ctx.now.into();
+    let key = RowsKey {
+        items_revision: state.items_revision,
+        lang,
+        day: now.date_naive(),
+        stands: stands(state, lang),
+    };
+    if state.shown.rows_key.as_ref() == Some(&key) {
+        return;
+    }
+    state.shown.rows = state
         .items
         .iter()
         .map(|item| RowText {
@@ -179,17 +217,19 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
             } else {
                 item.detail.clone()
             },
-            // The list of one folder has the strip over it for that; only a list of several
-            // accounts needs the stamp per row to tell which rows are stale.
-            stand: if matches!(state.scope(), Scope::Folder { .. }) {
-                String::new()
-            } else {
-                stand_text(&state.account_state(&item.account), lang)
-            },
+            stand: key.stands.get(&item.account).cloned().unwrap_or_default(),
         })
         .collect();
+    state.shown.rows_key = Some(key);
+}
+
+/// Brings [`Shown`] up to what the state holds now.
+pub fn refresh(state: &mut State, ctx: &Ctx) {
+    refresh_rows(state, ctx);
+    let lang = ctx.lang;
     let mut shown = Shown {
-        rows,
+        rows: std::mem::take(&mut state.shown.rows),
+        rows_key: state.shown.rows_key.take(),
         ..Shown::default()
     };
     if let Some(item) = state.current() {
@@ -276,20 +316,6 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                     )],
                 )
             });
-        let sender = crate::update::sender_address(&body.from);
-        shown.earlier_title = fill(lang, Msg::MailViewEarlierTitle, &[("{sender}", &sender)]);
-        shown.earlier_lines = body
-            .earlier
-            .iter()
-            .map(|earlier| {
-                format!(
-                    "{} \u{b7} {}",
-                    earlier.subject,
-                    mail_day(earlier.sent_at, ctx.now, lang)
-                )
-            })
-            .collect();
-        shown.images_sender = sender;
     }
     state.shown = shown;
 }

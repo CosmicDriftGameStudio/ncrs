@@ -129,11 +129,6 @@ impl MailFilters {
         &self.counts
     }
 
-    /// Whether the index found any mail for the words, before the facets.
-    pub fn has_found(&self) -> bool {
-        !self.found.is_empty()
-    }
-
     pub fn shown_count(&self) -> usize {
         self.shown.len()
     }
@@ -195,6 +190,11 @@ impl MailFilters {
         self.busy = false;
         self.answered = false;
         self.problem = Some(detail);
+    }
+
+    /// The index changed: the same words are asked again, and the mails stay listed until then.
+    pub fn expire_answer(&mut self) {
+        self.answered = false;
     }
 
     /// Forgets the answer, for a search that has no index to ask.

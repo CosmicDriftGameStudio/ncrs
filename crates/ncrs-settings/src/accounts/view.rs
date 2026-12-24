@@ -1,4 +1,4 @@
-//! The mailbox dialog of the Accounts page and the question before a mailbox is
+//! The mailbox dialog of the Accounts page and the words of the question before a mailbox is
 //! removed. Pure views over [`AccountCard`]: nothing is sent or kept before the
 //! person presses a button.
 
@@ -10,7 +10,7 @@ use ncrs_mail::MailError;
 use ncrs_ui_kit::connect_rows::{error_outlined, labelled_above};
 use ncrs_ui_kit::credential_dialog::{form_block, form_line};
 use ncrs_ui_kit::format::{grouped, size_compact};
-use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints};
+use ncrs_ui_kit::frame::{DialogSize, Frame, KeyHints};
 use ncrs_ui_kit::kit::{
     self, dim, enter_button, error_line, labelled_checkbox, paragraph, secret_field, text_field,
     Check, Tone,
@@ -39,7 +39,19 @@ pub(in crate::accounts) fn send(message: AccountsMessage) -> Message {
     SettingsMessage::Accounts(message)
 }
 
-pub(in crate::accounts) fn field_id(field: AccountField) -> &'static str {
+/// The fields of the mailbox dialog from top to bottom.
+pub const FIELD_IDS: [&str; 8] = [
+    field_id(AccountField::Name),
+    field_id(AccountField::Address),
+    field_id(AccountField::Password),
+    field_id(AccountField::Host),
+    field_id(AccountField::Port),
+    field_id(AccountField::User),
+    field_id(AccountField::SmtpHost),
+    field_id(AccountField::SmtpPort),
+];
+
+pub(in crate::accounts) const fn field_id(field: AccountField) -> &'static str {
     match field {
         AccountField::Name => "mail-account-name",
         AccountField::Address => "mail-account-address",
@@ -327,7 +339,7 @@ pub(in crate::accounts) fn error_words(
 
 /// Who the browser sign-in was for: what Microsoft named, else what was typed. Only once the
 /// sign-in is done.
-fn signed_in_address(card: &AccountCard) -> Option<&str> {
+pub fn signed_in_address(card: &AccountCard) -> Option<&str> {
     if card.kind != MailKind::Outlook || card.refresh_token.is_none() {
         return None;
     }
@@ -338,16 +350,11 @@ fn signed_in_address(card: &AccountCard) -> Option<&str> {
     )
 }
 
-fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
+pub fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
     fill_template(
         lang.text(Msg::SettingsAccountsSignedIn),
         &[("{address}", address), ("{count}", &folders.to_string())],
     )
-}
-
-/// "Signed in as …" once the browser sign-in is done.
-pub fn signed_in_line(card: &AccountCard, folders: usize, lang: Language) -> Option<String> {
-    signed_in_address(card).map(|address| signed_in_text(address, folders, lang))
 }
 
 fn status_lines<'a>(
@@ -567,77 +574,4 @@ pub fn remove_note_text(
             ],
         )
     })
-}
-
-/// The question before a mailbox goes: its password or sign-in leaves the keychain.
-pub fn leave_folders_dialog<'a>(
-    leave: &crate::settings::FolderLeave,
-    window: Size,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    Frame::new(
-        lang.text(Msg::SettingsAccountsLeaveFoldersTitle).to_owned(),
-        paragraph(
-            fill_template(
-                lang.text(Msg::SettingsAccountsLeaveFoldersQuestion),
-                &[("{mails}", &leave.mails.to_string())],
-            ),
-            palette,
-        ),
-        DialogSize::Small,
-        window,
-        lang,
-        palette,
-    )
-    .ask(
-        Msg::DialogCancel,
-        send(AccountsMessage::CancelRemove),
-        (
-            lang.text(Msg::SettingsAccountsLeaveFoldersConfirm),
-            Some(send(AccountsMessage::ConfirmLeaveFolders)),
-            Tone::Danger,
-        ),
-        EnterKey::None,
-    )
-    .into_element()
-}
-
-pub fn remove_dialog<'a>(
-    name: &str,
-    kind: MailKind,
-    counts: Option<&MailAccountFacts>,
-    window: Size,
-    lang: Language,
-    palette: &Palette,
-) -> Element<'a, Message> {
-    let question = paragraph(remove_question_text(name, counts, lang), palette);
-    let body: Element<'a, Message> = match remove_note_text(kind, counts, lang) {
-        Some(note) => column![question, dim(note, palette)]
-            .spacing(spacing::M)
-            .into(),
-        None => question,
-    };
-    Frame::new(
-        fill_template(
-            lang.text(Msg::SettingsAccountsRemoveTitle),
-            &[("{name}", name)],
-        ),
-        body,
-        DialogSize::Small,
-        window,
-        lang,
-        palette,
-    )
-    .ask(
-        Msg::DialogCancel,
-        send(AccountsMessage::CancelRemove),
-        (
-            lang.text(Msg::SettingsServersRemove),
-            Some(send(AccountsMessage::ConfirmRemove)),
-            Tone::Danger,
-        ),
-        EnterKey::None,
-    )
-    .into_element()
 }

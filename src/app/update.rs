@@ -200,6 +200,7 @@ impl App {
         self.refit_for_favourites_bar();
         self.refresh_special_folders();
         self.sync_mail_focus();
+        let mail_filter = self.let_covered_mail_filter_go();
         // The keyboard subscription cannot see `&self`, so it reads the routing
         // state from a cell kept current here. This runs last: published any
         // earlier, the cell would describe the state from before the message
@@ -208,7 +209,7 @@ impl App {
         self.publish_key_state();
         #[cfg(target_os = "macos")]
         native_menu::sync(self.lang, &self.keymap, self.menu_state());
-        released.chain(Task::batch([task, queued, compare, repos]))
+        released.chain(Task::batch([task, queued, compare, repos, mail_filter]))
     }
 
     /// A dialog or another page that comes up while a line is being typed gets the keys, not the
@@ -422,7 +423,9 @@ impl App {
             Message::CopyToClipboard(kind) => self.copy_to_clipboard(kind),
             // The field that has the focus pastes by itself when the key
             // reaches the window; a file is made only from the panels.
-            Message::Paste if self.text_field_has_keys() => Task::none(),
+            Message::Paste if self.key_page().is_some() || self.text_field_has_keys() => {
+                Task::none()
+            }
             Message::Paste => self.paste_from_clipboard(),
             Message::ClipboardRead(content) => self.paste_content(content),
             Message::CopyFilesToClipboard => self.copy_files_to_clipboard(),
@@ -588,7 +591,7 @@ impl App {
                         .hermes
                         .tags
                         .as_mut()
-                        .is_some_and(|page| page.close_row_menu() || page.dismiss_problem()) =>
+                        .is_some_and(|page| page.dismiss_problem()) =>
                     {
                         Task::none()
                     }
@@ -596,7 +599,7 @@ impl App {
                 }
             }
             Message::Settings(SettingsMessage::FocusKey(key)) => self.settings_focus_key(key),
-            Message::OpenTagsRowMenu => self.open_tags_row_menu(),
+            plain @ Message::HermesList(_) => self.update_hermes_plain(plain),
             Message::Settings(settings_message) => self.update_settings(settings_message),
             plain @ Message::Filing(_) => self.update_hermes_plain(plain),
             Message::FilingStatus(FilingStatusMessage::OpenQuestion) => {
@@ -610,9 +613,6 @@ impl App {
                     None => FilingStatusMessage::Open,
                 };
                 self.update_hermes_plain(Message::FilingStatus(open_message))
-            }
-            Message::FilingStatus(FilingStatusMessage::CursorKey(key)) => {
-                self.update_read_error_cursor_key(key)
             }
             plain @ Message::FilingStatus(_) => self.update_hermes_plain(plain),
             plain @ Message::HermesColumn(_) => self.update_hermes_plain(plain),

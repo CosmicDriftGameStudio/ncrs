@@ -1,16 +1,14 @@
 //! The bars of the Platz tab: left and right of the list in the decide pane, right of the list
-//! of a result, and above the log. What the panes at their sides may be, the keys on a bar and
+//! of a result, and above the log. What the panes at their sides may be, the stops of Tab and
 //! what the app is told to save.
 
-use iced::keyboard::key::Named;
-use iced::keyboard::{Key, Modifiers};
 use iced::{Size, Task};
-use ncrs_ui_kit::splitter::{key_message, Axis, Pane, PaneSide, SplitMessage};
+use ncrs_ui_kit::page::tab_stops::TabStop;
+use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide, SplitMessage};
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
 use crate::decide::DecideArea;
-use crate::message::Message;
 use crate::state::State;
 use crate::update::Outcome;
 
@@ -56,15 +54,11 @@ pub const LOG_TITLE: f32 = 26.0;
 /// room, so the page's sum below is what is drawn (`the_list_of_a_result_is_exactly_its_minimum…`
 /// in `tests/snapshot.rs` measures it).
 pub const RESULT_TOP: f32 = 101.0;
-/// Where the rows of a result start.
-// The column header is its height and the rule under it.
-pub const RESULT_LIST_TOP: f32 = RESULT_TOP + size::COLUMN_HEADER + 1.0;
-/// Where the rows start while a run goes on.
-pub const RUN_LIST_TOP: f32 = 104.0;
 /// The height of the line under the list.
 pub const LIST_FOOT: f32 = 26.0;
-/// What the page keeps above the log besides the list: head, banner, column header and footer.
-const ABOVE_LOG: f32 = RESULT_LIST_TOP + LIST_FOOT;
+/// What the page keeps above the log besides the list: head, banner, column header with the rule
+/// under it, and footer.
+const ABOVE_LOG: f32 = RESULT_TOP + size::COLUMN_HEADER + 1.0 + LIST_FOOT;
 
 /// Everything the bounds of the panes depend on.
 #[derive(Debug, Clone, Copy)]
@@ -136,95 +130,22 @@ pub fn size_of(state: &State, window: Size, saved: SavedPanes, split: Split) -> 
     state.split.size_of(split, layout.pane(split))
 }
 
-/// The height of the open log panel with its bar, `0` while it is folded or there is none.
-pub fn log_room(state: &State, window: Size, saved: SavedPanes) -> f32 {
-    if state.result().is_none() {
-        return 0.0;
-    }
-    if state.log_folded {
-        return LOG_TITLE;
-    }
-    LOG_TITLE + size::SPLITTER + size_of(state, window, saved, Split::Log)
-}
-
-/// The bars on the page now, in the order Tab visits them.
-pub fn visible_bars(state: &State) -> Vec<Split> {
+/// The areas and the bars on the page now, in the order Tab visits them.
+pub fn tab_stops(state: &State) -> Vec<TabStop<DecideArea, Split>> {
+    let bar = |split: Split| TabStop::Bar(split, split.axis(), split.side());
+    let list = TabStop::Area(DecideArea::List);
     if state.decide().is_some() {
-        return vec![Split::Side, Split::Detail];
+        let side = TabStop::Area(DecideArea::Side);
+        return vec![side, bar(Split::Side), list, bar(Split::Detail)];
     }
     if state.show_rules() || state.result().is_none() {
-        return Vec::new();
+        return vec![list];
     }
-    let mut bars = vec![Split::Detail];
+    let mut stops = vec![list, bar(Split::Detail)];
     if !state.log_folded {
-        bars.push(Split::Log);
+        stops.push(bar(Split::Log));
     }
-    bars
-}
-
-impl State {
-    /// Gives the keys to a bar, or takes them back. The areas of the decide pane then show no
-    /// frame, so one thing at a time has the focus mark.
-    pub(crate) fn set_bar(&mut self, bar: Option<Split>) {
-        self.bar = bar;
-        if let Some(pane) = self.decide.as_mut() {
-            pane.bar_has_keys = bar.is_some();
-        }
-    }
-
-    /// The bar that has the keys, when it is on the page.
-    pub fn bar_in_focus(&self) -> Option<Split> {
-        self.bar.filter(|bar| visible_bars(self).contains(bar))
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Stop {
-    /// The page itself: the list, or in the decide pane one of its areas.
-    Area(DecideArea),
-    Bar(Split),
-}
-
-/// Tab and Shift+Tab: the next stop among the areas of the page and the bars.
-pub fn move_stop(state: &mut State, forwards: bool) -> Outcome {
-    let bars = visible_bars(state);
-    let mut stops: Vec<Stop> = Vec::new();
-    let current_area = match state.decide() {
-        Some(pane) => {
-            stops.extend([
-                Stop::Area(DecideArea::Side),
-                Stop::Area(DecideArea::List),
-                Stop::Area(DecideArea::Detail),
-            ]);
-            pane.area()
-        }
-        None => {
-            stops.push(Stop::Area(DecideArea::List));
-            DecideArea::List
-        }
-    };
-    stops.extend(bars.into_iter().map(Stop::Bar));
-    let here = state
-        .bar_in_focus()
-        .map_or(Stop::Area(current_area), Stop::Bar);
-    let at = stops.iter().position(|stop| *stop == here).unwrap_or(0);
-    let count = stops.len();
-    let next = if forwards {
-        (at + 1) % count
-    } else {
-        (at + count - 1) % count
-    };
-    match stops.get(next).copied() {
-        Some(Stop::Bar(bar)) => state.set_bar(Some(bar)),
-        Some(Stop::Area(area)) => {
-            state.set_bar(None);
-            if let Some(pane) = state.decide.as_mut() {
-                pane.area = area;
-            }
-        }
-        None => {}
-    }
-    (Task::none(), Vec::new())
+    stops
 }
 
 /// Moves a bar, and tells the app what to save.
@@ -239,82 +160,5 @@ pub fn split(
     (
         Task::none(),
         resized.map(Action::PaneResized).into_iter().collect(),
-    )
-}
-
-/// A key that reaches the page while a bar has the keys: arrows move the bar, Home sets it
-/// back, Escape goes back to the page. Every other key does nothing, so that the hidden cursor
-/// of the list is not acted on. `None` when no bar has the keys or the message is not a key.
-pub fn bar_key(
-    state: &mut State,
-    message: &Message,
-    window: Size,
-    saved: SavedPanes,
-) -> Option<Outcome> {
-    let bar = state.bar_in_focus()?;
-    let pressed = |named: Named, modifiers: Modifiers| {
-        key_message(bar, bar.axis(), bar.side(), &Key::Named(named), modifiers)
-    };
-    let nudge = match message {
-        Message::Escape => {
-            state.set_bar(None);
-            return Some((Task::none(), Vec::new()));
-        }
-        Message::Left => pressed(Named::ArrowLeft, Modifiers::empty()),
-        Message::Right => pressed(Named::ArrowRight, Modifiers::empty()),
-        Message::Up => pressed(Named::ArrowUp, Modifiers::empty()),
-        Message::Down => pressed(Named::ArrowDown, Modifiers::empty()),
-        Message::First => pressed(Named::Home, Modifiers::empty()),
-        Message::BarCoarse(arrow) => pressed(*arrow, Modifiers::SHIFT),
-        Message::Last
-        | Message::PageUp
-        | Message::PageDown
-        | Message::Toggle
-        | Message::Enter
-        | Message::OpenMenuKey => None,
-        _ => return None,
-    };
-    Some(match nudge {
-        Some(step) => split(state, step, window, saved),
-        None => (Task::none(), Vec::new()),
-    })
-}
-
-/// Only the keys of a bar and what arrives on its own leave the keys on the bar. Any other
-/// message is a click or an action of the page itself, so the keys follow it; a list of the
-/// clicks would miss the next button.
-pub fn takes_the_keys_back(message: &Message) -> bool {
-    use crate::decide::DecideMessage;
-    !matches!(
-        message,
-        Message::Up
-            | Message::Down
-            | Message::PageUp
-            | Message::PageDown
-            | Message::First
-            | Message::Last
-            | Message::Left
-            | Message::Right
-            | Message::Toggle
-            | Message::Enter
-            | Message::Escape
-            | Message::OpenMenuKey
-            | Message::BarCoarse(_)
-            | Message::Split(_)
-            | Message::NextStop
-            | Message::PreviousStop
-            | Message::ListScrolled(_)
-            | Message::ScanProgress { .. }
-            | Message::ScanFound { .. }
-            | Message::Scanned { .. }
-            | Message::RunProgress { .. }
-            | Message::RunRow { .. }
-            | Message::RunFinished(_)
-            | Message::LogRead(_)
-            | Message::Decide(
-                DecideMessage::Loaded { .. }
-                    | DecideMessage::Trashed { .. }
-                    | DecideMessage::Undone(_)
-            )
     )
 }

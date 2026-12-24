@@ -1029,14 +1029,14 @@
     {
       "key": "conflict.explain_keep",
       "context": "One line under the conflict table, shown while the button Keep existing has the focus, for a file. Starts with the Enter key, then the button name.",
-      "en": "⏎ Keep existing: The entry in the target stays as it is, the new one is not copied. Nothing is lost, the rest goes on.",
-      "de": "⏎ Vorhandene behalten: Der Eintrag im Ziel bleibt, wie er ist, der neue wird nicht kopiert. Es geht nichts verloren, der Rest läuft weiter."
+      "en": "↵ Keep existing: The entry in the target stays as it is, the new one is not copied. Nothing is lost, the rest goes on.",
+      "de": "↵ Vorhandene behalten: Der Eintrag im Ziel bleibt, wie er ist, der neue wird nicht kopiert. Es geht nichts verloren, der Rest läuft weiter."
     },
     {
       "key": "conflict.explain_keep_folder",
       "context": "As conflict.explain_keep, for a folder that meets a folder.",
-      "en": "⏎ Keep existing: the target folder stays unchanged.",
-      "de": "⏎ Vorhandene behalten: Der Zielordner bleibt unverändert."
+      "en": "↵ Keep existing: the target folder stays unchanged.",
+      "de": "↵ Vorhandene behalten: Der Zielordner bleibt unverändert."
     },
     {
       "key": "conflict.explain_keep_both",
@@ -1640,21 +1640,9 @@
     },
     {
       "key": "search.empty_keys",
-      "context": "Hint under the buttons in the box of an empty Search result: the focus stays in the fields. Two lines with a key each follow it.",
-      "en": "Typing still changes the search.",
-      "de": "Tippen ändert weiter die Suche."
-    },
-    {
-      "key": "search.empty_key_jump",
-      "context": "Words beside the key cap of the key for the next field, under the buttons in the box of an empty Search result: it moves from the fields to the buttons.",
-      "en": "jumps to the buttons",
-      "de": "springt zu den Knöpfen"
-    },
-    {
-      "key": "search.empty_key_press",
-      "context": "Words beside the key cap of Enter, under the buttons in the box of an empty Search result: once on the buttons it presses the green one.",
-      "en": "on the buttons presses the green one",
-      "de": "auf den Knöpfen löst den grünen aus"
+      "context": "Line under the buttons in the box of an empty Search result, while the cursor is in a text field: the first Enter goes to the buttons, the second presses the green one. ↵ is the key cap of Enter, keep it.",
+      "en": "Press ↵ twice for the green button.",
+      "de": "Zweimal ↵ drückt den grünen Knopf."
     },
     {
       "key": "search.empty_skip_mailbox_password",
@@ -3799,12 +3787,6 @@
       "de": "Alles steht in der Konfigurationsdatei (config.toml). Jede Änderung hier schreibt dorthin."
     },
     {
-      "key": "settings.nothing_found",
-      "context": "Shown on the settings tab when the search matches no feature and no setting.",
-      "en": "Nothing found",
-      "de": "Nichts gefunden"
-    },
-    {
       "key": "settings.feature_look",
       "context": "Entry of the feature list on the settings tab: the look of the program, its color scheme. One word, noun.",
       "en": "Appearance",
@@ -4028,9 +4010,9 @@
     },
     {
       "key": "activity_page.wait_rule_question_extra",
-      "context": "Dim text after the question about a rule on the activity page. {date} is the day the user undid a run of the rule.",
-      "en": "you undid a run on {date}",
-      "de": "du hast am {date} einen Lauf zurückgenommen"
+      "context": "Dim text after the question about a rule on the activity page. {date} is the day the user undid a run of the rule: a date, or the word for today or yesterday with a capital letter.",
+      "en": "run undone: {date}",
+      "de": "Lauf zurückgenommen: {date}"
     },
     {
       "key": "activity_page.wait_question_button",
@@ -4574,9 +4556,9 @@
     },
     {
       "key": "activity_page.nothing_matches",
-      "context": "Line on the activity page when the filter matches no run and no rule.",
-      "en": "Nothing matches the filter.",
-      "de": "Zum Filter passt nichts."
+      "context": "Line on the activity page when the filter matches no run and no rule. {filter} is what the user typed.",
+      "en": "Nothing matches \"{filter}\". Without the filter you see everything again.",
+      "de": "Zu „{filter}“ passt nichts. Ohne Filter siehst du wieder alles."
     },
     {
       "key": "activity_page.off",
@@ -7315,12 +7297,6 @@
       "de": "im Laufwerksmenü unter „Server“"
     },
     {
-      "key": "settings.accounts.key_space",
-      "context": "Key cap label for the space bar in the status bar of the Accounts page of the settings tab; followed by 'toggle' (ticks a folder or switch).",
-      "en": "Space",
-      "de": "Leertaste"
-    },
-    {
       "key": "settings.accounts.status_summary",
       "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: the whole line; {mailboxes} and {servers} are the two counted parts that follow, each with its noun.",
       "en": "Accounts · {mailboxes} · {servers}",
@@ -8187,20 +8163,20 @@
     {
       "key": "settings.accounts.disclose_open",
       "context": "Key hint at the right of a folded group in the account details: Enter unfolds it. Enter is the key, kept as the symbol.",
-      "en": "⏎ unfold",
-      "de": "⏎ aufklappen"
+      "en": "↵ unfold",
+      "de": "↵ aufklappen"
     },
     {
       "key": "settings.accounts.disclose_close",
       "context": "Key hint at the right of an unfolded group in the account details: Enter folds it. Enter is the key, kept as the symbol.",
-      "en": "⏎ fold",
-      "de": "⏎ zuklappen"
+      "en": "↵ fold",
+      "de": "↵ zuklappen"
     },
     {
       "key": "settings.accounts.folders_grid_hint",
       "context": "Key hint at the right of the unfolded folder grid in the account details: Enter folds the group, the space bar switches the folder the keyboard is on. Enter is kept as the symbol.",
-      "en": "⏎ fold · Space switches",
-      "de": "⏎ zuklappen · Leertaste schaltet um"
+      "en": "↵ fold · Space switches",
+      "de": "↵ zuklappen · Leertaste schaltet um"
     },
     {
       "key": "settings.accounts.folders_summary",
@@ -8681,12 +8657,6 @@
       "context": "Button in the IMAP mailbox dialog that opens the web site of the mail provider in the browser, where the person changes the settings of the mailbox. Takes the provider name, like GMX.",
       "en": "Open {provider} site",
       "de": "Seite bei {provider} öffnen"
-    },
-    {
-      "key": "settings.accounts.key_toggle_dialog",
-      "context": "Verb after the Space key cap in the status bar while the mailbox dialog is open: the key opens and closes the fold-out and ticks a box. Only the phrase, the key cap is drawn separately.",
-      "en": "opens and closes, ticks the box",
-      "de": "klappt auf und zu, setzt Haken"
     },
     {
       "key": "settings.accounts.card_note_outlook",
@@ -10141,36 +10111,6 @@
       "de": "Nachher"
     },
     {
-      "key": "tags.key_row",
-      "context": "Status bar of the tags page, after the up and down arrows: moves from row to row.",
-      "en": "row",
-      "de": "Zeile"
-    },
-    {
-      "key": "tags.key_columns",
-      "context": "Status bar of the tags page, after the left and right arrows: they move over the tick and the buttons of a row.",
-      "en": "tick, rename, remove",
-      "de": "Haken, Umbenennen, Entfernen"
-    },
-    {
-      "key": "tags.key_press",
-      "context": "Status bar of the tags page, after the Enter key: what Enter and the space bar do.",
-      "en": "or Space press, on a group: fold and unfold",
-      "de": "oder Leertaste drücken, auf einer Gruppe: auf- und zuklappen"
-    },
-    {
-      "key": "tags.key_back",
-      "context": "Status bar of the tags page, after Escape: goes back to the list of pages.",
-      "en": "back",
-      "de": "zurück"
-    },
-    {
-      "key": "tags.key_in_use_choose",
-      "context": "Status bar of the tags page while the box about a tag in use is up, after the left and right arrows.",
-      "en": "rule or button",
-      "de": "Regel oder Knopf"
-    },
-    {
       "key": "tags.key_in_use_open",
       "context": "Status bar of the tags page while the box about a tag in use is up, after Enter.",
       "en": "open rules",
@@ -10238,9 +10178,9 @@
     },
     {
       "key": "tags.no_match",
-      "context": "Sentence in the table of the tags page when the search finds no tag.",
-      "en": "No tag matches.",
-      "de": "Kein Schlagwort passt."
+      "context": "Sentence in the table of the tags page when the search finds no tag. {filter} is what the user typed.",
+      "en": "No tag matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Kein Schlagwort passt zu „{filter}“. Ohne Filter siehst du wieder alle."
     },
     {
       "key": "rules.off",
@@ -10397,6 +10337,12 @@
       "context": "Error line in the rule form when the user tried to save a rule without any condition, which would match every document.",
       "en": "Add at least one condition, or the rule would match every document.",
       "de": "Füge mindestens eine Bedingung hinzu, sonst würde die Regel auf jedes Dokument passen."
+    },
+    {
+      "key": "rules.form_problem_no_pattern",
+      "context": "Error line under the empty pattern field of the rule form, after the user tried to save. The pattern makes the folder and the file name.",
+      "en": "Add a pattern. It says what the file is called and which folder it goes to.",
+      "de": "Trag ein Muster ein. Es legt fest, wie die Datei heißt und in welchen Ordner sie kommt."
     },
     {
       "key": "action.search_documents",
@@ -12841,12 +12787,6 @@
       "de": "alte Farbe"
     },
     {
-      "key": "settings.look_key_close",
-      "context": "After the Escape key in the status bar of the Appearance page: closes the tab.",
-      "en": "closes",
-      "de": "schließt"
-    },
-    {
       "key": "permissions.title_one",
       "context": "Title of the permissions dialog for one file or folder. {name} is its name.",
       "en": "Permissions – {name}",
@@ -13645,12 +13585,6 @@
       "de": "Verschlüsselung"
     },
     {
-      "key": "settings.notes_title_hermes",
-      "context": "Heading of a section on the Notes page of the settings: what the assistant Hermes may do with the notes. Short, a name, not translated.",
-      "en": "Hermes",
-      "de": "Hermes"
-    },
-    {
       "key": "settings.row_notes_folder",
       "context": "Row label on the Notes page of the settings: the folder the notes are stored in. Its value is shown beside it.",
       "en": "Notes folder",
@@ -13739,18 +13673,6 @@
       "context": "Note under the enter-recovery-key row on the Notes page of the settings: use it on a new computer, then press Enter.",
       "en": "For a new computer. Paste the key and press Enter.",
       "de": "Für einen neuen Computer. Schlüssel einfügen und Enter drücken."
-    },
-    {
-      "key": "settings.row_notes_hermes",
-      "context": "Row label on the Notes page of the settings: a switch that lets the assistant Hermes search, read and write notes. Encrypted notes only while unlocked.",
-      "en": "Hermes may read and write notes",
-      "de": "Hermes darf Notizen lesen und schreiben"
-    },
-    {
-      "key": "settings.row_notes_hermes_note",
-      "context": "Note under the Hermes row on the Notes page of the settings: encrypted notes are left out while they are locked.",
-      "en": "Encrypted notes are left out while they are locked.",
-      "de": "Verschlüsselte Notizen bleiben außen vor, solange sie gesperrt sind."
     },
     {
       "key": "settings.notes_one_way",
@@ -14137,18 +14059,6 @@
       "de": "Bearbeiten"
     },
     {
-      "key": "viewer.status_markdown",
-      "context": "Status line of the viewer tab while a Markdown file is shown. The keys are written as they are on the keyboard.",
-      "en": "Esc closes · ↑ ↓ PgUp PgDn scroll · Tab switches between rendered and source",
-      "de": "Esc schließt · ↑ ↓ Bild↑ Bild↓ blättern · Tab wechselt zwischen Ansicht und Quelltext"
-    },
-    {
-      "key": "viewer.status_text",
-      "context": "Status line of the viewer tab while a file other than Markdown is shown. The keys are written as they are on the keyboard.",
-      "en": "Esc closes · ↑ ↓ PgUp PgDn scroll",
-      "de": "Esc schließt · ↑ ↓ Bild↑ Bild↓ blättern"
-    },
-    {
       "key": "viewer.too_large",
       "context": "Notice when F3 meets a file too big for the viewer tab; it is opened with the system instead. {name} is the file name, {limit} the limit with its unit.",
       "en": "{name} is larger than {limit}: opened with the system program instead.",
@@ -14162,9 +14072,15 @@
     },
     {
       "key": "action.notes",
-      "context": "Entry of the command list that runs the key action notes: it opens the notes tab. Also the title of that tab, the name of the top of its tree and the key of its status bar. Noun, plural.",
+      "context": "Entry of the command list that runs the key action notes: it opens the notes tab. Also the title of that tab, the name of the top of its tree. Noun, plural.",
       "en": "Notes",
       "de": "Notizen"
+    },
+    {
+      "key": "notes.mode",
+      "context": "Mode field at the left of the status bar of the Notes tab. In capitals like the other pages.",
+      "en": "NOTES",
+      "de": "NOTIZEN"
     },
     {
       "key": "action.note_on_file",
@@ -14234,27 +14150,9 @@
     },
     {
       "key": "notes.search_none",
-      "context": "Notes tab: what the list says when the search finds no note.",
-      "en": "No note found.",
-      "de": "Keine Notiz gefunden."
-    },
-    {
-      "key": "notes.status_view",
-      "context": "Status line of the notes tab while a note is shown. Takes {key}, the key that starts a new note, spelled for the platform (e.g. ⌘N or Ctrl+N); keep {key} as is. The other keys are written as they are on the keyboard.",
-      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Tab to the handles · Esc closes",
-      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Tab zu den Griffen · Esc schließt"
-    },
-    {
-      "key": "notes.status_edit",
-      "context": "Status line of the notes tab while a note is edited.",
-      "en": "Saves while you type · ⇧Tab to the handles · Esc back to the view",
-      "de": "Speichert beim Tippen · ⇧Tab zu den Griffen · Esc zurück zur Ansicht"
-    },
-    {
-      "key": "notes.status_search",
-      "context": "Status line of the notes tab while the search shows hits.",
-      "en": "Full text over all notes · Enter opens the hit",
-      "de": "Volltext über alle Notizen · Enter öffnet den Treffer"
+      "context": "Notes tab: what the list says when the search finds no note. {filter} is the text typed in the search field.",
+      "en": "No note contains \"{filter}\". Without the search text you see all of them again.",
+      "de": "Keine Notiz enthält „{filter}“. Ohne Suchtext siehst du wieder alle."
     },
     {
       "key": "notes.problem",
@@ -14519,6 +14417,42 @@
       "context": "Status bar of the file panels: the note that belongs to the file under the cursor. {line} is the first line of the note, cut short.",
       "en": "Note: {line}",
       "de": "Notiz: {line}"
+    },
+    {
+      "key": "notes.key_unlock",
+      "context": "Verb after the Enter key cap in the status bar of the Notes tab, on a locked note: unlocks it. Lower case.",
+      "en": "unlock",
+      "de": "entsperren"
+    },
+    {
+      "key": "notes.key_move",
+      "context": "Verb after a key cap in the status bar of the Notes tab: moves the note or folder under the cursor to another folder.",
+      "en": "move",
+      "de": "verschieben"
+    },
+    {
+      "key": "notes.key_new_folder",
+      "context": "After the F7 key cap in the status bar of the Notes tab: the key makes a new folder for notes.",
+      "en": "new folder",
+      "de": "neuer Ordner"
+    },
+    {
+      "key": "notes.key_new_note",
+      "context": "After a key cap in the status bar of the Notes tab: the key starts a new note. Lower case like its neighbours, unless the language writes nouns with a capital.",
+      "en": "new note",
+      "de": "neue Notiz"
+    },
+    {
+      "key": "notes.saves_typing",
+      "context": "At the right end of the status bar of the Notes tab while a note is being written: nothing has to be saved by hand.",
+      "en": "Saves while you type",
+      "de": "Speichert beim Tippen"
+    },
+    {
+      "key": "notes.search_locked",
+      "context": "Second line in the list of the Notes tab when the search finds nothing and some notes are encrypted and locked.",
+      "en": "Locked notes are searched only after unlocking.",
+      "de": "Gesperrte Notizen werden erst nach dem Entsperren durchsucht."
     },
     {
       "key": "settings.by_type_title",
@@ -16125,14 +16059,26 @@
     {
       "key": "monitor.no_match",
       "context": "Shown below the empty process table on the Monitor page when the filter field has text and no process matches it. {filter} is the text typed into the filter.",
-      "en": "No process matches \"{filter}\".",
-      "de": "Kein Prozess passt zu „{filter}“."
+      "en": "No process matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Kein Prozess passt zu „{filter}“. Ohne Filter siehst du wieder alle."
     },
     {
       "key": "viewer.not_regular",
       "context": "Error when F3 meets something that is not an ordinary file, such as a named pipe or a device. {name} is the file name.",
       "en": "{name} is not an ordinary file and is not shown.",
       "de": "{name} ist keine normale Datei und wird nicht angezeigt."
+    },
+    {
+      "key": "viewer.key_other_view",
+      "context": "Viewer tab, status bar: after the Tab key cap, which switches between the rendered text and its source. Lower case, very short; same words as viewer.mode_rendered and viewer.mode_source.",
+      "en": "rendered/source",
+      "de": "Ansicht/Quelltext"
+    },
+    {
+      "key": "viewer.mode",
+      "context": "Viewer tab: the field at the left end of the status bar that names the page, in capitals like REPOS and MONITOR. One word.",
+      "en": "VIEWER",
+      "de": "BETRACHTER"
     },
     {
       "key": "action.git_view",
@@ -16160,9 +16106,9 @@
     },
     {
       "key": "git_view.mode",
-      "context": "Mode field at the left of the status bar of the Git tab. Product name, stays as it is.",
-      "en": "Git",
-      "de": "Git"
+      "context": "Mode field at the left of the status bar of the Git tab. In capitals like the other pages.",
+      "en": "GIT",
+      "de": "GIT"
     },
     {
       "key": "git_view.loading",
@@ -16337,36 +16283,6 @@
       "context": "Git tab: note at the right end of the status bar. {count} is the number of commits read so far.",
       "en": "{count} commits read",
       "de": "{count} Commits gelesen"
-    },
-    {
-      "key": "git_view.status_sidebar",
-      "context": "Git tab: status line while the left list has the keys. Keep the key names as they are on the keyboard; Tab changes the area, the slash starts the filter.",
-      "en": "↑↓ choose · ←→ fold · Enter shows the worktree · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · ←→ falten · Enter zeigt den Worktree · Tab nächster Bereich · / Filter · Esc schließt"
-    },
-    {
-      "key": "git_view.status_commits",
-      "context": "Git tab: status line while the commit list has the keys. Keep the key names as they are on the keyboard.",
-      "en": "↑↓ choose · ⇧↑↓ select range · Enter to the files · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · ⇧↑↓ Bereich markieren · Enter zu den Dateien · Tab nächster Bereich · / Filter · Esc schließt"
-    },
-    {
-      "key": "git_view.status_detail",
-      "context": "Git tab: status line while the file list of a commit has the keys. Keep the key names as they are on the keyboard.",
-      "en": "↑↓ choose · Enter opens the diff · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · Enter öffnet den Diff · Tab nächster Bereich · / Filter · Esc schließt"
-    },
-    {
-      "key": "git_view.status_filter",
-      "context": "Git tab: status line while the filter field has the keyboard. Keep the key names as they are on the keyboard.",
-      "en": "Type to filter · Enter or Esc back to the list",
-      "de": "Tippen zum Filtern · Enter oder Esc zurück zur Liste"
-    },
-    {
-      "key": "git_view.status_diff",
-      "context": "Git tab: status line while a diff is shown. The placeholders are keys as the platform spells them. Keep the arrows, the keys n, p and F3 and the key name Esc.",
-      "en": "↑↓ scroll · n/p next/previous change · {previous_file}/{next_file} other file · F3 view file · Esc back",
-      "de": "↑↓ scrollen · n/p nächste/vorige Änderung · {previous_file}/{next_file} andere Datei · F3 Datei ansehen · Esc zurück"
     },
     {
       "key": "git_view.changes_unstaged",
@@ -16793,18 +16709,6 @@
       "context": "Git tab: button of a notice that shows the message git printed. Short.",
       "en": "Details",
       "de": "Details"
-    },
-    {
-      "key": "git_view.status_sidebar_actions",
-      "context": "Git tab: status line while the left list has the keys and the actions are on. {menu} opens the menu of the row, {new_branch} starts a new branch; both are keys as the platform spells them. Keep the other key names as they are on the keyboard.",
-      "en": "↑↓ choose · ←→ fold · Enter shows the worktree · Space mark branch · {menu} actions · {new_branch} new branch · Tab next area · Esc closes",
-      "de": "↑↓ wählen · ←→ falten · Enter zeigt den Worktree · Leertaste markiert Branch · {menu} Aktionen · {new_branch} Neuer Branch · Tab nächster Bereich · Esc schließt"
-    },
-    {
-      "key": "git_view.status_merge",
-      "context": "Git tab: status line while a merge with conflicts is shown. The placeholders are keys as the platform spells them. Keep the other key names.",
-      "en": "↑↓ choose file · {mine} mine · {theirs} theirs · {both} both · {editor} editor · {resolved} resolved · {menu} actions",
-      "de": "↑↓ Datei wählen · {mine} meine · {theirs} ihre · {both} beide · {editor} Editor · {resolved} gelöst · {menu} Aktionen"
     },
     {
       "key": "git_view.hint_git_missing",
@@ -17647,34 +17551,10 @@
       "de": "Ziehen ändert die Größe · Doppelklick setzt zurück"
     },
     {
-      "key": "splitter.status",
-      "context": "Status line while a handle between two panes has the keyboard (Git tab, Notes). Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_closes and splitter.escape_back.",
-      "en": "←→ move the handle by 16 px · ⇧←→ by 64 px · Home standard size · Tab next area · Esc {escape}",
-      "de": "←→ Griff um 16 px · ⇧←→ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
-    },
-    {
-      "key": "splitter.status_rows",
-      "context": "Status line while a handle that lies between two panes above each other (the log under a list) has the keyboard. Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_back.",
-      "en": "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc {escape}",
-      "de": "↑↓ Griff um 16 px · ⇧↑↓ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
-    },
-    {
       "key": "splitter.escape_closes",
-      "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
+      "context": "After the Esc cap in the key line at the bottom of a page: Esc closes the tab. Lower case, no full stop.",
       "en": "closes",
       "de": "schließt"
-    },
-    {
-      "key": "splitter.escape_text",
-      "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the text of the note being edited. Lower case, no full stop.",
-      "en": "back to the text",
-      "de": "zurück zum Text"
-    },
-    {
-      "key": "splitter.escape_back",
-      "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the list of the tab. Lower case, no full stop.",
-      "en": "back to the list",
-      "de": "zurück zur Liste"
     },
     {
       "key": "splitter.key_height",
@@ -17717,6 +17597,24 @@
       "context": "Verb after the Enter key cap in the status bar of a page while a context menu is open: runs the entry of the cursor.",
       "en": "run",
       "de": "ausführen"
+    },
+    {
+      "key": "page.key_edit",
+      "context": "Verb after a key cap in the status bar of a page: opens what the cursor is on for changing it (a note, a rule, a file in the editor). Lower case, one word.",
+      "en": "edit",
+      "de": "bearbeiten"
+    },
+    {
+      "key": "page.key_name_pages",
+      "context": "Name of the two keys Page up and Page down together on one key cap in the status bar of a page. As they are named on the keyboard.",
+      "en": "PgUp/PgDn",
+      "de": "Bild↑↓"
+    },
+    {
+      "key": "page.key_rename",
+      "context": "Verb after a key cap in the status bar of a page: gives the note, folder or file under the cursor another name. Lower case, short.",
+      "en": "rename",
+      "de": "umbenennen"
     },
     {
       "key": "splitter.width",
@@ -17871,8 +17769,8 @@
     {
       "key": "git_view.undo_cleaned_up",
       "context": "Git tab, toolbar: what the undo button would take back, shown after \"Undo: \". Several branches were deleted together by the clean up. {count} is how many, at least 1.",
-      "en": "cleaned up {count} branch(es)",
-      "de": "{count} Branch(es) aufgeräumt"
+      "en": "branches cleaned up: {count}",
+      "de": "aufgeräumte Branches: {count}"
     },
     {
       "key": "git_view.menu_delete_marked",
@@ -17927,12 +17825,6 @@
       "context": "Git tab, right pane, headline while several rows are selected in the list with Shift and the local changes are one of them. {count} is how many commits besides the local changes, at least 1.",
       "en": "{count} commits and the local changes selected",
       "de": "{count} Commits und die lokalen Änderungen ausgewählt"
-    },
-    {
-      "key": "git_view.status_diff_files",
-      "context": "Git tab: status line while a diff is shown and the file list on the right has the keys. Keep the arrows, the keys n, p and F3 and the key name Esc.",
-      "en": "↑↓ other file · n/p next/previous change · F3 view file · Tab next area · Esc back",
-      "de": "↑↓ andere Datei · n/p nächste/vorige Änderung · F3 Datei ansehen · Tab nächster Bereich · Esc zurück"
     },
     {
       "key": "git_view.image_before",
@@ -18083,18 +17975,6 @@
       "context": "Git tab, right end of the status line after the key that copies the id of the commit. {sha} is the short id.",
       "en": "Copied {sha}",
       "de": "{sha} kopiert"
-    },
-    {
-      "key": "git_view.status_picker",
-      "context": "Git tab: status line while a picker list in the header is open. Keep the key names as they are on the keyboard.",
-      "en": "Type to search · ↑↓ choose · Enter confirms · Esc closes the list",
-      "de": "Tippen sucht · ↑↓ wählen · Enter bestätigt · Esc schließt die Liste"
-    },
-    {
-      "key": "git_view.status_commits_keys",
-      "context": "Git tab: status line while the commit list has the keys. {head} jumps to the checked-out commit, {wip} to the local changes, {parent} to the parent commit, {copy} copies the SHA; each is the key as written on the keyboard.",
-      "en": "↑↓ choose · Enter to the files · {head} HEAD · {wip} local changes · {parent} parent · {copy} copy SHA · Space mark for compare · ⇧↑↓ select range · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · Enter zu den Dateien · {head} HEAD · {wip} lokale Änderungen · {parent} Eltern · {copy} SHA kopieren · Leertaste markiert zum Vergleich · ⇧↑↓ Bereich markieren · Tab nächster Bereich · / Filter · Esc schließt"
     },
     {
       "key": "git_view.command_repo_picker",
@@ -19423,18 +19303,6 @@
       "de": "Verbinden"
     },
     {
-      "key": "git_view.status_sync_menu",
-      "context": "Git tab, hint line while the menu behind Pull or Push is open.",
-      "en": "↑↓ choose · Enter run · Esc close",
-      "de": "↑↓ wählen · Enter ausführen · Esc schließt"
-    },
-    {
-      "key": "git_view.status_credentials",
-      "context": "Git tab, hint line while the login dialog is open.",
-      "en": "Enter send · Esc cancel",
-      "de": "Enter senden · Esc abbrechen"
-    },
-    {
       "key": "git_view.command_focus_title",
       "context": "Git tab, command list (F1): moves the keyboard to the title field of the commit box.",
       "en": "Go to the commit title",
@@ -19505,24 +19373,6 @@
       "context": "Git tab, button in the diff of a change: opens the file in the editor the user has set.",
       "en": "Open in editor",
       "de": "Im Editor öffnen"
-    },
-    {
-      "key": "git_view.status_wip_files",
-      "context": "Git tab: status line while the file lists of the local changes have the keyboard. The placeholders are keys as the platform spells them; keep the other key names as they are on the keyboard.",
-      "en": "↑↓ choose · Space stage or unstage · Enter diff · {stage_all} stage all · {unstage_all} unstage all · {commit} commit · Tab next area",
-      "de": "↑↓ wählen · Leertaste vormerken/zurücknehmen · Enter Diff · {stage_all} alle vormerken · {unstage_all} alle zurücknehmen · {commit} Commit · Tab nächster Bereich"
-    },
-    {
-      "key": "git_view.status_wip_commit_box",
-      "context": "Git tab: status line while the commit box has the keyboard. {commit} and {commit_push} are keys as the platform spells them. Keep the key name Esc.",
-      "en": "{commit} commit · {commit_push} commit and push · Tab next field · Esc leave the field",
-      "de": "{commit} Commit · {commit_push} Commit und Push · Tab nächstes Feld · Esc Feld verlassen"
-    },
-    {
-      "key": "git_view.status_wip_diff",
-      "context": "Git tab: status line while the diff of a local change is open. {other_file} is a key as the platform spells it. Keep the other key names.",
-      "en": "{other_file} other file · Space stage or unstage · F4 editor · Esc back",
-      "de": "{other_file} andere Datei · Leertaste vormerken/zurücknehmen · F4 Editor · Esc zurück"
     },
     {
       "key": "git_view.changes_all",
@@ -19615,28 +19465,28 @@
       "de": "Revert-Commit anlegen"
     },
     {
-      "key": "git_view.commit_menu_reset",
-      "context": "Git tab, context menu of a commit: opens the submenu that moves the checked-out branch to this commit. {branch} is that branch's name, or the word for a detached HEAD.",
-      "en": "Reset {branch} to here",
-      "de": "{branch} hierher zurücksetzen"
+      "key": "git_view.commit_menu_reset_head",
+      "context": "Git tab, context menu of a commit: a dim line that cannot be picked, over the three entries that reset. {branch} is the branch that moves to this commit.",
+      "en": "Reset {branch} to here:",
+      "de": "{branch} hierher zurücksetzen:"
     },
     {
       "key": "git_view.commit_menu_reset_soft",
-      "context": "Git tab, reset submenu: moves the branch, the changes of the commits stay staged.",
-      "en": "Soft (changes stay staged)",
-      "de": "Weich (Änderungen bleiben vorgemerkt)"
+      "context": "Git tab, entry of the menu of a commit: moves the current branch to this commit (git reset --soft); all changes stay and are staged. At most 32 characters, the menu is narrow.",
+      "en": "Reset here, keep staged",
+      "de": "Zurücksetzen, alles vorgemerkt"
     },
     {
       "key": "git_view.commit_menu_reset_mixed",
-      "context": "Git tab, reset submenu: moves the branch, the changes of the commits stay in the files but are not staged.",
-      "en": "Mixed (changes stay, not staged)",
-      "de": "Gemischt (Änderungen bleiben, nicht vorgemerkt)"
+      "context": "Git tab, entry of the menu of a commit: moves the current branch to this commit (git reset --mixed); all changes stay but are not staged. At most 32 characters.",
+      "en": "Reset here, keep unstaged",
+      "de": "Zurücksetzen, nicht vorgemerkt"
     },
     {
       "key": "git_view.commit_menu_reset_hard",
-      "context": "Git tab, reset submenu: moves the branch and throws the changes away; asks first. Shown in red. Keep the ellipsis.",
-      "en": "Hard (discard changes)…",
-      "de": "Hart (Änderungen verwerfen…)"
+      "context": "Git tab, red entry of the menu of a commit: moves the current branch to this commit and throws the changes away (git reset --hard); a question follows, hence the dots. At most 32 characters.",
+      "en": "Reset here, discard…",
+      "de": "Zurücksetzen, verwerfen…"
     },
     {
       "key": "git_view.commit_menu_compare_working",
@@ -19697,12 +19547,6 @@
       "context": "Git tab, tag dialog: confirm button.",
       "en": "Create tag",
       "de": "Tag anlegen"
-    },
-    {
-      "key": "git_view.status_commit_menu",
-      "context": "Git tab, status bar while the commit menu is open. Keep the arrows and the key names.",
-      "en": "↑↓ choose · Enter run · → submenu · ← back · Esc closes",
-      "de": "↑↓ wählen · Enter ausführen · → Untermenü · ← zurück · Esc schließt"
     },
     {
       "key": "git_view.commit_marked",
@@ -19799,18 +19643,6 @@
       "context": "Git tab, second line of the diff toolbar: what is compared with what. {old} and {new} are paths, {old_side} and {new_side} say which state of the file: a short commit id, HEAD or the words for the working copy. Keep a/ and b/ as they are in a Git diff.",
       "en": "a/{old} ({old_side}) → b/{new} ({new_side})",
       "de": "a/{old} ({old_side}) → b/{new} ({new_side})"
-    },
-    {
-      "key": "git_view.status_history",
-      "context": "Git tab: status line while the history of a file is shown. Keep the arrows and the key names.",
-      "en": "↑↓ choose · Enter show diff · Esc back",
-      "de": "↑↓ wählen · Enter Diff zeigen · Esc zurück"
-    },
-    {
-      "key": "git_view.status_blame",
-      "context": "Git tab: status line while the blame of a file is shown. {history} is a key as the platform spells it. Keep the arrows and the other key names.",
-      "en": "↑↓ line · Enter commit of the line · {history} history · Esc back",
-      "de": "↑↓ Zeile · Enter Commit der Zeile · {history} Historie · Esc zurück"
     },
     {
       "key": "git_view.status_diff_right",
@@ -19951,12 +19783,6 @@
       "de": "Schließen"
     },
     {
-      "key": "git_view.status_cleanup",
-      "context": "Git tab, hint line while the clean-up dialog is open.",
-      "en": "↑↓ choose · Space tick · ←→ shut/open what stays · Tab remote branches · Enter asks first · Esc close",
-      "de": "↑↓ wählen · Leertaste Haken · ←→ Bleibt zu/auf · Tab Remote-Branches · Enter fragt nach · Esc schließt"
-    },
-    {
       "key": "git_view.branch_merged",
       "context": "Git tab, mark at the right of a local branch whose commits are all in the default branch.",
       "en": "✓ merged",
@@ -19993,6 +19819,54 @@
       "de": "Der Ordner {name} wird gelöscht. Der Branch bleibt. Git lehnt ab, wenn der Ordner lokale Änderungen hat."
     },
     {
+      "key": "git_view.empty_filter",
+      "context": "Git tab, commit list: shown in place of the rows when the filter matches no commit. {filter} is the text the user typed.",
+      "en": "No commit matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Kein Commit passt zu „{filter}“. Ohne Filter siehst du wieder alle."
+    },
+    {
+      "key": "git_view.key_compare",
+      "context": "Git tab, status bar, after the Space key: remembers this commit so that another one can be compared with it. Short.",
+      "en": "mark to compare",
+      "de": "zum Vergleich merken"
+    },
+    {
+      "key": "git_view.key_line_commit",
+      "context": "Git tab, status bar, after Enter in the view that shows who changed each line: goes to the commit that last changed this line. Short.",
+      "en": "commit of the line",
+      "de": "Commit der Zeile"
+    },
+    {
+      "key": "git_view.key_next_change",
+      "context": "Git tab, status bar, after the keys n/p while a diff is shown: jumps to the next or previous changed place. Short.",
+      "en": "next/previous change",
+      "de": "nächste/vorige Änderung"
+    },
+    {
+      "key": "git_view.key_other_file",
+      "context": "Git tab, status bar, after a key while a diff is shown: shows the diff of the next or previous file. Short.",
+      "en": "other file",
+      "de": "andere Datei"
+    },
+    {
+      "key": "git_view.key_range",
+      "context": "Git tab, status bar, after the key caps Shift and arrows: selects several commits in a row, whose changes are then shown together. Short.",
+      "en": "select range",
+      "de": "Bereich markieren"
+    },
+    {
+      "key": "git_view.key_to_files",
+      "context": "Git tab, status bar, after Enter in the commit list: moves the keyboard to the files of the commit. Short.",
+      "en": "to the files",
+      "de": "zu den Dateien"
+    },
+    {
+      "key": "git_view.key_view_file",
+      "context": "Git tab, status bar, after F3: opens the whole file in the viewer. Short.",
+      "en": "view file",
+      "de": "Datei ansehen"
+    },
+    {
       "key": "action.space",
       "context": "Entry of the command list that runs the key action space: it opens the Platz tab, where the user measures the drive and frees space. Ends with an ellipsis because it opens a view that measures first. Verb phrase.",
       "en": "Free up space…",
@@ -20003,6 +19877,12 @@
       "context": "Title of the Platz tab in the tab strip and heading of the tab. Noun, one word. The tab shows what fills the drive and lets the user delete what a tool makes again.",
       "en": "Space",
       "de": "Platz"
+    },
+    {
+      "key": "space.mode",
+      "context": "Mode field at the left of the status bar of the Platz tab. In capitals like the other pages.",
+      "en": "SPACE",
+      "de": "PLATZ"
     },
     {
       "key": "space.tab_title_drive",
@@ -20108,9 +19988,9 @@
     },
     {
       "key": "space.delete_chosen",
-      "context": "Primary button of the Platz tab. Deletes the ticked folders for good, after a question. Verb.",
-      "en": "Delete",
-      "de": "Löschen"
+      "context": "Primary button of the Platz tab. Deletes the ticked folders for good, after a question. Verb; the dots say that a question follows.",
+      "en": "Delete…",
+      "de": "Löschen…"
     },
     {
       "key": "space.small_rows",
@@ -20144,9 +20024,9 @@
     },
     {
       "key": "space.delete_only_this",
-      "context": "Button and command in the Platz tab: deletes only the selected folder for good, not all safe ones. Verb phrase.",
-      "en": "Delete only this one",
-      "de": "Nur diesen löschen"
+      "context": "Button and command in the Platz tab: deletes only the selected folder for good, not all safe ones. Verb phrase; the dots say that a question follows.",
+      "en": "Delete only this one…",
+      "de": "Nur diesen löschen…"
     },
     {
       "key": "space.filter_placeholder",
@@ -22064,9 +21944,9 @@
     },
     {
       "key": "space.status_confirm",
-      "context": "Mode field in the status bar of the Platz tab while the delete question is open.",
-      "en": "Question",
-      "de": "Rückfrage"
+      "context": "Mode field in the status bar of the Platz tab while the delete question is open. In capitals.",
+      "en": "QUESTION",
+      "de": "RÜCKFRAGE"
     },
     {
       "key": "space.key_next_button",
@@ -22084,7 +21964,7 @@
       "key": "space.key_focused_button",
       "context": "Status bar hint of the delete question: the key after the Enter cap, it presses the button that has the focus.",
       "en": "focused button",
-      "de": "fokussierter Knopf"
+      "de": "gewählter Knopf"
     },
     {
       "key": "space.key_delete",
@@ -22355,6 +22235,36 @@
       "context": "Name of a folder with downloaded models in the Platz list. {name} is the folder's own name.",
       "en": "{name} cache",
       "de": "{name}-Cache"
+    },
+    {
+      "key": "space.decide_empty",
+      "context": "Platz tab, view \"You decide\": in place of the list of files when the folder holds nothing that can go to the trash.",
+      "en": "Nothing here that could go to the trash.",
+      "de": "Hier liegt nichts, das in den Papierkorb kann."
+    },
+    {
+      "key": "space.decide_empty_reading",
+      "context": "Platz tab, view \"You decide\": in place of the list of files while the folder is being read.",
+      "en": "Reading the folder…",
+      "de": "Ordner wird gelesen…"
+    },
+    {
+      "key": "space.empty_filter",
+      "context": "Platz tab, in place of the list when the text in the filter field matches no row. {filter} is that text.",
+      "en": "No entry matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Kein Eintrag passt zu „{filter}“. Ohne Filter siehst du wieder alle."
+    },
+    {
+      "key": "space.empty_measuring",
+      "context": "Platz tab, in place of the list while the drive is being measured and nothing has been found yet. Folders are added to the list as soon as they are measured.",
+      "en": "Measuring… What is found appears here right away.",
+      "de": "Messung läuft… Was gefunden wird, steht gleich hier."
+    },
+    {
+      "key": "space.empty_stopped",
+      "context": "Platz tab, in place of the list when the measure was stopped or failed before anything was found. {key} is the key that measures again, e.g. \"⌘R\".",
+      "en": "Nothing measured yet. {key} measures the drive again.",
+      "de": "Noch nichts gemessen. {key} misst die Platte neu."
     },
     {
       "key": "monitor.space_button",
@@ -23930,9 +23840,9 @@
     },
     {
       "key": "mail.view.mode",
-      "context": "Mode word at the left end of the status bar of the mail tab. One word.",
-      "en": "Mail",
-      "de": "Mail"
+      "context": "Mode word at the left end of the status bar of the mail tab. One word, in capitals like the other pages.",
+      "en": "MAIL",
+      "de": "MAIL"
     },
     {
       "key": "mail.view.all_inboxes",
@@ -24355,6 +24265,12 @@
       "de": "im anderen Panel zeigen"
     },
     {
+      "key": "search.key_to_buttons",
+      "context": "Hint in the key bar while the text field of the search has the keys and nothing was found: Enter goes to the buttons of the box. Only the phrase, the key cap is drawn separately.",
+      "en": "to the buttons",
+      "de": "zu den Knöpfen"
+    },
+    {
       "key": "mail.view.file_mail",
       "context": "Button and entry of the mail menu: moves the marked mails, or the one under the cursor, to a folder of the account.",
       "en": "File…",
@@ -24371,12 +24287,6 @@
       "context": "Button in the box of a mail that waits for the user: opens the rule form with a rule made from this mail.",
       "en": "Let Hermes propose a rule",
       "de": "Regel vorschlagen lassen"
-    },
-    {
-      "key": "mail.view.images_blocked",
-      "context": "Notice under a mail that would load images from the internet: they are not loaded until the user says so.",
-      "en": "Remote images are blocked.",
-      "de": "Externe Bilder sind blockiert."
     },
     {
       "key": "mail.view.images_once",
@@ -24536,9 +24446,9 @@
     },
     {
       "key": "mail.view.failure_failed",
-      "context": "Status bar message when the mail server or the index refused an action on a mail. {reason} is its own wording.",
-      "en": "The mail action failed: {reason}",
-      "de": "Die Aktion an der Mail ist fehlgeschlagen: {reason}"
+      "context": "Message when the mail server or the index refused an action on a mail or could not list the mails. {reason} is its own wording.",
+      "en": "That did not work: {reason}",
+      "de": "Das hat nicht geklappt: {reason}"
     },
     {
       "key": "mail.view.failure_not_found",
@@ -24595,6 +24505,12 @@
       "de": "Aus der Mail „{subject}“ in den Ordner {folder}. Bei einer Datei mit gleichem Namen wird gefragt."
     },
     {
+      "key": "mail.view.save_hidden",
+      "context": "Added to mail.view.save_body when the filter of the list hides some of the marked mails whose attachments are copied. {count} is how many mails are hidden.",
+      "en": "Mails among them that the filter hides right now: {count}.",
+      "de": "Mails darunter, die der Filter gerade verdeckt: {count}."
+    },
+    {
       "key": "mail.view.save_confirm",
       "context": "Button of the question before F5 copies attachments: does it.",
       "en": "Copy",
@@ -24635,6 +24551,12 @@
       "context": "Verb after a key in the status bar and name in the command list: moves the mail to the trash.",
       "en": "Delete",
       "de": "Löschen"
+    },
+    {
+      "key": "mail.view.key_delete_this",
+      "context": "Status bar while a mail is read big, after the F8 cap: moves the mail that is open to the trash, not the earlier mail under the cursor in the list below it. Lower case.",
+      "en": "delete this mail",
+      "de": "diese Mail löschen"
     },
     {
       "key": "mail.view.key_reply",
@@ -24853,6 +24775,12 @@
       "de": "Ordner selbst aussuchen, nur für diese Mail; es entsteht keine Regel."
     },
     {
+      "key": "mail.view.plan_choice_folder_all",
+      "context": "The same half line as mail.view.plan_choice_folder where no targets are set up and several mails are marked: the marked mails of the same account go to the chosen folder, marked mails of other accounts stay where they are.",
+      "en": "Pick a folder yourself, for the marked mails of the same account; no rule is made.",
+      "de": "Ordner selbst aussuchen, für die markierten Mails desselben Kontos; es entsteht keine Regel."
+    },
+    {
       "key": "mail.view.plan_choice_rule",
       "context": "Half line under the choice that makes a rule from the mail, in the plan beside the mail list. {sender} is the sender the form starts with.",
       "en": "Opens the rule form, filled in from this mail: when the sender is „{sender}“. You choose target and file name there; the rule only counts after „Save“.",
@@ -24999,8 +24927,8 @@
     {
       "key": "mail.view.status_waiting",
       "context": "Right end of the status bar of the mail list when Hermes waits for the user to decide about mails. {count} is how many wait. After the dot the words of the button that shows the plan, then the Enter key that presses it.",
-      "en": "{count} waiting for you · Show plan ⏎",
-      "de": "{count} warten auf dich · Plan zeigen ⏎"
+      "en": "{count} waiting for you · Show plan ↵",
+      "de": "{count} warten auf dich · Plan zeigen ↵"
     },
     {
       "key": "mail.view.status_waiting_you",
@@ -25065,8 +24993,8 @@
     {
       "key": "mail.view.compose_suggestion_hint",
       "context": "Hint under the address proposals of the mail form",
-      "en": "↑↓ choose · ⏎ take · from earlier mails",
-      "de": "↑↓ wählen · ⏎ übernehmen · aus früheren Mails"
+      "en": "↑↓ choose · ↵ take · from earlier mails",
+      "de": "↑↓ wählen · ↵ übernehmen · aus früheren Mails"
     },
     {
       "key": "mail.view.outbox_kept",
@@ -25289,6 +25217,18 @@
       "context": "Label of one of four agreements about sending data to an AI server on another computer: the text, sender and subject of mails, which the model reads to sort them and to write replies.",
       "en": "Server: mails",
       "de": "Server: Mails"
+    },
+    {
+      "key": "settings.look_reset_title",
+      "context": "Title of the question before the colors the user set on the Appearance page are removed. The body names how many and which color scheme applies afterwards.",
+      "en": "Reset own colors?",
+      "de": "Eigene Farben zurücksetzen?"
+    },
+    {
+      "key": "settings.no_match",
+      "context": "Text on the settings tab when the search matches no page and no setting. {filter} is the text typed in the search field.",
+      "en": "No setting matches \"{filter}\". Esc clears the search, then you see all of them again.",
+      "de": "Keine Einstellung passt zu „{filter}“. Esc leert die Suche, dann siehst du wieder alle."
     },
     {
       "key": "rules.sentence_subject",
@@ -25999,12 +25939,6 @@
       "de": "wählt für die Mail am Balken"
     },
     {
-      "key": "filing_view.mail_hint_next_mail",
-      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap of the arrows up and down.",
-      "en": "next mail",
-      "de": "nächste Mail"
-    },
-    {
       "key": "filing_view.mail_open_accounts",
       "context": "Filing tab for a mailbox: button in the red bar over the list when an account cannot be reached; opens the settings of the accounts.",
       "en": "Open accounts",
@@ -26053,12 +25987,6 @@
       "de": "Regel {rule} → {path}"
     },
     {
-      "key": "filing_view.mail_hint_sides",
-      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key gives the keyboard to the handle between the list of mails and the targets, so the arrows change the width.",
-      "en": "Handle",
-      "de": "Griff"
-    },
-    {
       "key": "filing_view.mail_undo_run",
       "context": "Filing tab for a mailbox: button in the result line after a run that takes the whole run back (files and mails).",
       "en": "Undo run",
@@ -26093,12 +26021,6 @@
       "context": "Filing tab for a mailbox: count in the bar of mails that fit the rules of several targets. {count} is the number, {targets} the short names of the targets (T6 and T7).",
       "en": "{count} fit {targets}",
       "de": "{count} passend für {targets}"
-    },
-    {
-      "key": "filing_view.mail_targets_list",
-      "context": "Filing tab for a mailbox: two or more short target names in a sentence. {head} is the list before the last one (T1, T3), {last} the last (T6).",
-      "en": "{head} and {last}",
-      "de": "{head} und {last}"
     },
     {
       "key": "filing_view.mail_figure_tagged",
@@ -26150,9 +26072,9 @@
     },
     {
       "key": "filing_view.mail_waits_stay",
-      "context": "Filing tab for a mailbox: after a run, beside the folded group of the mails that wait for the user. Those mails were not touched.",
-      "en": "{count} stay where they are and come back in the next plan · unfold",
-      "de": "{count} liegen weiter und kommen im nächsten Plan wieder · aufklappen"
+      "context": "Filing tab for a mailbox: line that stands for the mails that wait for the user, after a run. {count} is their number.",
+      "en": "{count} stay where they are and come back in the next plan",
+      "de": "{count} liegen weiter und kommen im nächsten Plan wieder"
     },
     {
       "key": "filing_view.mail_more_done",
@@ -26869,6 +26791,24 @@
       "de": "{count} markiert"
     },
     {
+      "key": "mail.view.delete_one_hidden",
+      "context": "Added to mail.view.delete_body when the filter of the list hides the one mail that is about to be deleted.",
+      "en": "The filter hides this mail right now.",
+      "de": "Der Filter verdeckt diese Mail gerade."
+    },
+    {
+      "key": "mail.view.delete_many_hidden",
+      "context": "Added to mail.view.delete_many_body when the filter of the list hides some of the marked mails. {count} is how many of them are hidden.",
+      "en": "The filter hides {count} of them right now.",
+      "de": "Davon verdeckt der Filter gerade {count}."
+    },
+    {
+      "key": "mail.view.files_wait_for_send",
+      "context": "Status bar when files are sent by mail while another mail is still going out: they were not attached to it.",
+      "en": "A mail is still being sent. Try again when it is out.",
+      "de": "Eine Mail wird noch gesendet. Versuch es danach noch einmal."
+    },
+    {
       "key": "mail.view.delete_many_body",
       "context": "Text of the question before several marked mails are moved to the trash. {count} is how many mails, {account} the account name of the first one.",
       "en": "{count} marked mails go to the trash. The first one is from the mailbox {account}. The texts stay in the index.",
@@ -27065,6 +27005,30 @@
       "context": "Button in the footer of a file panel for a file that Hermes filed: says the file was put in the wrong place and opens the filing view for it. The ellipsis shows that a view opens.",
       "en": "Filed wrongly…",
       "de": "Falsch abgelegt…"
+    },
+    {
+      "key": "panel.empty_failed",
+      "context": "Dim line in a file panel that has nothing to show because the folder, archive or server could not be read, or because every entry was left out. The status bar at the bottom of the window names the reason.",
+      "en": "Nothing can be shown here. The status bar says why.",
+      "de": "Hier lässt sich nichts anzeigen. Den Grund nennt die Statusleiste."
+    },
+    {
+      "key": "panel.empty_folder",
+      "context": "Dim line in a file panel under the \"..\" row when the folder holds no file and no folder.",
+      "en": "This folder is empty.",
+      "de": "Dieser Ordner ist leer."
+    },
+    {
+      "key": "panel.empty_hits",
+      "context": "Dim line in a file panel that lists the hits of a search, when none of those files is there any more. Esc is the key.",
+      "en": "None of the hits are left here. Esc goes back to the search.",
+      "de": "Von den Treffern ist hier keiner mehr da. Esc führt zurück zur Suche."
+    },
+    {
+      "key": "panel.empty_same",
+      "context": "Dim line in a file panel while two folders are compared, the tick box compare.only_differences is on and nothing on this side differs. {switch} is the label of that tick box.",
+      "en": "Nothing differs here. Without the tick at \"{switch}\" you see everything.",
+      "de": "Hier gibt es keine Unterschiede. Ohne den Haken „{switch}“ siehst du alles."
     },
     {
       "key": "mail_suggest.hint_row",
@@ -27278,9 +27242,9 @@
     },
     {
       "key": "mail_view.read_earlier_all_filed",
-      "context": "Hint next to the title of the sender's earlier mails when all of them were filed.",
-      "en": "all filed the same way · Enter opens",
-      "de": "alle eingeordnet · Enter öffnet"
+      "context": "Hint next to the title of the sender's earlier mails when all of them were filed. The arrow keys scroll the text of the mail first and go on into this list at its end.",
+      "en": "all filed the same way · ↓ at the end of the text leads here, ↵ opens",
+      "de": "alle eingeordnet · ↓ am Ende des Textes führt hierher, ↵ öffnet"
     },
     {
       "key": "mail_view.read_earlier_gone",
@@ -27601,6 +27565,30 @@
       "de": "Ablegen und Mail verschieben"
     },
     {
+      "key": "mail.view.empty_filter",
+      "context": "Text in the mail list when no mail matches the filter. {filter} is the text typed in the filter field.",
+      "en": "No mail matches \"{filter}\". Without the filter you see all of them again.",
+      "de": "Keine Mail passt zu „{filter}“. Ohne Filter siehst du wieder alle."
+    },
+    {
+      "key": "mail.view.filter_placeholder",
+      "context": "Placeholder of the filter field over the mail list; typing narrows the loaded mails of the open mailbox by sender, subject and account. It does not search on the server.",
+      "en": "Filter: sender or subject",
+      "de": "Filter: Absender oder Betreff"
+    },
+    {
+      "key": "mail.view.filter_count",
+      "context": "Right of the filter field over the mail list: how many of the mails loaded so far match. {shown} and {total} are numbers. The filter does not search on the server, so say that these are the loaded mails.",
+      "en": "{shown} of {total} loaded mails",
+      "de": "{shown} von {total} geladenen Mails"
+    },
+    {
+      "key": "mail.view.filter_older",
+      "context": "After the count beside the filter field over the mail list: the filter only looks at the loaded mails, this names the key of the search that finds older ones too. {key} is that key.",
+      "en": "Search older ones: {key}",
+      "de": "Ältere suchen: {key}"
+    },
+    {
       "key": "permissions.dash_and_click_note",
       "context": "Dim line under the grid of the permissions dialog for several files when some box is a dash: what the dash means and what clicking it does. {count} is the number of files.",
       "en": "Dash: differs across the {count} files. Clicking cycles: all on → all off → as before.",
@@ -27919,6 +27907,12 @@
       "de": "rückgängig gemacht · {file} im Papierkorb · Mail in {place}"
     },
     {
+      "key": "activity_page.failed",
+      "context": "Sentence on the activity page when its runs and rules could not be read. {detail} is the technical reason.",
+      "en": "The activity could not be read: {detail}. Open the page again to retry.",
+      "de": "Die Aktivität konnte nicht gelesen werden: {detail}. Öffne die Seite neu, um es noch einmal zu versuchen."
+    },
+    {
       "key": "tags.show_all",
       "context": "Button on the row “… and 38 more” of a tag group on the tags page: unfolds the rest of the group.",
       "en": "▾ Show all",
@@ -27949,10 +27943,34 @@
       "de": "Füll eine Bedingung aus, dann zeigt der Probelauf die passenden Dokumente."
     },
     {
+      "key": "rules.menu_off",
+      "context": "Entry in the menu of a rule that is switched on, on the filing page of the settings: switches the rule off.",
+      "en": "Switch off",
+      "de": "Ausschalten"
+    },
+    {
+      "key": "rules.menu_on",
+      "context": "Entry in the menu of a rule that is switched off, on the filing page of the settings: switches the rule on.",
+      "en": "Switch on",
+      "de": "Einschalten"
+    },
+    {
       "key": "sorting.pattern_example",
       "context": "Rule dialog: dimmed line under the pattern when no real file was sorted yet. {path} is the path of a made-up example document.",
       "en": "Example: {path}",
       "de": "Beispiel: {path}"
+    },
+    {
+      "key": "sorting.remove_mail_source",
+      "context": "Title of the question before a mailbox is removed from the sources of the filing page.",
+      "en": "Remove mailbox from the sources",
+      "de": "Postfach aus den Quellen entfernen"
+    },
+    {
+      "key": "sorting.remove_mail_source_question",
+      "context": "Question before a mailbox is removed from the sources of the filing page. {name} is the mailbox and its folder.",
+      "en": "Remove the source {name}? The mails stay in the mailbox.",
+      "de": "Quelle {name} entfernen? Die Mails bleiben im Postfach."
     },
     {
       "key": "saved_queries.hits_one",
@@ -28001,6 +28019,54 @@
       "context": "Grey line over the tree of the targets in the filing tab of a mailbox: what the marks in front of and behind a file mean.",
       "en": "+ new file · ← its name before",
       "de": "+ neue Datei · ← so hieß sie vorher"
+    },
+    {
+      "key": "filing_view.empty_failed",
+      "context": "In place of the list of the filing tab when the plan could not be made. The reason stands in red below the list. \"Check again\" is the button filing_view.recheck.",
+      "en": "The plan could not be made. The reason is shown below; \"Check again\" tries once more.",
+      "de": "Der Plan ist nicht fertig geworden. Der Grund steht unten, „Neu prüfen“ versucht es noch einmal."
+    },
+    {
+      "key": "filing_view.key_answer",
+      "context": "Key line at the bottom of the filing tab, after the arrow keys or Enter: walks through the actions offered in the row under the cursor. Lower case, short.",
+      "en": "choose an action",
+      "de": "Aktion wählen"
+    },
+    {
+      "key": "filing_view.key_take_answer",
+      "context": "Key line at the bottom of the filing tab, after the Enter cap: runs the marked action in the row under the cursor, for this file only. Lower case, short.",
+      "en": "run the action",
+      "de": "Aktion ausführen"
+    },
+    {
+      "key": "filing_view.key_unmark",
+      "context": "Key line at the bottom of the filing tab, after the Esc cap while an action in the row under the cursor is marked: no action is marked any more, the plan stays. Lower case, short.",
+      "en": "unmark the action",
+      "de": "Aktion abwählen"
+    },
+    {
+      "key": "filing_view.key_copy_all",
+      "context": "Key line at the bottom of the filing tab, after the key cap of Cmd+Enter where the green button copies: copies everything the plan has a place for. Lower case, short.",
+      "en": "copy all",
+      "de": "alle kopieren"
+    },
+    {
+      "key": "filing_view.key_move_all",
+      "context": "Key line at the bottom of the filing tab, after the key cap of Cmd+Enter where the green button moves: moves everything the plan has a place for. Lower case, short.",
+      "en": "move all",
+      "de": "alle verschieben"
+    },
+    {
+      "key": "filing_view.key_to_panels",
+      "context": "Key line at the bottom of the filing tab, after the Esc key: goes to the file panels while the plan stays open in its tab. Lower case, short.",
+      "en": "to the file panels, the plan stays",
+      "de": "zu den Dateifenstern, der Plan bleibt"
+    },
+    {
+      "key": "filing_view.menu_follow_rule",
+      "context": "Entry in the menu of a row of the filing plan. The user had said the file or mail stays where it is; this takes that back, so its rule decides again.",
+      "en": "File by rule again",
+      "de": "Wieder nach Regel einsortieren"
     },
     {
       "key": "read_errors.summary_one",
@@ -28381,12 +28447,6 @@
       "de": "Kopieren"
     },
     {
-      "key": "read_errors.key_select",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "select",
-      "de": "wählen"
-    },
-    {
       "key": "read_errors.key_mark",
       "context": "Status bar while the read errors page is open: what the key in front of it does.",
       "en": "mark",
@@ -28405,18 +28465,6 @@
       "de": "erneut verarbeiten"
     },
     {
-      "key": "read_errors.key_menu",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "menu",
-      "de": "Menü"
-    },
-    {
-      "key": "read_errors.key_group",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "close / open group",
-      "de": "Gruppe zu / auf"
-    },
-    {
       "key": "read_errors.key_all",
       "context": "Status bar while the read errors page is open: what the key in front of it does.",
       "en": "open all",
@@ -28427,12 +28475,6 @@
       "context": "Status bar while the read errors page is open: what the key in front of it does.",
       "en": "copy message",
       "de": "Meldung kopieren"
-    },
-    {
-      "key": "read_errors.key_close",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "closes",
-      "de": "schließt"
     },
     {
       "key": "read_errors.status_index",
@@ -28739,6 +28781,12 @@
       "context": "Command list, offered while the Monitor page is shown: moves the keys from the list to the drives and pane handles.",
       "en": "Monitor: Next area",
       "de": "Monitor: Nächster Bereich"
+    },
+    {
+      "key": "monitor.list_reading",
+      "context": "Shown in the empty process table on the Monitor page until the first measurement has arrived.",
+      "en": "The computer is being measured. What is running appears here in a moment.",
+      "de": "Der Rechner wird gerade gemessen. Gleich steht hier, was läuft."
     }
   ]
 }

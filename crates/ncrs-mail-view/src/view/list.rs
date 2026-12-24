@@ -1,67 +1,61 @@
 //! The mail list: its title and counts, the box over it when an account is in trouble or still
 //! loading, and one kit row per mail.
 
-use iced::widget::{column, container, Column};
+use iced::widget::{column, container, row, Column};
 use iced::{Element, Length, Padding};
+use ncrs_config::keymap::KeyAction;
 use ncrs_core::Selection;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::{clock_minutes, day_in, ellipsize_end, MONOSPACE_EM};
 use ncrs_ui_kit::hermes_state::HermesFileState;
-use ncrs_ui_kit::kit;
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{
     mail_column_titles, mail_hint_row, mail_list_footer, mail_list_head, mail_row_fitted,
     MailColumnTitles, MailHintRow, MailListFooter, MailListHead, MailMarks, MailRow, MailRowState,
 };
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{filter_field, list_row, with_room};
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::notice;
 use crate::ctx::ViewCtx;
 use crate::message::{Message, Scope};
 use crate::source::AccountState;
-use crate::state::Pane;
-use crate::state::State;
+use crate::state::{Failure, Pane, State};
 use crate::texts::{
-    accounts_phrase, fill, folder_label, path_text, reads_everything, since_phrase,
+    account_label, accounts_phrase, failure_text, fill, folder_label, path_text, reads_everything,
+    since_phrase,
 };
 use crate::update::LIST_ID;
 
 pub(in crate::view) fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (String, String) {
     let since = since_phrase(ctx.since, ctx.lang);
+    let unread = state.scope_unread().to_string();
     match state.scope() {
-        Scope::AllInboxes => {
-            let unread: usize = state
-                .mailboxes()
-                .iter()
-                .filter(|mailbox| mailbox.is_inbox)
-                .map(|mailbox| mailbox.unread)
-                .sum();
-            (
-                ctx.lang.text(Msg::MailViewAllInboxes).to_owned(),
-                fill(
-                    ctx.lang,
-                    Msg::MailViewHeadAll,
-                    &[
-                        (
-                            "{accounts}",
-                            &accounts_phrase(state.scope_accounts().len(), ctx.lang),
-                        ),
-                        ("{unread}", &unread.to_string()),
-                        ("{since}", &since),
-                    ],
-                ),
-            )
-        }
+        Scope::AllInboxes => (
+            ctx.lang.text(Msg::MailViewAllInboxes).to_owned(),
+            fill(
+                ctx.lang,
+                Msg::MailViewHeadAll,
+                &[
+                    (
+                        "{accounts}",
+                        &accounts_phrase(state.scope_accounts().len(), ctx.lang),
+                    ),
+                    ("{unread}", &unread),
+                    ("{since}", &since),
+                ],
+            ),
+        ),
         Scope::Folder { account, folder } => {
             let mailbox = state.mailbox_of(account, folder);
-            let account_label =
-                mailbox.map_or(account.as_str(), |found| found.account_label.as_str());
             (
                 path_text(
-                    account_label,
+                    account_label(state.mailboxes(), account),
                     folder_label(state.mailboxes(), account, folder),
                 ),
                 fill(
@@ -72,10 +66,7 @@ pub(in crate::view) fn title_and_counts(state: &State, ctx: ViewCtx<'_>) -> (Str
                             "{address}",
                             mailbox.map_or("", |found| found.address.as_str()),
                         ),
-                        (
-                            "{unread}",
-                            &mailbox.map_or(0, |found| found.unread).to_string(),
-                        ),
+                        ("{unread}", &unread),
                         ("{since}", &since),
                     ],
                 ),
@@ -91,10 +82,14 @@ fn shows_account(state: &State) -> bool {
 
 fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let with_account = shows_account(state);
-    let list_width = list_panel_width(ctx);
     let mut list = Column::new();
-    for (index, item) in state.items().iter().enumerate() {
-        let shown = state.shown.rows.get(index);
+    let cursor = state.current_place();
+    for &place in &state.shown_rows {
+        let Some(item) = state.items().get(place) else {
+            continue;
+        };
+        let id = item.id;
+        let shown = state.shown.rows.get(place);
         let row_state = if item.gone_since.is_some() {
             MailRowState::Deleted
         } else if state.account_state(&item.account) == AccountState::Ready {
@@ -102,7 +97,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         } else {
             MailRowState::Stale
         };
-        let is_cursor = index == state.cursor();
+        let is_cursor = cursor == Some(place);
         let row = mail_row_fitted(
             MailRow {
                 marks: MailMarks {
@@ -129,38 +124,35 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 },
                 lang: ctx.lang,
             },
-            Some(list_width),
+            Some(ctx.list_width),
             ctx.panel_active && state.filing().is_none(),
             ctx.palette,
-            move |click| match click {
-                RowClick::Tag | RowClick::Cursor => Message::RowPressed(index),
-                RowClick::Open => Message::RowOpened(index),
+            move |click| {
+                Message::Page(match click {
+                    RowClick::Cursor => PageMessage::Pressed(id),
+                    RowClick::Tag => PageMessage::Ticked(id),
+                    RowClick::Open => PageMessage::Opened(id),
+                })
             },
         );
-        let built = context_area(row, Message::OpenMenuAt(index));
-        list = list.push(if is_cursor {
-            container(built).id(FOCUSED_ROW_ID).into()
-        } else {
-            built
-        });
+        let built = context_area(row, Message::Page(PageMessage::MenuAt(id)));
+        list = list.push(list_row(built, is_cursor));
     }
     // The list ends at its own bottom edge: a row cut by it must not draw into the status bar.
-    container(page_scroll_floating(
-        LIST_ID,
-        list.into(),
-        Padding {
-            bottom: spacing::M,
-            ..Padding::ZERO
-        },
+    container(with_room(
+        page_scroll_floating(
+            LIST_ID,
+            list.into(),
+            Padding {
+                bottom: spacing::M,
+                ..Padding::ZERO
+            },
+        ),
+        Message::Page,
     ))
     .height(Length::Fill)
     .clip(true)
     .into()
-}
-
-/// The width of the panel the list stands in.
-fn list_panel_width(ctx: ViewCtx<'_>) -> f32 {
-    ctx.list_width
 }
 
 /// The open folder is a source of the filing that is not paused.
@@ -173,21 +165,9 @@ pub(in crate::view) fn has_plan(state: &State, ctx: ViewCtx<'_>) -> bool {
     state.plan_among(active).is_some()
 }
 
-fn trouble_strip<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
-    notice::trouble(state, ctx)
-}
-
-fn count_of(state: &State, status: HermesFileState) -> usize {
-    state
-        .items()
-        .iter()
-        .filter(|item| item.status == Some(status))
-        .count()
-}
-
 fn hint_row<'a>(state: &State, ctx: ViewCtx<'a>, plan: bool) -> Option<Element<'a, Message>> {
-    let planned = count_of(state, HermesFileState::Planned);
-    let waiting = count_of(state, HermesFileState::Inquiry);
+    let planned = state.count_with_status(HermesFileState::Planned);
+    let waiting = state.count_with_status(HermesFileState::Inquiry);
     let done = state.filed_by_plan().map(|(count, at)| {
         fill(
             ctx.lang,
@@ -234,7 +214,10 @@ const STATE_WORD_CHARS: usize = 18;
 
 fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let current = state.current();
-    let shown = state.shown.rows.get(state.cursor());
+    let shown = state
+        .current_place()
+        .and_then(|place| state.shown.rows.get(place));
+    let marked = state.marked_count();
     let file = state.body().and_then(|body| {
         body.attachments
             .iter()
@@ -250,13 +233,13 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 &[("{since}", &day_in(Some(ctx.since), ctx.lang))],
             )
         }
-    } else if state.marked().is_empty() {
+    } else if marked == 0 {
         String::new()
     } else {
         fill(
             ctx.lang,
             Msg::MailViewHeadMarked,
-            &[("{count}", &state.marked().len().to_string())],
+            &[("{count}", &marked.to_string())],
         )
     };
     let row_note = shown.map_or("", |text| text.note.as_str());
@@ -283,7 +266,7 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         ctx.lang.text(Msg::MailViewFooterShowFile).chars().count()
     });
     let char_width = font_size::SMALL * MONOSPACE_EM;
-    let line_chars = ((list_panel_width(ctx) - 2.0 * spacing::L) / char_width) as usize;
+    let line_chars = ((ctx.list_width - 2.0 * spacing::L) / char_width) as usize;
     let detail_room = line_chars.saturating_sub(
         right.chars().count() + note.chars().count() + link_chars + STATE_WORD_CHARS,
     );
@@ -344,6 +327,79 @@ fn plain_summary(item: &crate::source::MailItem, state: &State, ctx: ViewCtx<'_>
     text
 }
 
+/// The filter shows while it has the keys or holds text.
+pub(in crate::view) fn filter_shown(state: &State) -> bool {
+    state.page().mode() == KeyMode::Field || !state.page().filter().is_empty()
+}
+
+fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    filter_shown(state).then(|| {
+        let field = filter_field(
+            ctx.lang.text(Msg::MailViewFilterPlaceholder),
+            state.page().filter(),
+            Message::Page,
+            ctx.palette,
+        );
+        // The figures in the head stay those of the mailbox; this one is the filter's.
+        let mut count = fill(
+            ctx.lang,
+            Msg::MailViewFilterCount,
+            &[
+                ("{shown}", &state.shown_rows.len().to_string()),
+                ("{total}", &state.items().len().to_string()),
+            ],
+        );
+        if let Some(key) = ctx.keymap.shortcut_label_of(KeyAction::Search) {
+            count.push_str(" \u{b7} ");
+            count.push_str(&fill(
+                ctx.lang,
+                Msg::MailViewFilterOlder,
+                &[("{key}", &key)],
+            ));
+        }
+        container(
+            row![field, kit::dim_line(count, ctx.palette)]
+                .spacing(spacing::M)
+                .align_y(iced::alignment::Vertical::Center),
+        )
+        .padding([spacing::XS, spacing::PANE_INSET])
+        .into()
+    })
+}
+
+/// Why no mail is listed, and what helps.
+fn nothing_listed<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    // A filter without a match also ends up here, with mails listed: they outrank an old error.
+    let failed = state
+        .list_failed
+        .as_ref()
+        .filter(|_| state.items().is_empty());
+    let words = if !state.items().is_empty() {
+        fill(
+            ctx.lang,
+            Msg::MailViewEmptyFilter,
+            &[("{filter}", state.page().filter())],
+        )
+    } else if let Some(error) = failed {
+        failure_text(&Failure::Source(error.clone()), ctx.lang)
+    } else if state.is_loading() {
+        ctx.lang.text(Msg::MailViewLoading).to_owned()
+    } else {
+        ctx.lang.text(Msg::MailViewEmptyFolder).to_owned()
+    };
+    let retry = failed.is_some().then(|| {
+        kit::button(
+            ctx.lang.text(Msg::MailViewRetry),
+            Some(Message::Retry),
+            Tone::Secondary,
+            ctx.palette,
+        )
+    });
+    container(column![kit::dim(words, ctx.palette), retry].spacing(spacing::M))
+        .padding(spacing::L)
+        .into()
+}
+
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let (title, all_counts) = title_and_counts(state, ctx);
@@ -374,23 +430,22 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         },
         palette,
     );
-    let mut page = column![head];
-    if let Some(trouble) = trouble_strip(state, ctx) {
+    // One child for both: a child that comes and goes would shift the list and lose its scroll.
+    let mut page = column![column![head, filter_line(state, ctx)]];
+    if let Some(trouble) = notice::trouble(state, ctx) {
         page = page.push(trouble);
     }
     if let Some(missing) = notice::no_index(state, ctx) {
         page = page.push(missing);
     } else if state.items().is_empty() {
-        // The strip over the list says why it is empty.
-        if state.trouble().is_none() {
-            let words = if state.is_loading() {
-                Msg::MailViewLoading
-            } else {
-                Msg::MailViewEmptyFolder
-            };
-            page =
-                page.push(container(kit::dim(ctx.lang.text(words), palette)).padding(spacing::L));
+        // An account out of reach has its strip over the list; a list that failed says so itself.
+        if state.list_failed.is_some() || state.trouble().is_none() {
+            page = page.push(nothing_listed(state, ctx));
         }
+    } else if state.shown_rows.is_empty() {
+        page = page
+            .push(container(nothing_listed(state, ctx)).height(Length::Fill))
+            .push(footer(state, ctx));
     } else {
         if let Some(hint) = hint_row(state, ctx, has_plan(state, ctx)) {
             page = page.push(hint);

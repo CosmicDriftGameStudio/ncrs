@@ -5,24 +5,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use iced::widget::{operation, text_editor};
+use iced::widget::text_editor;
 use iced::Task;
 use ncrs_core::NoteLink;
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::markdown_view::{classify, parse_markdown, Link};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::action::Action;
 use crate::crypt::{is_encrypted_path, NoteKey};
 use crate::ctx::Ctx;
-use crate::manage::{self, MenuEnter};
+use crate::list;
+use crate::manage;
 use crate::message::{Message, Mode};
-use crate::panes;
+use crate::panes::{self, Area};
 use crate::secure;
 use crate::state::{State, Write};
 use crate::store::{self, Expect, Kind, Note, Replaced, Scan, WriteError};
 use crate::syncing;
 use crate::tree::RowKey;
-use crate::view::{EDITOR_ID, SEARCH_ID};
 
 /// How long typing pauses before the note is written.
 const SAVE_PAUSE: Duration = Duration::from_millis(400);
@@ -63,36 +64,30 @@ pub fn open(state: &mut State) -> Task<Message> {
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
-    let changes_noted_files = !matches!(
-        message,
-        Message::Edited(_)
-            | Message::SearchChanged(_)
-            | Message::FocusSearch
-            | Message::SaveDue(_)
-            | Message::Up
-            | Message::Down
-            | Message::Left
-            | Message::Right
-            | Message::Tick(_)
-            | Message::Split(_)
-            | Message::NextStop
-            | Message::PreviousStop
-    );
-    if panes::takes_the_keys_back(&message) {
-        state.focus = panes::Focus::Tree;
-    }
-    // The clock and the answers of the tasks are not input.
+    let answers_a_question = state.dialog.is_some();
+    let changes_noted_files = match message {
+        Message::Edited(_) | Message::SaveDue(_) | Message::Tick(_) | Message::Split(_) => false,
+        Message::Page(_) => answers_a_question,
+        _ => true,
+    };
+    // The clock, the size of the list and the answers of the tasks are not input.
     if !matches!(
         message,
-        Message::Tick(_) | Message::SyncDone(..) | Message::Loaded(_) | Message::Saved(..)
+        Message::Tick(_)
+            | Message::SyncDone(..)
+            | Message::Loaded(_)
+            | Message::Saved(..)
+            | Message::Page(PageMessage::Sized(_) | PageMessage::MenuMeasured(_))
     ) {
         state.vault.note_activity();
     }
-    let result = update_inner(state, message, ctx);
+    let before = list::Before::of(state);
+    let (task, action) = update_inner(state, message, ctx);
+    let followed = list::after(state, before);
     if changes_noted_files {
         state.refresh_noted();
     }
-    result
+    (Task::batch([task, followed]), action)
 }
 
 fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
@@ -100,25 +95,8 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
     match message {
         Message::Reload => (reload(state), None),
         Message::Loaded(scan) => loaded(state, *scan, ctx),
-        Message::Pressed(key) => (pressed(state, key), None),
-        Message::HitPressed(index) => (open_hit(state, index), None),
-        Message::SearchChanged(query) => {
-            state.query = query;
-            state.hit_cursor = 0;
-            state.refresh_hits();
-            nothing
-        }
-        Message::SearchSubmit | Message::Enter => match manage::enter_menu(state) {
-            MenuEnter::Pick(picked) => update_inner(state, picked, ctx),
-            MenuEnter::Nothing => nothing,
-            MenuEnter::NoMenu => {
-                manage::enter_dialog(state, ctx).unwrap_or_else(|| (enter(state, ctx), None))
-            }
-        },
-        Message::OpenMenuKey => {
-            manage::open_menu_key(state);
-            nothing
-        }
+        Message::Page(page_message) => list::page(state, page_message, ctx),
+        Message::Pressed(key) => list::pressed(state, key, ctx),
         Message::Rename => manage::ask_rename(state, ctx),
         Message::RenameInput(text) => {
             manage::rename_input(state, text);
@@ -130,27 +108,23 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
             manage::move_choose(state, index);
             nothing
         }
+        Message::MoveSubmit => manage::move_submit(state, ctx),
         Message::Delete => manage::ask_delete(state, ctx),
         Message::DeleteConfirm => manage::delete_confirm(state, ctx),
-        Message::DialogToggleFocus => {
-            manage::toggle_focus(state);
-            nothing
-        }
         Message::DialogCancel => {
-            manage::close_overlay(state);
+            state.dialog = None;
             nothing
         }
-        Message::OpenMenu(row) => {
-            manage::point_at(state, &row);
-            secure::handle(state, Message::OpenMenu(row), ctx)
-        }
-        Message::FocusSearch => (operation::focus(SEARCH_ID), None),
         Message::NewNote => new_note(state, ctx),
         Message::NewFolder => (new_folder(state, ctx), None),
         Message::FolderMade(Ok(_)) => nothing,
         Message::FolderMade(Err(reason)) => (Task::none(), Some(failed(ctx, &reason))),
         Message::Saved(path, generation, result) => saved(state, &path, generation, result, ctx),
-        Message::SetMode(mode) => (set_mode(state, mode, ctx), None),
+        Message::SetMode(Mode::View) => {
+            let left = set_mode(state, Mode::View, ctx);
+            (Task::batch([left, list::keys_to_list(state)]), None)
+        }
+        Message::SetMode(Mode::Edit) => (set_mode(state, Mode::Edit, ctx), None),
         Message::Edited(action) => (edited(state, action), None),
         Message::SaveDue(generation) if generation == state.generation => (flush(state), None),
         Message::SaveDue(_) => nothing,
@@ -158,36 +132,11 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
         Message::ShowFile => (Task::none(), shown_file(state).map(Action::Reveal)),
         Message::LinksResolved(asked, answer) => links_resolved(state, &asked, answer, ctx),
         Message::EditNoteOn(file) => edit_note_on(state, file, ctx),
-        Message::Up => {
-            if !manage::step(state, -1) {
-                step(state, -1);
-            }
-            nothing
-        }
-        Message::Down => {
-            if !manage::step(state, 1) {
-                step(state, 1);
-            }
-            nothing
-        }
-        Message::Left => {
-            fold_left(state);
-            nothing
-        }
-        Message::Right => {
-            unfold_right(state);
-            nothing
-        }
         Message::ToggleLock if state.vault.is_unlocked() => {
             secure::handle(state, Message::Lock, ctx)
         }
         Message::ToggleLock => secure::handle(state, Message::Unlock, ctx),
-        Message::Escape if manage::close_overlay(state) => nothing,
-        Message::Escape if state.focus != panes::Focus::Tree => (panes::leave_bar(state), None),
         Message::Split(bar) => panes::split(state, bar, ctx),
-        Message::NextStop => (panes::move_focus(state, ctx, true), None),
-        Message::PreviousStop => (panes::move_focus(state, ctx, false), None),
-        Message::Escape => escape(state, ctx),
         Message::AskWhyDiskFull => (Task::none(), Some(Action::AskWhyDiskFull)),
         Message::Close => close(state),
         Message::Tick(_)
@@ -195,7 +144,6 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
         | Message::Unlocked(..)
         | Message::UnlockDenied(_)
         | Message::Lock
-        | Message::CloseMenu
         | Message::Seal(..)
         | Message::RecoveryRequested
         | Message::RecoveryReady(_)
@@ -324,11 +272,7 @@ fn resolve_conflict(
         (folder, format!("{} ({suffix})", note.title))
     };
     let sealed = is_encrypted_path(&write.path);
-    let title = store::unique_title(&base_title, |candidate| {
-        let path = store::note_path(&state.root, &folder, candidate, sealed);
-        store::is_taken(&path) || state.note(&path).is_some()
-    });
-    let path = store::note_path(&state.root, &folder, &title, sealed);
+    let (title, path) = state.free_place(&folder, &base_title, sealed, None);
     let copy_name = (!name_was_taken).then(|| title.clone());
     if let Some(moved) = state.note_mut(&write.path) {
         moved.path = path.clone();
@@ -343,24 +287,14 @@ fn resolve_conflict(
             state.auto_title = false;
         }
     }
-    if state.cursor == Some(RowKey::Note(write.path.clone())) {
-        state.cursor = Some(RowKey::Note(path.clone()));
-    }
+    list::renamed(state, &write.path, path.clone());
     let text = if name_was_taken {
         write.text.clone()
     } else {
         state.note(&path).map(Note::file_text).unwrap_or_default()
     };
-    let retry = state.numbered(Write {
-        path,
-        text,
-        expect: Expect::Absent,
-        replaces: name_was_taken.then(|| write.replaces.clone()).flatten(),
-        generation: 0,
-        root: state.root.clone(),
-        background: false,
-        key: None,
-    });
+    let replaces = write.replaces.clone().filter(|_| name_was_taken);
+    let retry = state.numbered(path, text, Expect::Absent, replaces, false);
     (Some(retry), copy_name)
 }
 
@@ -487,7 +421,7 @@ fn pending_write(state: &mut State) -> Option<Write> {
 
 fn planned_write(state: &mut State, old: &Path) -> Option<Write> {
     let base = state.note(old)?.base;
-    let new = renamed(state, old).unwrap_or_else(|| old.to_owned());
+    let new = titled_by_first_line(state, old).unwrap_or_else(|| old.to_owned());
     let text = state.note(&new)?.file_text();
     let (expect, replaces) = if new == old {
         (Expect::of(base), None)
@@ -505,20 +439,11 @@ fn planned_write(state: &mut State, old: &Path) -> Option<Write> {
         };
         (expect, Some(replaced))
     };
-    Some(state.numbered(Write {
-        path: new,
-        text,
-        expect,
-        replaces,
-        generation: 0,
-        root: state.root.clone(),
-        background: false,
-        key: None,
-    }))
+    Some(state.numbered(new, text, expect, replaces, false))
 }
 
 /// The new path of the note at `old` when its first line gives it a new title.
-fn renamed(state: &mut State, old: &Path) -> Option<PathBuf> {
+fn titled_by_first_line(state: &mut State, old: &Path) -> Option<PathBuf> {
     if !state.auto_title {
         return None;
     }
@@ -532,152 +457,13 @@ fn renamed(state: &mut State, old: &Path) -> Option<PathBuf> {
     }
     let folder = note.folder.clone();
     let sealed = is_encrypted_path(old);
-    let title = store::unique_title(&wanted, |candidate| {
-        let path = store::note_path(&state.root, &folder, candidate, sealed);
-        path != old
-            && !store::is_same_file(&path, old)
-            && (path.exists() || state.note(&path).is_some())
-    });
-    let path = store::note_path(&state.root, &folder, &title, sealed);
+    let (title, path) = state.free_place(&folder, &wanted, sealed, Some(old));
     let renamed = state.note_mut(old)?;
     renamed.path = path.clone();
     renamed.title = title;
     state.current = Some(path.clone());
-    state.cursor = Some(RowKey::Note(path.clone()));
+    list::renamed(state, old, path.clone());
     Some(path)
-}
-
-fn select(state: &mut State, path: PathBuf) -> Task<Message> {
-    let saved = flush(state);
-    state.auto_title = false;
-    state.mode = Mode::View;
-    state.cursor = Some(RowKey::Note(path.clone()));
-    state.current = Some(path);
-    state.refresh_shown();
-    saved
-}
-
-fn reveal_in_tree(state: &mut State, path: &Path) {
-    let Some(note) = state.note(path) else {
-        return;
-    };
-    match note.kind {
-        Kind::File { .. } => state.files_open = true,
-        Kind::Topic => {
-            let folder = note.folder.clone();
-            state
-                .expanded
-                .extend(folder.ancestors().map(Path::to_owned));
-        }
-    }
-}
-
-fn pressed(state: &mut State, key: RowKey) -> Task<Message> {
-    state.cursor = Some(key.clone());
-    match key {
-        RowKey::Folder(folder) => {
-            if !state.expanded.remove(&folder) {
-                state.expanded.insert(folder);
-            }
-            Task::none()
-        }
-        RowKey::Files => {
-            state.files_open = !state.files_open;
-            Task::none()
-        }
-        RowKey::Note(path) => select(state, path),
-    }
-}
-
-fn open_hit(state: &mut State, index: usize) -> Task<Message> {
-    let Some(hit) = state.hits.get(index) else {
-        return Task::none();
-    };
-    let path = hit.note.clone();
-    state.query.clear();
-    state.hits.clear();
-    reveal_in_tree(state, &path);
-    select(state, path)
-}
-
-fn enter(state: &mut State, ctx: &Ctx) -> Task<Message> {
-    if state.searching() {
-        return open_hit(state, state.hit_cursor);
-    }
-    match state.cursor.clone() {
-        Some(RowKey::Note(path)) if state.current.as_ref() == Some(&path) => {
-            set_mode(state, Mode::Edit, ctx)
-        }
-        Some(key) => pressed(state, key),
-        None if state.shown_is_locked() => secure::unlock(state, false, ctx),
-        None => Task::none(),
-    }
-}
-
-/// ←: a folder that is open folds; anything else goes to the folder it is in.
-fn fold_left(state: &mut State) {
-    if state.searching() {
-        return;
-    }
-    match state.cursor.clone() {
-        Some(RowKey::Folder(folder)) if state.expanded.remove(&folder) => {}
-        Some(RowKey::Folder(folder)) => {
-            if let Some(parent) = folder.parent() {
-                go_to_folder(state, parent.to_owned());
-            }
-        }
-        Some(RowKey::Note(path)) => {
-            if let Some(folder) = state.note(&path).map(|note| note.folder.clone()) {
-                go_to_folder(state, folder);
-            }
-        }
-        Some(RowKey::Files) => state.files_open = false,
-        None => {}
-    }
-}
-
-/// →: a folder that is closed unfolds.
-fn unfold_right(state: &mut State) {
-    if state.searching() {
-        return;
-    }
-    match state.cursor.clone() {
-        Some(RowKey::Folder(folder)) => {
-            state.expanded.insert(folder);
-        }
-        Some(RowKey::Files) => state.files_open = true,
-        Some(RowKey::Note(_)) | None => {}
-    }
-}
-
-/// Puts the cursor on the row of `folder` when the tree shows one.
-fn go_to_folder(state: &mut State, folder: PathBuf) {
-    let key = RowKey::Folder(folder);
-    if state.rows().iter().any(|row| row.key == key) {
-        state.cursor = Some(key);
-    }
-}
-
-fn step(state: &mut State, by: isize) {
-    if state.searching() {
-        let last = state.hits.len().saturating_sub(1);
-        state.hit_cursor = state.hit_cursor.saturating_add_signed(by).min(last);
-        return;
-    }
-    let rows = state.rows();
-    let position = state
-        .cursor
-        .as_ref()
-        .and_then(|cursor| rows.iter().position(|row| &row.key == cursor));
-    let next = match position {
-        Some(index) => index
-            .saturating_add_signed(by)
-            .min(rows.len().saturating_sub(1)),
-        None => 0,
-    };
-    if let Some(row) = rows.get(next) {
-        state.cursor = Some(row.key.clone());
-    }
 }
 
 pub fn set_mode(state: &mut State, mode: Mode, ctx: &Ctx) -> Task<Message> {
@@ -689,8 +475,9 @@ pub fn set_mode(state: &mut State, mode: Mode, ctx: &Ctx) -> Task<Message> {
     }
     state.mode = mode;
     match mode {
-        Mode::Edit => operation::focus(EDITOR_ID),
+        Mode::Edit => list::keys_to_text(state),
         Mode::View => {
+            state.nav.focus.go_to(Area::List);
             let task = flush(state);
             if let Some(note) = state.shown() {
                 state.items = parse_markdown(&note.text);
@@ -705,6 +492,10 @@ fn edited(state: &mut State, action: text_editor::Action) -> Task<Message> {
         return Task::none();
     }
     let is_edit = action.is_edit();
+    // The wheel scrolls a text that has not got the keys too.
+    if !matches!(action, text_editor::Action::Scroll { .. }) {
+        list::text_was_clicked(state);
+    }
     state.editor.perform(action);
     if !is_edit {
         return Task::none();
@@ -738,14 +529,8 @@ fn new_note(state: &mut State, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
 fn new_note_in(state: &mut State, ctx: &Ctx, folder: PathBuf, sealed: bool) -> Task<Message> {
     let saved = flush(state);
     let base = ctx.lang.text(Msg::NotesNewNote);
-    let title = store::unique_title(base, |candidate| {
-        let path = store::note_path(&state.root, &folder, candidate, sealed);
-        path.exists() || state.note(&path).is_some()
-    });
-    let path = store::note_path(&state.root, &folder, &title, sealed);
-    state
-        .expanded
-        .extend(folder.ancestors().map(Path::to_owned));
+    let (title, path) = state.free_place(&folder, base, sealed, None);
+    state.open_folder(&folder);
     state.notes.push(Note {
         path: path.clone(),
         title,
@@ -756,9 +541,8 @@ fn new_note_in(state: &mut State, ctx: &Ctx, folder: PathBuf, sealed: bool) -> T
         base: None,
         unread: false,
     });
-    state.query.clear();
-    state.hits.clear();
-    state.cursor = Some(RowKey::Note(path.clone()));
+    list::end_search(state);
+    state.put_cursor(RowKey::Note(path.clone()));
     state.current = Some(path);
     state.refresh_shown();
     state.mode = Mode::Edit;
@@ -766,7 +550,7 @@ fn new_note_in(state: &mut State, ctx: &Ctx, folder: PathBuf, sealed: bool) -> T
     // Written at once, so the note exists on disk before anything is typed.
     state.dirty = true;
     let created = flush(state);
-    Task::batch([saved, created, operation::focus(EDITOR_ID)])
+    Task::batch([saved, created, list::keys_to_text(state)])
 }
 
 fn new_folder(state: &mut State, ctx: &Ctx) -> Task<Message> {
@@ -777,16 +561,14 @@ fn new_folder(state: &mut State, ctx: &Ctx) -> Task<Message> {
         state.folders.contains(&below) || state.root.join(&below).exists()
     });
     let below = parent.join(title);
-    state
-        .expanded
-        .extend(parent.ancestors().map(Path::to_owned));
     state.folders.push(below.clone());
-    state.cursor = Some(RowKey::Folder(below.clone()));
+    let shown = list::show_new_folder(state, &parent, below.clone());
     let absolute = state.root.join(&below);
-    Task::perform(
+    let made = Task::perform(
         tokio::task::spawn_blocking(move || store::make_folder(&absolute).map(|()| below)),
         |joined| Message::FolderMade(joined.unwrap_or_else(|err| Err(err.to_string()))),
-    )
+    );
+    Task::batch([shown, made])
 }
 
 fn link(state: &State, target: &str) -> Option<Action> {
@@ -856,16 +638,7 @@ fn links_resolved(
     let tasks: Vec<_> = writes
         .into_iter()
         .map(|(path, text, expect)| {
-            let write = state.numbered(Write {
-                path,
-                text,
-                expect,
-                replaces: None,
-                generation: 0,
-                root: state.root.clone(),
-                background: true,
-                key: None,
-            });
+            let write = state.numbered(path, text, expect, None, true);
             written(state, write)
         })
         .collect();
@@ -933,33 +706,20 @@ fn make_file_note_current(
             (new_path, true)
         }
     };
-    state.query.clear();
-    state.hits.clear();
-    state.files_open = true;
-    state.cursor = Some(RowKey::Note(path.clone()));
+    list::end_search(state);
+    state.unfold(RowKey::Files, true);
+    state.put_cursor(RowKey::Note(path.clone()));
     state.current = Some(path);
     state.refresh_shown();
     state.mode = Mode::Edit;
     state.auto_title = false;
     state.dirty = created;
     let written = flush(state);
-    Ok(Task::batch([saved, written, operation::focus(EDITOR_ID)]))
+    Ok(Task::batch([saved, written, list::keys_to_text(state)]))
 }
 
-fn escape(state: &mut State, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
-    if state.editing() {
-        return (set_mode(state, Mode::View, ctx), None);
-    }
-    if state.searching() {
-        state.query.clear();
-        state.hits.clear();
-        return (Task::none(), None);
-    }
-    close(state)
-}
-
-fn close(state: &mut State) -> (Task<Message>, Option<Action>) {
-    let task = flush(state);
+pub fn close(state: &mut State) -> (Task<Message>, Option<Action>) {
+    let task = Task::batch([flush(state), list::keys_to_list(state)]);
     state.open = false;
     state.mode = Mode::View;
     (task, Some(Action::Close))

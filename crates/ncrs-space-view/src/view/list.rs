@@ -10,10 +10,11 @@ use ncrs_ui_kit::folded_row::folded_row;
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::git_state::RunOutcome;
 use ncrs_ui_kit::kit::{self, Check};
-use ncrs_ui_kit::page_scroll::page_scroll_tracked_padded;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, with_room};
+use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::page_text::page_line;
 use ncrs_ui_kit::palette::Palette;
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::size_row::{
     result_row_header, size_row_ext, CheckTone, ResultRowHeader, SizeRow, SizeRowExt,
 };
@@ -22,10 +23,12 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use super::bar_between;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
-use crate::panes::{size_of, Split};
-use crate::rows::{matches_filter, DisplayRow, RowKind, GROUP_ORDER};
-use crate::state::{CursorKey, RunStatus, State};
+use crate::decide::DecideArea;
+use crate::message::{Message, Ui};
+use crate::panes::{size_of, tab_stops, Split};
+use crate::rows::{matches_filter, DisplayRow, RowKind, SpaceStop, GROUP_ORDER};
+use crate::shortcuts::Shortcut;
+use crate::state::{RunStatus, State};
 use crate::texts::{
     fill_count, fill_count_size, fill_size, group_title, row_check, row_name, row_reason, skip_text,
 };
@@ -62,56 +65,36 @@ fn build_folders(row: &DisplayRow, ctx: ViewCtx<'_>) -> String {
     format!("{}/{}", shown_path(shared, ctx.home), names.join(", "))
 }
 
-/// The folders under the merged Rust-build row, once opened; the row itself is one line.
-fn build_parts<'a>(
-    row: &'a DisplayRow,
+/// The list that is drawn, with the line that has the cursor. While a bar has the keys no line
+/// is green.
+struct List<'a> {
     state: &'a State,
     ctx: ViewCtx<'a>,
-) -> Element<'a, Message> {
-    let entries = state
-        .scan()
-        .map(|scan| scan.entries.as_slice())
-        .unwrap_or_default();
-    let parts: Vec<(String, u64)> = row
-        .entries
-        .iter()
-        .filter_map(|place| entries.get(*place))
-        .map(|entry| (row_part_name(&entry.path), entry.size.bytes))
-        .collect();
-    let in_result = state.in_run_view();
-    column(parts.into_iter().map(|(name, bytes)| {
-        size_row_ext(
-            SizeRow {
-                check: None,
-                name,
-                path: String::new(),
-                size_text: size_compact_gb(bytes, ctx.lang),
-                fraction: bytes as f32 / row.bytes.max(1) as f32,
-                color: group_color(row.group, ctx.palette),
-                reason: String::new(),
-                outcome: None,
-                cursor: false,
-                on_press: None,
-                on_toggle: None,
-            },
-            SizeRowExt {
-                check_column: in_result,
-                slim: !in_result,
-                page_edge: true,
-                action_column: has_actions(state),
-                ..SizeRowExt::default()
-            },
-            ctx.palette,
-        )
-    }))
-    .into()
+    biggest: u64,
+    cursor: Option<SpaceStop>,
 }
 
-fn row_part_name(path: &std::path::Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |name| name.to_string_lossy().into_owned(),
-    )
+impl<'a> List<'a> {
+    fn of(state: &'a State, ctx: ViewCtx<'a>) -> Self {
+        let has_keys = state.focus.has_keys(DecideArea::List, &tab_stops(state));
+        let stops = state.stops();
+        let cursor = state.page.list().cursor(&stops).filter(|_| has_keys);
+        Self {
+            state,
+            ctx,
+            biggest: state.rows().iter().map(|row| row.bytes).max().unwrap_or(0),
+            cursor: cursor.map(|stop| stop.key.clone()),
+        }
+    }
+
+    fn is_on(&self, line: &SpaceStop) -> bool {
+        self.cursor.as_ref() == Some(line)
+    }
+}
+
+fn sum_of(rows: &[&DisplayRow]) -> u64 {
+    rows.iter()
+        .fold(0, |sum: u64, row| sum.saturating_add(row.bytes))
 }
 
 /// What the list says about a row while a run is on the page, or after it.
@@ -143,13 +126,10 @@ fn row_run<'a>(state: &'a State, row: &DisplayRow) -> Option<RowRun<'a>> {
     })
 }
 
-fn one_row<'a>(
-    row: &'a DisplayRow,
-    biggest: u64,
-    state: &'a State,
-    ctx: ViewCtx<'a>,
-) -> Element<'a, Message> {
-    let is_cursor = state.cursor == Some(CursorKey::Row(row.path.clone()));
+fn one_row<'a>(row: &'a DisplayRow, list: &List<'a>) -> Element<'a, Message> {
+    let (state, ctx) = (list.state, list.ctx);
+    let line = row.stop();
+    let is_cursor = list.is_on(&line);
     let in_run = state.in_run_view();
     let shown_run = row_run(state, row);
     let finished = matches!(shown_run, Some(RowRun::Done(_)));
@@ -241,7 +221,7 @@ fn one_row<'a>(
     if state.running().is_none() && row.group == Group::Decide && row.can_trash() {
         ext.action = Some((
             ctx.lang.text(Msg::SpaceViewDetails).to_owned(),
-            Message::RowOpened(row.path.clone()),
+            Message::Ui(Ui::OpenRow(row.path.clone())),
         ));
     }
     ext.action_column = has_actions(state);
@@ -251,67 +231,57 @@ fn one_row<'a>(
             name,
             path,
             size_text: size_compact_gb(row.bytes, ctx.lang),
-            fraction: row.bytes as f32 / biggest.max(1) as f32,
+            fraction: row.bytes as f32 / list.biggest.max(1) as f32,
             color: group_color(row.group, ctx.palette),
             reason,
             outcome,
             cursor: is_cursor,
-            on_press: Some(Message::RowPressed(row.path.clone())),
+            // On the area below: a press taken in here would hide the double click from it.
+            on_press: None,
             on_toggle: state
                 .can_tick(row)
-                .then(|| Message::RowToggled(row.path.clone())),
+                .then(|| Message::Page(PageMessage::Ticked(line.clone()))),
         },
         ext,
         ctx.palette,
     );
-    let framed = if is_cursor {
-        container(built).id(FOCUSED_ROW_ID).into()
-    } else {
-        built
-    };
-    mouse_area(framed)
-        .on_right_press(Message::OpenMenuAt(row.path.clone()))
-        .on_double_click(Message::Enter)
+    mouse_area(list_row(built, is_cursor))
+        .on_press(Message::Page(PageMessage::Pressed(line.clone())))
+        .on_right_press(Message::Page(PageMessage::MenuAt(line.clone())))
+        .on_double_click(Message::Page(PageMessage::Opened(line)))
         .into()
 }
 
 /// The one line the small rows of a group fold into: their count and sum, the box that ticks
 /// them all, and an arrow that says whether they are listed.
-fn small_row<'a>(group: Group, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let rows = state.small_rows(group);
-    let bytes = rows
-        .iter()
-        .fold(0, |sum: u64, row| sum.saturating_add(row.bytes));
-    let (ticked, tickable) = state.small_ticks(group);
-    let check = if tickable == 0 || ticked == 0 {
-        Check::Off
-    } else if ticked == tickable {
-        Check::On
-    } else {
-        Check::Mixed
-    };
-    let is_cursor = state.cursor == Some(CursorKey::Small(group));
-    let arrow = if state.small_open.contains(&group) {
+fn small_row<'a>(group: Group, small: &[&DisplayRow], list: &List<'a>) -> Element<'a, Message> {
+    let (state, ctx) = (list.state, list.ctx);
+    let line = SpaceStop::Small(group);
+    let stops = state.stops_under(&line);
+    let marks = state.page.list();
+    let has_box = stops.iter().any(|row| marks.is_on(row).is_some());
+    let is_cursor = list.is_on(&line);
+    let arrow = if state.is_open(&line) {
         "\u{25be}"
     } else {
         "\u{25b8}"
     };
     let built = size_row_ext(
         SizeRow {
-            check: Some(check),
+            check: Some(marks.check(&stops)),
             name: format!(
                 "{arrow} {}",
-                fill_count(Msg::SpaceSmallRows, rows.len(), ctx.lang)
+                fill_count(Msg::SpaceSmallRows, small.len(), ctx.lang)
             ),
             path: String::new(),
-            size_text: size_compact_gb(bytes, ctx.lang),
+            size_text: size_compact_gb(sum_of(small), ctx.lang),
             fraction: 0.0,
             color: group_color(group, ctx.palette),
             reason: String::new(),
             outcome: None,
             cursor: is_cursor,
-            on_press: Some(Message::SmallToggled(group)),
-            on_toggle: (tickable > 0).then_some(Message::SmallTicked(group)),
+            on_press: Some(Message::Page(PageMessage::Folded(line.clone()))),
+            on_toggle: has_box.then_some(Message::Page(PageMessage::Ticked(line))),
         },
         SizeRowExt {
             slim: true,
@@ -323,11 +293,7 @@ fn small_row<'a>(group: Group, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a
         },
         ctx.palette,
     );
-    if is_cursor {
-        container(built).id(FOCUSED_ROW_ID).into()
-    } else {
-        built
-    }
+    list_row(built, is_cursor)
 }
 
 /// What the head of a group says next to its title.
@@ -375,40 +341,22 @@ fn head_box<'a>(group: Group, state: &State, ctx: ViewCtx<'a>) -> Option<Element
     if state.running().is_some() || (state.result().is_some() && group == Group::Worktrees) {
         return None;
     }
-    let open_rows = state
-        .group_rows(group)
-        .filter(|row| state.can_tick(row) && !state.is_done(row))
-        .count();
-    if open_rows == 0 {
-        return match group {
-            Group::InUse | Group::Decide => Some(kit::checkbox(Check::Off, None, ctx.palette)),
-            Group::Safe | Group::Worktrees => state
-                .result()
-                .is_none()
-                .then(|| kit::checkbox(Check::Off, Some(Message::HeadTicked(group)), ctx.palette)),
-        };
-    }
-    let ticked = state.open_ticked_count(group);
-    let shown = if ticked == 0 {
-        Check::Off
-    } else if ticked == open_rows {
-        Check::On
-    } else {
-        Check::Mixed
+    let head = SpaceStop::Head(group);
+    let rows = state.stops_under(&head);
+    let marks = state.page.list();
+    let has_box = rows.iter().any(|row| marks.is_on(row).is_some());
+    let tick = Message::Page(PageMessage::Ticked(head));
+    let on_press = match group {
+        _ if has_box => Some(tick),
+        Group::InUse | Group::Decide => None,
+        Group::Safe | Group::Worktrees => return None,
     };
-    Some(kit::checkbox(
-        shown,
-        Some(Message::HeadTicked(group)),
-        ctx.palette,
-    ))
+    let shown = marks.check(&rows);
+    Some(kit::checkbox(shown, on_press, ctx.palette))
 }
 
-fn group_view<'a>(
-    group: Group,
-    biggest: u64,
-    state: &'a State,
-    ctx: ViewCtx<'a>,
-) -> Option<Element<'a, Message>> {
+fn group_view<'a>(group: Group, list: &List<'a>) -> Option<Element<'a, Message>> {
+    let (state, ctx) = (list.state, list.ctx);
     let rows: Vec<&DisplayRow> = state
         .group_rows(group)
         .filter(|row| matches_filter(row, state.filter()))
@@ -422,9 +370,7 @@ fn group_view<'a>(
     } else {
         group_title(group, ctx.lang)
     };
-    let bytes: u64 = rows
-        .iter()
-        .fold(0, |sum: u64, row| sum.saturating_add(row.bytes));
+    let bytes = sum_of(&rows);
     let sum_text = if in_result && group == Group::Safe {
         fill_template(
             ctx.lang.text(Msg::SpaceGroupSafeResultSum),
@@ -440,6 +386,8 @@ fn group_view<'a>(
         size_compact_gb(bytes, ctx.lang)
     };
     let run_sum = in_result && group == Group::Safe;
+    let line = SpaceStop::Head(group);
+    let (is_open, is_cursor) = (state.is_open(&line), list.is_on(&line));
     let head = space_group_head(
         SpaceGroupHead {
             title,
@@ -452,57 +400,47 @@ fn group_view<'a>(
             },
             count: if run_sum { 0 } else { rows.len() },
             sum: if run_sum { String::new() } else { sum_text },
-            open: !state.is_folded(group),
-            has_focus: state.cursor == Some(CursorKey::Head(group)),
-            on_toggle: Message::HeadToggled(group),
+            open: is_open,
+            has_focus: is_cursor,
+            on_toggle: Message::Page(PageMessage::Folded(line)),
         },
         head_box(group, state, ctx),
         ctx.palette,
     );
-    let mut body = column![head];
-    if state.result().is_some() && group == Group::Worktrees {
-        if !state.is_folded(group) {
-            body = body.push(worktree_summary(state, ctx));
-        }
-    } else if !state.is_folded(group) {
-        let (big_places, small) = state.split_small(group);
-        let big: Vec<&DisplayRow> = big_places
-            .into_iter()
-            .filter_map(|place| state.rows().get(place))
-            .collect();
-        let shown = state.row_limit(group);
-        let hidden: Vec<&DisplayRow> = big.iter().skip(shown).copied().collect();
-        for row in big.into_iter().take(shown) {
-            body = body.push(one_row(row, biggest, state, ctx));
-            let opened =
-                row.kind == RowKind::Catalog(CatalogId::CargoTargetHome) && state.builds_expanded;
-            if opened && !in_result {
-                body = body.push(build_parts(row, state, ctx));
-            }
-        }
-        if !hidden.is_empty() {
-            let hidden_bytes = hidden
-                .iter()
-                .fold(0, |sum: u64, row| sum.saturating_add(row.bytes));
-            body = body.push(folded_row(
-                &fill_count_size(
-                    Msg::SpaceGroupMoreWorktrees,
-                    hidden.len(),
-                    hidden_bytes,
-                    ctx.lang,
-                ),
-                "\u{2192}",
-                ctx.lang.text(Msg::SpaceGroupExpand),
-                Message::ExpandWorktrees,
-                ctx.palette,
-            ));
-        }
-        if !small.is_empty() {
-            body = body.push(small_row(group, state, ctx));
-            if state.small_open.contains(&group) {
-                for row in state.small_rows(group) {
-                    body = body.push(one_row(row, biggest, state, ctx));
-                }
+    let mut body = column![list_row(head, is_cursor)];
+    if !is_open {
+        return Some(body.into());
+    }
+    if state.lists_apart(group) {
+        return Some(body.push(worktree_summary(list)).into());
+    }
+    let parts = state.group_parts(group);
+    for row in parts.shown {
+        body = body.push(one_row(row, list));
+    }
+    if !parts.more.is_empty() {
+        let more_stop = SpaceStop::More(group);
+        let at_more = list.is_on(&more_stop);
+        let more = folded_row(
+            &fill_count_size(
+                Msg::SpaceGroupMoreWorktrees,
+                parts.more.len(),
+                sum_of(&parts.more),
+                ctx.lang,
+            ),
+            "\u{2192}",
+            ctx.lang.text(Msg::SpaceGroupExpand),
+            Message::Page(PageMessage::Folded(more_stop)),
+            at_more,
+            ctx.palette,
+        );
+        body = body.push(list_row(more, at_more));
+    }
+    if !parts.small.is_empty() {
+        body = body.push(small_row(group, &parts.small, list));
+        if state.is_open(&SpaceStop::Small(group)) {
+            for row in parts.small {
+                body = body.push(one_row(row, list));
             }
         }
     }
@@ -522,7 +460,8 @@ fn branch_kept_note(state: &State, ctx: ViewCtx<'_>) -> String {
 }
 
 /// After a run the worktrees are two lines: those removed or still there, and those that stay.
-fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn worktree_summary<'a>(list: &List<'a>) -> Element<'a, Message> {
+    let (state, ctx) = (list.state, list.ctx);
     let removed: Vec<&DisplayRow> = state
         .group_rows(Group::Worktrees)
         .filter(|row| state.is_done(row))
@@ -531,14 +470,7 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
         .group_rows(Group::Worktrees)
         .filter(|row| !state.is_done(row))
         .collect();
-    let bytes_of = |rows: &[&DisplayRow]| rows.iter().fold(0, |sum, row| sum + row.bytes);
-    let biggest = state
-        .rows()
-        .iter()
-        .map(|row| row.bytes)
-        .max()
-        .unwrap_or(0)
-        .max(1) as f32;
+    let biggest = list.biggest.max(1) as f32;
     let line = |name: String,
                 path: String,
                 reason: String,
@@ -583,12 +515,12 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
                 ctx.lang.text(Msg::SpaceResultWorktreesDone),
                 &[
                     ("{count}", &removed.len().to_string()),
-                    ("{size}", &size_compact_gb(bytes_of(&removed), ctx.lang)),
+                    ("{size}", &size_compact_gb(sum_of(&removed), ctx.lang)),
                 ],
             ),
             folder.clone(),
             branch_kept_note(state, ctx),
-            bytes_of(&removed),
+            sum_of(&removed),
             true,
             None,
             ctx.palette,
@@ -600,17 +532,14 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
             folder.clone(),
             fill_template(
                 ctx.lang.text(Msg::SpaceResultRowStillThere),
-                &[(
-                    "{key}",
-                    &ctx.keys.label(crate::shortcuts::Shortcut::RemoveWorktrees),
-                )],
+                &[("{key}", &ctx.keys.label(Shortcut::RemoveWorktrees))],
             ),
-            bytes_of(&there),
+            sum_of(&there),
             false,
             (!ctx.store_build).then(|| {
                 (
                     ctx.lang.text(Msg::SpaceRemoveRow).to_owned(),
-                    Message::RemoveWorktrees,
+                    Message::Ui(Ui::RemoveWorktrees),
                 )
             }),
             ctx.palette,
@@ -634,18 +563,30 @@ fn worktree_summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Messa
     lines.into()
 }
 
+/// Why the list is empty, and what brings something into it.
+fn empty_text(state: &State, ctx: ViewCtx<'_>) -> String {
+    let word = |msg: Msg| ctx.lang.text(msg);
+    if !state.rows().is_empty() {
+        let typed = [("{filter}", state.filter())];
+        fill_template(word(Msg::SpaceEmptyFilter), &typed)
+    } else if state.is_measuring() {
+        word(Msg::SpaceEmptyMeasuring).to_owned()
+    } else if state.scan().is_none() || state.measure_unfinished {
+        let key = ctx.keys.label(Shortcut::Rescan);
+        fill_template(word(Msg::SpaceEmptyStopped), &[("{key}", &key)])
+    } else {
+        word(Msg::SpaceEmpty).to_owned()
+    }
+}
+
 fn groups<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let biggest = state.rows().iter().map(|row| row.bytes).max().unwrap_or(0);
+    let list = List::of(state, ctx);
     let shown: Vec<Element<'a, Message>> = GROUP_ORDER
         .iter()
-        .filter_map(|group| group_view(*group, biggest, state, ctx))
+        .filter_map(|group| group_view(*group, &list))
         .collect();
     if shown.is_empty() {
-        let note = if state.is_measuring() || state.scan().is_none() {
-            String::new()
-        } else {
-            ctx.lang.text(Msg::SpaceEmpty).to_owned()
-        };
+        let note = empty_text(state, ctx);
         return container(page_line(note, font_size::BODY, ctx.palette.dim_text))
             .padding(spacing::PAGE_INSET)
             .into();
@@ -691,7 +632,7 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             .push(Space::new().width(Length::Fill))
             .push(kit::text_link(
                 ctx.lang.text(Msg::SpaceRulesOpen),
-                Message::ShowRules,
+                Message::Ui(Ui::ShowRules),
                 palette,
             ));
     }
@@ -704,11 +645,9 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 
 /// The scrolling groups with their column header and summary, and the Hermes pane beside them.
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let scroll = page_scroll_tracked_padded(
-        LIST_ID,
-        groups(state, ctx),
-        Padding::ZERO,
-        Message::ListScrolled,
+    let scroll = with_room(
+        page_scroll_floating(LIST_ID, groups(state, ctx), Padding::ZERO),
+        Message::Page,
     );
     let list = column![
         column_header(state, ctx),

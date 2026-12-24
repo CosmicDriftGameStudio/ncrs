@@ -1,6 +1,10 @@
 use super::hermes_pages::hermes_page_of;
+use super::keys::hermes_list_message;
 use crate::app::*;
+use crate::messages::ListMessage;
 use iced::widget::column;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 /// How often the bar of a model download reads the byte counter.
 pub(in crate::app) const DOWNLOAD_BAR_EVERY: std::time::Duration =
@@ -248,6 +252,11 @@ impl App {
     }
 
     pub(in crate::app) fn update_settings(&mut self, message: SettingsMessage) -> Task<Message> {
+        use ncrs_settings::focus::Focus;
+        // The filter of a Hermes list would keep the keys that now belong to the search.
+        if message == SettingsMessage::SetFocus(Focus::SEARCH) {
+            drop(self.hermes.list.shut());
+        }
         let sorting_facts = match &message {
             SettingsMessage::MailFactsLoaded(facts) => {
                 Some(super::settings_facts::source_facts(facts))
@@ -258,22 +267,16 @@ impl App {
             &message,
             SettingsMessage::Look(ncrs_settings::look::LookEdit::OpenPicker(_))
         );
-        let searches = matches!(&message, SettingsMessage::SearchChanged(_));
         let next_write = match &message {
             SettingsMessage::Written { change, .. } => self.view_write_ended(change),
             _ => Task::none(),
         };
         let settings_run = self.run_settings(ncrs_settings::Message::Settings(message));
         let run_task = Task::batch([settings_run, next_write]);
-        let settings_task = if searches {
-            Task::batch([run_task, self.focus_first_hit()])
+        let task = if opens_picker {
+            Task::batch([run_task, self.show_color_picker()])
         } else {
             run_task
-        };
-        let task = if opens_picker {
-            Task::batch([settings_task, self.show_color_picker()])
-        } else {
-            settings_task
         };
         match sorting_facts {
             Some(facts) => Task::batch([
@@ -284,20 +287,6 @@ impl App {
             ]),
             None => task,
         }
-    }
-
-    /// After a search on the Appearance page the focus frame stands on the first hit.
-    fn focus_first_hit(&mut self) -> Task<Message> {
-        let Some(state) = self.settings.page.as_ref() else {
-            return Task::none();
-        };
-        let view = self.settings_view(state);
-        let Some(row) = settings_ui::first_hit_row(&view) else {
-            return Task::none();
-        };
-        self.update_settings(SettingsMessage::SetFocus(
-            ncrs_settings::focus::Focus::in_rows(row),
-        ))
     }
 
     /// The keyboard goes to the picker that just opened and the page scrolls to it.
@@ -311,11 +300,11 @@ impl App {
             return Task::none();
         };
         let view = self.settings_view(state);
-        let picker_row = settings_ui::focus_facts(&view).and_then(|(_, _, rows)| {
-            rows.iter()
-                .position(|row| matches!(row, ncrs_ui_kit::setting_rows::RowKey::Tones { .. }))
-        });
-        let Some(row) = picker_row else {
+        let (_, rows) = settings_ui::focus_facts(&view);
+        let Some(row) = rows
+            .iter()
+            .position(|row| matches!(row, ncrs_ui_kit::setting_rows::RowKey::Tones { .. }))
+        else {
             return Task::none();
         };
         let nearest = state.look.picker.as_ref().map_or(0, |open| {
@@ -330,57 +319,64 @@ impl App {
         ])
     }
 
-    /// An arrow, Enter, Space or Escape on the settings tab, as the pure
-    /// `focus::step` takes it from the rows the page draws.
+    /// A key of the settings tab, as the pure `focus::step` takes it from the rows the page draws.
     pub(in crate::app) fn settings_focus_key(&mut self, key: FocusKey) -> Task<Message> {
-        if let Some(task) = self.activity_detail_key(key) {
-            return task;
-        }
+        use ncrs_settings::focus::Area;
         let Some(state) = self.settings.page.as_ref() else {
             return Task::none();
         };
+        if state.key_mode() == KeyMode::Question {
+            return self.update_settings(SettingsMessage::FocusKey(key));
+        }
+        let escapes = key == FocusKey::Page(PageKey::Escape);
         // A dialog over the page takes Escape before the focus does, wherever the focus stands.
-        if key == FocusKey::Escape && self.page_dialog_is_open() {
+        if escapes && self.page_dialog_is_open() {
             return self.update(Message::Settings(SettingsMessage::Close));
         }
+        if escapes && self.hermes_list_keys().is_some() {
+            return self.update(hermes_list_message(PageKey::Escape));
+        }
         // A broken config.toml puts the keyboard on "Open config.toml" until a row is entered.
-        if key == FocusKey::Press
+        if key == FocusKey::Page(PageKey::Enter)
             && state.file.is_err()
-            && state.focus.area == ncrs_settings::focus::Area::Pages
+            && state.focus.area == Area::Pages
+            && !state.focus.field
         {
             return self.update(Message::Settings(SettingsMessage::OpenConfigFile));
         }
-        if state.focus.area == ncrs_settings::focus::Area::Bar {
-            if let Some(nudge) = ncrs_settings::focus::bar_message(key) {
-                return self.update_settings(nudge);
-            }
+        if key == FocusKey::Back && state.feature == ncrs_config::SettingsFeature::Space {
+            return self.update_settings(SettingsMessage::SpaceListKey(
+                ncrs_settings::message::SpaceListKey::Remove,
+            ));
         }
-        let view = self.settings_view(state);
-        let facts = settings_ui::focus_facts(&view).map(|(listed, current, page_rows)| {
-            let keyed_rows = match self.app_page_keys(current) {
-                Some(keys) => keys,
-                None => page_rows
+        let (shown, page_rows) = settings_ui::focus_facts(&self.settings_view(state));
+        let rows = shown
+            .current
+            .and_then(|feature| self.app_page_keys(feature))
+            .unwrap_or_else(|| {
+                page_rows
                     .into_iter()
                     .map(|row| row.map(Message::Settings))
-                    .collect(),
-            };
-            (listed, current, keyed_rows)
-        });
-        let stepped = facts.as_ref().and_then(|(listed, current, rows)| {
-            ncrs_settings::focus::step(state.focus, key, listed, *current, rows)
-        });
-        let Some(step) = stepped else {
-            return if key == FocusKey::Escape {
+                    .collect()
+            });
+        let Some(step) = ncrs_settings::focus::step(state.focus, key, &shown, &rows) else {
+            return if escapes {
                 self.update(Message::Settings(SettingsMessage::Close))
             } else {
                 Task::none()
             };
         };
-        let mut tasks = Vec::new();
-        if let Some(feature) = step.select {
-            tasks.push(self.update_settings(SettingsMessage::Select(feature)));
-        }
-        tasks.push(self.update_settings(SettingsMessage::SetFocus(step.focus)));
+        let before_the_press = [
+            step.split.map(SettingsMessage::Split),
+            step.select.map(SettingsMessage::Select),
+            step.clear_search.then_some(SettingsMessage::ClearSearch),
+            Some(SettingsMessage::SetFocus(step.focus)),
+        ];
+        let mut tasks: Vec<Task<Message>> = before_the_press
+            .into_iter()
+            .flatten()
+            .map(|message| self.update_settings(message))
+            .collect();
         if let Some(message) = step.press {
             tasks.push(self.update(message));
         }
@@ -389,82 +385,14 @@ impl App {
         } else if step.release_field {
             tasks.push(release_focus());
         }
-        if step.focus.area == ncrs_settings::focus::Area::Rows {
+        if step.focus.area == Area::Rows {
             tasks.push(settings_ui::scroll_to_row());
         }
         Task::batch(tasks)
     }
 
-    /// Option tapped on the tags page: the menu of the own tag whose row the keyboard is on. A
-    /// row of another tag or of a group has none.
-    pub(in crate::app) fn open_tags_row_menu(&mut self) -> Task<Message> {
-        let Some(state) = self.settings.page.as_ref() else {
-            return Task::none();
-        };
-        let feature = crate::messages::SettingsFeature::Tags;
-        if state.feature != feature || state.focus.area != ncrs_settings::focus::Area::Rows {
-            return Task::none();
-        }
-        let tag = self
-            .app_page_keys(feature)
-            .and_then(|keys| keys.into_iter().nth(state.focus.row))
-            .and_then(|key| match key {
-                ncrs_ui_kit::setting_rows::RowKey::Buttons(messages) => {
-                    messages.into_iter().find_map(|message| match message {
-                        Message::Tags(crate::messages::TagsMessage::StartRename(tag)) => Some(tag),
-                        _ => None,
-                    })
-                }
-                _ => None,
-            });
-        match tag {
-            Some(named) => self.update(Message::Tags(crate::messages::TagsMessage::OpenRowMenu(
-                named,
-            ))),
-            None => Task::none(),
-        }
-    }
-
-    /// The box about a tag that rules use has just appeared: the keyboard goes to its default
-    /// button, "Open rules".
-    pub(in crate::app) fn focus_in_use_box(&mut self) -> Task<Message> {
-        let feature = crate::messages::SettingsFeature::Tags;
-        if self
-            .settings
-            .page
-            .as_ref()
-            .is_none_or(|state| state.feature != feature)
-        {
-            return Task::none();
-        }
-        let found = self.app_page_keys(feature).and_then(|keys| {
-            keys.into_iter()
-                .enumerate()
-                .find_map(|(row, key)| match key {
-                    ncrs_ui_kit::setting_rows::RowKey::Buttons(messages) => messages
-                        .iter()
-                        .position(|message| {
-                            matches!(
-                                message,
-                                Message::Tags(crate::messages::TagsMessage::OpenRules(_))
-                            )
-                        })
-                        .map(|button| (row, button)),
-                    _ => None,
-                })
-        });
-        match found {
-            Some((row, button)) => {
-                self.update_settings(SettingsMessage::SetFocus(ncrs_settings::focus::Focus {
-                    button,
-                    ..ncrs_settings::focus::Focus::in_rows(row)
-                }))
-            }
-            None => Task::none(),
-        }
-    }
-
-    /// The keyboard rows of a page the app fills, while one is shown.
+    /// The keyboard rows of a page the app fills, while one is shown. A list has keys of its own:
+    /// all this tells is that there is a line to go to.
     fn app_page_keys(
         &self,
         feature: crate::messages::SettingsFeature,
@@ -481,14 +409,32 @@ impl App {
                     .collect(),
             );
         }
-        let page = hermes_page_of(feature)?;
-        let ctx = self.hermes_view_ctx();
+        hermes_page_of(feature)?;
+        let has_lines = ncrs_hermes_ui::has_lines(&self.hermes, &self.hermes_view_ctx());
         Some(
-            ncrs_hermes_ui::page_keys(&self.hermes, page, &ctx)
+            has_lines
+                .then(|| {
+                    ncrs_ui_kit::setting_rows::RowKey::Press(hermes_list_message(PageKey::Enter))
+                })
                 .into_iter()
-                .map(|key| key.map(Message::from))
                 .collect(),
         )
+    }
+
+    /// The keys of the row with the focus. A page the app fills has none to go to while it is
+    /// empty, which only the app knows.
+    pub(in crate::app) fn settings_look_keys(
+        &self,
+        state: &settings_ui::SettingsState,
+    ) -> Option<settings_ui::LookKeys> {
+        let view = self.settings_view(state);
+        settings_ui::look_keys(&view).or_else(|| {
+            let is_empty = state.focus.area == ncrs_settings::focus::Area::Pages
+                && settings_ui::shown_feature(&view)
+                    .and_then(|feature| self.app_page_keys(feature))
+                    .is_some_and(|rows| rows.is_empty());
+            is_empty.then_some(settings_ui::LookKeys::NoRows { pages_found: true })
+        })
     }
 
     pub(in crate::app) fn update_key_bindings(
@@ -591,63 +537,55 @@ impl App {
         state: &'a settings_ui::SettingsState,
     ) -> Container<'a, Message> {
         let hermes_ctx = self.hermes_view_ctx();
-        let page =
-            settings_ui::view_with(&self.settings_view(state), Message::Settings, |feature| {
-                let focus = state.focus.row_focus();
+        let has_keys = state.focus.area == ncrs_settings::focus::Area::Rows;
+        let page = settings_ui::view_with(
+            &self.settings_view(state),
+            Message::Settings,
+            |room| Message::HermesList(ListMessage::Page(PageMessage::Sized(room))),
+            |feature| {
                 if feature == crate::messages::SettingsFeature::Updates {
-                    return Some(self.updates_page(focus));
+                    return Some(self.updates_page(state.focus.row_focus()));
                 }
                 let page = hermes_page_of(feature)?;
-                Some(ncrs_hermes_ui::page_content(
-                    &self.hermes,
-                    page,
-                    &hermes_ctx,
-                    focus,
-                    Message::from,
-                    page_focus,
-                ))
-            });
-        let space_free = self.space_free_text();
+                Some(
+                    ncrs_hermes_ui::page_content(&self.hermes, page, &hermes_ctx, has_keys)
+                        .map(Message::from),
+                )
+            },
+        );
         let bar = settings_ui::status_bar(&settings_ui::StatusBar {
-            changed: state.changed,
+            state,
+            look_keys: self.settings_look_keys(state),
             failure: self.settings_status_failure(),
             notice: self.notice.as_deref(),
-            space_free,
-            handle_keys: state.focus.area == ncrs_settings::focus::Area::Bar,
+            page_hints: self
+                .hermes_list_keys()
+                .map(|_| ncrs_hermes_ui::status_keys(&self.hermes, &hermes_ctx)),
+            accounts_count: (state.feature == ncrs_config::SettingsFeature::Servers)
+                .then_some((self.mail_accounts.len(), self.saved_servers.len())),
+            page_keys: self.settings_page_keys(state),
+            read_errors_documents: (state.feature == ncrs_config::SettingsFeature::ReadErrors)
+                .then(|| self.index_documents_read(state)),
+            space_free: self.space_free_text(),
             mail_sync: self.file_panels_mail_sync(),
             mail_trouble: self.mail_trouble_line(),
             config_broken: state.file.is_err()
                 || matches!(self.config_problem, Some(ConfigProblem::Invalid(_))),
-            feature: state.feature,
             disk_warning: self.disk_warning_percent(),
             space_key: self.monitor.space.key.as_str(),
-            platz_keys: state.feature == ncrs_config::SettingsFeature::Space,
-            dialog_keys: state.account.as_ref().is_some_and(|card| !card.inline),
-            accounts_count: (state.feature == ncrs_config::SettingsFeature::Servers)
-                .then_some((self.mail_accounts.len(), self.saved_servers.len())),
-            look_keys: settings_ui::look_keys(&self.settings_view(state)),
-            read_errors_documents: (state.feature == ncrs_config::SettingsFeature::ReadErrors)
-                .then(|| self.index_documents_read(state)),
-            page_keys: self.settings_page_keys(state),
-            tags_keys: (state.feature == ncrs_config::SettingsFeature::Tags).then(|| {
-                if self
-                    .hermes
-                    .tags
-                    .as_ref()
-                    .is_some_and(|tags| tags.shows_in_use())
-                {
-                    settings_ui::TagsKeys::InUse
-                } else {
-                    settings_ui::TagsKeys::Table
-                }
-            }),
             lang: self.lang,
             palette: &self.palette,
         })
         .map(Message::Settings);
-        container(column![page, bar])
-            .width(Length::Fill)
-            .height(Length::Fill)
+        let row_menu = ncrs_hermes_ui::row_menu(&self.hermes, &hermes_ctx);
+        container(
+            iced::widget::Stack::new()
+                .push(column![page, bar])
+                .push(row_menu.map(|menu| menu.map(Message::from))),
+        )
+        .id(ncrs_ui_kit::row_scroll::PAGE_ID)
+        .width(Length::Fill)
+        .height(Length::Fill)
     }
 
     /// Takes over what the file now says about `change`.
@@ -703,7 +641,7 @@ impl App {
             SettingChange::Space(settings) => {
                 self.space_settings = settings;
                 self.refresh_space_facts();
-                self.update_space(ncrs_space_view::Message::Rescan)
+                self.update_space(ncrs_space_view::Message::Ui(ncrs_space_view::Ui::Rescan))
             }
             SettingChange::Git(settings) => {
                 self.git_settings = settings;
@@ -924,7 +862,8 @@ impl App {
                 let reloads = [PanelSide::Left, PanelSide::Right]
                     .map(|each| self.reload_keeping_cursor(each));
                 let notice = self.show_notice(text);
-                let remeasured = self.update_space(ncrs_space_view::Message::Rescan);
+                let remeasured =
+                    self.update_space(ncrs_space_view::Message::Ui(ncrs_space_view::Ui::Rescan));
                 Task::batch(reloads.into_iter().chain([notice, remeasured]))
             }
             Err(text) => {

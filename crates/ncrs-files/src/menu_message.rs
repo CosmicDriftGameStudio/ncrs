@@ -36,12 +36,13 @@ pub enum MenuMessage {
         side: PanelSide,
         index: usize,
     },
-    /// Shift+F10 or a tap of Option: open the menu at the cursor row.
+    /// Shift+F10 or a tap of Option: open the menu at the cursor row, or close
+    /// the open one.
     ContextMenuKey,
     ContextMenuMove(isize),
     ContextMenuFirst,
     ContextMenuLast,
-    /// Enter in the open menu: run the highlighted entry.
+    /// Enter or Space in the open menu: run the highlighted entry.
     ContextMenuActivate,
     /// A click on the entry at this index: run it.
     ContextMenuClick(usize),

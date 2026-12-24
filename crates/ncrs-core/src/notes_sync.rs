@@ -83,8 +83,6 @@ pub struct NotesSettings {
     pub lock_minutes: u32,
     /// New notes are written encrypted.
     pub encrypt_all: bool,
-    /// Hermes may read and write notes.
-    pub hermes_access: bool,
 }
 
 impl Default for NotesSettings {
@@ -95,7 +93,6 @@ impl Default for NotesSettings {
             when: NotesSyncWhen::default(),
             lock_minutes: NOTES_LOCK_DEFAULT_MINUTES,
             encrypt_all: false,
-            hermes_access: false,
         }
     }
 }

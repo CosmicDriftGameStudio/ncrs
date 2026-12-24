@@ -180,7 +180,7 @@ key_actions! {
     // Shift+F10 is the context menu key on Windows and Linux. Registered so
     // the exact chord wins over the fall-back to bare F10, which quits. The
     // menu key of a PC keyboard does what Shift+F10 does.
-    ContextMenu, "context_menu", PanelOnly, [Edit, at(2), ActionContextMenu], ["shift+f10", "contextmenu"];
+    ContextMenu, "context_menu", Both, [Edit, at(2), ActionContextMenu], ["shift+f10", "contextmenu"];
     CursorUp, "cursor_up", PanelOnly, [], ["up"];
     CursorDown, "cursor_down", PanelOnly, [], ["down"];
     // Cmd+Up/Down page on a Mac, where there is no PageUp key; `primary` is

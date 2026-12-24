@@ -3,6 +3,7 @@
 
 use crate::app::*;
 use iced::{event, keyboard, Event};
+use ncrs_ui_kit::page::keys::PageKey;
 
 fn command_alt() -> Modifiers {
     Modifiers::COMMAND | Modifiers::ALT
@@ -66,7 +67,7 @@ async fn a_tap_of_option_alone_opens_the_menu_of_the_mail_row() {
         .handle(&held(Modifiers::empty()), event::Status::Ignored);
     assert_eq!(
         tapped,
-        Some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey))
+        Some(Message::Mail(ncrs_mail_view::Message::key(PageKey::Menu)))
     );
 }
 
@@ -241,9 +242,9 @@ mod one_mail {
     async fn tab_moves_the_keys_to_the_preview_side_and_back() {
         let mut app = app_with_one_mail();
         assert_eq!(app.panels.active, PanelSide::Left);
-        drop(app.update_mail(MailMessage::SwitchPane));
+        drop(app.update_mail(MailMessage::key(PageKey::NextStop { back: false })));
         assert_eq!(app.panels.active, PanelSide::Right);
-        drop(app.update_mail(MailMessage::SwitchPane));
+        drop(app.update_mail(MailMessage::key(PageKey::NextStop { back: false })));
         assert_eq!(app.panels.active, PanelSide::Left);
     }
 
@@ -262,7 +263,7 @@ mod one_mail {
     #[tokio::test]
     async fn the_activity_link_of_the_read_page_opens_the_activity_page() {
         let mut app = app_with_one_mail();
-        drop(app.update_mail(MailMessage::Enter));
+        drop(app.update_mail(MailMessage::key(PageKey::Enter)));
         drop(app.update_mail(MailMessage::ShowActivity));
         assert_ne!(app.shown_tab, ShownTab::Mail);
     }
@@ -373,7 +374,7 @@ mod one_mail {
         drop(app.mail_from_file_looked_up(Some(the_mail().reference())));
         assert!(app.mail_is_read());
         assert!(app.mail_page_shown());
-        drop(app.update_mail(MailMessage::Escape));
+        drop(app.update_mail(MailMessage::key(PageKey::Escape)));
         assert!(app.mail.is_none());
         assert_eq!(app.shown_tab, ShownTab::Panels);
         assert_eq!(

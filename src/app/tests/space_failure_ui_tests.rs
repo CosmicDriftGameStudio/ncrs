@@ -1,6 +1,8 @@
 //! What the Platz tab could not do is said in its own status bar.
 
 use crate::app::*;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 fn tab_says(app: &App, text: &str) -> bool {
     iced_test::Simulator::with_size(
@@ -61,9 +63,13 @@ async fn an_old_failure_leaves_the_tab_with_the_next_step_of_the_cursor() {
     assert!(!tab_says(&app, "the copy failed"));
 
     app.set_status_error("the trash is busy");
-    let progress = ncrs_space_view::Message::RunProgress { run: 0, done: 0 };
+    let progress = ncrs_space_view::Message::Done(ncrs_space_view::Done::ScanProgress {
+        run: 0,
+        progress: Default::default(),
+    });
     drop(app.update(Message::Space(progress)));
     assert!(tab_says(&app, "the trash is busy"));
-    drop(app.update(Message::Space(ncrs_space_view::Message::Down)));
+    let down = PageMessage::Key(PageKey::Move(Step::Down));
+    drop(app.update(Message::Space(ncrs_space_view::Message::Page(down))));
     assert!(!tab_says(&app, "the trash is busy"));
 }

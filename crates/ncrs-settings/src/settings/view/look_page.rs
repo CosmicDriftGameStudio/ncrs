@@ -18,7 +18,7 @@ use ncrs_ui_kit::color_picker::{
 use ncrs_ui_kit::format::with_decimal_mark;
 use ncrs_ui_kit::layout::SETTINGS_WIDE_CONTROL_WIDTH;
 use ncrs_ui_kit::palette::hex;
-use ncrs_ui_kit::setting_rows::RowLayout;
+use ncrs_ui_kit::setting_rows::{on_cursor, row_tone, RowLayout};
 use ncrs_ui_kit::theme::{size, spacing};
 
 const SURFACE_ROLES: [ColorRole; 7] = [
@@ -118,11 +118,10 @@ fn origin_of(role: ColorRole, view: &SettingsView<'_>) -> RoleOrigin {
         .map_or(RoleOrigin::Preset, |config| config.role_origins.of(role))
 }
 
-/// What "Back to" returns to for `role`: the theme when it has a color, else the scheme.
 /// The row the search puts the keyboard on: the first color row it finds, a faulty one first.
-pub fn first_hit_row(view: &SettingsView<'_>) -> Option<usize> {
+pub(in crate::settings::view) fn first_hit_row(view: &SettingsView<'_>) -> Option<usize> {
     let query = query_of(view);
-    if query.is_empty() || view.state.feature != SettingsFeature::Look {
+    if query.is_empty() {
         return None;
     }
     let whole = super::feature_name_matches(SettingsFeature::Look, &query, view.lang);
@@ -160,6 +159,7 @@ pub(in crate::settings::view) fn focused_color_role(view: &SettingsView<'_>) -> 
     }
 }
 
+/// What "Back to" returns to for `role`: the theme when it has a color, else the scheme.
 pub(in crate::settings::view) fn fallback_name(role: ColorRole, view: &SettingsView<'_>) -> String {
     let in_theme = !missing_theme_roles_all(view).contains(&role);
     match theme_name(view) {
@@ -365,12 +365,31 @@ fn bar_search_key(view: &SettingsView<'_>) -> Option<String> {
         .then(|| query_of(view))
 }
 
+fn own_colors(view: &SettingsView<'_>) -> usize {
+    view.state
+        .config()
+        .map_or(0, |config| config.role_origins.count(RoleOrigin::Own))
+}
+
+/// The words of the question before the own colors go.
+pub fn reset_question_text(view: &SettingsView<'_>) -> String {
+    let own = own_colors(view);
+    fill_template(
+        view.lang.text(if own == 1 {
+            Msg::SettingsLookResetAskOne
+        } else {
+            Msg::SettingsLookResetAsk
+        }),
+        &[
+            ("{count}", &own.to_string()),
+            ("{source}", &reset_source(view)),
+        ],
+    )
+}
+
 fn colors_head<'a>(view: &SettingsView<'a>, open: bool) -> Vec<SettingRow<'a>> {
     let lang = view.lang;
-    let own = view
-        .state
-        .config()
-        .map_or(0, |config| config.role_origins.count(RoleOrigin::Own));
+    let own = own_colors(view);
     let toggle = SettingsMessage::Look(LookEdit::Toggle(LookSection::Colors, !open));
     let mut buttons = Vec::new();
     if own > 0 {
@@ -407,38 +426,6 @@ fn colors_head<'a>(view: &SettingsView<'a>, open: bool) -> Vec<SettingRow<'a>> {
             view.palette,
         )
     }];
-    if view.state.look.reset_asked {
-        let asked = fill_template(
-            lang.text(if own == 1 {
-                Msg::SettingsLookResetAskOne
-            } else {
-                Msg::SettingsLookResetAsk
-            }),
-            &[
-                ("{count}", &own.to_string()),
-                ("{source}", &reset_source(view)),
-            ],
-        );
-        let mut cancel = RowButton::new(
-            lang.text(Msg::DialogCancel),
-            Some(SettingsMessage::Look(LookEdit::CancelReset)),
-            Tone::Secondary,
-        );
-        cancel.key = Some("Esc".to_owned());
-        rows.push(SettingRow::adding_buttons(
-            Some(asked),
-            None,
-            vec![
-                cancel,
-                RowButton::new(
-                    lang.text(Msg::SettingsLookResetConfirm),
-                    Some(SettingsMessage::Look(LookEdit::ConfirmReset)),
-                    Tone::DangerOutline,
-                ),
-            ],
-            view.palette,
-        ));
-    }
     if open {
         let layers = match theme_name(view) {
             Some(theme) => fill_template(
@@ -481,43 +468,50 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
         },
         reset: own.then(|| back_to_base.clone()),
     };
-    let mut control = row![status_text(origin_text(role, view), palette.dim_text)]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-    if own {
-        let back_label = fill_template(
-            lang.text(Msg::SettingsLookBackTo),
-            &[("{name}", &fallback_name(role, view))],
-        );
-        control = control.push(if contrast.is_some() {
+    let control = |on_cursor_row: bool| -> Element<'a, SettingsMessage> {
+        let colors = on_cursor(palette, on_cursor_row);
+        let mut parts = row![status_text(origin_text(role, view), colors.dim_text)]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center);
+        if own {
+            let back_label = fill_template(
+                lang.text(Msg::SettingsLookBackTo),
+                &[("{name}", &fallback_name(role, view))],
+            );
+            let back = Some(back_to_base.clone());
             // The rescue must stay readable whatever the faulty palette is: it takes the built-in one.
-            kit::key_button(
-                &back_label,
-                kit::ENTER_KEY,
-                Some(back_to_base),
-                Tone::Focused,
-                &ThemePreset::Cosmic.palette(),
-            )
-        } else {
-            kit::button(&back_label, Some(back_to_base), Tone::Secondary, palette)
-        });
-    }
-    control = control
-        .push(swatch_button(
-            shown,
-            SettingsMessage::Look(LookEdit::OpenPicker(role)),
-            palette,
-        ))
-        .push(
-            container(setting_field(
-                field,
-                role.field_id(),
-                &hex(shown),
-                true,
-                view,
+            let readable = ThemePreset::Cosmic.palette();
+            parts = parts.push(match (enter_resets, on_cursor_row) {
+                (true, true) => {
+                    kit::key_button(&back_label, kit::ENTER_KEY, back, Tone::Focused, &readable)
+                }
+                (true, false) => kit::button(&back_label, back, Tone::Secondary, &readable),
+                (false, _) => kit::button(
+                    &back_label,
+                    back,
+                    row_tone(Tone::Secondary, on_cursor_row, false),
+                    palette,
+                ),
+            });
+        }
+        parts
+            .push(swatch_button(
+                shown,
+                SettingsMessage::Look(LookEdit::OpenPicker(role)),
+                palette,
             ))
-            .width(size::HEX_FIELD_WIDTH),
-        );
+            .push(
+                container(setting_field(
+                    field,
+                    role.field_id(),
+                    &hex(shown),
+                    true,
+                    view,
+                ))
+                .width(size::HEX_FIELD_WIDTH),
+            )
+            .into()
+    };
     let query = query_of(view);
     let by_key_only = !query.is_empty()
         && contains_query(role.name(), &query)
@@ -527,11 +521,12 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
         config_key: by_key_only.then(|| role.name().to_owned()),
         search_key: Some(role.name().to_owned()),
         problem: field_problem(field, view).or(contrast),
+        marked_controls: vec![control(true)],
         in_command_list: true,
         ..SettingRow::line(
             lang.text(color_label(role)).to_owned(),
             lang.text(color_description(role)).to_owned(),
-            control.into(),
+            control(false),
         )
     };
     let mut rows = vec![color_row];
@@ -640,13 +635,7 @@ fn preset_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         .iter()
         .position(|&preset| preset == view.preset)
         .unwrap_or_default();
-    let keys = choice_key(
-        options
-            .iter()
-            .map(|(_, message, _)| message.clone())
-            .collect(),
-        chosen,
-    );
+    let messages: Vec<Message> = options.iter().map(|(_, press, _)| press.clone()).collect();
     let mut row = simple_row(
         Msg::SettingsRowPreset,
         Some(Msg::SettingsRowPresetNote),
@@ -655,7 +644,7 @@ fn preset_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     );
     row.marked_controls = vec![segmented_dotted(&options, chosen, true, view.palette)];
     row.control_width = Some(SETTINGS_WIDE_CONTROL_WIDTH);
-    row.keyed_maybe(keys)
+    row.keyed_maybe(RowKey::choice(&messages, chosen))
 }
 
 fn open_vsx_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {

@@ -37,7 +37,7 @@ fn connect_opens_the_server_and_remove_writes_the_list_without_it() {
     assert_eq!(
         messages_after_click(&app, "Connect"),
         [Message::Settings(SettingsMessage::FocusThen(
-            0,
+            1,
             Some(Box::new(SettingsMessage::OpenServer(PathBuf::from(
                 "sftp://marc@files.example.org/srv"
             ))))
@@ -61,7 +61,7 @@ fn an_empty_list_says_so_and_offers_to_add() {
     assert_eq!(
         messages_after_click(&app, "Add…"),
         [Message::Settings(SettingsMessage::FocusThen(
-            0,
+            1,
             Some(Box::new(SettingsMessage::OpenServerAdd))
         ))]
     );

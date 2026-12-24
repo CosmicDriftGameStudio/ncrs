@@ -3,65 +3,43 @@
 use std::collections::BTreeSet;
 
 use iced::{Color, Element};
-use ncrs_filing::sorting::RowState;
 use ncrs_i18n::{Language, Msg};
-use ncrs_ui_kit::compare_bar::{mode_tally_bar, Tally};
 use ncrs_ui_kit::format::target_number;
-use ncrs_ui_kit::kit::{button, key_button, Tone, ENTER_KEY};
+use ncrs_ui_kit::kit::{button, key_button, Tone};
 use ncrs_ui_kit::palette::Palette;
 
-use super::state::{Kind, MailSession};
+use super::state::{candidates, kind_of, Kind, MailSession};
+use crate::footer::{figure_bar, progress, recheck_button};
 use crate::message::Message;
-use crate::texts::{count, open_color, say};
+use crate::status::file_all_key;
+use crate::texts::{count, list_of, open_color};
 use ncrs_intake::LocationTransfer;
 
-/// `T6 und T7`, `T1, T3 und T6`.
-pub(in crate::mail) fn targets_and(lang: Language, names: &[String]) -> String {
-    match names.split_last() {
-        Some((last, head)) if !head.is_empty() => say(
-            lang,
-            Msg::FilingViewMailTargetsList,
-            &[("head", &head.join(", ")), ("last", last)],
-        ),
-        Some((last, _)) => last.clone(),
-        None => String::new(),
-    }
-}
-
-/// The targets the mails that fit several have in common, in the order of the targets.
-pub(in crate::mail) fn several_targets(session: &MailSession, lang: Language) -> Vec<String> {
-    let mut found: BTreeSet<usize> = BTreeSet::new();
-    for row in session.listed_rows() {
-        if super::state::kind_of(row) != Kind::Several {
-            continue;
-        }
-        for attachment in &row.attachments {
-            if let RowState::Several(places) = &attachment.state {
-                found.extend(
-                    places.iter().filter_map(|place| {
-                        session.targets.iter().position(|t| t.id == place.target)
-                    }),
-                );
-            }
-        }
-    }
-    found
+/// The targets the mails that fit several could go to, in the order of the targets.
+pub(in crate::mail) fn several_targets(session: &MailSession, lang: Language) -> String {
+    let rows = session.listed_rows().into_iter();
+    let found: BTreeSet<usize> = rows
+        .filter(|row| kind_of(row) == Kind::Several)
+        .flat_map(candidates)
+        .flatten()
+        .filter_map(|place| session.targets.iter().position(|t| t.id == place.target))
+        .collect();
+    let numbers: Vec<String> = found
         .into_iter()
-        .map(|index| target_number(index, lang))
-        .collect()
+        .map(|at| target_number(at, lang))
+        .collect();
+    list_of(lang, &numbers)
 }
 
 /// The figures of the bar, in the order shown.
 pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<(String, Color)> {
     if let Some(running) = &session.running {
         return vec![(
-            say(
+            progress(
                 lang,
                 Msg::FilingViewMailRunning,
-                &[
-                    ("done", &running.done().to_string()),
-                    ("total", &running.total().to_string()),
-                ],
+                running.done(),
+                running.total(),
             ),
             palette.text,
         )];
@@ -71,42 +49,43 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
             count(lang, Msg::FilingViewMailFiled, outcome.filed),
             palette.success,
         )];
-        for (number, msg) in [
-            (outcome.changed, Msg::FilingViewMailChanged),
-            (outcome.server_failed, Msg::FilingViewMailServerFailed),
-            (outcome.move_failed, Msg::FilingViewMailMoveFailed),
-        ] {
-            if number > 0 {
-                shown.push((count(lang, msg, number), palette.error));
-            }
-        }
         let waiting = session.listed().1.len();
-        if waiting > 0 {
-            shown.push((
-                count(lang, Msg::FilingViewMailFigureWaiting, waiting),
+        let failed = palette.error;
+        let further = [
+            (outcome.changed, Msg::FilingViewMailChanged, failed),
+            (
+                outcome.server_failed,
+                Msg::FilingViewMailServerFailed,
+                failed,
+            ),
+            (outcome.move_failed, Msg::FilingViewMailMoveFailed, failed),
+            (
+                waiting,
+                Msg::FilingViewMailFigureWaiting,
                 open_color(palette),
-            ));
-        }
+            ),
+        ];
+        shown.extend(those_counted(further, lang));
         return shown;
     }
     let mut by_rule = 0;
     let mut present = 0;
     let mut waiting = 0;
-    for row in session.listed_rows() {
-        match (session.effective(row), super::state::kind_of(row)) {
-            (None, _) if session.asks(row) && session.blocked_since(row).is_some() => waiting += 1,
-            (None, _) => {}
-            (Some(Kind::Ready), _) => by_rule += 1,
-            (Some(_), Kind::Present) => present += 1,
-            (Some(_), Kind::Several | Kind::Open | Kind::Taken) => waiting += 1,
-            (Some(_), Kind::Ready) => {}
+    let rows = session.listed_rows();
+    for row in &rows {
+        match session.effective(row) {
+            Some(Kind::Ready) => by_rule += 1,
+            Some(Kind::Present) => present += 1,
+            Some(Kind::Several | Kind::Open | Kind::Taken) => waiting += 1,
+            None if session.asks(row) && session.blocked_since(row).is_some() => waiting += 1,
+            None => {}
         }
     }
     let mut shown = vec![(
-        count(lang, Msg::SortingFigureRead, session.listed_rows().len()),
+        count(lang, Msg::SortingFigureRead, rows.len()),
         palette.text,
     )];
-    for (number, msg, color) in [
+    let further = [
         (by_rule, Msg::SortingFigureByRule, palette.success),
         (present, Msg::SortingFigurePresent, palette.dim_text),
         (
@@ -114,17 +93,13 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
             Msg::FilingViewMailFigureWaiting,
             open_color(palette),
         ),
-    ] {
-        if number > 0 {
-            shown.push((count(lang, msg, number), color));
-        }
-    }
-    if !session.tagged.is_empty() {
-        shown.push((
-            count(lang, Msg::FilingViewMailFigureTagged, session.tagged.len()),
+        (
+            session.marked().len(),
+            Msg::FilingViewMailFigureTagged,
             palette.dim_text,
-        ));
-    }
+        ),
+    ];
+    shown.extend(those_counted(further, lang));
     if waiting > 0 {
         shown.push((
             lang.text(Msg::FilingViewMailLeftComeBack).to_owned(),
@@ -134,38 +109,39 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
     shown
 }
 
+/// The figures that are not nought.
+fn those_counted<const N: usize>(
+    figures: [(usize, Msg, Color); N],
+    lang: Language,
+) -> impl Iterator<Item = (String, Color)> {
+    let counted = figures.into_iter().filter(|(number, ..)| *number > 0);
+    counted.map(move |(number, msg, color)| (count(lang, msg, number), color))
+}
+
 pub fn footer<'a>(
     session: &MailSession,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let tallies = figures(session, lang, palette)
-        .into_iter()
-        .map(|(text, color)| Tally { text, color })
-        .collect();
-    let mails = session.entries().len();
-    let mut controls: Vec<Element<'a, Message>> = Vec::new();
-    controls.push(button(
-        lang.text(Msg::FilingViewRecheck),
-        (!session.planning && !session.is_busy()).then_some(Message::Recheck),
-        Tone::Secondary,
-        palette,
-    ));
-    controls.push(key_button(
-        lang.text(if session.outcome.is_some() {
-            Msg::DialogClose
-        } else {
-            Msg::FilingViewMailLeaveAll
-        }),
-        "Esc",
-        Some(Message::Cancel),
-        Tone::Secondary,
-        palette,
-    ));
-    if session.outcome.is_none() {
+    let close = if session.outcome.is_some() {
+        Msg::DialogClose
+    } else {
+        Msg::FilingViewMailLeaveAll
+    };
+    let mut controls = vec![
+        recheck_button(!session.planning && !session.is_busy(), lang, palette),
+        button(
+            lang.text(close),
+            Some(Message::Cancel),
+            Tone::Secondary,
+            palette,
+        ),
+    ];
+    if session.outcome.is_none() || session.can_file() {
+        let mails = session.entries().len();
         controls.push(key_button(
             &count(lang, Msg::FilingViewMailButtonMove, mails),
-            ENTER_KEY,
+            &file_all_key(),
             session
                 .can_file()
                 .then_some(Message::File(LocationTransfer::Move)),
@@ -173,5 +149,5 @@ pub fn footer<'a>(
             palette,
         ));
     }
-    mode_tally_bar(lang.text(Msg::FilingViewMode), tallies, controls, palette)
+    figure_bar(figures(session, lang, palette), controls, lang, palette)
 }

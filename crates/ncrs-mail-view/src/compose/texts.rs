@@ -10,15 +10,7 @@ use super::addresses::{parse_lenient, Recipient};
 use super::open::accounts;
 use super::state::{AccountChoice, Compose, Phase, SendFailureKind, Shown};
 use crate::state::State;
-use crate::texts::{fill, folder_shown, path_text, state_word, trouble_title};
-
-pub(in crate::compose) fn account_label<'a>(state: &'a State, account: &'a str) -> &'a str {
-    state
-        .mailboxes
-        .iter()
-        .find(|mailbox| mailbox.account == account)
-        .map_or(account, |mailbox| mailbox.account_label.as_str())
-}
+use crate::texts::{account_label, fill, folder_shown, path_text, state_word, trouble_title};
 
 /// The first chip, or the address that is typed whole and not yet a chip.
 fn first_recipient(form: &Compose) -> Option<Recipient> {
@@ -56,7 +48,7 @@ pub(in crate::compose) fn draft_place(
     let word = folder
         .map(|saved| folder_shown(&state.mailboxes, &form.account, saved, lang))
         .unwrap_or_else(|| lang.text(Msg::MailViewComposeDraftsWord).to_owned());
-    path_text(account_label(state, &form.account), &word)
+    path_text(account_label(&state.mailboxes, &form.account), &word)
 }
 
 /// "Konto › Entwürfe", where a draft of the form lies.
@@ -127,7 +119,7 @@ fn editing_words(state: &State, form: &Compose, lang: Language) -> (String, Stri
         let title = fill(lang, Msg::MailViewComposeTitleReply, &[("{name}", &to)]);
         let detail = format!(
             "{} · {}",
-            account_label(state, &form.account),
+            account_label(&state.mailboxes, &form.account),
             form.subject.trim()
         );
         return (title, detail);
@@ -188,7 +180,7 @@ fn head_words(state: &State, form: &Compose, lang: Language) -> (String, String,
                         ("{time}", &clock_of(*at)),
                         (
                             "{path}",
-                            &path_text(account_label(state, &form.account), &place),
+                            &path_text(account_label(&state.mailboxes, &form.account), &place),
                         ),
                     ],
                 ),
@@ -339,7 +331,7 @@ pub fn refresh(state: &mut State, lang: Language) {
 /// `(heading, "Entwurf in Konto › Entwürfe")` for the status line while the form is open.
 pub fn status_words(state: &State, lang: Language) -> Option<(String, String)> {
     let form = state.compose.as_ref()?;
-    let account = account_label(state, &form.account);
+    let account = account_label(&state.mailboxes, &form.account);
     let heading = format!("{} · {account}", form.shown.head_title);
     let detail = match form.attachments.last() {
         Some(last) => fill(

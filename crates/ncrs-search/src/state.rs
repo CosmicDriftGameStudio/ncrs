@@ -6,11 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced::widget::operation;
-use iced::{Size, Task};
+use iced::{Point, Size, Task};
 use ncrs_core::PanelSide;
 use ncrs_index::Origin;
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::{self, HIT_LIST_ROW_HEIGHT};
+use ncrs_ui_kit::page::keys::KeyMode;
 
 use crate::ctx::Ctx;
 use crate::engine::{self, search_events, SearchError, SearchEvent};
@@ -44,6 +45,21 @@ pub struct Search {
 
 fn events_message(generation: u64, events: Vec<SearchEvent>) -> SearchMessage {
     SearchMessage::Events { generation, events }
+}
+
+/// Runs `work` where it may wait for the disk; a thread that died answers as an error.
+pub fn on_blocking_thread<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+    message: impl Fn(Result<T, String>) -> SearchMessage + Send + 'static,
+) -> Task<SearchMessage> {
+    Task::perform(
+        async move {
+            tokio::task::spawn_blocking(work)
+                .await
+                .unwrap_or_else(|join| Err(join.to_string()))
+        },
+        message,
+    )
 }
 
 impl Search {
@@ -99,6 +115,28 @@ impl Search {
         self.view.as_ref().is_some_and(|view| view.in_files)
     }
 
+    /// What the keys mean now: `Field` while a text field has them.
+    pub fn key_mode(&self) -> KeyMode {
+        self.view
+            .as_ref()
+            .map_or(KeyMode::List, SearchView::key_mode)
+    }
+
+    /// Where the menu of the cursor row opens: below the row, in the panel that starts at
+    /// `panel_left`. `None` without a cursor.
+    pub fn cursor_row_anchor(&self, panel_left: f32, bar_height: f32) -> Option<Point> {
+        let view = self.view.as_ref()?;
+        let row_in_view = view.cursor?.checked_sub(view.scroll_offset)?;
+        let header =
+            layout::search_header_height(self.filtered(), self.in_files(), view.search_more());
+        Some(layout::cursor_row_anchor(
+            panel_left,
+            row_in_view,
+            view.row_height(),
+            bar_height + header,
+        ))
+    }
+
     /// The mail accounts that are still reading their first mails, by the
     /// name the user gave them. Does nothing while the view does not exist
     /// yet; the app calls it again when the search opens.
@@ -121,18 +159,22 @@ impl Search {
         operation::focus(id).chain(operation::select_all(id))
     }
 
-    fn next_generation(&mut self) -> u64 {
+    /// Stops the running search; what it still sends finds another generation and is dropped.
+    fn stop_run(&mut self) -> u64 {
+        self.handle = None;
         self.generation = self.generation.wrapping_add(1);
+        if let Some(view) = self.view.as_mut() {
+            view.generation = self.generation;
+        }
         self.generation
     }
 
-    /// Searches again once the typing pauses; the running search stops now.
+    /// Searches for the changed question once the typing pauses; the running search stops now.
     pub fn schedule(&mut self) -> Task<SearchMessage> {
-        self.handle = None;
-        let generation = self.next_generation();
+        let generation = self.stop_run();
         if let Some(view) = self.view.as_mut() {
-            view.generation = generation;
             view.running = false;
+            view.forget_place();
             if !view.origin.includes_files() {
                 view.files_found = None;
             }
@@ -143,25 +185,32 @@ impl Search {
         )
     }
 
-    /// Searches again now, for when the files changed under the results.
+    /// Asks the same question again now, for when the files changed under the results; the
+    /// cursor keeps its place.
     pub fn restart(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
         // The search walks the disk of this computer; a panel on a server has
         // nothing for it to walk.
         if !self.open || ctx.side_is_remote {
             return Task::none();
         }
-        self.handle = None;
-        let generation = self.next_generation();
-        self.start(generation, ctx)
+        if let Some(view) = self.view.as_mut() {
+            view.remember_place();
+        }
+        let generation = self.stop_run();
+        let task = self.start(generation, ctx);
+        if let Some(view) = self.view.as_mut() {
+            view.settle_place();
+            view.ensure_visible(self.rows);
+        }
+        task
     }
 
     /// Stops the run and empties the results, for a folder that cannot be
     /// searched.
     pub fn stop_and_clear(&mut self) {
-        self.handle = None;
-        let generation = self.next_generation();
+        self.stop_run();
         if let Some(view) = self.view.as_mut() {
-            view.generation = generation;
+            view.forget_place();
             view.clear_results();
         }
     }
@@ -177,9 +226,7 @@ impl Search {
             .as_ref()
             .is_some_and(|view| !view.origin.includes_files())
         {
-            self.handle = None;
             if let Some(view) = self.view.as_mut() {
-                view.generation = generation;
                 view.clear_results();
             }
             self.refresh_rows(ctx);
@@ -189,10 +236,8 @@ impl Search {
         let Some(view) = self.view.as_mut() else {
             return asked;
         };
-        view.generation = generation;
         if view.is_filtered() {
             // The index answers; the walk would find other things.
-            self.handle = None;
             view.running = view
                 .filters
                 .as_ref()
@@ -241,12 +286,9 @@ impl Search {
             return Task::none();
         }
         let (generation, query) = view.mail.ask(&words);
-        Task::perform(
-            tokio::task::spawn_blocking(move || access.search_mails(&query)),
-            move |joined| {
-                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                SearchMessage::MailsRan { generation, result }
-            },
+        on_blocking_thread(
+            move || access.search_mails(&query),
+            move |result| SearchMessage::MailsRan { generation, result },
         )
     }
 
@@ -292,24 +334,18 @@ impl Search {
         };
         self.index_asked.store(generation, Ordering::Relaxed);
         let latest = Arc::clone(&self.index_asked);
-        Task::perform(
-            async move {
-                tokio::task::spawn_blocking(move || {
-                    // Typing on queues one question per pause behind the lock
-                    // of the index; one that is no longer the latest is
-                    // skipped, its answer would be dropped anyway.
-                    if latest.load(Ordering::Relaxed) == generation {
-                        access.run_under(&spec, &root, INDEX_HIT_LIMIT)
-                    } else {
-                        Ok(Vec::new())
-                    }
-                })
-                .await
+        on_blocking_thread(
+            move || {
+                // Typing on queues one question per pause behind the lock
+                // of the index; one that is no longer the latest is
+                // skipped, its answer would be dropped anyway.
+                if latest.load(Ordering::Relaxed) == generation {
+                    access.run_under(&spec, &root, INDEX_HIT_LIMIT)
+                } else {
+                    Ok(Vec::new())
+                }
             },
-            move |joined| {
-                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                SearchMessage::IndexRan { generation, result }
-            },
+            move |result| SearchMessage::IndexRan { generation, result },
         )
     }
 
@@ -330,12 +366,9 @@ impl Search {
         let Some(access) = ctx.index.clone() else {
             return Task::none();
         };
-        Task::perform(
-            tokio::task::spawn_blocking(move || access.snippets(&paths, &words)),
-            move |joined| {
-                let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                SearchMessage::SnippetsLoaded { generation, result }
-            },
+        on_blocking_thread(
+            move || access.snippets(&paths, &words),
+            move |result| SearchMessage::SnippetsLoaded { generation, result },
         )
     }
 
@@ -353,11 +386,9 @@ impl Search {
         if paths.is_empty() {
             return Task::none();
         }
-        Task::perform(
-            tokio::task::spawn_blocking(move || access.provenance(&paths)),
-            |joined| {
-                SearchMessage::ProvenanceLoaded(joined.unwrap_or_else(|join| Err(join.to_string())))
-            },
+        on_blocking_thread(
+            move || access.provenance(&paths),
+            SearchMessage::ProvenanceLoaded,
         )
     }
 
@@ -375,11 +406,9 @@ impl Search {
         if !self.view.as_ref().is_some_and(SearchView::is_filtered) {
             return self.restart(ctx);
         }
-        self.handle = None;
-        let generation = self.next_generation();
+        self.stop_run();
         let rows = self.rows;
         if let Some(view) = self.view.as_mut() {
-            view.generation = generation;
             view.mirror_index(rows);
         }
         self.refresh_rows(ctx);
@@ -388,14 +417,10 @@ impl Search {
 
     /// Stops the run and drops what it still sends.
     pub fn close(&mut self) -> Task<SearchMessage> {
-        // Late timers and batches of the stopped search find another
-        // generation and are dropped.
         self.open = false;
-        self.handle = None;
-        let generation = self.next_generation();
+        self.stop_run();
         if let Some(kept) = self.view.as_mut() {
             kept.running = false;
-            kept.generation = generation;
             if let Some(filters) = kept.filters.as_mut() {
                 filters.leave_report();
             }

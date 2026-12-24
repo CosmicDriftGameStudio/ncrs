@@ -11,7 +11,12 @@ pub enum Action {
     OpenHitList(PanelSide),
     /// Shows the file under the cursor in the other panel.
     ActivateCursor,
+    /// The file menu at the pointer.
     OpenContextMenu,
+    /// The file menu below the cursor row, see `Search::cursor_row_anchor`.
+    OpenMenuAtCursor,
+    /// Tab past either end of the search: the other panel gets the keys.
+    SwitchPanel,
     /// Enter on a mail: the mail view opens on it.
     ShowMail(DocumentId),
     /// The Accounts page of the settings, from the empty mail search.

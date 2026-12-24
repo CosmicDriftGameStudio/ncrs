@@ -33,6 +33,11 @@ impl App {
 
     pub(in crate::app) fn update_viewer(&mut self, message: ncrs_viewer::Message) -> Task<Message> {
         let was_open = self.open_pages();
+        // A link is clicked in the shown tab: its answer has nothing to bring to the front.
+        let opened = !self.viewer.requested_by_link
+            && matches!(&message, ncrs_viewer::Message::Loaded(loaded)
+            if matches!(&**loaded, ncrs_viewer::load::Loaded::Doc(doc)
+                if self.viewer.requested.as_ref() == Some(&doc.path)));
         let ctx = self.viewer_ctx();
         let (task, asked) = ncrs_viewer::update(&mut self.viewer, message, &ctx);
         let action_task = match asked {
@@ -40,6 +45,9 @@ impl App {
             None => Task::none(),
         };
         self.follow_opened_pages(was_open);
+        if opened {
+            self.shown_tab = ShownTab::Viewer;
+        }
         Task::batch([task.map(Message::Viewer), action_task])
     }
 

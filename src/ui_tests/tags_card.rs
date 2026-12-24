@@ -1,18 +1,31 @@
 use super::app_simulator as simulator;
 use std::collections::BTreeSet;
 
+use iced::advanced::widget::Id;
+
 use ncrs_index::{Condition, ConditionKind, RuleConditions, RuleId, RuleSpec};
 
 use super::*;
 use crate::config::Filing;
-use crate::file_list_tags::TagExceptions;
+use crate::file_list_tags::{TagExceptions, TagGroup};
 use crate::messages::{HermesPage, SettingsFeature, SettingsMessage, TagsMessage};
 use crate::tags_page::fixtures::loaded_page;
 use crate::tags_page::TagsPage;
 use crate::tags_work::{TagsFailure, TagsLoaded};
+use ncrs_hermes_ui::{Line, ListMessage};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::row_scroll::{FOCUSED_ROW_ID, PAGE_ID};
+
+fn on_page(message: PageMessage<Line>) -> Message {
+    Message::HermesList(ListMessage::Page(message))
+}
+
+fn steuer() -> Line {
+    Line::Tag(TagGroup::Own, "steuer".to_owned())
+}
 
 fn shows(page: TagsPage, label: &str) -> bool {
-    simulator(&App::with_tags(page)).find(label).is_ok()
+    simulator(&app_with(page)).find(label).is_ok()
 }
 
 fn counted(tags: &[(&str, u64)]) -> Vec<(String, u64)> {
@@ -43,28 +56,24 @@ fn board_page() -> TagsPage {
                 ("2021", 12),
             ]),
         },
-        exceptions: TagExceptions::from([(
-            (crate::file_list_tags::TagGroup::Kind, "notice".to_owned()),
-            false,
-        )]),
+        exceptions: TagExceptions::from([((TagGroup::Kind, "notice".to_owned()), false)]),
     });
     page
 }
 
-fn with_sender_group_open() -> TagsPage {
-    let mut page = board_page();
-    page.toggle_open(crate::file_list_tags::TagGroup::Sender);
-    page
+/// The page with the senders open.
+fn app_with(page: TagsPage) -> App {
+    App::with_tags(page).with_tag_group_open(TagGroup::Sender)
 }
 
 fn renaming() -> TagsPage {
-    let mut page = with_sender_group_open();
+    let mut page = board_page();
     page.start_rename("steuer".to_owned());
     page
 }
 
 fn refused_delete() -> TagsPage {
-    let mut page = with_sender_group_open();
+    let mut page = board_page();
     page.ask_delete("steuer".to_owned());
     assert_eq!(page.begin_delete().as_deref(), Some("steuer"));
     page.failed(TagsFailure::InUse(vec![(
@@ -99,13 +108,13 @@ fn the_page_shows_the_switch_and_the_tags() {
         "invoice",
         "… and 38 more",
     ] {
-        assert!(shows(with_sender_group_open(), label), "{label}");
+        assert!(shows(board_page(), label), "{label}");
     }
 }
 
 #[test]
 fn the_german_page_uses_the_plain_words() {
-    let app = App::with_tags(with_sender_group_open()).in_language(Language::German);
+    let app = app_with(board_page()).in_language(Language::German);
     let mut sim = simulator(&app);
     for label in [
         "Schlagworte",
@@ -119,9 +128,11 @@ fn the_german_page_uses_the_plain_words() {
 
 #[test]
 fn a_search_that_finds_nothing_says_so() {
-    let mut page = loaded_page();
-    page.set_search("nothing like it".to_owned());
-    assert!(shows(page, "No tag matches."));
+    let mut app = App::with_tags(loaded_page());
+    let _ = app.update(on_page(PageMessage::Typed("nothing like it".to_owned())));
+    simulator(&app)
+        .find("No tag matches \"nothing like it\". Without the filter you see all of them again.")
+        .unwrap();
 }
 
 #[test]
@@ -173,12 +184,8 @@ fn the_buttons_of_the_box_open_the_rules_or_ask_to_release() {
     sim.click("Open rules").expect("the button");
     sim.click("Take out of the rule and remove…")
         .expect("the button");
-    let messages: Vec<_> = sim.into_messages().collect();
-    let sent = |wanted: TagsMessage| {
-        messages.iter().any(|message| {
-            matches!(message, Message::FocusPageThen(_, Some(inner)) if **inner == Message::Tags(wanted.clone()))
-        })
-    };
+    let messages: Vec<_> = sim.into_messages().map(without_focus).collect();
+    let sent = |wanted: TagsMessage| messages.contains(&Message::Tags(wanted));
     assert!(
         sent(TagsMessage::OpenRules("steuer".to_owned())),
         "{messages:?}"
@@ -228,7 +235,7 @@ fn the_work_done_sets_the_exceptions_the_file_list_follows() {
     let _ = app.update(Message::Tags(TagsMessage::Done {
         generation: generation.wrapping_add(1),
         result: Ok(loaded(TagExceptions::from([(
-            (crate::file_list_tags::TagGroup::Own, "old".to_owned()),
+            (TagGroup::Own, "old".to_owned()),
             true,
         )]))),
     }));
@@ -237,16 +244,13 @@ fn the_work_done_sets_the_exceptions_the_file_list_follows() {
     let _ = app.update(Message::Tags(TagsMessage::Done {
         generation,
         result: Ok(loaded(TagExceptions::from([(
-            (crate::file_list_tags::TagGroup::Own, "steuer".to_owned()),
+            (TagGroup::Own, "steuer".to_owned()),
             false,
         )]))),
     }));
     assert_eq!(
         app.tag_exceptions_for_test(),
-        &TagExceptions::from([(
-            (crate::file_list_tags::TagGroup::Own, "steuer".to_owned()),
-            false
-        )])
+        &TagExceptions::from([((TagGroup::Own, "steuer".to_owned()), false)])
     );
 }
 
@@ -270,13 +274,17 @@ fn the_look_page_has_the_switch_and_not_the_removed_ones() {
 }
 
 fn matches_snapshot(page: TagsPage, name: &str) {
+    app_matches_snapshot(app_with(page), name);
+}
+
+fn app_matches_snapshot(app: App, name: &str) {
     let language = if name.ends_with("_de") {
         Language::German
     } else {
         Language::English
     };
-    let app = App::with_tags(page).in_language(language);
-    let matches = simulator(&app)
+    let translated = app.in_language(language);
+    let matches = simulator(&translated)
         .snapshot(&iced::Theme::Dark)
         .unwrap()
         .matches_reference_image(format!("tests/snapshots/{name}.png"))
@@ -290,7 +298,7 @@ fn matches_snapshot(page: TagsPage, name: &str) {
 #[test]
 fn the_view_matches_its_snapshots() {
     for suffix in ["en", "de"] {
-        matches_snapshot(with_sender_group_open(), &format!("hermes_tags_{suffix}"));
+        matches_snapshot(board_page(), &format!("hermes_tags_{suffix}"));
         matches_snapshot(renaming(), &format!("hermes_tags_rename_{suffix}"));
         matches_snapshot(refused_delete(), &format!("hermes_tags_in_use_{suffix}"));
     }
@@ -298,47 +306,42 @@ fn the_view_matches_its_snapshots() {
 
 #[test]
 fn the_open_menu_shows_its_entries_in_full() {
-    let mut page = with_sender_group_open();
-    page.open_row_menu("steuer");
-    matches_snapshot(page, "menu_open_tags_de");
+    let mut app = app_with(board_page());
+    let _ = app.update(on_page(PageMessage::MenuAt(steuer())));
+    // Measured as the page does it: from its own top, below the bar of the tabs.
+    let bounds = |id| {
+        let found = simulator(&app).find(Id::new(id));
+        found.expect("the page and the row of the menu").bounds()
+    };
+    let (page, in_window) = (bounds(PAGE_ID), bounds(FOCUSED_ROW_ID));
+    let row = iced::Rectangle {
+        y: in_window.y - page.y,
+        ..in_window
+    };
+    let _ = app.update(on_page(PageMessage::MenuMeasured(Some(row))));
+    app_matches_snapshot(app, "menu_open_tags_de");
 }
 
 #[test]
 fn a_right_click_on_the_cells_of_an_own_tag_opens_its_menu() {
-    let app = App::with_tags(with_sender_group_open());
+    let app = app_with(board_page());
     let mut sim = simulator(&app);
     sim.point_at(iced::Point::new(750.0, 250.0));
     sim.simulate([iced::Event::Mouse(iced::mouse::Event::ButtonPressed(
         iced::mouse::Button::Right,
     ))]);
-    let wanted = Message::Tags(TagsMessage::OpenRowMenu("steuer".to_owned()));
+    let wanted = on_page(PageMessage::MenuAt(steuer()));
     let messages: Vec<_> = sim.into_messages().collect();
-    assert!(
-        messages.iter().any(|message| {
-            *message == wanted
-                || matches!(message, Message::FocusPageThen(_, Some(inner)) if **inner == wanted)
-        }),
-        "{messages:?}"
-    );
+    assert!(messages.contains(&wanted), "{messages:?}");
 }
 
 #[test]
 fn an_option_tap_opens_the_menu_of_the_own_tag_the_keyboard_is_on() {
-    let mut app = App::with_tags(with_sender_group_open());
-    let _ = app.update(Message::OpenTagsRowMenu);
-    assert!(app
-        .tags_for_test()
-        .is_some_and(|page| page.row_menu().is_none()));
-
-    // Rows with a key: the switch, the search, the head of the own tags, then "steuer".
-    let _ = app.update(Message::Settings(SettingsMessage::SetFocus(
-        ncrs_settings::focus::Focus::in_rows(3),
-    )));
-    let _ = app.update(Message::OpenTagsRowMenu);
-    assert_eq!(
-        app.tags_for_test()
-            .and_then(|page| page.row_menu())
-            .map(|menu| menu.tag.as_str()),
-        Some("steuer")
-    );
+    let mut app = app_with(board_page());
+    assert!(!app.tags_menu_is_open_for_test());
+    let _ = app.update(on_page(PageMessage::Pressed(steuer())));
+    let _ = app.update(on_page(PageMessage::Key(PageKey::Menu)));
+    assert!(app.tags_menu_is_open_for_test());
+    let _ = app.update(on_page(PageMessage::Key(PageKey::Menu)));
+    assert!(!app.tags_menu_is_open_for_test(), "a second tap shuts it");
 }

@@ -4,29 +4,32 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{key::Named, Key, Modifiers};
+use iced::mouse::ScrollDelta;
 use iced::{Point, Size};
 use ncrs_config::system_monitor::{StatusStyle, StatusValue, SystemSettings, Visibility};
 use ncrs_i18n::Language;
-use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::test_support::Rig;
 use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 
 #[path = "tests_pictures.rs"]
 mod pictures;
 
 use crate::history::Sample;
+use crate::menu::menu_items;
+use crate::sample_day::{build_of, drive, recorded, NOW};
 use crate::state::CursorBy;
 #[cfg(not(feature = "sandbox"))]
 use crate::state::Failure;
-use crate::state::MenuEntry;
 use crate::*;
-use pictures::{drive, opened, recorded, NOW};
+use pictures::opened;
 
 const WINDOW: Size = Size::new(1200.0, 780.0);
 
 pub fn ctx() -> Ctx {
     Ctx {
         window_size: WINDOW,
-        pointer: Point::new(300.0, 300.0),
         now: Instant::now(),
         unix_now: NOW,
         lang: Language::English,
@@ -37,6 +40,33 @@ pub fn ctx() -> Ctx {
 
 fn send(state: &mut State, message: MonitorMessage) -> Option<Action> {
     update(state, message, &ctx()).1
+}
+
+/// A key that the page takes whatever has the keyboard.
+fn send_key(state: &mut State, key: PageKey) -> Option<Action> {
+    send(state, MonitorMessage::Page(PageMessage::Key(key)))
+}
+
+fn walk_down(state: &mut State, rows: usize) {
+    for _ in 0..rows {
+        send_key(state, PageKey::Move(Step::Down));
+    }
+}
+
+fn typed(text: &str) -> MonitorMessage {
+    MonitorMessage::Page(PageMessage::Typed(text.to_owned()))
+}
+
+fn pressed(key: RowKey) -> MonitorMessage {
+    MonitorMessage::Page(PageMessage::Pressed(key))
+}
+
+fn menu_at(key: RowKey) -> MonitorMessage {
+    MonitorMessage::Page(PageMessage::MenuAt(key))
+}
+
+fn chosen_key(state: &State) -> Option<RowKey> {
+    state.selected_row().map(|row| row.key.clone())
 }
 
 fn page() -> State {
@@ -101,16 +131,24 @@ fn the_badge_is_filled_while_the_page_is_closed_and_forgotten_once_nothing_is_se
 fn the_cursor_stays_on_top_until_it_is_moved_and_then_follows_its_row() {
     let mut state = page();
     assert_eq!(selected_name(&state), Some("cargo build"));
-    send(&mut state, MonitorMessage::Move(2));
-    let chosen = state.selected.clone();
+    walk_down(&mut state, 2);
+    let chosen = chosen_key(&state);
     state.show_recording(recorded(), &ctx());
-    assert_eq!(state.selected, chosen);
+    assert_eq!(chosen_key(&state), chosen);
+}
+
+#[test]
+fn a_touch_of_the_trackpad_that_moves_no_row_leaves_the_cursor_unchosen() {
+    let mut state = page();
+    let touch = ScrollDelta::Pixels { x: 0.0, y: -2.0 };
+    send(&mut state, MonitorMessage::Scroll(touch));
+    assert!(state.cursor_by != CursorBy::User);
 }
 
 #[test]
 fn a_tick_waits_while_a_key_has_just_moved_the_cursor() {
     let mut state = page();
-    send(&mut state, MonitorMessage::Move(1));
+    walk_down(&mut state, 1);
     let shared = state
         .recorder
         .as_ref()
@@ -129,13 +167,14 @@ fn the_cursor_goes_to_the_program_the_sentence_names_unless_one_was_chosen() {
     let mut state = page();
     send(&mut state, MonitorMessage::SortBy(SortKey::Growth));
     assert_eq!(
-        state.cursor_index, 0,
+        state.cursor_index(),
+        0,
         "the sentence speaks of the processor"
     );
     send(&mut state, MonitorMessage::SortBy(SortKey::Cpu));
     send(&mut state, MonitorMessage::SetSpan(Span::Day));
     assert_eq!(selected_name(&state), Some("cargo build"));
-    send(&mut state, MonitorMessage::Move(1));
+    walk_down(&mut state, 1);
     let chosen = selected_name(&state).map(str::to_owned);
     assert_ne!(chosen.as_deref(), Some("cargo build"));
     send(&mut state, MonitorMessage::SetSpan(Span::Hour));
@@ -152,7 +191,7 @@ fn the_tree_starts_with_the_marked_group_open_and_keeps_what_was_toggled() {
     let mut state = page();
     send(&mut state, MonitorMessage::SetKind(ListKind::Tree));
     assert_eq!(open(&state), 1);
-    send(&mut state, MonitorMessage::Move(1));
+    walk_down(&mut state, 1);
     send(&mut state, MonitorMessage::ToggleGroup(None));
     assert_eq!(open(&state), 0, "from a process its group is closed");
     assert_eq!(selected_name(&state), Some("cargo build"));
@@ -179,8 +218,8 @@ fn a_click_and_the_space_bar_show_the_rest_of_a_group_and_fold_it_again() {
         .expect("a group with a rest");
     send(&mut state, MonitorMessage::ToggleRest(program.clone()));
     assert!(state.list.rows.len() > folded);
-    assert_eq!(state.selected, Some(RowKey::More(program)));
-    assert_eq!(state.cursor_index, at);
+    assert_eq!(chosen_key(&state), Some(RowKey::More(program)));
+    assert_eq!(state.cursor_index(), at);
     send(&mut state, MonitorMessage::ToggleGroup(None));
     assert_eq!(state.list.rows.len(), folded);
 }
@@ -194,7 +233,7 @@ fn a_time_whose_sentence_names_nobody_shows_the_top_of_the_list() {
     state.window.ensure_visible(30, 40, 5);
     assert_ne!(state.window.offset(40, 5), 0);
     send(&mut state, MonitorMessage::LookBack(-10));
-    assert_eq!(state.cursor_index, 0);
+    assert_eq!(state.cursor_index(), 0);
     assert_eq!(state.window.offset(40, 5), 0);
 }
 
@@ -210,11 +249,8 @@ fn leaving_the_processes_leaves_the_order_by_cpu_time() {
 #[test]
 fn find_leaves_the_keys_with_the_list_where_there_is_no_filter() {
     let mut state = page();
-    send(
-        &mut state,
-        MonitorMessage::Page(ncrs_ui_kit::page::keys::PageKey::Find),
-    );
-    assert_eq!(state.key_mode(), ncrs_ui_kit::page::keys::KeyMode::List);
+    send_key(&mut state, PageKey::Find);
+    assert_eq!(state.key_mode(), KeyMode::List);
 }
 
 #[test]
@@ -222,12 +258,12 @@ fn another_order_view_or_filter_starts_at_the_top() {
     for message in [
         MonitorMessage::SortBy(SortKey::Memory),
         MonitorMessage::SetKind(ListKind::Processes),
-        MonitorMessage::FilterChanged("o".to_owned()),
+        typed("o"),
     ] {
         let mut state = page();
-        send(&mut state, MonitorMessage::Move(3));
+        walk_down(&mut state, 3);
         send(&mut state, message);
-        assert_eq!(state.cursor_index, 0);
+        assert_eq!(state.cursor_index(), 0);
     }
 }
 
@@ -254,7 +290,7 @@ fn the_own_process_and_a_part_of_the_system_are_refused_with_a_notice() {
     for name in ["ncrs", "WindowServer"] {
         let mut state = page();
         let key = key_of(&state, name);
-        send(&mut state, MonitorMessage::SelectRow(key));
+        send(&mut state, pressed(key));
         send(&mut state, MonitorMessage::AskEnd);
         assert!(!state.dialog_is_open(), "{name}");
         assert!(
@@ -267,19 +303,27 @@ fn the_own_process_and_a_part_of_the_system_are_refused_with_a_notice() {
 #[test]
 fn the_menu_acts_on_the_row_it_was_opened_on() {
     let mut state = page();
-    let key = key_of(&state, "cargo build");
-    send(&mut state, MonitorMessage::OpenMenu(key.clone()));
+    let key = key_of(&state, "bun");
+    assert_ne!(chosen_key(&state), Some(key.clone()));
+    send(&mut state, menu_at(key.clone()));
+    assert!(state.menu_is_open());
     send(&mut state, MonitorMessage::SortBy(SortKey::Memory));
     assert!(!state.menu_is_open(), "another order closes it");
-    send(&mut state, MonitorMessage::OpenMenu(key));
-    send(&mut state, MonitorMessage::Move(1));
+    assert_ne!(chosen_key(&state), Some(key.clone()));
+    send(&mut state, menu_at(key));
+    state.show_recording(recorded(), &ctx());
     let folder = state
-        .menu_entries()
+        .page
+        .menu()
+        .expect("the menu")
+        .groups()
         .iter()
-        .position(|entry| *entry == MenuEntry::GoToFolder)
+        .flatten()
+        .position(|entry| entry.message == Some(MonitorMessage::GoToSelectedFolder))
         .expect("the entry");
-    let action = send(&mut state, MonitorMessage::MenuChoose(folder));
-    let project = std::env::home_dir().expect("a home").join("code/ncrs");
+    let chosen = MonitorMessage::Page(PageMessage::MenuPressed(folder));
+    let action = send(&mut state, chosen);
+    let project = std::env::home_dir().expect("a home").join("code/shop");
     assert!(
         matches!(action, Some(Action::GoToFolder { folder: opened, file: None }) if opened == project)
     );
@@ -321,8 +365,8 @@ fn arrows_go_back_in_time_and_shift_takes_the_long_step() {
 fn tab_out_of_the_filter_takes_the_keys_from_the_field() {
     for back in [false, true] {
         let mut state = page();
-        send(&mut state, MonitorMessage::FocusFilter);
-        let key = MonitorMessage::Page(PageKey::NextStop { back });
+        send(&mut state, typed("o"));
+        let key = MonitorMessage::Page(PageMessage::Key(PageKey::NextStop { back }));
         let (task, _) = update(&mut state, key, &ctx());
         assert_eq!(task.units(), 1);
         assert!(state.key_mode() == KeyMode::List);
@@ -335,14 +379,14 @@ fn escape_and_back_to_now_choose_the_same_program() {
         let mut state = page();
         send(&mut state, MonitorMessage::LookBack(-10));
         let other = key_of(&state, "claude");
-        send(&mut state, MonitorMessage::SelectRow(other));
+        send(&mut state, pressed(other));
         // As the sentence of the past would have placed it, not the user.
         state.cursor_by = CursorBy::Verdict;
         send(&mut state, message);
-        (state.looking().at, state.cursor_index)
+        (state.looking().at, state.cursor_index())
     };
     assert_eq!(
-        chosen(MonitorMessage::Escape),
+        chosen(MonitorMessage::Page(PageMessage::Key(PageKey::Escape))),
         chosen(MonitorMessage::LookNow)
     );
 }
@@ -351,31 +395,26 @@ fn escape_and_back_to_now_choose_the_same_program() {
 fn escape_closes_one_layer_at_a_time() {
     let mut state = page();
     send(&mut state, MonitorMessage::LookBack(-5));
-    send(
-        &mut state,
-        MonitorMessage::FilterChanged("cargo".to_owned()),
-    );
+    send(&mut state, typed("cargo"));
     assert_eq!(state.list.rows.len(), 1);
     press(&mut state, Named::Tab, Modifiers::empty());
     assert!(state.drive_list_has_focus());
-    let key = key_of(&state, "cargo build");
-    state.menu = Some(crate::state::Menu {
-        key,
-        origin: Point::ORIGIN,
-        selected: 0,
-    });
+    let entries = menu_items(state.selected_row().expect("the row"));
+    let _ = state.page.show_menu(entries);
+    assert!(state.menu_is_open());
 
-    send(&mut state, MonitorMessage::Escape);
+    send_key(&mut state, PageKey::Escape);
     assert!(!state.menu_is_open());
-    send(&mut state, MonitorMessage::Escape);
+    send_key(&mut state, PageKey::Escape);
     assert!(!state.drive_list_has_focus());
-    send(&mut state, MonitorMessage::Escape);
-    assert_eq!(state.filter_text(), "");
     assert!(state.looking().at.is_some());
-    send(&mut state, MonitorMessage::Escape);
+    send_key(&mut state, PageKey::Escape);
     assert_eq!(state.looking().at, None);
+    assert_eq!(state.filter_text(), "cargo");
+    send_key(&mut state, PageKey::Escape);
+    assert_eq!(state.filter_text(), "");
     assert!(state.is_open());
-    send(&mut state, MonitorMessage::Escape);
+    send_key(&mut state, PageKey::Escape);
     assert!(!state.is_open());
 }
 
@@ -388,8 +427,8 @@ fn the_previous_peak_lies_in_an_earlier_busy_stretch() {
     let second = state.looking().at.expect("a peak");
     assert!(second < first);
     assert_ne!(
-        pictures::build_of(NOW - first),
-        pictures::build_of(NOW - second),
+        build_of(NOW - first),
+        build_of(NOW - second),
         "both peaks lie in one busy stretch"
     );
 }
@@ -470,11 +509,11 @@ fn a_moment_before_the_graphs_has_no_cursor_on_them() {
 #[test]
 fn a_click_into_a_graph_keeps_the_row_chosen_by_hand() {
     let mut state = page();
-    send(&mut state, MonitorMessage::Move(2));
-    let chosen = state.selected.clone();
+    walk_down(&mut state, 2);
+    let chosen = chosen_key(&state);
     let sort = Some(state.looking().sort);
     send(&mut state, MonitorMessage::LookAt { at: NOW - 60, sort });
-    assert_eq!(state.selected, chosen);
+    assert_eq!(chosen_key(&state), chosen);
 }
 
 #[test]
@@ -518,7 +557,7 @@ fn a_drive_is_in_warning_from_the_threshold_of_the_settings() {
     let calm = state.head.drives.get(1).map(|drive| drive.level);
     state.set_space_facts(SpaceFacts {
         warn_from_percent: 60,
-        warn_drives: Some(vec!["T7 Fotos".to_owned()]),
+        warn_drives: Some(vec!["T7".to_owned()]),
         ..SpaceFacts::default()
     });
     state.show_recording(recorded(), &ctx());
@@ -544,11 +583,14 @@ fn the_home_folder_belongs_to_the_deepest_mount_that_holds_it_and_space_can_be_a
 }
 
 fn press(state: &mut State, named: Named, modifiers: Modifiers) -> Option<Action> {
-    let facts = KeyFacts::of(state, false, false);
-    match monitor_key(&Key::Named(named), modifiers, facts) {
-        Some(MonitorKey::Message(message)) => send(state, message),
-        _ => None,
-    }
+    let message = monitor_key(
+        state.key_mode(),
+        state.drive_list_has_focus(),
+        &Key::Named(named),
+        modifiers,
+        false,
+    )?;
+    send(state, message)
 }
 
 fn drag(state: &mut State, split: Split, from: Point, to: Point) -> Option<Action> {
@@ -635,7 +677,7 @@ fn a_click_takes_the_keys_from_a_handle_and_a_tick_does_not() {
     send(&mut state, MonitorMessage::Tick);
     assert_eq!(state.bar_focus(), Some(Split::Top));
     let key = key_of(&state, "cargo build");
-    send(&mut state, MonitorMessage::SelectRow(key));
+    send(&mut state, pressed(key));
     assert_eq!(state.bar_focus(), None);
 }
 
@@ -662,4 +704,202 @@ fn a_program_that_kept_running_is_said_until_the_user_moves_on() {
     assert!(matches!(state.failure, Some(Failure::End { .. })));
     send(&mut state, MonitorMessage::AskEnd);
     assert!(state.failure.is_none());
+}
+
+type Keys = Rig<State, Ctx, MonitorMessage, Action>;
+
+fn rig() -> Keys {
+    Rig {
+        state: page(),
+        ctx: ctx(),
+        key: |state, _, key, held| {
+            let is_menu = *key == Key::Named(Named::ContextMenu);
+            let on_drives = state.drive_list_has_focus();
+            monitor_key(state.key_mode(), on_drives, key, held, is_menu)
+        },
+        update: |state, message, ctx| update(state, message, ctx).1.into_iter().collect(),
+        answers: |_| None,
+    }
+}
+
+// The App Store build has no filter field and shows no programs.
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn escape_leaves_the_field_then_the_look_back_then_the_text_and_keeps_the_chosen_row() {
+    for looks_back in [false, true] {
+        let mut on = rig();
+        if looks_back {
+            on.press("left");
+        }
+        on.press("/");
+        on.send(typed("o"));
+        on.press("down");
+        let chosen = chosen_key(&on.state);
+        assert!(chosen.is_some() && on.state.cursor_index() == 1);
+
+        on.press("esc");
+        assert_eq!(on.state.key_mode(), KeyMode::List);
+        assert_eq!(on.state.filter_text(), "o");
+        if looks_back {
+            assert!(on.state.looking().at.is_some());
+            on.press("esc");
+            assert_eq!(on.state.looking().at, None);
+            assert_eq!(on.state.filter_text(), "o");
+        }
+        assert_eq!(on.press("esc"), []);
+        assert_eq!(on.state.filter_text(), "");
+        assert_eq!(chosen_key(&on.state), chosen);
+        assert_eq!(on.press("esc"), [Action::Closed]);
+    }
+}
+
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn end_shows_the_last_row_with_its_trail_and_page_up_keeps_one_row() {
+    let mut on = rig();
+    let visible = crate::layout::Areas::of(&on.state, WINDOW, SavedPanes::default()).visible_rows();
+    let rows = on.state.list.rows.len();
+    assert!(rows > visible && visible > 2);
+    let has_trail = |state: &State| {
+        state
+            .list
+            .rows
+            .last()
+            .is_some_and(|row| !row.trail.is_empty())
+    };
+    assert!(!has_trail(&on.state), "the last row is out of view");
+
+    on.press("end");
+    let first = on.state.window.offset(rows, visible);
+    assert_eq!(on.state.cursor_index(), rows - 1);
+    assert_eq!(first + visible, rows);
+    assert!(has_trail(&on.state));
+
+    on.press("pageup");
+    assert_eq!(on.state.cursor_index(), first, "still on the page shown");
+}
+
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn the_menu_key_opens_and_closes_the_menu_and_its_entries_act_on_the_row() {
+    let mut on = rig();
+    on.press("menu");
+    assert!(on.state.menu_is_open());
+    on.press("menu");
+    assert!(!on.state.menu_is_open());
+    assert_eq!(
+        on.press("menu down enter"),
+        [Action::CopyToClipboard(
+            "cargo build --release -p ncrs".to_owned()
+        )]
+    );
+    assert!(!on.state.menu_is_open());
+
+    on.press("menu");
+    let idle = crate::sample_day::recorded_with(|_| false);
+    on.state.show_recording(idle, &ctx());
+    assert!(!on.state.menu_is_open(), "the program has ended");
+}
+
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn the_menu_goes_with_the_only_row_of_a_filtered_list() {
+    let mut on = rig();
+    on.send(typed("cargo"));
+    on.press("esc menu");
+    assert!(on.state.menu_is_open());
+    let idle = crate::sample_day::recorded_with(|_| false);
+    on.state.show_recording(idle, &ctx());
+    assert!(on.state.list.rows.is_empty());
+    assert!(!on.state.menu_is_open());
+}
+
+#[test]
+fn closing_a_page_that_is_not_open_leaves_the_keys_where_they_are() {
+    let (task, action) = update(&mut State::default(), MonitorMessage::Close, &ctx());
+    assert_eq!((task.units(), action), (0, None));
+}
+
+#[test]
+fn the_cursor_on_the_drives_stays_on_one_when_drives_go() {
+    let mut on = rig();
+    on.press("tab end");
+    let mut left = recorded();
+    left.drives.truncate(1);
+    on.state.show_recording(left, &ctx());
+    assert_eq!(on.state.drive_focus(), Some(0));
+    let opened = Action::GoToFolder {
+        folder: PathBuf::from("/"),
+        file: None,
+    };
+    assert_eq!(on.press("enter"), [opened]);
+}
+
+#[test]
+fn the_row_for_the_rest_of_a_group_has_no_menu() {
+    let mut on = rig();
+    on.send(MonitorMessage::SetKind(ListKind::Tree));
+    let rest = on
+        .state
+        .list
+        .rows
+        .iter()
+        .find(|row| matches!(row.key, RowKey::More(_)))
+        .map(|row| row.key.clone())
+        .expect("a group with a rest");
+    on.send(pressed(rest.clone()));
+    on.press("menu");
+    assert!(!on.state.menu_is_open());
+    on.send(menu_at(rest));
+    assert!(!on.state.menu_is_open());
+}
+
+#[test]
+fn keys_on_the_drives_change_nothing_in_the_list() {
+    let mut on = rig();
+    on.send(MonitorMessage::SetKind(ListKind::Tree));
+    let list = |state: &State| (state.list.rows.len(), chosen_key(state));
+    let before = list(&on.state);
+    on.press("tab end");
+    assert_eq!(on.state.drive_focus(), Some(2));
+    on.press("space menu");
+    assert!(!on.state.menu_is_open());
+    assert_eq!(on.state.drive_focus(), Some(2));
+    on.press("home");
+    assert_eq!(on.state.drive_focus(), Some(0));
+    assert_eq!(list(&on.state), before);
+}
+
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn a_key_for_a_program_does_nothing_on_the_drives_and_is_not_offered_there() {
+    let offered = |state: &State| -> Vec<String> {
+        crate::commands(state, ncrs_i18n::Language::English)
+            .into_iter()
+            .map(|(_, key)| key)
+            .collect()
+    };
+    let mut on = rig();
+    assert!(offered(&on.state).contains(&"K".to_owned()));
+
+    on.press("tab");
+    assert!(on.state.drive_list_has_focus());
+    for (letter, held) in [
+        ("k", Modifiers::empty()),
+        ("o", Modifiers::empty()),
+        ("m", Modifiers::empty()),
+        ("c", Modifiers::COMMAND),
+    ] {
+        let key = Key::Character(letter.into());
+        let pressed = monitor_key(on.state.key_mode(), true, &key, held, false);
+        assert_eq!(pressed, None, "{letter}");
+        assert!(!offered(&on.state)
+            .iter()
+            .any(|shown| shown.eq_ignore_ascii_case(letter)));
+    }
+    let places = offered(&on.state).len();
+    assert!(crate::message_of_command(&on.state, places).is_none());
+    assert!((0..places)
+        .filter_map(|place| crate::message_of_command(&on.state, place))
+        .all(|message| !message.acts_on_programs()));
 }

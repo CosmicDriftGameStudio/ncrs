@@ -3,21 +3,30 @@
 
 use std::cell::RefCell;
 
+use iced::alignment;
+use iced::widget::Row;
+
 use ncrs_ui_kit::kit::{self, Tone};
 
 use super::*;
 
+/// The id of what the keyboard is on in the detail pane, for scrolling it into view.
+pub const IN_VIEW_ID: &str = "activity-detail-focus";
+
 /// Collects the message of every button that can be pressed while the detail pane is built, and
 /// frames the one the keyboard is on.
 pub struct DetailButtons {
-    focus: Option<usize>,
-    messages: RefCell<Vec<Message>>,
+    pub focus: Option<usize>,
+    /// The answer the keyboard is on while a question is up.
+    pub answer: Option<ConfirmFocus>,
+    pub messages: RefCell<Vec<Message>>,
 }
 
 impl DetailButtons {
-    pub(in crate::ui::activity) fn new(focus: Option<usize>) -> Self {
+    pub(in crate::ui::activity) fn new(focus: Option<usize>, answer: Option<ConfirmFocus>) -> Self {
         Self {
             focus,
+            answer,
             messages: RefCell::new(Vec::new()),
         }
     }
@@ -39,7 +48,13 @@ impl DetailButtons {
         };
         let at = self.messages.borrow().len();
         self.messages.borrow_mut().push(pressed.clone());
-        kit::focused_frame(button, self.focus == Some(at), palette)
+        let has_focus = self.focus == Some(at);
+        let framed = kit::focused_frame(button, has_focus, palette);
+        if has_focus {
+            container(framed).id(IN_VIEW_ID).into()
+        } else {
+            framed
+        }
     }
 
     pub(in crate::ui::activity) fn button<'a>(
@@ -54,6 +69,41 @@ impl DetailButtons {
             message.as_ref(),
             palette,
         )
+    }
+
+    /// The buttons of a row side by side.
+    pub(in crate::ui::activity) fn strip<'a>(
+        &self,
+        buttons: Vec<RowButton<Message>>,
+        palette: &Palette,
+    ) -> Element<'a, Message> {
+        let drawn = buttons
+            .into_iter()
+            .map(|button| self.button(&button.label, button.message, button.tone, palette));
+        Row::with_children(drawn)
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center)
+            .into()
+    }
+
+    /// A file of a run with the button that shows it.
+    pub(in crate::ui::activity) fn file_row<'a>(
+        &self,
+        path: &Path,
+        place: String,
+        lang: Language,
+        palette: &Palette,
+    ) -> SettingRow<'a, Message> {
+        let show = self.button(
+            lang.text(Msg::HermesPagesShowFile),
+            Some(send(ActivityMessage::ShowFile(path.to_path_buf()))),
+            Tone::Secondary,
+            palette,
+        );
+        SettingRow {
+            list_indent: Some(0.0),
+            ..SettingRow::text(file_name(path), Some(place), show)
+        }
     }
 
     pub(in crate::ui::activity) fn enter_button<'a>(

@@ -1,4 +1,5 @@
 use crate::app::*;
+use ncrs_ui_kit::page::keys::PageKey;
 
 impl App {
     /// Replaces nothing: the caller has dropped any module and pipeline before.
@@ -122,7 +123,6 @@ impl App {
 
     fn hermes_ctx(&self, hermes: &ncrs_hermes_ui::Hermes) -> ncrs_hermes_ui::Ctx<'_> {
         let side = self.panels.active;
-        let panel = self.panel(side);
         ncrs_hermes_ui::Ctx {
             lang: self.lang,
             kinds: &self.kinds,
@@ -132,7 +132,6 @@ impl App {
             filing_status_shortcut: self
                 .keymap
                 .shortcut_label(&Message::FilingStatus(FilingStatusMessage::OpenQuestion)),
-            active_panel_path: &panel.path,
             other_panel_path: &self.panel(side.other()).path,
             search_open: self.search.open,
             jobs_busy: self.jobs.is_busy(),
@@ -155,6 +154,7 @@ impl App {
             overlay_open: self.overlay_is_open(),
             action_sources: Vec::new(),
             mail_folders: self.mail_folder_choices(),
+            view: self.hermes_view_ctx(),
         }
     }
 
@@ -325,6 +325,12 @@ impl App {
                 Task::none()
             }
             Ask::ReloadPanels => self.reload_panels(),
+            Ask::LeaveList => self.update_settings(SettingsMessage::SetFocus(
+                ncrs_settings::focus::Focus::default(),
+            )),
+            Ask::NextArea { back } => {
+                self.settings_focus_key(FocusKey::Page(PageKey::NextStop { back }))
+            }
         }
     }
 

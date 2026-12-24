@@ -19,7 +19,9 @@ use ncrs_mail_view::{
     run_send, sending, start_files, ComposeMessage, ComposePhase, Job, Message, Mode, Scope,
 };
 
-use common::{answer, read_current, send, tab_on, Fake, INBOX, PRIVAT};
+use ncrs_ui_kit::page::keys::PageKey;
+
+use common::{answer, key, read_current, send, tab_on, Fake, INBOX, PRIVAT};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -63,7 +65,7 @@ fn escape_on_an_untouched_form_closes_it_and_on_a_typed_one_asks() {
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     read_current(&mut state, &fake, &ctx);
     send(&mut state, Message::Reply, &ctx);
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     assert!(state.compose().is_none());
     assert_eq!(state.mode, Mode::List);
     send(&mut state, Message::Reply, &ctx);
@@ -72,7 +74,7 @@ fn escape_on_an_untouched_form_closes_it_and_on_a_typed_one_asks() {
         ComposeMessage::Input(ncrs_mail_view::ComposeField::Subject, "x".to_owned()),
         &ctx,
     );
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     assert!(state.compose().unwrap().ask.is_some());
     type_into(&mut state, ComposeMessage::Discard, &ctx);
     assert!(state.compose().is_none());
@@ -107,6 +109,12 @@ fn sending_files_goes_out_with_the_attachment_and_ends_sent() {
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].attachments.len(), 1);
     assert_eq!(sent[0].to[0].address, "kanzlei@lange.example");
+
+    // Files for another mail while the sent one is on show: closing that form leads to the list.
+    let _next = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(&mut state, ComposeMessage::Discard, &ctx);
+    assert!(state.compose().is_none());
+    assert_eq!(state.mode, Mode::List);
 }
 
 #[test]
@@ -279,19 +287,15 @@ fn the_send_key_sends_from_the_text_too() {
     } else {
         iced::keyboard::Modifiers::CTRL
     };
-    let mode = ncrs_mail_view::KeyMode {
-        confirm_open: false,
-        move_open: false,
-        row_menu_open: false,
-        compose_open: true,
-        draft_ask_open: false,
-        suggestions_open: false,
-    };
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, Message::Reply, &ctx);
     let pressed = ncrs_mail_view::mail_key(
         &keys,
         &iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter),
         command,
-        mode,
+        state.key_mode(),
+        false,
     );
     assert_eq!(pressed, Some(Message::Compose(ComposeMessage::Send)));
 }
@@ -351,7 +355,7 @@ fn failed_reply(fake: &Arc<Fake>) -> (ncrs_mail_view::State, ncrs_mail_view::Ctx
         matches!(state.compose().unwrap().phase, ComposePhase::NotSent { .. }),
         "a failed send stays open as not sent"
     );
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     (state, ctx)
 }
 
@@ -457,4 +461,122 @@ fn the_chips_and_the_typed_rest_all_go_out() {
         .map(|recipient| recipient.address.as_str())
         .collect();
     assert_eq!(addresses, ["a@b.example", "c@d.example"]);
+}
+
+fn another_file() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join("ncrs-compose-test-anlage.txt");
+    std::fs::write(&path, "Anlage").unwrap();
+    path
+}
+
+#[test]
+fn a_file_added_while_the_draft_is_saved_is_not_taken_as_saved() {
+    let added = [
+        ComposeMessage::AttachmentPicked(Some(another_file())),
+        ComposeMessage::AttachFiles(vec![another_file()]),
+    ];
+    let by_mail = None;
+    for message in added.into_iter().map(Some).chain([by_mail]) {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+        let _focus = start_files(&mut state, vec![a_file()], &ctx);
+        let revision = state.compose().unwrap().revision;
+        let form_id = state.compose().unwrap().form_id;
+        match message.clone() {
+            Some(sent) => type_into(&mut state, sent, &ctx),
+            None => drop(start_files(&mut state, vec![another_file()], &ctx)),
+        }
+        type_into(
+            &mut state,
+            ComposeMessage::DraftSaved {
+                result: Ok(common::a_draft(1)),
+                then_close: true,
+                revision,
+                form_id,
+            },
+            &ctx,
+        );
+        key(&mut state, PageKey::Escape, &ctx);
+        let form = state.compose();
+        assert!(
+            form.is_some_and(|open| open.ask.is_some() && open.attachments.len() == 2),
+            "Esc has to ask, added by {message:?}"
+        );
+    }
+}
+
+#[test]
+fn nothing_changes_recipients_or_attachments_once_the_send_has_started() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::To, "a@b.example".to_owned()),
+        &ctx,
+    );
+    type_into(
+        &mut state,
+        ComposeMessage::Submitted(ncrs_mail_view::ComposeField::To),
+        &ctx,
+    );
+    type_into(
+        &mut state,
+        ComposeMessage::Input(
+            ncrs_mail_view::ComposeField::To,
+            "kanzlei@lange.ex".to_owned(),
+        ),
+        &ctx,
+    );
+    answer(
+        &mut state,
+        Job::Suggest("kanzlei@lange.ex".to_owned()),
+        &fake,
+        &ctx,
+    );
+    assert_eq!(state.compose().unwrap().suggestions.len(), 1);
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    assert!(state.compose().unwrap().is_sending());
+
+    type_into(&mut state, ComposeMessage::SuggestionPicked(0), &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Submitted(ncrs_mail_view::ComposeField::To),
+        &ctx,
+    );
+    type_into(
+        &mut state,
+        ComposeMessage::AttachmentPicked(Some(another_file())),
+        &ctx,
+    );
+
+    let form = state.compose().unwrap();
+    assert_eq!(form.to.len(), 1, "recipients of the mail on its way");
+    assert_eq!(form.attachments.len(), 1, "files of the mail on its way");
+}
+
+#[test]
+fn files_sent_while_a_mail_goes_out_wait_and_a_sent_mail_makes_room_for_a_new_form() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::To, "a@b.example".to_owned()),
+        &ctx,
+    );
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    let _refused = start_files(&mut state, vec![another_file()], &ctx);
+    assert_eq!(state.compose().unwrap().attachments.len(), 1);
+    assert!(state.notice().is_some(), "the refusal is said");
+
+    let outgoing = sending(&state).unwrap();
+    let finished = run_send(fake.as_ref(), &outgoing, |_, _| {});
+    send(&mut state, finished, &ctx);
+    assert!(state.compose().unwrap().is_sent());
+    let _fresh = start_files(&mut state, vec![another_file()], &ctx);
+    let form = state.compose().unwrap();
+    assert!(!form.is_sent());
+    assert!(form.to.is_empty());
+    assert_eq!(form.attachments.len(), 1);
 }

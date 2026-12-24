@@ -12,6 +12,10 @@ pub struct State {
     pub mode: Mode,
     /// The file read last asked for; an answer for another one is stale.
     pub requested: Option<PathBuf>,
+    /// A link in the text asked for that file, not the app: only then is the tab in front.
+    pub requested_by_link: bool,
+    /// Why the link clicked last shows nothing, until the next message.
+    pub failure: Option<String>,
 }
 
 impl State {
@@ -27,6 +31,7 @@ impl State {
     pub fn close(&mut self) {
         self.doc = None;
         self.requested = None;
+        self.failure = None;
     }
 
     pub fn shows_markdown(&self) -> bool {

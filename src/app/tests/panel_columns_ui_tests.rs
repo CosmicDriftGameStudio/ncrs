@@ -13,6 +13,7 @@ use crate::config::Filing;
 use crate::i18n::Language;
 use crate::messages::{PermissionsMessage, SettingsFeature};
 use ncrs_config::panel_columns::PanelColumns;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
 
 const WINDOW: iced::Size = iced::Size::new(1740.0, 1130.0);
 const PAGE_WINDOW: iced::Size = iced::Size::new(1200.0, 1100.0);
@@ -252,19 +253,26 @@ fn the_permissions_dialog_for_a_folder_offers_the_contents() {
     }
 }
 
-fn focus_key(app: &mut App, key: ncrs_settings::focus::FocusKey) {
-    drop(app.update(Message::Settings(SettingsMessage::FocusKey(key))));
+const DOWN: PageKey = PageKey::Move(Step::Down);
+const RIGHT: PageKey = PageKey::Side {
+    right: true,
+    coarse: false,
+};
+
+fn focus_key(app: &mut App, key: PageKey) {
+    let pressed = SettingsMessage::FocusKey(ncrs_settings::focus::FocusKey::Page(key));
+    drop(app.update(Message::Settings(pressed)));
 }
 
 #[test]
 fn the_keyboard_moves_the_focus_frame_to_the_font_size_row() {
-    use ncrs_settings::focus::{Area, FocusKey};
+    use ncrs_settings::focus::Area;
     let dir = tempfile::tempdir().unwrap();
     for (language, suffix) in LANGUAGES {
         let mut app = App::with_settings_open(SettingsFeature::Look, Filing::default())
             .in_language(language)
             .with_config_path_for_test(dir.path().join("config.toml"));
-        for key in [FocusKey::Right, FocusKey::Down, FocusKey::Down] {
+        for key in [RIGHT, DOWN, DOWN] {
             focus_key(&mut app, key);
         }
         let focus = app.settings.page.as_ref().map(|page| page.focus);
@@ -274,14 +282,14 @@ fn the_keyboard_moves_the_focus_frame_to_the_font_size_row() {
         );
         matches_snapshot(&app, BOARD_WINDOW, &format!("settings_font_focus_{suffix}"));
 
-        focus_key(&mut app, FocusKey::Escape);
+        focus_key(&mut app, PageKey::Escape);
         let area = app.settings.page.as_ref().map(|page| page.focus.area);
         assert_eq!(area, Some(Area::Pages));
         assert!(
             app.settings.page.is_some(),
             "Escape on the rows must not close the tab"
         );
-        focus_key(&mut app, FocusKey::Escape);
+        focus_key(&mut app, PageKey::Escape);
         assert!(
             app.settings.page.is_none(),
             "Escape on the pages closes the tab"
@@ -291,7 +299,7 @@ fn the_keyboard_moves_the_focus_frame_to_the_font_size_row() {
 
 #[test]
 fn the_font_dropdown_opens_on_the_keyboard_and_shows_the_highlighted_row() {
-    use ncrs_settings::focus::{Area, FocusKey};
+    use ncrs_settings::focus::Area;
     let dir = tempfile::tempdir().unwrap();
     for (language, suffix) in LANGUAGES {
         let mut app = App::with_settings_open(SettingsFeature::Look, Filing::default())
@@ -302,11 +310,11 @@ fn the_font_dropdown_opens_on_the_keyboard_and_shows_the_highlighted_row() {
                 .map(String::from)
                 .to_vec();
         }
-        for key in [FocusKey::Right, FocusKey::Down] {
+        for key in [RIGHT, DOWN] {
             focus_key(&mut app, key);
         }
-        focus_key(&mut app, FocusKey::Press);
-        focus_key(&mut app, FocusKey::Down);
+        focus_key(&mut app, PageKey::Enter);
+        focus_key(&mut app, DOWN);
         let focus = app.settings.page.as_ref().map(|page| page.focus);
         let open_focus = focus.expect("the tab is open");
         assert_eq!((open_focus.area, open_focus.row), (Area::Rows, 1));
@@ -317,7 +325,7 @@ fn the_font_dropdown_opens_on_the_keyboard_and_shows_the_highlighted_row() {
             &format!("settings_font_dropdown_focus_{suffix}"),
         );
 
-        focus_key(&mut app, FocusKey::Escape);
+        focus_key(&mut app, PageKey::Escape);
         let focus_after_escape = app.settings.page.as_ref().map(|page| page.focus);
         assert_eq!(focus_after_escape.map(|held| held.open), Some(None));
         assert!(app.settings.page.is_some(), "Escape closes the list only");

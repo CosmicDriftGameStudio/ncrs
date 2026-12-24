@@ -109,13 +109,13 @@ fn worktrees_deleted_in_the_space_tab(opened_again: bool) {
         drop(app.update(Message::OpenSpace));
     }
     assert_eq!(app.space.is_some(), opened_again);
-    drop(app.update_space(ncrs_space_view::Message::RunFinished(
-        ncrs_space_view::Finished {
+    drop(app.update_space(ncrs_space_view::Message::Done(
+        ncrs_space_view::Done::RunFinished(ncrs_space_view::Finished {
             run: 1,
             log: std::sync::Arc::new(log),
             free_after: None,
             log_error: None,
-        },
+        }),
     )));
     let store = ncrs_repos::Store::read(&file).unwrap();
     assert!(!store.contains(&gone));
@@ -175,8 +175,9 @@ async fn a_tap_of_option_opens_the_menu_of_the_row_as_in_the_panels() {
     let tapped = tap(&mut app).expect("the tap opens nothing");
     drop(app.update(tapped));
     assert!(shown(&app).menu_open());
-    // A second tap while the menu is open does not open it again.
-    assert_eq!(tap(&mut app), None);
+    let again = tap(&mut app).expect("the second tap does nothing");
+    drop(app.update(again));
+    assert!(!shown(&app).menu_open(), "a second tap shuts it");
 }
 
 #[test]

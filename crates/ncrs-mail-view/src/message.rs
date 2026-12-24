@@ -1,6 +1,8 @@
 //! Everything that can happen in the mail tab.
 
 use ncrs_index::DocumentId;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::compose::Message as ComposeMessage;
 use crate::source::{MailBody, MailEvent, MailItem, MailRef, Mailbox, SourceError};
@@ -38,7 +40,7 @@ pub enum Done {
     Restored,
 }
 
-/// What the question "Ziel wählen…" takes besides the arrows, Enter and Esc.
+/// What the question "Ziel wählen…" takes besides the keys of every page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetPickMessage {
     /// The target at this place of the tree.
@@ -53,26 +55,14 @@ pub enum TargetPickMessage {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
-    Up,
-    Down,
-    PageUp,
-    PageDown,
-    First,
-    Last,
-    /// Enter: reads the mail big, or chooses the folder while the mailboxes are open.
-    Enter,
-    Escape,
+    /// The keys and clicks that work the same on every page with a list.
+    Page(PageMessage<DocumentId>),
+    /// An entry of the menu of the mail's row.
+    OnRow(RowEntry, DocumentId),
     /// The mails of a file that came and left by mail: the menu asks which one to show.
     WhichMail(Vec<(MailRef, String)>),
-    /// Tab: the arrow keys scroll the mail in the other panel, or go back to the list.
-    SwitchPane,
-    /// Space: marks the mail under the cursor, or takes the mark off, and steps down.
-    ToggleMark,
     /// A press that does nothing: the kit rows need a message for every click.
     Noop,
-    /// A click on a row of the list.
-    RowPressed(usize),
-    RowOpened(usize),
     NextMail,
     PreviousMail,
     OpenBig,
@@ -111,20 +101,18 @@ pub enum Message {
     ReplyAll,
     /// What happens in the form that writes a mail.
     Compose(ComposeMessage),
-    /// Enter while the question about the draft is open.
-    ComposeEnterAsk,
     /// "Erneut senden" on the mail whose answer did not go out.
     OutboxResend,
     /// "Entwurf öffnen" on the mail whose answer did not go out.
     OutboxOpenDraft,
-    /// Tab while the question about the draft is open.
-    ComposeSwitchAsk,
     /// The pill of the disk warning: the Platz tab opens.
     OpenSpace,
     /// "Aktivität" in the state band of the mail read big.
     ShowActivity,
     /// A row of "Frühere Mails von …" (the place in the list): the mail is read in this tab.
     OpenEarlier(usize),
+    /// An arrow down at the end of the text of a mail read big.
+    EarlierReached,
     /// The button of the notice about the missing index.
     StartHermes,
     /// Alt+F1: the drive menu, whose Mailboxes group chooses what the list shows.
@@ -139,15 +127,6 @@ pub enum Message {
     Retry,
     ConfirmAccept,
     ConfirmCancel,
-    ConfirmSwitchFocus,
-    ConfirmEnter,
-    MenuUp,
-    MenuDown,
-    MenuEnter,
-    /// Left, Right or Tab in a menu with buttons: the next (1) or the previous (-1) button.
-    MenuSide(i8),
-    /// Space in a menu with a box: ticks it.
-    MenuSpace,
     MenuCursor(usize),
     /// A mail of the plan was pressed: the bar goes to it, and its own choice opens when no rule fits it.
     PlanMail(ncrs_index::DocumentId),
@@ -160,14 +139,6 @@ pub enum Message {
     /// The tree of targets under the plan: fold it, or open it.
     ToggleTree,
     MenuPicked(String),
-    /// The key for the menu of the row under the cursor (a tap of Option).
-    OpenMenuKey,
-    /// A right click on the row at this place.
-    OpenMenuAt(usize),
-    RowMenuPicked(RowEntry),
-    /// Measure the marked row, for the place of its menu.
-    MeasureRow,
-    RowMeasured(Option<iced::Rectangle>),
     CloseMenu,
     Event(MailEvent),
     BoxesLoaded(Result<Vec<Mailbox>, SourceError>),
@@ -195,4 +166,11 @@ pub enum Message {
     },
     /// The attachments the app fetched into a folder: the files, or why it failed.
     Saved(Result<Vec<std::path::PathBuf>, SourceError>),
+}
+
+impl Message {
+    /// What a key of every page does here; the buttons that stand for a key send the same.
+    pub const fn key(key: PageKey) -> Self {
+        Self::Page(PageMessage::Key(key))
+    }
 }
