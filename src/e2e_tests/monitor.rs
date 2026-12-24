@@ -19,8 +19,10 @@ use ncrs_monitor::ListKind;
 #[cfg(not(feature = "sandbox"))]
 use ncrs_monitor::RowKey;
 use ncrs_monitor::{MonitorMessage, SortKey};
+#[cfg(all(unix, not(feature = "sandbox")))]
+use ncrs_ui_kit::page::list_page::PageMessage;
 #[cfg(not(feature = "sandbox"))]
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::list_page::FILTER_ID;
 
 use super::*;
 
