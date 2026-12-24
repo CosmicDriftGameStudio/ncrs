@@ -1,14 +1,14 @@
 //! What a panel message does to the panels, and what it asks the app for.
 
 use std::ffi::{OsStr, OsString};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::{Point, Task};
 use ncrs_core::{FileEntry, PanelSide, TransferKind};
 use ncrs_fs::remote::RemotePath;
 use ncrs_fs::{SortColumn, SortKey};
 use ncrs_i18n::Language;
-use ncrs_ui_kit::column_header::{column_spans, ColumnSpan};
+use ncrs_ui_kit::column_header::column_spans;
 use ncrs_ui_kit::splitter::Pane;
 
 use crate::action::Action;
@@ -224,9 +224,10 @@ pub fn update(
             panels.active = side;
             actions.push(Action::ShowPanels);
         }
-        PanelMessage::SortBy { .. } | PanelMessage::SortActive(_) => {
-            update_sort(panels, ctx, message, &mut actions);
+        PanelMessage::SortBy { side, column } => {
+            actions.extend(sort_by(panels, ctx, side, column));
         }
+        PanelMessage::SortActive(column) => panels.active_panel_mut().request_sort(column, rows),
         // A click in the tag column toggles the tag; anywhere else it moves
         // the cursor. Without this, tagging is keyboard-only, and the
         // column of stars the view draws cannot be clicked at all.
@@ -250,20 +251,16 @@ pub fn update(
             panels.active = side;
             // Cmd is also the move key of a drag on macOS, so a Cmd press
             // tags only once it turns out not to be a drag.
-            let toggle_on_release = !on_tag && ctx.modifiers.command();
+            let toggle_on_release = ctx.modifiers.command().then_some(index);
             let panel = panels.panel_mut(side);
             panel.select(index, rows);
+            // A press on the star only tags, so it never starts a drag.
             if on_tag {
                 toggle_tag(panel, index);
+            } else {
+                panels.drag = Some(PanelDrag::new(side, ctx.pointer, toggle_on_release));
+                actions.push(Action::DragArmed(true));
             }
-            arm_panel_drag(
-                panels,
-                ctx,
-                side,
-                on_tag,
-                toggle_on_release.then_some(index),
-                &mut actions,
-            );
         }
         PanelMessage::RowContext { side, index } => {
             actions.push(Action::ContextMenuAt { side, index });
@@ -276,12 +273,8 @@ pub fn update(
             }
         }
         PanelMessage::PanelDragMoved(position) => {
-            let git = panels
-                .header_press
-                .as_ref()
-                .is_some_and(|press| panels.panel(press.side).git.shows_column());
             if panels.header_press.is_some() {
-                move_header_press(panels, position, ctx, git);
+                move_header_press(panels, position, ctx);
             } else if let Some(drag) = panels.drag.as_mut() {
                 drag.moved_to(position);
                 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -389,22 +382,12 @@ pub fn update(
             actions.push(Action::LeaveCommandLine);
         }
         PanelMessage::PathFieldSubmit => {
-            let typed_path = TypedPathCtx {
-                lang: ctx.lang,
-                home: ctx.home,
-                session_home: ctx.session_home,
-            };
-            let (check, asked) = panels.go_to_typed_path(&typed_path);
+            let (check, asked) = panels.go_to_typed_path(&typed_path_ctx(ctx));
             task = check.map(PanelMessage::PathChecked);
             actions.extend(asked);
         }
         PanelMessage::GoToPathSubmit(text) => {
-            let typed_path = TypedPathCtx {
-                lang: ctx.lang,
-                home: ctx.home,
-                session_home: ctx.session_home,
-            };
-            let (check, asked) = panels.go_to_path_from_dialog(&text, &typed_path);
+            let (check, asked) = panels.go_to_path_from_dialog(&text, &typed_path_ctx(ctx));
             task = check.map(PanelMessage::GoToPathChecked);
             actions.extend(asked);
         }
@@ -467,6 +450,14 @@ pub fn update(
     (task, actions)
 }
 
+fn typed_path_ctx<'a>(ctx: &Ctx<'a>) -> TypedPathCtx<'a> {
+    TypedPathCtx {
+        lang: ctx.lang,
+        home: ctx.home,
+        session_home: ctx.session_home,
+    }
+}
+
 fn move_header_menu_selection(
     panels: &mut Panels,
     ctx: &Ctx<'_>,
@@ -474,17 +465,20 @@ fn move_header_menu_selection(
     step: isize,
 ) {
     if let Some(menu) = panels.header_menu.as_mut() {
-        let entries =
-            crate::header_menu::entry_messages(ctx.columns.of(menu.side), ctx.columns.same_in_both);
-        menu.selected = crate::header_menu::step_selection(start, &entries, step);
+        menu.selected =
+            crate::header_menu::step_selection(start, &header_menu_entries(menu, ctx), step);
     }
 }
 
 fn chosen_header_menu_entry(panels: &Panels, ctx: &Ctx<'_>) -> Option<PanelMessage> {
     let menu = panels.header_menu?;
-    let entries =
-        crate::header_menu::entry_messages(ctx.columns.of(menu.side), ctx.columns.same_in_both);
-    entries.into_iter().nth(menu.selected?)?
+    header_menu_entries(&menu, ctx)
+        .into_iter()
+        .nth(menu.selected?)?
+}
+
+fn header_menu_entries(menu: &HeaderMenu, ctx: &Ctx<'_>) -> Vec<Option<PanelMessage>> {
+    crate::header_menu::entry_messages(ctx.columns.of(menu.side), ctx.columns.same_in_both)
 }
 
 /// Puts the values of this session into a fresh local listing. The returned
@@ -514,39 +508,30 @@ fn fill_cached_folder_sizes(
     (!resort).then_some(sorted_by)
 }
 
-fn update_sort(
+/// Sorts `side` by `column`; a click beside an open menu only closes it.
+fn sort_by(
     panels: &mut Panels,
     ctx: &Ctx<'_>,
-    message: PanelMessage,
-    actions: &mut Vec<Action>,
-) {
-    let rows = ctx.visible_rows;
-    match message {
-        // A click beside an open menu only closes it.
-        PanelMessage::SortBy { .. } if ctx.context_menu_is_open => {
-            actions.push(Action::CloseContextMenu);
-        }
-        PanelMessage::SortBy { side, column } => {
-            panels.active = side;
-            panels.panel_mut(side).request_sort(column, rows);
-        }
-        PanelMessage::SortActive(column) => panels.active_panel_mut().request_sort(column, rows),
-        _ => {}
+    side: PanelSide,
+    column: SortColumn,
+) -> Option<Action> {
+    if ctx.context_menu_is_open {
+        return Some(Action::CloseContextMenu);
     }
+    panels.active = side;
+    panels
+        .panel_mut(side)
+        .request_sort(column, ctx.visible_rows);
+    None
 }
 
 /// Toggles the tag on the cursor row and moves by `delta`, as classic dual-panel file managers do. The
 /// `..` entry cannot be tagged but the cursor still moves past it.
 fn tag_and_move(panels: &mut Panels, ctx: &Ctx<'_>, delta: isize) {
-    let rows = ctx.visible_rows;
     let panel = panels.active_panel_mut();
-    if let Some(entry) = panel.selected_entry() {
-        if !entry.is_parent {
-            let path = entry.path.clone();
-            panel.selection.toggle(&path);
-        }
-    }
-    panel.move_selection(delta, rows);
+    let row = panel.selected;
+    toggle_tag(panel, row);
+    panel.move_selection(delta, ctx.visible_rows);
 }
 
 /// Moves the cursor to the first entry named like what has been typed.
@@ -671,20 +656,19 @@ pub fn go_up(panels: &Panels, side: PanelSide) -> Option<Action> {
     let current = &panels.panel(side).path;
     // A server path is cut as text: `Path::parent` would answer `sftp:` at
     // the root and does not know the root of a server.
-    if let Some(place) = RemotePath::parse(current) {
-        let above = place.parent()?;
-        let came_from = place.file_name().map(OsString::from);
-        return Some(Action::Load {
-            side,
-            path: above.to_path_buf(),
-            select: came_from,
-        });
-    }
-    let parent = current.parent().map(PathBuf::from)?;
-    let came_from = current.file_name().map(OsStr::to_os_string);
+    let (path, came_from) = match RemotePath::parse(current) {
+        Some(place) => (
+            place.parent()?.to_path_buf(),
+            place.file_name().map(OsString::from),
+        ),
+        None => (
+            current.parent()?.to_path_buf(),
+            current.file_name().map(OsStr::to_os_string),
+        ),
+    };
     Some(Action::Load {
         side,
-        path: parent,
+        path,
         select: came_from,
     })
 }
@@ -726,27 +710,22 @@ fn toggle_tag(panel: &mut PanelState, index: usize) {
     }
 }
 
-/// A press on the star only tags, so it never starts a drag.
-fn arm_panel_drag(
-    panels: &mut Panels,
-    ctx: &Ctx<'_>,
-    side: PanelSide,
-    on_tag: bool,
-    toggle_on_release: Option<usize>,
-    actions: &mut Vec<Action>,
-) {
-    if on_tag {
-        return;
-    }
-    panels.drag = Some(PanelDrag::new(side, ctx.pointer, toggle_on_release));
-    actions.push(Action::DragArmed(true));
-}
-
-fn move_header_press(panels: &mut Panels, position: Point, ctx: &Ctx<'_>, git: bool) {
+fn move_header_press(panels: &mut Panels, position: Point, ctx: &Ctx<'_>) {
     let Some(side) = panels.header_press.as_ref().map(|press| press.side) else {
         return;
     };
-    let spans = header_spans(panels, ctx, side, git);
+    let spans = column_spans(
+        ctx.columns
+            .layout(side, Language::default())
+            .with_git(panels.panel(side).git.shows_column()),
+        panes::panel_width(
+            &panels.split,
+            side,
+            ctx.window_size.width,
+            ctx.left_panel_width,
+        ),
+        ctx.has_hermes_column,
+    );
     let left = panes::panel_left(
         &panels.split,
         side,
@@ -763,21 +742,6 @@ fn resize_split(panels: &mut Panels, bar: SplitMessage<Bar>, ctx: &Ctx) -> Optio
     let width = ctx.window_size.width;
     let resized = panels.split.update(bar, |_| panes::left_pane(width, saved));
     resized.map(Action::PaneResized)
-}
-
-/// The shown columns of `side` as they lie in the panel, for hit-testing a
-/// dragged title.
-fn header_spans(panels: &Panels, ctx: &Ctx<'_>, side: PanelSide, git: bool) -> Vec<ColumnSpan> {
-    column_spans(
-        ctx.columns.layout(side, Language::default()).with_git(git),
-        panes::panel_width(
-            &panels.split,
-            side,
-            ctx.window_size.width,
-            ctx.left_panel_width,
-        ),
-        ctx.has_hermes_column,
-    )
 }
 
 fn open_header_menu(
@@ -801,15 +765,7 @@ fn finish_header_press(panels: &mut Panels, ctx: &Ctx<'_>, actions: &mut Vec<Act
     match press.phase {
         HeaderPhase::Pressed => {
             if let Some(column) = press.column.sort_column() {
-                update_sort(
-                    panels,
-                    ctx,
-                    PanelMessage::SortBy {
-                        side: press.side,
-                        column,
-                    },
-                    actions,
-                );
+                actions.extend(sort_by(panels, ctx, press.side, column));
             }
         }
         HeaderPhase::Reordering { before, .. } => {
@@ -858,6 +814,8 @@ fn finish_panel_drag(panels: &mut Panels, ctx: &Ctx<'_>, actions: &mut Vec<Actio
 
 #[cfg(test)]
 mod open_selected_tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     fn entry(name: &str, is_dir: bool) -> FileEntry {

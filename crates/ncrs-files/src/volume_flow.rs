@@ -289,30 +289,23 @@ impl Panels {
                 },
             ];
         }
-        let target: PathBuf = match menu.volumes.get(menu.selected) {
-            Some(volume) => volume.path.clone(),
-            None if menu.selected_server().is_some() => {
-                let Some(row) = menu
-                    .selected_server()
-                    .and_then(|index| menu.servers.get(index))
-                else {
-                    return Vec::new();
-                };
-                row.url.clone()
+        let server = menu
+            .selected_server()
+            .and_then(|index| menu.servers.get(index));
+        let favourite = menu
+            .selected_favourite()
+            .and_then(|index| menu.favourites.get(index));
+        let target = if let Some(volume) = menu.volumes.get(menu.selected) {
+            volume.path.clone()
+        } else if let Some(row) = server {
+            row.url.clone()
+        } else if let Some(row) = favourite {
+            match favourite_target(row, lang) {
+                Ok(path) => path,
+                Err(error) => return vec![error],
             }
-            None => {
-                let Some(favourite) = menu
-                    .selected
-                    .checked_sub(menu.volumes.len())
-                    .and_then(|index| menu.favourites.get(index))
-                else {
-                    return Vec::new();
-                };
-                match favourite_target(favourite, lang) {
-                    Ok(path) => path,
-                    Err(error) => return vec![error],
-                }
-            }
+        } else {
+            return Vec::new();
         };
         self.active = menu.side;
         vec![

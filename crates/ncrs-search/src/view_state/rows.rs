@@ -106,6 +106,20 @@ impl SearchView {
         self.place_kept = None;
     }
 
+    /// The item and the row number the cursor keeps while the list is rebuilt: its own when it
+    /// `holds` its place, else the first row.
+    pub(in crate::view_state) fn cursor_place(&self, holds: bool) -> (Option<RowKey>, usize) {
+        let row = self.cursor.filter(|_| holds);
+        (row.and_then(|_| self.cursor_key()), row.unwrap_or(0))
+    }
+
+    /// Puts the cursor on the item of `place`, or on its row number when the item is gone.
+    pub(in crate::view_state) fn put_back(&mut self, place: &(Option<RowKey>, usize)) {
+        self.cursor = self
+            .position_of(place.0.as_ref())
+            .or_else(|| self.nearest_row(place.1));
+    }
+
     /// The same question is asked again: the cursor comes back to its row.
     pub fn remember_place(&mut self) {
         if !self.cursor_moved_by_user {
@@ -140,14 +154,10 @@ impl SearchView {
     /// Changes the mails and rebuilds the list. A cursor the user moved stays on its row, or on
     /// its row number when the row is gone; else it is on the first one.
     fn change_mails(&mut self, change: impl FnOnce(&mut MailFilters)) {
-        let holds_its_place = self.cursor_moved_by_user || self.place_kept.is_some();
-        let kept_on = self.cursor_key().filter(|_| holds_its_place);
-        let kept_row = self.cursor.filter(|_| holds_its_place);
+        let place = self.cursor_place(self.cursor_moved_by_user || self.place_kept.is_some());
         change(&mut self.mail);
         self.rebuild_rows();
-        self.cursor = self
-            .position_of(kept_on.as_ref())
-            .or_else(|| self.nearest_row(kept_row.unwrap_or(0)));
+        self.put_back(&place);
     }
 
     /// The index answered the mails of the words.

@@ -6,6 +6,7 @@ mod filing;
 mod filing_plan;
 mod filing_tree;
 mod list;
+mod mail_parts;
 mod notice;
 mod preview;
 mod read;
@@ -42,7 +43,7 @@ use crate::state::{
     ConfirmPurpose, DeleteAsk, MovePicker, Pane, PickerPurpose, SaveAsk, SaveConflict, State,
     CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
-use crate::texts::{failure_text, fill};
+use crate::texts::{account_label, failure_text, fill};
 
 const TAB_SUBJECT_CHARS: usize = 40;
 const MENU_ORIGIN: Point = Point { x: 280.0, y: 140.0 };
@@ -148,11 +149,7 @@ pub fn filed_today_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
 
 /// "2 warten auf dich"; `None` while no mail waits for a decision.
 pub fn waiting_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
-    let waiting = state
-        .items()
-        .iter()
-        .filter(|item| item.status == Some(HermesFileState::Inquiry))
-        .count();
+    let waiting = state.count_with_status(HermesFileState::Inquiry);
     (waiting > 0).then(|| {
         fill(
             ctx.lang,
@@ -253,15 +250,10 @@ pub fn writes_are_refused(state: &State) -> bool {
 
 fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
     if state.is_reading() {
-        let current = state.current()?;
-        let position = state
-            .items()
-            .iter()
-            .position(|item| item.id == current.id)?;
         let place = state
             .items()
             .iter()
-            .take(position)
+            .take(state.current_place()?)
             .filter(|item| item.unread)
             .count()
             + 1;
@@ -275,11 +267,7 @@ fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
         ));
     }
     if let Some(progress) = state.sync() {
-        let account = state
-            .mailbox_of(&progress.account, &progress.folder)
-            .map_or(progress.account.as_str(), |mailbox| {
-                mailbox.account_label.as_str()
-            });
+        let account = account_label(state.mailboxes(), &progress.account);
         return Some(fill(
             ctx.lang,
             Msg::MailViewStatusSync,
@@ -296,11 +284,7 @@ fn right_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
             ],
         ));
     }
-    let waiting = state
-        .items()
-        .iter()
-        .filter(|item| item.status == Some(HermesFileState::Inquiry))
-        .count();
+    let waiting = state.count_with_status(HermesFileState::Inquiry);
     if waiting > 0 {
         return Some(fill(
             ctx.lang,
@@ -362,7 +346,7 @@ pub fn list_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message>
 /// The mail under the cursor, the content of the other side.
 pub fn preview_view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let plain = container(kit::panel_frame(preview::page(state, ctx, false), palette))
+    let plain = container(kit::panel_frame(preview::page(state, ctx), palette))
         .width(Length::FillPortion(1));
     if state.focus() == Pane::Preview {
         plain.style(theme::outlined_in(palette.accent)).into()
@@ -461,20 +445,20 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
 const LIST_HEAD_HEIGHT: f32 = 62.0;
 const TROUBLE_BOX_HEIGHT: f32 = 98.0;
 const SYNC_BOX_HEIGHT: f32 = 104.0;
+const FILTER_LINE_HEIGHT: f32 = theme::size::ROW_TALL + 2.0 * theme::spacing::XS;
 
 /// Where the row of the cursor starts in the window, as far as the layout above it is known.
 fn cursor_row_top(state: &State) -> f32 {
-    let boxes = if state.trouble().is_some() {
-        TROUBLE_BOX_HEIGHT
-    } else {
-        0.0
-    } + if state.sync().is_some() {
-        SYNC_BOX_HEIGHT
-    } else {
-        0.0
-    };
+    let boxes = [
+        (list::filter_shown(state), FILTER_LINE_HEIGHT),
+        (state.trouble().is_some(), TROUBLE_BOX_HEIGHT),
+        (state.sync().is_some(), SYNC_BOX_HEIGHT),
+    ];
     LIST_HEAD_HEIGHT
         + boxes
+            .into_iter()
+            .filter_map(|(is_shown, height)| is_shown.then_some(height))
+            .sum::<f32>()
         + theme::size::COLUMN_HEADER
         + state.page().list().index(&state.stops) as f32 * (theme::size::MAIL_ROW + 1.0)
 }
@@ -484,22 +468,20 @@ fn move_menu<'a>(
     state: &'a State,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
-    let mut rows: Vec<MenuRow<Message>> = Vec::new();
-    rows.extend(
-        picker
-            .folders
-            .iter()
-            .enumerate()
-            .map(|(index, (folder, label))| {
-                MenuRow::Entry(PopupEntry {
-                    label: label.clone(),
-                    key: None,
-                    is_selected: index == picker.cursor,
-                    on_press: Some(Message::MenuPicked(folder.clone())),
-                    on_hover: Some(Message::MenuCursor(index)),
-                })
-            }),
-    );
+    let rows: Vec<MenuRow<Message>> = picker
+        .folders
+        .iter()
+        .enumerate()
+        .map(|(index, (folder, label))| {
+            MenuRow::Entry(PopupEntry {
+                label: label.clone(),
+                key: None,
+                is_selected: index == picker.cursor,
+                on_press: Some(Message::MenuPicked(folder.clone())),
+                on_hover: Some(Message::MenuCursor(index)),
+            })
+        })
+        .collect();
     let longest = picker
         .folders
         .iter()

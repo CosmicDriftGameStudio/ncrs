@@ -1,55 +1,28 @@
-//! One mail: its head with the attachments, the boxes for what went wrong, and the text. The
-//! same page is the preview in the other panel and the mail read big.
-
-use std::ffi::OsString;
-use std::path::PathBuf;
+//! One mail in the other panel: its head with the attachments, the boxes for what went wrong,
+//! and the text.
 
 use iced::widget::{column, container, row, text, Column, Row, Space};
 use iced::{alignment, Element, Length, Padding};
-use ncrs_core::{Column as FileColumn, DateFormat, EntryDetails, FileEntry, Selection, SizeFormat};
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::column_header::ColumnLayout;
-use ncrs_ui_kit::compare_cell::CompareCell;
-use ncrs_ui_kit::file_row::{file_row, state_glyph, RowClick, RowExtras, SizeProgress};
+use ncrs_ui_kit::file_row::state_glyph;
 use ncrs_ui_kit::format::size_compact;
-use ncrs_ui_kit::git_mark::GitCell;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::hermes_state_line::{hermes_state_line, HermesStateLine, StateWord};
 use ncrs_ui_kit::kit::{self, Icon, Tone};
 use ncrs_ui_kit::mail_kit::{
-    mail_header, mail_images_pill, mail_list_head, mail_state_box, MailFact, MailHeader,
-    MailListHead, MailStateBox,
+    mail_header, mail_list_head, mail_state_box, MailFact, MailHeader, MailListHead, MailStateBox,
 };
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
-use ncrs_ui_kit::page_text::{page_paragraph, page_source};
 use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 use ncrs_ui_kit::{APP_FONT, APP_FONT_BOLD};
 
+use super::mail_parts::{attachment_row, encrypted_line, images_pill, plain_fact, words};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
-use crate::shortcuts::Shortcut;
-use crate::source::{AttachmentItem, AttachmentProblem, MailBody};
+use crate::source::AttachmentItem;
 use crate::state::{Pane, State};
 use crate::texts::fill;
-
 use crate::update::PREVIEW_ID;
-
-/// No date and no Hermes column: the size follows the name, and the state follows the size.
-const ATTACHMENT_COLUMNS: [FileColumn; 2] = [FileColumn::Icon, FileColumn::Name];
-
-fn entry_of(attachment: &AttachmentItem) -> FileEntry {
-    FileEntry {
-        name: OsString::from(&attachment.file_name),
-        path: PathBuf::from(&attachment.file_name),
-        is_dir: false,
-        is_symlink: false,
-        is_parent: false,
-        size: attachment.size,
-        modified: None,
-        folder_size: None,
-        details: EntryDetails::default(),
-    }
-}
 
 fn attachment<'a>(
     item: &'a AttachmentItem,
@@ -58,47 +31,13 @@ fn attachment<'a>(
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let open = item.filed_as.clone().map(Message::ShowFile);
-    let listed = file_row(
-        &entry_of(item),
-        Selection {
-            cursor: on_cursor,
-            ..Selection::default()
-        },
-        true,
-        palette,
-        move |click| match (click, open.clone()) {
-            (RowClick::Open, Some(message)) => message,
-            _ => Message::Noop,
-        },
-        Row::new(),
-        RowExtras {
-            columns: ColumnLayout {
-                columns: &ATTACHMENT_COLUMNS,
-                widths: &[],
-                dragged: None,
-                date_format: DateFormat::Iso,
-                size_format: SizeFormat::Readable,
-                lang: ctx.lang,
-                git: false,
-            },
-            special: None,
-            hermes: None,
-            compare: CompareCell::default(),
-            hit_scope: None,
-            third_line: None,
-            has_note: false,
-            git: GitCell::default(),
-            size_progress: SizeProgress::default(),
-        },
-    );
     let state_icon: Element<'a, Message> = item.filed_state.map_or_else(
         || Space::new().width(size::ICON).into(),
         |state| state_glyph(state, palette, 0.0),
     );
     let mut block = Column::new().push(
         row![
-            container(listed).width(Length::Fill),
+            container(attachment_row(item, on_cursor, ctx)).width(Length::Fill),
             kit::dim(size_compact(item.size, ctx.lang), palette),
             state_icon,
         ]
@@ -143,43 +82,18 @@ fn attachment<'a>(
                 Padding::from([spacing::XS, spacing::M]).left(size::ICON + 2.0 * spacing::M),
             ));
     }
-    if item.problem == Some(AttachmentProblem::Encrypted) {
-        block = block.push(
-            container(
-                row![
-                    kit::icon(Icon::TriangleAlert, palette.error),
-                    kit::error_line(
-                        fill(
-                            ctx.lang,
-                            Msg::MailViewAttachmentEncrypted,
-                            &[("{name}", &item.file_name)],
-                        ),
-                        palette,
-                    ),
-                ]
-                .spacing(spacing::M)
-                .align_y(alignment::Vertical::Center),
-            )
-            .padding(spacing::M)
-            .width(Length::Fill)
-            .style(theme::outlined_in(palette.error)),
-        );
+    if let Some(line) = encrypted_line(item, ctx) {
+        block = block.push(boxed(line, palette.error));
     }
     block.into()
 }
 
-fn actions<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let button = |shortcut: Shortcut| {
-        kit::key_button(
-            ctx.lang.text(shortcut.label_message()),
-            &ctx.keys.label(shortcut),
-            Some(shortcut.message()),
-            Tone::Secondary,
-            ctx.palette,
-        )
-    };
-    row![button(Shortcut::Reply), button(Shortcut::ReplyAll),]
-        .spacing(spacing::M)
+/// A box over the text: what is wrong with the mail, or what it waits for.
+fn boxed<'a>(content: impl Into<Element<'a, Message>>, ink: iced::Color) -> Element<'a, Message> {
+    container(content)
+        .padding(spacing::M)
+        .width(Length::Fill)
+        .style(theme::outlined_in(ink))
         .into()
 }
 
@@ -198,38 +112,7 @@ fn gone_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             palette,
         ));
     }
-    container(content)
-        .padding(spacing::M)
-        .width(Length::Fill)
-        .style(theme::outlined_in(palette.dim_text))
-        .into()
-}
-
-/// "Ansicht | Quelltext": the two ways to read the mail big.
-fn source_toggle<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let tone = |active: bool| {
-        if active {
-            Tone::Primary
-        } else {
-            Tone::Secondary
-        }
-    };
-    row![
-        kit::small_button(
-            ctx.lang.text(Msg::MailViewTabView),
-            Some(Message::ShowSource(false)),
-            tone(!state.show_source),
-            ctx.palette,
-        ),
-        kit::small_button(
-            ctx.lang.text(Msg::MailViewTabSource),
-            Some(Message::ShowSource(true)),
-            tone(state.show_source),
-            ctx.palette,
-        ),
-    ]
-    .spacing(spacing::XS)
-    .into()
+    boxed(content, palette.dim_text)
 }
 
 /// What Hermes did with the mail: when and how it was filed, by which rule, where the mail went
@@ -300,22 +183,19 @@ fn waiting_box_offline<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Me
             .text(Msg::MailViewWaitingOfflineNoAttachments)
             .to_owned(),
     };
-    let note = crate::texts::fill(
+    let note = fill(
         ctx.lang,
         Msg::MailViewWaitingOffline,
         &[("{attachments}", &attachments)],
     );
-    container(
+    boxed(
         column![
             waiting_headline(ctx.lang.text(Msg::MailViewReadWaitingRest), ctx),
             kit::dim(note, palette),
         ]
         .spacing(spacing::XS),
+        palette.dim_text,
     )
-    .padding(spacing::M)
-    .width(Length::Fill)
-    .style(theme::outlined_in(palette.dim_text))
-    .into()
 }
 
 fn waiting_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
@@ -348,11 +228,7 @@ fn waiting_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .spacing(spacing::M),
     ]
     .spacing(spacing::XS);
-    container(content)
-        .padding(spacing::M)
-        .width(Length::Fill)
-        .style(theme::outlined_in(palette.dim_text))
-        .into()
+    boxed(content, palette.dim_text)
 }
 
 /// The answer to this mail did not go out: it stays as a draft, and can be sent again.
@@ -386,91 +262,10 @@ fn outbox_box<'a>(words: crate::OutboxWords, ctx: ViewCtx<'a>) -> Element<'a, Me
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
     let links = kit::dim(words.reply_line, palette);
-    container(column![head, links].spacing(spacing::XS))
-        .padding(spacing::M)
-        .width(Length::Fill)
-        .style(theme::outlined_in(palette.error))
-        .into()
+    boxed(column![head, links].spacing(spacing::XS), palette.error)
 }
 
-/// The mail would load remote images and neither "once" nor "always" was said.
-fn images_blocked(state: &State, body: &MailBody) -> bool {
-    let sender = crate::update::sender_address(&body.from);
-    body.remote_images > 0
-        && state.images_once != Some(body.id)
-        && !state.images_always.contains(&sender)
-}
-
-fn images_box<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let palette = ctx.palette;
-    let always = crate::texts::fill(
-        ctx.lang,
-        Msg::MailViewImagesAlways,
-        &[("{sender}", state.shown.images_sender.as_str())],
-    );
-    let content = column![
-        kit::warning_line(ctx.lang.text(Msg::MailViewImagesBlocked), palette),
-        row![
-            kit::button(
-                ctx.lang.text(Msg::MailViewImagesOnce),
-                Some(Message::LoadImagesOnce),
-                Tone::Secondary,
-                palette,
-            ),
-            kit::button(
-                &always,
-                Some(Message::LoadImagesAlways),
-                Tone::Secondary,
-                palette
-            ),
-        ]
-        .spacing(spacing::M),
-    ]
-    .spacing(spacing::XS);
-    container(content)
-        .padding(spacing::M)
-        .width(Length::Fill)
-        .style(theme::outlined_in(palette.dim_text))
-        .into()
-}
-
-/// The one-line pill over the text of the preview.
-fn images_line<'a>(body: &MailBody, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let always = crate::texts::fill(
-        ctx.lang,
-        Msg::MailViewImagesAlways,
-        &[("{sender}", &super::body::sender_name(&body.from))],
-    );
-    let blocked = crate::texts::fill(
-        ctx.lang,
-        Msg::MailViewReadImagesBlocked,
-        &[("{count}", &body.remote_images.to_string())],
-    );
-    mail_images_pill(
-        &blocked,
-        (
-            ctx.lang.text(Msg::MailViewImagesOnce),
-            Message::LoadImagesOnce,
-        ),
-        (&always, Message::LoadImagesAlways),
-        ctx.palette,
-    )
-}
-
-/// Up to five mails the sender wrote before.
-fn earlier_mails<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let palette = ctx.palette;
-    let mut block = Column::new().spacing(spacing::XS).push(kit::warning_line(
-        state.shown.earlier_title.as_str(),
-        palette,
-    ));
-    for line in &state.shown.earlier_lines {
-        block = block.push(kit::dim(line.as_str(), palette));
-    }
-    block.into()
-}
-
-pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Message> {
+pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let Some(item) = state.current() else {
         return container(kit::dim(ctx.lang.text(Msg::MailViewPreviewEmpty), palette))
@@ -478,26 +273,15 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             .into();
     };
     let body = state.body();
-    let mut facts = vec![MailFact {
-        label: ctx.lang.text(Msg::MailViewFactFrom),
-        value: body.map_or(item.sender.as_str(), |loaded| loaded.from.as_str()),
-        chip: "",
-        alert: "",
-    }];
+    let mut facts = vec![plain_fact(
+        Msg::MailViewFactFrom,
+        body.map_or(item.sender.as_str(), |loaded| loaded.from.as_str()),
+        ctx,
+    )];
     if let Some(loaded) = body {
-        facts.push(MailFact {
-            label: ctx.lang.text(Msg::MailViewFactTo),
-            value: &loaded.to,
-            chip: "",
-            alert: "",
-        });
+        facts.push(plain_fact(Msg::MailViewFactTo, &loaded.to, ctx));
     }
-    facts.push(MailFact {
-        label: ctx.lang.text(Msg::MailViewFactDate),
-        value: &state.shown.date,
-        chip: "",
-        alert: "",
-    });
+    facts.push(plain_fact(Msg::MailViewFactDate, &state.shown.date, ctx));
     facts.push(MailFact {
         label: ctx.lang.text(Msg::MailViewFactAccount),
         value: if state.shown.account_trouble.is_empty() {
@@ -505,7 +289,7 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
         } else {
             &state.shown.account_trouble
         },
-        chip: if big { "" } else { &item.account_label },
+        chip: &item.account_label,
         alert: &state.shown.account_alert,
     });
     let attachments = body.map_or_else(Vec::new, |loaded| {
@@ -528,20 +312,17 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             })
             .collect()
     });
-    let mut page = Column::new();
-    if !big {
-        page = page.push(mail_list_head(
-            MailListHead {
-                title: &item.subject,
-                counts: &state.shown.head_place,
-                loading: "",
-                right: ctx.lang.text(Msg::MailViewPreviewViewLabel),
-                active: state.focus() == Pane::Preview,
-            },
-            palette,
-        ));
-    }
-    page = page.push(column![mail_header(
+    let head = mail_list_head(
+        MailListHead {
+            title: &item.subject,
+            counts: &state.shown.head_place,
+            loading: "",
+            right: ctx.lang.text(Msg::MailViewPreviewViewLabel),
+            active: state.focus() == Pane::Preview,
+        },
+        palette,
+    );
+    let header = column![mail_header(
         MailHeader {
             subject: &item.subject,
             facts,
@@ -553,22 +334,18 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
             attachments,
         },
         palette,
-    ),]);
+    )];
     let mut text_block = Column::new()
         .spacing(spacing::HEAD_GAP)
         .padding(spacing::PANE_INSET);
-    if big {
-        text_block = text_block
-            .push(actions(ctx))
-            .push(source_toggle(state, ctx));
+    let waiting = body
+        .and_then(|loaded| loaded.filing.as_ref())
+        .is_some_and(|filing| filing.waiting);
+    if waiting {
+        text_block = text_block.push(waiting_box(state, ctx));
     }
-    if let Some(filing) = body.and_then(|loaded| loaded.filing.as_ref()) {
-        if filing.waiting {
-            text_block = text_block.push(waiting_box(state, ctx));
-        }
-    }
-    if let Some(words) = crate::outbox_words(state, ctx.lang) {
-        text_block = text_block.push(outbox_box(words, ctx));
+    if let Some(answer) = crate::outbox_words(state, ctx.lang) {
+        text_block = text_block.push(outbox_box(answer, ctx));
     }
     if item.gone_since.is_some() {
         text_block = text_block.push(gone_box(state, ctx));
@@ -576,23 +353,9 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
     let text_hidden = item.gone_since.is_some() && !state.stored_shown;
     match body {
         Some(loaded) if !text_hidden => {
-            let words: Element<'a, Message> = if big && state.show_source {
-                page_source(loaded.source_text.as_str(), palette)
-            } else if loaded.text.trim().is_empty() {
-                kit::dim(ctx.lang.text(Msg::MailViewNoText), palette)
-            } else {
-                page_paragraph(loaded.text.as_str(), font_size::BODY, palette.text)
-            };
-            if !big && images_blocked(state, loaded) {
-                text_block = text_block.push(images_line(loaded, ctx));
-            }
-            text_block = text_block.push(words);
-            if big && images_blocked(state, loaded) {
-                text_block = text_block.push(images_box(state, ctx));
-            }
-            if big && !loaded.earlier.is_empty() {
-                text_block = text_block.push(earlier_mails(state, ctx));
-            }
+            text_block = text_block
+                .push(images_pill(state, loaded, ctx))
+                .push(words(loaded, ctx));
         }
         Some(_) => {}
         None => {
@@ -600,16 +363,11 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>, big: bool) -> Element<'a, Me
                 text_block.push(kit::dim(ctx.lang.text(Msg::MailViewLoadingMail), palette));
         }
     }
-    page = page.push(text_block);
-    let id = if big {
-        crate::update::READ_ID
-    } else {
-        PREVIEW_ID
-    };
-    let scrolled = page_scroll_padded(id, page.into(), Padding::ZERO);
-    if big {
-        return scrolled;
-    }
+    let scrolled = page_scroll_padded(
+        PREVIEW_ID,
+        column![head, header, text_block].into(),
+        Padding::ZERO,
+    );
     column![
         container(scrolled).height(Length::Fill),
         container(kit::dim(ctx.lang.text(Msg::MailViewPreviewHint), palette))

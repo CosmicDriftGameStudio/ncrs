@@ -65,11 +65,6 @@ pub struct Shown {
     pub attachment_targets: Vec<String>,
     /// "Anhang Eingeordnet → Rechnung.pdf": the footer of the list, when an attachment is filed.
     pub footer_attachment: String,
-    /// "Frühere Mails von {sender}".
-    pub earlier_title: String,
-    pub earlier_lines: Vec<String>,
-    /// The address "Für … immer" names.
-    pub images_sender: String,
 }
 
 /// What follows the word "Eingeordnet": "27.11. 14:02 · automatisch · Regel Telekom".
@@ -321,20 +316,6 @@ pub fn refresh(state: &mut State, ctx: &Ctx) {
                     )],
                 )
             });
-        let sender = crate::update::sender_address(&body.from);
-        shown.earlier_title = fill(lang, Msg::MailViewEarlierTitle, &[("{sender}", &sender)]);
-        shown.earlier_lines = body
-            .earlier
-            .iter()
-            .map(|earlier| {
-                format!(
-                    "{} \u{b7} {}",
-                    earlier.subject,
-                    mail_day(earlier.sent_at, ctx.now, lang)
-                )
-            })
-            .collect();
-        shown.images_sender = sender;
     }
     state.shown = shown;
 }

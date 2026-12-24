@@ -31,6 +31,7 @@ pub use target_pick::TargetPick;
 use crate::message::{Done, Message, Scope};
 use crate::source::{AccountState, MailEvent, MailItem, MailRef, SourceError};
 use crate::state::{Failure, Mode, MovePicker, Pane, PickerPurpose, State};
+use crate::texts::account_label;
 
 pub type Outcome = (Task<Message>, Vec<Action>);
 
@@ -42,11 +43,11 @@ pub const READ_ID: &str = "mail-read";
 /// The scrollable of the mail in the other panel.
 pub const PREVIEW_ID: &str = "mail-preview";
 
-fn quiet(task: Task<Message>) -> Outcome {
+pub fn quiet(task: Task<Message>) -> Outcome {
     (task, Vec::new())
 }
 
-fn nothing() -> Outcome {
+pub fn nothing() -> Outcome {
     quiet(Task::none())
 }
 
@@ -55,7 +56,7 @@ fn plan_source(state: &State, ctx: &Ctx) -> Option<ncrs_intake::MailSortSource> 
     state.plan_among(&ctx.plan_sources).cloned()
 }
 
-fn ask(action: Action) -> Outcome {
+pub fn ask(action: Action) -> Outcome {
     (Task::none(), vec![action])
 }
 
@@ -145,14 +146,7 @@ pub fn note_error(state: &mut State, account: Option<&str>, error: SourceError, 
 /// The account cannot be reached: nothing is done and nothing is queued.
 fn offline_failure(state: &State, account: &str) -> Option<Failure> {
     (!state.account_state(account).is_ready()).then(|| Failure::Offline {
-        account_label: state
-            .mailboxes
-            .iter()
-            .find(|mailbox| mailbox.account == account)
-            .map_or_else(
-                || account.to_owned(),
-                |mailbox| mailbox.account_label.clone(),
-            ),
+        account_label: account_label(&state.mailboxes, account).to_owned(),
     })
 }
 
@@ -544,13 +538,7 @@ fn show_which_mail(state: &mut State, mails: Vec<(MailRef, String)>) -> Outcome 
         let named = mails
             .into_iter()
             .map(|(mail, line)| {
-                let label = state
-                    .mailboxes()
-                    .iter()
-                    .find(|mailbox| mailbox.account == mail.account)
-                    .map_or(mail.account.as_str(), |mailbox| {
-                        mailbox.account_label.as_str()
-                    });
+                let label = account_label(&state.mailboxes, &mail.account);
                 let labelled = format!("{line} · {label}");
                 (mail, labelled)
             })

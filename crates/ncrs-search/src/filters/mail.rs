@@ -129,11 +129,6 @@ impl MailFilters {
         &self.counts
     }
 
-    /// Whether the index found any mail for the words, before the facets.
-    pub fn has_found(&self) -> bool {
-        !self.found.is_empty()
-    }
-
     pub fn shown_count(&self) -> usize {
         self.shown.len()
     }

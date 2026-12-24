@@ -7,7 +7,7 @@ use iced::{alignment, Element, Length};
 use ncrs_core::Selection;
 use ncrs_filing::sorting::PlannedFile;
 use ncrs_i18n::Msg;
-use ncrs_index::{DocumentId, RuleStage};
+use ncrs_index::{DocumentId, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::choice_block::{choice_block, ChoiceOption};
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::shown_path;
@@ -30,7 +30,6 @@ use crate::update::{FilingAsk, FilingRow};
 
 /// The room left of the choice block: where the text of a row starts.
 const BLOCK_INDENT: f32 = 32.0;
-const OKS_FOR_AUTOMATIC: u32 = 3;
 const SCROLL_ID: &str = "mail-filing-plan";
 
 /// Behind the heading of a plan for several mails: the list they were marked in and how many.
@@ -70,7 +69,10 @@ fn ok_words(ctx: ViewCtx<'_>, stage: RuleStage, unchanged_oks: u32) -> String {
         RuleStage::WithOk => fill(
             ctx.lang,
             Msg::FilingViewMailStageOk,
-            &[("{done}", &unchanged_oks.min(OKS_FOR_AUTOMATIC).to_string())],
+            &[(
+                "{done}",
+                &unchanged_oks.min(UNCHANGED_OKS_FOR_AUTOMATIC).to_string(),
+            )],
         ),
     }
 }
@@ -111,11 +113,7 @@ fn attachment_line(state: &State, ctx: ViewCtx<'_>, mail: DocumentId) -> String 
 
 fn words_of(ask: &FilingAsk, state: &State, ctx: ViewCtx<'_>, mail: DocumentId) -> Words {
     let mailboxes = state.mailboxes();
-    let Some(option) = ask
-        .options
-        .iter()
-        .find(|option| option.mails.iter().any(|fitted| fitted.id == mail))
-    else {
+    let Some(option) = ask.option_of(mail).and_then(|at| ask.options.get(at)) else {
         return Words {
             what: ctx.lang.text(Msg::MailViewPlanNoRule).to_owned(),
             ink: PlanInk::Warn,
@@ -139,7 +137,6 @@ fn words_of(ask: &FilingAsk, state: &State, ctx: ViewCtx<'_>, mail: DocumentId) 
         Msg::MailViewPlanRuleNamed,
         &[("{rule}", &option.rule_name)],
     );
-    let join = |parts: Vec<String>| parts.join(" \u{b7} ");
     let ok = ok_words(ctx, option.stage, option.unchanged_oks);
     match option.files.iter().find(|(owner, _)| *owner == mail) {
         Some((_, planned)) => {
@@ -150,11 +147,8 @@ fn words_of(ask: &FilingAsk, state: &State, ctx: ViewCtx<'_>, mail: DocumentId) 
                     ink: PlanInk::Dim,
                     status: HermesFileState::Planned,
                     ok,
-                    recognised: join(vec![
-                        ctx.lang.text(Msg::MailViewPlanSameContent).to_owned(),
-                        after,
-                        rule,
-                    ]),
+                    recognised: [ctx.lang.text(Msg::MailViewPlanSameContent), &after, &rule]
+                        .join(" \u{b7} "),
                 }
             } else {
                 Words {
@@ -162,7 +156,7 @@ fn words_of(ask: &FilingAsk, state: &State, ctx: ViewCtx<'_>, mail: DocumentId) 
                     ink: PlanInk::New,
                     status: HermesFileState::Planned,
                     ok,
-                    recognised: join(vec![after, rule]),
+                    recognised: [after, rule].join(" \u{b7} "),
                 }
             }
         }
@@ -392,11 +386,11 @@ pub fn plan_panel<'a>(
     if !ctx.explanation_hidden {
         rows.push(gap(explanation(ctx)));
     }
-    let note = ask
-        .loading
-        .then(|| ctx.lang.text(Msg::MailViewFilingLoading));
-    if let Some(words) = note {
-        rows.push(gap(kit::dim(words, palette)));
+    if ask.loading {
+        rows.push(gap(kit::dim(
+            ctx.lang.text(Msg::MailViewFilingLoading),
+            palette,
+        )));
     }
     let mut table = column![];
     for mail in &ask.mails {
@@ -416,11 +410,7 @@ pub fn plan_panel<'a>(
     let covered = ask
         .mails
         .iter()
-        .filter(|mail| {
-            ask.options
-                .iter()
-                .any(|option| option.mails.iter().any(|fitted| fitted.id == mail.id))
-        })
+        .filter(|mail| ask.has_rule(mail.id))
         .count();
     let without = ask.mails.len() - covered;
     let files_written = ask

@@ -583,16 +583,6 @@ impl State {
             .iter()
             .find(|mailbox| mailbox.account == account && mailbox.folder == folder)
     }
-
-    /// The places the mailbox list offers, in the order it shows them: all inboxes first.
-    pub fn scopes(&self) -> Vec<Scope> {
-        let mut scopes = vec![Scope::AllInboxes];
-        scopes.extend(self.mailboxes.iter().map(|mailbox| Scope::Folder {
-            account: mailbox.account.clone(),
-            folder: mailbox.folder.clone(),
-        }));
-        scopes
-    }
 }
 
 /// The row of a mail: it starts unmarked.

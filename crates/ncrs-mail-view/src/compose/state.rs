@@ -233,10 +233,6 @@ impl Compose {
         self.editor.0.text().trim_end().to_owned()
     }
 
-    pub fn has_text(&self) -> bool {
-        !self.text().trim().is_empty()
-    }
-
     pub fn attachments_size(&self) -> u64 {
         self.attachments
             .iter()

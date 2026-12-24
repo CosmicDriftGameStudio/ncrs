@@ -94,8 +94,7 @@ fn key_pressed(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
             return preview_key(state, key, ctx);
         }
         if key == PageKey::Enter && state.items.is_empty() && state.page.filter().is_empty() {
-            return plan_source(state, ctx)
-                .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source)));
+            return apply(state, Message::ShowPlan, ctx);
         }
     }
     if matches!(key, PageKey::NextStop { .. }) && state.page.mode() != KeyMode::Menu {

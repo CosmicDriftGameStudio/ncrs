@@ -155,6 +155,16 @@ mod ui_tests {
 
     /// Where the marked row lies in the window, as the app measures it.
     fn marked_row(state: &State) -> Option<iced::Rectangle> {
+        in_the_window(state, |simulator| {
+            let row = iced::advanced::widget::Id::new(FOCUSED_ROW_ID);
+            simulator.find(row).ok().map(|found| found.bounds())
+        })
+    }
+
+    fn in_the_window(
+        state: &State,
+        find: impl FnOnce(&mut Simulator<'_, Message>) -> Option<iced::Rectangle>,
+    ) -> Option<iced::Rectangle> {
         let palette = ThemePreset::Cosmic.palette();
         let keys = MailKeys::defaults_for(true);
         let ctx = ViewCtx {
@@ -182,10 +192,7 @@ mod ui_tests {
             WINDOW,
             view(state, ctx).map(|message: Message| message),
         );
-        let target = simulator
-            .find(iced::advanced::widget::Id::new(FOCUSED_ROW_ID))
-            .ok()?;
-        Some(target.bounds())
+        find(&mut simulator)
     }
 
     #[test]
@@ -569,6 +576,41 @@ mod ui_tests {
             &app,
             "tests/snapshots/mail-which-mail"
         ));
+    }
+
+    /// How far the first line of the which-mail menu lies below the row of the cursor.
+    fn menu_below_the_row(state: &mut State, app: &Ctx) -> f32 {
+        const LINE: &str = "Telekom Deutschland · Ihre Rechnung";
+        let mail = state.items()[1].reference();
+        let labelled = format!("{LINE} · {}", state.items()[1].account_label);
+        let mails = vec![
+            (mail, LINE.to_owned()),
+            (state.items()[3].reference(), "Steuerbüro Lange".to_owned()),
+        ];
+        let row = marked_row(state).unwrap();
+        send(state, Message::WhichMail(mails), app);
+        let line = in_the_window(state, |simulator| {
+            simulator
+                .find(labelled.as_str())
+                .ok()
+                .map(|found| found.bounds())
+        });
+        line.unwrap().y - row.y
+    }
+
+    #[test]
+    fn the_which_mail_menu_stands_at_its_mail_under_a_filter() {
+        let fake = Arc::new(Fake::crowded());
+        let (mut plain, app) = all_inboxes(&fake);
+        let (mut filtered, _) = all_inboxes(&fake);
+        filter_for(&mut filtered, "hetzner", &app);
+        let without_filter = menu_below_the_row(&mut plain, &app);
+        let with_filter = menu_below_the_row(&mut filtered, &app);
+        assert_eq!(filtered.page().filter(), "hetzner");
+        assert!(
+            (with_filter - without_filter).abs() < 0.5,
+            "{with_filter} under the row with a filter, {without_filter} without"
+        );
     }
 
     #[test]

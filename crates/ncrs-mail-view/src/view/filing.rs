@@ -68,37 +68,11 @@ fn trust_text(option: &FilingOption, ctx: ViewCtx<'_>) -> String {
     }
 }
 
-fn row_of<'a>(
-    index: usize,
-    ask: &FilingAsk,
-    label: String,
-    trail: Vec<String>,
-    count: Option<String>,
-    ctx: ViewCtx<'a>,
-) -> Element<'a, Message> {
-    tree_row(
-        TreeRow {
-            depth: 0,
-            open: None,
-            label,
-            chosen: index == ask.cursor,
-            dim: false,
-            lead: None,
-            trail: count
-                .map(|plus| (plus, ctx.palette.success))
-                .into_iter()
-                .chain(trail.into_iter().map(|text| (text, ctx.palette.dim_text)))
-                .collect(),
-            on_press: Message::MenuCursor(index),
-        },
-        ctx.palette,
-    )
-}
-
 fn rows<'a>(ask: &FilingAsk, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut list = Column::new().spacing(spacing::XS / 2.0);
     for (index, row) in ask.rows().into_iter().enumerate() {
-        let (label, trail, count) = match row {
+        let plain = |label: Msg| (ctx.lang.text(label).to_owned(), Vec::new());
+        let (label, trail) = match row {
             FilingRow::Suggestion(at) => {
                 let Some(option) = ask.options.get(at) else {
                     continue;
@@ -108,27 +82,32 @@ fn rows<'a>(ask: &FilingAsk, state: &State, ctx: ViewCtx<'a>) -> Element<'a, Mes
                         account_label(state.mailboxes(), option.account()),
                         folder_label(state.mailboxes(), option.account(), &option.folder),
                     ),
-                    vec![trust_text(option, ctx)],
-                    Some(format!("+{}", mails_counted(ctx, option.mails.len()))),
+                    vec![
+                        (
+                            format!("+{}", mails_counted(ctx, option.mails.len())),
+                            ctx.palette.success,
+                        ),
+                        (trust_text(option, ctx), ctx.palette.dim_text),
+                    ],
                 )
             }
-            FilingRow::Choose => (
-                ctx.lang.text(Msg::MailViewFilingChoose).to_owned(),
-                Vec::new(),
-                None,
-            ),
-            FilingRow::RuleFromMail => (
-                ctx.lang.text(Msg::MailViewFilingMakeRule).to_owned(),
-                Vec::new(),
-                None,
-            ),
-            FilingRow::Leave => (
-                ctx.lang.text(Msg::MailViewPlanLeave).to_owned(),
-                Vec::new(),
-                None,
-            ),
+            FilingRow::Choose => plain(Msg::MailViewFilingChoose),
+            FilingRow::RuleFromMail => plain(Msg::MailViewFilingMakeRule),
+            FilingRow::Leave => plain(Msg::MailViewPlanLeave),
         };
-        list = list.push(row_of(index, ask, label, trail, count, ctx));
+        list = list.push(tree_row(
+            TreeRow {
+                depth: 0,
+                open: None,
+                label,
+                chosen: index == ask.cursor,
+                dim: false,
+                lead: None,
+                trail,
+                on_press: Message::MenuCursor(index),
+            },
+            ctx.palette,
+        ));
     }
     list.into()
 }

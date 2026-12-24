@@ -37,15 +37,13 @@ fn conflict_picker(conflict: SaveConflict, cursor: usize) -> MovePicker {
 /// back to the first or the last button.
 pub(in crate::update) fn conflict_side(state: &mut State, forwards: bool) -> Outcome {
     if let Some(picker) = state.move_picker.as_mut() {
-        if matches!(picker.purpose, PickerPurpose::SaveConflict(_)) {
-            let buttons = CONFLICT_CHOICES;
-            picker.cursor = match (picker.cursor >= buttons, forwards) {
-                (true, true) => 0,
-                (true, false) => buttons - 1,
-                (false, true) => (picker.cursor + 1) % buttons,
-                (false, false) => (picker.cursor + buttons - 1) % buttons,
-            };
-        }
+        let buttons = CONFLICT_CHOICES;
+        picker.cursor = match (picker.cursor >= buttons, forwards) {
+            (true, true) => 0,
+            (true, false) => buttons - 1,
+            (false, true) => (picker.cursor + 1) % buttons,
+            (false, false) => (picker.cursor + buttons - 1) % buttons,
+        };
     }
     nothing()
 }
@@ -72,8 +70,7 @@ pub(in crate::update) fn resolve_conflict(
     }
     if choice == CONFLICT_ALL {
         conflict.for_all = !conflict.for_all;
-        let last = CONFLICT_CHOICES;
-        state.move_picker = Some(conflict_picker(conflict, last));
+        state.move_picker = Some(conflict_picker(conflict, CONFLICT_CHOICES));
         return nothing();
     }
     let decided = if conflict.for_all {
@@ -204,11 +201,7 @@ pub(in crate::update) fn save_confirmed(
             .collect();
         return (Task::none(), actions);
     };
-    let parts = if save.parts.is_empty() {
-        Vec::new()
-    } else {
-        save.parts
-    };
+    let parts = save.parts;
     let named: Vec<(String, String)> = state
         .body_of(mail.id)
         .map(|body| {

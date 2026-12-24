@@ -98,15 +98,11 @@ impl Panels {
                 if !panel.is_hit_list() {
                     return None;
                 }
-                let mut paths: Vec<PathBuf> = panel
-                    .entries
-                    .iter()
-                    .filter(|entry| panel.selection.is_tagged(&entry.path))
+                let paths: Vec<PathBuf> = panel
+                    .action_entries()
+                    .into_iter()
                     .map(|entry| entry.path.clone())
                     .collect();
-                if paths.is_empty() {
-                    paths.extend(panel.selected_entry().map(|entry| entry.path.clone()));
-                }
                 panel.remove_hits(&paths, visible_rows);
                 None
             }

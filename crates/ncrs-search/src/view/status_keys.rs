@@ -5,7 +5,7 @@ use ncrs_ui_kit::format;
 use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
 
 use crate::state::Search;
-use crate::view_state::{SearchField, SearchView};
+use crate::view_state::{EmptyFix, SearchField, SearchView};
 
 impl Search {
     /// Only the keys that work now; the way out is last.
@@ -44,13 +44,20 @@ fn hit_keys(view: &SearchView, lang: Language) -> Vec<KeyHint> {
     } else {
         Msg::SplitterEscapeCloses
     };
+    // Enter presses the green button of an empty result, else it opens the row of the cursor.
+    let enter = view
+        .empty_fix()
+        .map(|fix| match fix {
+            EmptyFix::SearchLiterally => Msg::SearchEmptyRegexOff,
+            EmptyFix::DropFacet(_) | EmptyFix::DropAllFilters => Msg::SearchRemoveFilters,
+        })
+        .or_else(|| view.cursor.map(|_| Msg::SearchHintShowInOther));
     [
         on_a_file.then(|| {
             let space = lang.text(Msg::MailViewHintSpaceKey);
             (space.to_owned(), Msg::MailViewHintMark)
         }),
-        view.cursor
-            .map(|_| ("\u{21b5}".to_owned(), Msg::SearchHintShowInOther)),
+        enter.map(|does| ("\u{21b5}".to_owned(), does)),
         Some(("/".to_owned(), Msg::SpaceKeySearch)),
         on_a_file.then(|| (format::menu_key_label().to_owned(), Msg::MailViewHintMenu)),
         Some((

@@ -31,8 +31,8 @@ pub(in crate::update) fn press(search: &mut Search, key: PageKey, ctx: &Ctx) -> 
             Step::First => view.first(rows),
             Step::Last => view.last(rows),
         },
-        PageKey::Space => return update_view(search, SearchMessage::ToggleTag, ctx),
-        PageKey::MarkAll => return update_view(search, SearchMessage::TagAll, ctx),
+        PageKey::Space => view.tag_and_move(1, rows),
+        PageKey::MarkAll => view.tag_all(),
         PageKey::Side { right, .. } => {
             if view.focused == SearchField::Origin {
                 view.origin_chosen = true;

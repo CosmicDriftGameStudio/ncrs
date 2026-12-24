@@ -400,6 +400,38 @@ fn enter_opens_a_mail_listed_next_to_a_pattern_that_does_not_compile() {
     assert!(shown(&rig).regex);
 }
 
+#[test]
+fn the_bar_names_enter_on_an_empty_result_with_a_green_button() {
+    let lang = Language::English;
+    let with_enter = |does| {
+        keys(&[
+            ("\u{21b5}", does),
+            ("/", Msg::SpaceKeySearch),
+            (lang.text(Msg::SpaceKeyNameTab), Msg::MailViewHintOtherPanel),
+            (
+                lang.text(Msg::SpaceKeyNameEscape),
+                Msg::SplitterEscapeCloses,
+            ),
+        ])
+    };
+    let mut pattern = with_files(&[]);
+    let broken = shown_mut(&mut pattern);
+    broken.regex = true;
+    broken.error = Some(SearchError::Regex("unclosed group".to_owned()));
+    pattern.press("enter");
+    assert_eq!(named(&pattern), with_enter(Msg::SearchEmptyRegexOff));
+
+    let mut filtered = with_files(&[]);
+    with_filters(&mut filtered);
+    let narrowed = shown_mut(&mut filtered);
+    if let Some(filters) = narrowed.filters.as_mut() {
+        filters.toggle(FacetValue::Year(2025));
+    }
+    narrowed.mirror_index(10);
+    filtered.press("enter");
+    assert_eq!(named(&filtered), with_enter(Msg::SearchRemoveFilters));
+}
+
 fn named(rig: &SearchRig) -> Vec<(String, Msg)> {
     rig.state.status_keys(Language::English)
 }

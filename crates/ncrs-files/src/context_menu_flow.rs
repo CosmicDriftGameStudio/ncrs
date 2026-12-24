@@ -291,10 +291,6 @@ impl Panels {
     }
 
     pub fn navigate_context_menu(&mut self, nav: MenuNav, pointer: Point) {
-        if nav == MenuNav::Close {
-            self.context_menu = None;
-            return;
-        }
         if matches!(nav, MenuNav::Hover(_) | MenuNav::SubHover(_))
             && self.menu_key_pointer == Some(pointer)
         {
@@ -315,7 +311,7 @@ impl Panels {
                 menu.close_submenu();
             }
             MenuNav::SubHover(index) => menu.select_sub(index),
-            MenuNav::Close => {}
+            MenuNav::Close => self.context_menu = None,
         }
     }
 

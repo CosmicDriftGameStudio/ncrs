@@ -7,7 +7,7 @@ use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::filters::SearchFilters;
 use crate::message::SearchMessage;
-use crate::state::Search;
+use crate::state::{on_blocking_thread, Search};
 use crate::view::field_id;
 use crate::view_state::{resolve_folder, SearchField, SearchView};
 
@@ -259,15 +259,10 @@ fn update_view(
                 Err(detail) => filters.failed(detail),
             }
             if view.is_filtered() {
-                let shown_rows = search.rows;
-                if let Some(kept) = search.view.as_mut() {
-                    kept.mirror_index(shown_rows);
-                }
-                search.refresh_rows(ctx);
-                return only(search.request_snippets(ctx));
+                view.mirror_index(rows);
             }
             search.refresh_rows(ctx);
-            only(Task::none())
+            only(search.request_snippets(ctx))
         }
         SearchMessage::SnippetsLoaded { generation, result } => {
             if let (Some(filters), Ok(found)) = (
@@ -290,11 +285,9 @@ fn update_view(
             ) else {
                 return only(Task::none());
             };
-            only(Task::perform(
-                tokio::task::spawn_blocking(move || access.remove_gone_mail(id)),
-                |joined| {
-                    SearchMessage::MailRemoved(joined.unwrap_or_else(|join| Err(join.to_string())))
-                },
+            only(on_blocking_thread(
+                move || access.remove_gone_mail(id),
+                SearchMessage::MailRemoved,
             ))
         }
         // A mail that stays (an error, or the server has it again) shows up
@@ -369,22 +362,16 @@ fn update_view(
             )
         }
         SearchMessage::UpdateReport => {
-            let Some((id, spec)) = view
+            let report = view
                 .filters
                 .as_ref()
-                .and_then(|filters| Some((filters.report()?, filters.spec())))
-            else {
+                .and_then(|filters| Some((filters.report()?, filters.spec())));
+            let (Some((id, spec)), Some(access)) = (report, ctx.index.clone()) else {
                 return only(Task::none());
             };
-            let Some(access) = ctx.index.clone() else {
-                return only(Task::none());
-            };
-            only(Task::perform(
-                tokio::task::spawn_blocking(move || access.replace_spec(id, &spec)),
-                |joined| {
-                    let result = joined.unwrap_or_else(|join| Err(join.to_string()));
-                    SearchMessage::ReportUpdated(result)
-                },
+            only(on_blocking_thread(
+                move || access.replace_spec(id, &spec),
+                SearchMessage::ReportUpdated,
             ))
         }
         SearchMessage::ReportUpdated(result) => match result {
@@ -409,35 +396,29 @@ fn update_view(
         SearchMessage::ToList => only(keys::to_list(search, ctx)),
         SearchMessage::Activate => (Task::none(), Some(cursor_activation(view))),
         SearchMessage::RowClicked(index) => {
-            view.focused = SearchField::List;
-            view.select_row(index, rows);
+            view.point_at(index, rows);
             only(release_focus())
         }
         SearchMessage::RowActivated(index) => {
-            view.focused = SearchField::List;
-            view.select_row(index, rows);
+            view.point_at(index, rows);
             (Task::none(), Some(cursor_activation(view)))
         }
         SearchMessage::ToggleTagAt(index) => {
-            view.focused = SearchField::List;
-            view.select_row(index, rows);
+            view.point_at(index, rows);
             view.tag_and_move(0, rows);
             only(release_focus())
         }
-        // The menu is the files'; a mail has none yet.
-        SearchMessage::ContextAt(index) if view.mail_at(index).is_some() => {
-            view.focused = SearchField::List;
-            view.select_row(index, rows);
-            only(release_focus())
-        }
         SearchMessage::ContextAt(index) => {
-            view.focused = SearchField::List;
+            view.point_at(index, rows);
+            // The menu is the files'; a mail has none yet.
+            if view.mail_at(index).is_some() {
+                return only(release_focus());
+            }
             // As in the panel: a click outside the tags drops them, so the
             // menu cannot act on files the user did not point at.
             if !view.is_tagged(index) {
                 view.tagged.clear();
             }
-            view.select_row(index, rows);
             (release_focus(), Some(Action::OpenContextMenu))
         }
         SearchMessage::Scrolled(delta) => {

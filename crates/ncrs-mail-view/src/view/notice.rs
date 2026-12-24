@@ -14,7 +14,7 @@ use crate::ctx::ViewCtx;
 use crate::message::{Message, Scope};
 use crate::source::AccountState;
 use crate::state::State;
-use crate::texts::{fill, trouble_since, trouble_title};
+use crate::texts::{account_label, fill, trouble_since, trouble_title};
 
 pub fn trouble<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     strip(state, ctx, state.trouble()?)
@@ -30,11 +30,7 @@ fn strip<'a>(
     ctx: ViewCtx<'a>,
     (account, account_state): (String, AccountState),
 ) -> Option<Element<'a, Message>> {
-    let label = state
-        .mailboxes()
-        .iter()
-        .find(|mailbox| mailbox.account == account)
-        .map_or(account.as_str(), |mailbox| mailbox.account_label.as_str());
+    let label = account_label(state.mailboxes(), &account);
     let what = trouble_title(&account_state, ctx.lang);
     let title = if matches!(state.scope(), Scope::AllInboxes) {
         fill(
@@ -83,18 +79,6 @@ fn strip<'a>(
     ))
 }
 
-fn framed<'a>(content: Element<'a, Message>, outline: iced::Color) -> Element<'a, Message> {
-    container(
-        container(content)
-            .padding(spacing::L)
-            .width(Length::Fill)
-            .style(theme::outlined_in(outline)),
-    )
-    .padding([0.0, spacing::L])
-    .width(Length::Fill)
-    .into()
-}
-
 /// Shown in place of the list and of the form while the index does not exist.
 pub fn no_index<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     if !state.no_index {
@@ -116,5 +100,15 @@ pub fn no_index<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, Messa
         ),
     ]
     .spacing(spacing::M);
-    Some(framed(content.into(), palette.border_inactive))
+    Some(
+        container(
+            container(content)
+                .padding(spacing::L)
+                .width(Length::Fill)
+                .style(theme::outlined_in(palette.border_inactive)),
+        )
+        .padding([0.0, spacing::L])
+        .width(Length::Fill)
+        .into(),
+    )
 }

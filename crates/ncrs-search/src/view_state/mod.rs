@@ -280,14 +280,13 @@ impl SearchView {
             })
             .collect();
         let not_shown = admitted.count();
-        let kept_on = self.cursor_key().filter(|_| self.cursor_moved_by_user);
-        let kept_row = self.cursor.filter(|_| self.cursor_moved_by_user);
+        let place = self.cursor_place(self.cursor_moved_by_user);
         let busy = filters.is_busy();
         let matches = results.iter().map(|result| result.lines.len()).sum();
         self.totals = Some(SearchTotals {
             scanned: results.len(),
-            files: results.iter().filter(|result| !result.is_dir).count(),
-            folders: results.iter().filter(|result| result.is_dir).count(),
+            files: results.len(),
+            folders: 0,
             matches,
             skipped: 0,
             truncated: false,
@@ -304,9 +303,7 @@ impl SearchView {
             .map(|result| result.path.as_path())
             .collect();
         self.tagged.retain(|path| present.contains(path.as_path()));
-        self.cursor = self
-            .position_of(kept_on.as_ref())
-            .or_else(|| self.nearest_row(kept_row.unwrap_or(0)));
+        self.put_back(&place);
         self.settle_place();
         self.ensure_visible(visible_rows);
     }
@@ -474,6 +471,12 @@ impl SearchView {
         };
         self.put_cursor(row);
         self.ensure_visible(visible_rows);
+    }
+
+    /// A click on row `index`: the list has the keyboard and the cursor is there.
+    pub fn point_at(&mut self, index: usize, visible_rows: usize) {
+        self.focused = SearchField::List;
+        self.select_row(index, visible_rows);
     }
 
     /// Scrolls by a wheel or trackpad movement the way a panel does: pixels
