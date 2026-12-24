@@ -1,17 +1,18 @@
 //! The filing tab: two halves side by side, the bar below, and a question over
 //! them.
 
-use iced::widget::{column, container, row, text};
+use iced::widget::{column, container, row, text, Stack};
 use iced::{Element, Length};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::kit::error_line;
 use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::plan_rows::plan_side_line;
-use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis, SplitState};
+use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
 
 use crate::ctx::ViewCtx;
 use crate::footer::footer;
 use crate::left::left;
+use crate::list::PlanPage;
 use crate::message::Message;
 use crate::panes::{self, Bar, STOPS};
 use crate::question::question_dialog;
@@ -47,29 +48,48 @@ pub fn trouble(session: &Session, ctx: ViewCtx<'_>) -> Vec<String> {
     lines
 }
 
-/// The two halves with the bar between them, the whole wrapped so a drag is followed anywhere.
-pub fn halves_with_bar<'a>(
-    split: &SplitState<Bar>,
-    has_focus: bool,
-    left_half: impl Into<Element<'a, Message>>,
-    right_half: impl Into<Element<'a, Message>>,
+/// The two halves with the bar between them, then what is wrong, the keys and the figures, with the
+/// menu of the row over them. The halves are wrapped so a drag is followed anywhere.
+pub fn filing_page<'a>(
+    state: &'a State,
+    page: &'a PlanPage,
+    [left, right, footer]: [Element<'a, Message>; 3],
+    trouble: Vec<String>,
     ctx: ViewCtx<'_>,
-) -> Element<'a, Message> {
+) -> Stack<'a, Message> {
+    let split = &state.split;
+    let left_width = panes::left_width(split, ctx.window.width, ctx.saved_left);
     let halves = row![
-        left_half.into(),
+        container(left).width(left_width),
         handle(
             split,
             Bar::Between,
             Axis::Columns,
-            has_focus,
+            state.focus.bar(&STOPS).is_some(),
             Message::Split,
             ctx.lang,
             ctx.palette
         ),
-        right_half.into(),
+        container(right).width(Length::Fill),
     ]
     .height(Length::Fill);
-    with_split_layer(halves, split, Message::Split, None, ctx.lang, ctx.palette)
+    let halves = with_split_layer(halves, split, Message::Split, None, ctx.lang, ctx.palette);
+    let whole = column![halves]
+        .extend(
+            trouble
+                .into_iter()
+                .map(|line| plan_side_line(error_line(line, ctx.palette))),
+        )
+        .push(key_bar(state, ctx))
+        .push(footer);
+    with_row_menu(
+        whole.into(),
+        page,
+        Message::Page,
+        ctx.window,
+        ctx.lang,
+        ctx.palette,
+    )
 }
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
@@ -81,29 +101,13 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     };
     let left_width = panes::left_width(&state.split, ctx.window.width, ctx.saved_left);
     let right_width = panes::right_width(&state.split, ctx.window.width, ctx.saved_left);
-    let halves = halves_with_bar(
-        &state.split,
-        state.focus.bar(&STOPS).is_some(),
-        container(left(session, left_width, ctx)).width(left_width),
-        container(right(session, right_width, ctx)).width(Length::Fill),
-        ctx,
-    );
-    let mut page = column![halves];
-    for line in trouble(session, ctx) {
-        page = page.push(plan_side_line(error_line(line, ctx.palette)));
-    }
-    let whole = page
-        .push(key_bar(state, ctx))
-        .push(footer(session, ctx.lang, ctx.palette));
+    let parts = [
+        left(session, left_width, ctx),
+        right(session, right_width, ctx),
+        footer(session, ctx.lang, ctx.palette),
+    ];
     let question = session.question.as_ref();
-    with_row_menu(
-        whole.into(),
-        &session.page,
-        Message::Page,
-        ctx.window,
-        ctx.lang,
-        ctx.palette,
-    )
-    .push(question.map(|question| question_dialog(question, ctx)))
-    .into()
+    filing_page(state, &session.page, parts, trouble(session, ctx), ctx)
+        .push(question.map(|question| question_dialog(question, ctx)))
+        .into()
 }

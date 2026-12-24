@@ -14,7 +14,7 @@ use ncrs_ui_kit::page::list_model::ListModel;
 use ncrs_ui_kit::page::question::{Answer, Question};
 
 use crate::action::Action;
-use crate::core::{can_delete_in, sync_plan, Choices, Direction, SyncPlan};
+use crate::core::{can_delete_in, sync_plan, Choices, Compared, Direction, SyncPlan};
 use crate::ctx::Ctx;
 use crate::message::Message;
 use crate::scan::{self, Scan, ScanError};
@@ -28,7 +28,8 @@ pub const DELETE_ROWS: usize = 4;
 
 pub fn update(compare: &mut Compare, message: Message, ctx: &Ctx<'_>) -> Outcome {
     let mut actions = Vec::new();
-    let task = match message {
+    let mut task = Task::none();
+    match message {
         Message::Open => {
             if !ctx.blocking_overlay_open {
                 compare.start = Some(StartDialog {
@@ -41,54 +42,32 @@ pub fn update(compare: &mut Compare, message: Message, ctx: &Ctx<'_>) -> Outcome
                 compare.list = ListModel::default();
                 actions.push(Action::CloseContextMenu);
             }
-            Task::none()
         }
-        Message::Key(key) => key_pressed(compare, key, ctx, &mut actions),
-        Message::Pressed(line) => {
-            line_pressed(compare, line);
-            Task::none()
-        }
-        Message::Confirm => confirm(compare, ctx, &mut actions),
-        Message::Cancel => {
-            cancel(compare);
-            Task::none()
-        }
+        Message::Key(key) => task = key_pressed(compare, key, ctx, &mut actions),
+        Message::Pressed(line) => line_pressed(compare, line),
+        Message::Confirm => task = confirm(compare, ctx, &mut actions),
+        Message::Cancel => cancel(compare),
         Message::Finished { generation, result } => {
-            finished(
-                compare,
-                generation,
-                result.map(|found| *found),
-                ctx,
-                &mut actions,
-            );
-            Task::none()
+            finished(compare, generation, result, ctx, &mut actions);
         }
         Message::ToggleOnlyDifferences => {
             if let Some(run) = compare.run.as_mut() {
                 run.only_differences = !run.only_differences;
                 actions.push(Action::MarksChanged);
             }
-            Task::none()
         }
-        Message::Again if compare.is_ready() => again(compare, ctx, &mut actions),
-        Message::Again => Task::none(),
-        Message::Done => {
-            end(compare, &mut actions);
-            Task::none()
+        Message::Again => {
+            if compare.is_ready() {
+                task = again(compare, ctx, &mut actions);
+            }
         }
-        Message::OpenSync(direction) => {
-            open_sync(compare, direction);
-            Task::none()
-        }
+        Message::Done => end(compare, &mut actions),
+        Message::OpenSync(direction) => open_sync(compare, direction),
         Message::ToggleDelete => {
             toggle_delete(compare);
             show_cursor(compare);
-            Task::none()
         }
-        Message::SyncScrolled { deletions, delta } => {
-            scroll_sync(compare, deletions, delta);
-            Task::none()
-        }
+        Message::SyncScrolled { deletions, delta } => scroll_sync(compare, deletions, delta),
         Message::PanelsChanged => {
             let left_moved = compare
                 .run
@@ -97,7 +76,6 @@ pub fn update(compare: &mut Compare, message: Message, ctx: &Ctx<'_>) -> Outcome
             if left_moved {
                 end(compare, &mut actions);
             }
-            Task::none()
         }
         Message::OpsIdle { completed } => match compare.after_sync.take() {
             Some(AfterSync::Copying { deletions, side }) if completed && !deletions.is_empty() => {
@@ -106,14 +84,13 @@ pub fn update(compare: &mut Compare, message: Message, ctx: &Ctx<'_>) -> Outcome
                     side,
                     sources: deletions,
                 });
-                Task::none()
             }
             Some(AfterSync::Copying { .. } | AfterSync::Deleting) => {
-                again(compare, ctx, &mut actions)
+                task = again(compare, ctx, &mut actions);
             }
-            None => Task::none(),
+            None => {}
         },
-    };
+    }
     (task, actions)
 }
 
@@ -224,19 +201,13 @@ pub const fn sync_tone(plan: &SyncPlan) -> Tone {
 
 /// With something to delete the dialog stands on Cancel.
 fn toggle_delete(compare: &mut Compare) {
-    let Some(target) = compare
-        .sync
-        .zip(compare.run.as_ref())
-        .map(|(sync, run)| run.folders.of(sync.direction.target()))
-    else {
+    let (Some(dialog), Some(run)) = (compare.sync.as_mut(), compare.run.as_ref()) else {
         return;
     };
-    if !can_delete_in(target) {
+    if !can_delete_in(run.folders.of(dialog.direction.target())) {
         return;
     }
-    if let Some(dialog) = compare.sync.as_mut() {
-        dialog.delete = !dialog.delete;
-    }
+    dialog.delete = !dialog.delete;
     let tone = compare
         .plan()
         .map_or(Tone::Primary, |(_, plan)| sync_tone(&plan));
@@ -299,7 +270,7 @@ fn again(compare: &mut Compare, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Tas
 fn finished(
     compare: &mut Compare,
     generation: u64,
-    result: Result<crate::core::Compared, ScanError>,
+    result: Result<Box<Compared>, ScanError>,
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) {
@@ -310,28 +281,29 @@ fn finished(
     {
         return;
     }
-    match result {
+    let failure = match result {
         Ok(compared) => {
             if let Some(run) = compare.run.as_mut() {
-                run.result = Some(compared);
+                run.result = Some(*compared);
+            }
+            None
+        }
+        Err(error) => {
+            compare.end();
+            match error {
+                ScanError::Cancelled => None,
+                ScanError::Failed(reason) => Some(reason),
+                ScanError::Io { kind, text } => Some(io_reason_text(kind, &text, ctx.lang)),
             }
         }
-        Err(ScanError::Cancelled) => compare.end(),
-        Err(ScanError::Failed(reason)) => end_with_failure(compare, &reason, ctx, actions),
-        Err(ScanError::Io { kind, text }) => {
-            let reason = io_reason_text(kind, &text, ctx.lang);
-            end_with_failure(compare, &reason, ctx, actions);
-        }
+    };
+    if let Some(reason) = failure {
+        actions.push(Action::ShowError(fill_template(
+            ctx.lang.text(Msg::CompareFailed),
+            &[("{reason}", &reason)],
+        )));
     }
     actions.push(Action::MarksChanged);
-}
-
-fn end_with_failure(compare: &mut Compare, reason: &str, ctx: &Ctx<'_>, actions: &mut Vec<Action>) {
-    compare.end();
-    actions.push(Action::ShowError(fill_template(
-        ctx.lang.text(Msg::CompareFailed),
-        &[("{reason}", reason)],
-    )));
 }
 
 fn open_sync(compare: &mut Compare, direction: Direction) {
@@ -358,16 +330,13 @@ fn scroll_sync(compare: &mut Compare, deletions: bool, delta: iced::mouse::Scrol
     let Some(dialog) = compare.sync.as_mut() else {
         return;
     };
-    let mut unused_cursor = 0;
-    if deletions {
-        dialog
-            .delete_window
-            .scroll(delta, plan.deletions.len(), DELETE_ROWS, &mut unused_cursor);
+    let (window, len, visible) = if deletions {
+        (&mut dialog.delete_window, plan.deletions.len(), DELETE_ROWS)
     } else {
-        dialog
-            .copy_window
-            .scroll(delta, plan.copies.len(), COPY_ROWS, &mut unused_cursor);
-    }
+        (&mut dialog.copy_window, plan.copies.len(), COPY_ROWS)
+    };
+    let mut unused_cursor = 0;
+    window.scroll(delta, len, visible, &mut unused_cursor);
 }
 
 /// The copies go to the copy queue, and the deletes follow once it is done.

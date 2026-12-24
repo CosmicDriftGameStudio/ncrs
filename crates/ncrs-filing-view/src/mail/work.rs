@@ -153,12 +153,11 @@ pub fn plan_task(
 }
 
 pub fn run_name(session: &MailSession, lang: Language) -> String {
-    let place = format!(
-        "{} \u{203a} {}",
-        session.account_name(),
-        session.source.folder
-    );
-    say(lang, Msg::HermesChatRunName, &[("folder", &place)])
+    say(
+        lang,
+        Msg::HermesChatRunName,
+        &[("folder", &session.source_place())],
+    )
 }
 
 pub fn run_task(

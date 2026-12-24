@@ -6,7 +6,7 @@ use std::time::SystemTime;
 use iced::widget::{column, container, mouse_area, row, text};
 use iced::{Element, Padding};
 use ncrs_core::Selection;
-use ncrs_filing::sorting::{MailPlanRow, RowState};
+use ncrs_filing::sorting::MailPlanRow;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::DocumentId;
 use ncrs_ui_kit::alert_bar::alert_bar;
@@ -29,15 +29,15 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::message::MailMessage;
 use super::result_rows::{filed_line, not_filed_line};
-use super::row_words::{row_words, RowWords};
-use super::state::{Kind, Link, MailSession};
+use super::row_words::{folder_place, row_words, target_label, RowWords};
+use super::state::{candidates, Kind, Link, MailSession};
 use super::texts::automatic_line;
 use crate::ctx::ViewCtx;
 use crate::list::{Group, PlanStop};
 use crate::menu::{DIGITS, PICK_FOLDER_KEY};
 use crate::message::Message;
 use crate::state::State;
-use crate::texts::{count, empty_text, say};
+use crate::texts::{count, empty_row, say};
 
 /// The room left of the choice under a mail: it starts where the text of the mail does.
 const BLOCK_INDENT: f32 = 44.0;
@@ -46,11 +46,7 @@ pub fn link_label(session: &MailSession, row: &MailPlanRow, link: &Link, lang: L
     match link {
         Link::Only(target) => {
             let place = match session.move_folder_of(row, target) {
-                Some(folder) => format!(
-                    "{} \u{203a} {}",
-                    session.account_label(&row.facts.account),
-                    ncrs_ui_kit::format::folder_name_shown(&folder, lang)
-                ),
+                Some(folder) => folder_place(session, row, &folder, lang),
                 None => session.target_number(target, lang),
             };
             say(lang, Msg::FilingViewMailOnly, &[("place", &place)])
@@ -92,29 +88,14 @@ fn candidate_texts(
     row: &MailPlanRow,
     ctx: ViewCtx<'_>,
 ) -> Vec<(usize, String, String, String)> {
-    let Some(places) = row
-        .attachments
-        .iter()
-        .find_map(|attachment| match &attachment.state {
-            RowState::Several(places) => Some(places),
-            _ => None,
-        })
-    else {
-        return Vec::new();
-    };
+    let places = candidates(row).take(1).flatten();
     places
-        .iter()
         .map(|place| {
             let index = session
                 .source_targets()
                 .find(|(_, target)| target.id == place.target)
                 .map_or(0, |(index, _)| index);
-            let name = session
-                .targets
-                .iter()
-                .find(|target| target.id == place.target)
-                .map_or("", |target| target.name.as_str());
-            let chip = format!("{} {name}", session.target_number(&place.target, ctx.lang));
+            let chip = target_label(session, &place.target, ctx.lang);
             let rule = say(
                 ctx.lang,
                 Msg::FilingViewMailCandidate,
@@ -126,30 +107,12 @@ fn candidate_texts(
             let note = session
                 .move_folder_of(row, &place.target)
                 .map(|folder| {
-                    say(
-                        ctx.lang,
-                        Msg::FilingViewMailMailTo,
-                        &[(
-                            "place",
-                            &format!(
-                                "{} \u{203a} {}",
-                                session.account_label(&row.facts.account),
-                                ncrs_ui_kit::format::folder_name_shown(&folder, ctx.lang)
-                            ),
-                        )],
-                    )
+                    let place = folder_place(session, row, &folder, ctx.lang);
+                    let words = say(ctx.lang, Msg::FilingViewMailMailTo, &[("place", &place)]);
+                    format!("\u{b7} {words}")
                 })
                 .unwrap_or_default();
-            (
-                index,
-                chip,
-                rule,
-                if note.is_empty() {
-                    note
-                } else {
-                    format!("\u{b7} {note}")
-                },
-            )
+            (index, chip, rule, note)
         })
         .collect()
 }
@@ -348,11 +311,7 @@ fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
             &[("accounts", &accounts.join(" \u{b7} "))],
         )
     } else {
-        format!(
-            "{} \u{203a} {}",
-            session.account_name(),
-            session.source.folder
-        )
+        session.source_place()
     };
     let mut line = row![
         dim_line(
@@ -420,10 +379,7 @@ fn waiting_head(session: &MailSession, waits: &[&MailPlanRow], ctx: ViewCtx<'_>)
                 ("count", &several.to_string()),
                 (
                     "targets",
-                    &super::footer::targets_and(
-                        ctx.lang,
-                        &super::footer::several_targets(session, ctx.lang),
-                    ),
+                    &super::footer::several_targets(session, ctx.lang),
                 ),
             ],
         ));
@@ -572,21 +528,20 @@ pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>, left_width: f32) -> Element<
             rows.extend(heads.rest(group, hidden, Msg::FilingViewMailMoreInPlan));
         }
     }
-    let empty = empty_text(
-        session.planning,
-        session.error.is_some() || !session.waiting.is_empty(),
-        session.planned.then_some(Msg::FilingViewMailEmpty),
-    );
-    if let Some(why) = empty.filter(|_| rows.is_empty()) {
-        let line = dim_line(ctx.lang.text(why).to_owned(), ctx.palette);
-        rows.push(plan_side_line(line));
+    if rows.is_empty() {
+        rows.extend(empty_row(
+            session.planning,
+            session.error.is_some() || !session.waiting.is_empty(),
+            session.planned.then_some(Msg::FilingViewMailEmpty),
+            ctx,
+        ));
     }
     rows.extend(automatic_row(session, ctx));
     let mut page = column![header(session, ctx)];
     if let Some(line) = result_line(session, ctx) {
         page = page.push(line);
     }
-    for line in super::view::blocked_lines(session, ctx) {
+    if let Some(line) = super::view::blocked_line(session, ctx) {
         page = page.push(
             container(alert_bar(
                 &line,

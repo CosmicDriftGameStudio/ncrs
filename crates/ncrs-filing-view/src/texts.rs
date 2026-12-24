@@ -2,14 +2,18 @@
 
 use std::path::Path;
 
-use iced::Color;
+use iced::{Color, Element};
 use ncrs_filing::sorting::{ReadProblem, WaitReason};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{Field, TargetId};
 use ncrs_ui_kit::hermes_state::HermesFileState;
+use ncrs_ui_kit::kit::dim_line;
 use ncrs_ui_kit::palette::Palette;
+use ncrs_ui_kit::plan_rows::plan_side_line;
 use ncrs_ui_kit::theme::hermes_state_color;
 
+use crate::ctx::ViewCtx;
+use crate::message::Message;
 use crate::state::Session;
 
 pub fn say(lang: Language, msg: Msg, values: &[(&str, &str)]) -> String {
@@ -30,14 +34,21 @@ pub fn count(lang: Language, msg: Msg, count: usize) -> String {
 }
 
 /// Why there is no row; `None` before the first plan was asked for.
-pub const fn empty_text(planning: bool, failed: bool, planned: Option<Msg>) -> Option<Msg> {
-    if planning {
-        Some(Msg::MailViewLoading)
+pub fn empty_row<'a>(
+    planning: bool,
+    failed: bool,
+    planned: Option<Msg>,
+    ctx: ViewCtx<'_>,
+) -> Option<Element<'a, Message>> {
+    let why = if planning {
+        Msg::MailViewLoading
     } else if failed {
-        Some(Msg::FilingViewEmptyFailed)
+        Msg::FilingViewEmptyFailed
     } else {
-        planned
-    }
+        planned?
+    };
+    let line = dim_line(ctx.lang.text(why).to_owned(), ctx.palette);
+    Some(plan_side_line(line))
 }
 
 /// What waits for the user.
@@ -76,20 +87,24 @@ pub fn field_name(field: Field) -> Msg {
     }
 }
 
-/// "T1", "T1 and T2", "T1, T2 and T3".
 pub fn target_list<'a>(
     lang: Language,
     session: &Session,
     ids: impl Iterator<Item = &'a TargetId>,
 ) -> String {
-    let mut numbers: Vec<String> = ids.map(|id| session.target_number(id, lang)).collect();
-    match (numbers.pop(), numbers.is_empty()) {
-        (None, _) => String::new(),
-        (Some(only), true) => only,
-        (Some(last), false) => say(
+    let numbers: Vec<String> = ids.map(|id| session.target_number(id, lang)).collect();
+    list_of(lang, &numbers)
+}
+
+/// "T1", "T1 and T2", "T1, T2 and T3".
+pub fn list_of(lang: Language, names: &[String]) -> String {
+    match names {
+        [] => String::new(),
+        [only] => only.clone(),
+        [first @ .., last] => say(
             lang,
             Msg::SortingTargetsAnd,
-            &[("first", &numbers.join(", ")), ("second", &last)],
+            &[("first", &first.join(", ")), ("second", last)],
         ),
     }
 }

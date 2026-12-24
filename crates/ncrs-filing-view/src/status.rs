@@ -7,6 +7,7 @@ use ncrs_config::keymap::chord_label;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::format::menu_key_label;
 use ncrs_ui_kit::kit::ENTER_KEY;
+use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
 use ncrs_ui_kit::page_status_bar::page_key_bar;
 
@@ -39,7 +40,7 @@ pub fn key_hints(state: &State, lang: Language) -> Vec<KeyHint> {
     let facts = key_facts(state);
     let bar = state.focus.bar(&STOPS).map(|(_, axis, _)| axis);
     if let Some(mut over_the_list) = keys_over_the_list(facts.mode, bar, lang) {
-        if facts.mail_question {
+        if facts.mail && facts.mode == KeyMode::Question {
             over_the_list.push((AUTOMATIC_KEY.to_owned(), Msg::FilingViewMailHintAutomatic));
         }
         return over_the_list;

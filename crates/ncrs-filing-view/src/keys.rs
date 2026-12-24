@@ -10,6 +10,7 @@ use ncrs_ui_kit::page::list_page::PageMessage;
 use crate::mail::MailMessage;
 use crate::message::Message;
 use crate::panes::STOPS;
+use crate::question::{Choice, Question};
 use crate::state::State;
 
 /// What the keys read of the state of the tab.
@@ -24,8 +25,8 @@ pub struct KeyFacts {
     pub mail: bool,
     /// A run of this tab can be taken back.
     pub mail_undo: bool,
-    /// The question whether a rule may run by itself is up.
-    pub mail_question: bool,
+    /// The question about several targets is up with its focus on leaving the file.
+    pub on_leave: bool,
     /// The mail under the cursor has a taken name to answer: the digits choose.
     pub mail_taken: bool,
     /// The bar between the halves has the keys.
@@ -40,7 +41,7 @@ impl Default for KeyFacts {
             enter_moves: false,
             mail: false,
             mail_undo: false,
-            mail_question: false,
+            on_leave: false,
             mail_taken: false,
             bar: false,
         }
@@ -59,12 +60,12 @@ pub fn key_facts(state: &State) -> KeyFacts {
             enter_moves: true,
             mail: true,
             mail_undo: mail.last_run.is_some() && !mail.is_busy(),
-            mail_question: !mail.questions.is_empty(),
             mail_taken: mail.selected_asks_taken() && !mail.is_busy(),
             ..shared
         },
         (None, Some(session)) => KeyFacts {
             enter_moves: session.source.transfer == LocationTransfer::Move,
+            on_leave: session.question.as_ref().and_then(Question::focused) == Some(Choice::Leave),
             ..shared
         },
         (None, None) => KeyFacts::default(),
@@ -100,7 +101,7 @@ pub fn filing_key(
         // There is no filter that could take the keys.
         Message::Page(PageMessage::Key(PageKey::Find)) => None,
         Message::Page(PageMessage::Key(found)) if asks && !facts.mail => {
-            Some(question_key(found).unwrap_or(message))
+            Some(question_key(found, facts.on_leave).unwrap_or(message))
         }
         _ => Some(message),
     }
@@ -138,8 +139,9 @@ fn own_key(key: &Key, held: Modifiers, facts: KeyFacts) -> Option<Message> {
 }
 
 /// What a key does in the question about several targets; `None` leaves it to the page.
-const fn question_key(key: PageKey) -> Option<Message> {
+const fn question_key(key: PageKey, on_leave: bool) -> Option<Message> {
     match key {
+        PageKey::Enter if on_leave => Some(Message::QuestionLeave),
         PageKey::Enter => Some(Message::QuestionConfirm),
         PageKey::Space => Some(Message::QuestionToggleMarked),
         PageKey::Side { right, .. } => Some(Message::QuestionFocus { back: !right }),
@@ -176,7 +178,6 @@ mod tests {
             session: true,
             mode: KeyMode::Question,
             mail: true,
-            mail_question: true,
             bar: true,
             ..KeyFacts::default()
         };

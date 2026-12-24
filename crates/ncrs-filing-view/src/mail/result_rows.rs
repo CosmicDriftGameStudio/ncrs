@@ -2,26 +2,39 @@
 //! it filed.
 
 use iced::Element;
+use ncrs_filing::sorting::MailPlanRow;
 use ncrs_ui_kit::format::mail_day;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 
 use super::left::{plan_actions, plan_line, PlanLine};
-use super::row_words::{filed_words, not_filed_words};
+use super::row_words::{filed_words, not_filed_words, RowWords};
 use super::state::{FiledMail, MailSession, NotFiled};
 use crate::ctx::ViewCtx;
 use crate::list::Group;
 use crate::message::Message;
 
-fn day_of(
+fn result_line<'a>(
     session: &MailSession,
-    row: &ncrs_filing::sorting::MailPlanRow,
+    row: &MailPlanRow,
+    (group, status): (Group, HermesFileState),
+    words: RowWords,
+    is_cursor: bool,
     ctx: ViewCtx<'_>,
-) -> String {
-    mail_day(
-        row.sent_at.map(std::time::SystemTime::from),
-        session.today,
-        ctx.lang,
-    )
+) -> Element<'a, Message> {
+    let sent_at = row.sent_at.map(std::time::SystemTime::from);
+    let line = PlanLine {
+        row,
+        group,
+        is_cursor,
+        words,
+        date: mail_day(sent_at, session.today, ctx.lang),
+        status,
+        left_alone: false,
+        candidates: Vec::new(),
+        // A filed mail has no links, so no buttons.
+        actions: plan_actions(session, row, is_cursor, ctx.lang),
+    };
+    plan_line(session, line, ctx)
 }
 
 /// A mail the run did not file: why, and the buttons to read it again or to let it be.
@@ -31,21 +44,9 @@ pub(in crate::mail) fn not_filed_line<'a>(
     is_cursor: bool,
     ctx: ViewCtx<'_>,
 ) -> Element<'a, Message> {
-    plan_line(
-        session,
-        PlanLine {
-            row: &held.row,
-            group: Group::NotFiled,
-            is_cursor,
-            words: not_filed_words(held, ctx.lang),
-            date: day_of(session, &held.row, ctx),
-            status: HermesFileState::Error,
-            left_alone: false,
-            candidates: Vec::new(),
-            actions: plan_actions(session, &held.row, is_cursor, ctx.lang),
-        },
-        ctx,
-    )
+    let look = (Group::NotFiled, HermesFileState::Error);
+    let words = not_filed_words(held, ctx.lang);
+    result_line(session, &held.row, look, words, is_cursor, ctx)
 }
 
 /// A mail the run filed.
@@ -55,19 +56,7 @@ pub(in crate::mail) fn filed_line<'a>(
     is_cursor: bool,
     ctx: ViewCtx<'_>,
 ) -> Element<'a, Message> {
-    plan_line(
-        session,
-        PlanLine {
-            row: &done.row,
-            group: Group::Done,
-            is_cursor,
-            words: filed_words(session, done, ctx.lang),
-            date: day_of(session, &done.row, ctx),
-            status: HermesFileState::Filed,
-            left_alone: false,
-            candidates: Vec::new(),
-            actions: Vec::new(),
-        },
-        ctx,
-    )
+    let look = (Group::Done, HermesFileState::Filed);
+    let words = filed_words(session, done, ctx.lang);
+    result_line(session, &done.row, look, words, is_cursor, ctx)
 }

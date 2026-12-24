@@ -22,7 +22,7 @@ use ncrs_ui_kit::page::question::Question;
 use crate::list::PlanPage;
 use crate::run::RunProgress;
 use crate::scroll::LEFT_SCROLL_ID;
-use crate::state::next_session_id;
+use crate::state::{next_session_id, place_of};
 
 /// Larger than most rows, which differ in height, so that PageDown skips none.
 const MAIL_ROW: f32 = 96.0;
@@ -167,7 +167,6 @@ pub struct MailSession {
     /// The last run of this tab, for the undo.
     pub last_run: Option<BatchId>,
     pub error: Option<String>,
-    pub notice: Option<String>,
     pub stop: Arc<AtomicBool>,
     pub blocked: Vec<BlockedAccount>,
     /// The first one is on screen; the answer drops it.
@@ -211,7 +210,6 @@ impl MailSession {
             outcome: None,
             last_run: None,
             error: None,
-            notice: None,
             stop: Arc::default(),
             blocked: Vec::new(),
             questions: Vec::new(),
@@ -246,11 +244,12 @@ impl MailSession {
             .any(|row| row.facts.account != self.source.account)
     }
 
+    pub fn source_place(&self) -> String {
+        format!("{} \u{203a} {}", self.account_name(), self.source.folder)
+    }
+
     pub fn account_name(&self) -> &str {
-        self.accounts
-            .iter()
-            .find(|(id, _)| *id == self.source.account)
-            .map_or(self.source.account.as_str(), |(_, name)| name.as_str())
+        self.account_label(&self.source.account)
     }
 
     pub fn is_busy(&self) -> bool {
@@ -456,17 +455,7 @@ impl MailSession {
             Some(Change::Target {
                 target,
                 folder: None,
-            }) => row
-                .attachments
-                .iter()
-                .find_map(|attachment| match &attachment.state {
-                    RowState::Several(places) => places
-                        .iter()
-                        .find(|place| place.target == *target)
-                        .map(|place| place.rule),
-                    _ => None,
-                })
-                .or(row.rule),
+            }) => candidate(row, target).map(|place| place.rule).or(row.rule),
             Some(Change::Target { .. }) => None,
             _ => row.rule,
         }
@@ -545,16 +534,7 @@ impl MailSession {
         match kind_of(row) {
             Kind::Several => {
                 let mut targets: Vec<TargetId> = Vec::new();
-                for place in row
-                    .attachments
-                    .iter()
-                    .find_map(|attachment| match &attachment.state {
-                        RowState::Several(places) => Some(places),
-                        _ => None,
-                    })
-                    .into_iter()
-                    .flatten()
-                {
+                for place in candidates(row).take(1).flatten() {
                     if !targets.contains(&place.target) {
                         targets.push(place.target.clone());
                     }
@@ -639,18 +619,33 @@ impl MailSession {
 
     /// The folder the rule of a chosen target moves the mail to, for the label of a button.
     pub fn move_folder_of(&self, row: &MailPlanRow, target: &TargetId) -> Option<String> {
-        row.attachments
-            .iter()
-            .find_map(|attachment| match &attachment.state {
-                RowState::Several(places) => places.iter().find(|place| place.target == *target),
-                _ => None,
-            })
-            .and_then(|place| self.moves.get(&place.rule).cloned().flatten())
+        let rule = candidate(row, target)?.rule;
+        self.moves.get(&rule).cloned().flatten()
+    }
+
+    /// Takes a mail the run did not file off the report; `false` when it is not one.
+    pub fn drop_held(&mut self, mail: DocumentId) -> bool {
+        let is_held = self.held(mail).is_some();
+        if let Some(outcome) = self.outcome.as_mut().filter(|_| is_held) {
+            outcome.not_filed.retain(|held| held.row.mail != mail);
+            self.marked_link = None;
+        }
+        is_held
     }
 }
 
-pub fn place_of(place: &RowPlace) -> (TargetId, PathBuf) {
-    (place.target.clone(), place.relative.clone())
+/// Per attachment several targets fit, the places it could get.
+pub fn candidates(row: &MailPlanRow) -> impl Iterator<Item = &Vec<RowPlace>> {
+    let attachments = row.attachments.iter();
+    attachments.filter_map(|attachment| match &attachment.state {
+        RowState::Several(places) => Some(places),
+        _ => None,
+    })
+}
+
+fn candidate<'a>(row: &'a MailPlanRow, target: &TargetId) -> Option<&'a RowPlace> {
+    let mut places = candidates(row).flatten();
+    places.find(|place| place.target == *target)
 }
 
 fn clean_name(file_name: &str) -> String {

@@ -131,18 +131,14 @@ fn loaded_file(state: &mut State, loaded: Loaded, ctx: &Ctx) -> (Task<Message>, 
             )
         }
         Loaded::NotRegular { path } => {
-            let text = fill_template(
-                ctx.lang.text(Msg::ViewerNotRegular),
-                &[("{name}", &name_of(&path))],
-            );
+            let words = ctx.lang.text(Msg::ViewerNotRegular);
+            let text = fill_template(words, &[("{name}", &name_of(&path))]);
             (Task::none(), failed(state, text))
         }
         Loaded::Failed { path, reason } => {
-            let text = fill_template(
-                ctx.lang.text(Msg::ViewerReadFailed),
-                &[("{name}", &name_of(&path)), ("{reason}", &reason)],
-            );
-            (Task::none(), failed(state, text))
+            let words = ctx.lang.text(Msg::ViewerReadFailed);
+            let facts = [("{name}", &*name_of(&path)), ("{reason}", &reason)];
+            (Task::none(), failed(state, fill_template(words, &facts)))
         }
     }
 }
@@ -166,12 +162,14 @@ fn name_of(path: &Path) -> String {
 
 fn scrolled(step: Step, ctx: &Ctx) -> Task<Message> {
     let page = ctx.window_size.height * PAGE_SHARE;
-    match step {
-        Step::Up => scroll_page_by(PAGE_ID, -LINE_PX),
-        Step::Down => scroll_page_by(PAGE_ID, LINE_PX),
-        Step::PageUp => scroll_page_by(PAGE_ID, -page),
-        Step::PageDown => scroll_page_by(PAGE_ID, page),
-        Step::First => scroll_page_to_edge(PAGE_ID, false),
-        Step::Last => scroll_page_to_edge(PAGE_ID, true),
-    }
+    let distance = match step {
+        Step::Up => -LINE_PX,
+        Step::Down => LINE_PX,
+        Step::PageUp => -page,
+        Step::PageDown => page,
+        Step::First | Step::Last => {
+            return scroll_page_to_edge(PAGE_ID, step == Step::Last);
+        }
+    };
+    scroll_page_by(PAGE_ID, distance)
 }

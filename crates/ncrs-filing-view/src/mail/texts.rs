@@ -1,9 +1,11 @@
 //! The words of a mail row.
 
+use std::path::Path;
+
 use ncrs_filing::sorting::{MailPlanRow, RowState};
 use ncrs_i18n::{Language, Msg};
 
-use super::row_words::target_label;
+use super::row_words::{target_label, target_path};
 use super::state::MailSession;
 use crate::texts::say;
 
@@ -18,18 +20,8 @@ pub(in crate::mail) fn rule_target(
         .iter()
         .find_map(|attachment| match &attachment.state {
             RowState::Place(place) | RowState::NameTaken { place, .. } => {
-                let folders: Vec<String> = place
-                    .relative
-                    .parent()
-                    .into_iter()
-                    .flat_map(std::path::Path::components)
-                    .map(|part| part.as_os_str().to_string_lossy().into_owned())
-                    .collect();
-                let mut words = target_label(session, &place.target, lang);
-                if !folders.is_empty() {
-                    words = format!("{words} \u{203a} {}", folders.join(" \u{203a} "));
-                }
-                Some(words)
+                let folder = place.relative.parent().unwrap_or(Path::new(""));
+                Some(target_path(session, &place.target, folder, lang))
             }
             RowState::AlreadyThere { target, .. } => Some(target_label(session, target, lang)),
             _ => None,

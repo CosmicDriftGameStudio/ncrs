@@ -603,3 +603,80 @@ fn a_digit_answers_a_taken_name_and_goes_on_to_the_next_mail_that_waits() {
     assert_eq!(answered, [&number(1)]);
     assert!(is_at_mail(&rig, 2));
 }
+
+/// Not `QuestionConfirm`: that one is an answer, which the app holds back once the trial is over.
+#[test]
+fn enter_on_leave_sends_what_the_button_sends() {
+    let setup = setup();
+    let mut rig = watched(&setup);
+    rig.send(Message::Select(PathBuf::from("both.txt")));
+    rig.press("enter enter");
+    let pressed = |rig: &FilingRig| {
+        let enter = Key::Named(Named::Enter);
+        filing_key(&enter, Modifiers::empty(), key_facts(&rig.state), false)
+    };
+    assert_eq!(pressed(&rig), Some(Message::QuestionConfirm));
+    rig.press("shift+tab");
+    assert_eq!(pressed(&rig), Some(Message::QuestionConfirm));
+    rig.press("tab tab");
+    assert_eq!(pressed(&rig), Some(Message::QuestionLeave));
+}
+
+/// Three mails of the last run were not filed, with mails that wait and a plan below them.
+fn not_filed_rig(setup: &Setup) -> FilingRig {
+    let mut rig = mail_rig(setup, 2, 2);
+    let held = |mail| NotFiled {
+        row: placed(mail),
+        cause: NotFiledCause::MovedAway,
+        reread: Reread::Idle,
+    };
+    rig.state.mail.as_mut().unwrap().outcome = Some(Outcome {
+        not_filed: (201..=203).map(held).collect(),
+        ..Outcome::default()
+    });
+    rig
+}
+
+#[test]
+fn a_mail_that_was_not_filed_leaves_its_place_to_the_next_one() {
+    let setup = setup();
+    for leave in ["f8", "right right enter"] {
+        let mut rig = not_filed_rig(&setup);
+        rig.send(Message::Mail(MailMessage::Select(number(202))));
+        rig.press(leave);
+        assert_eq!(mail_of(&rig).not_filed().len(), 2, "{leave}");
+        assert!(is_at_mail(&rig, 203), "{leave}: {:?}", rig.state.cursor());
+        rig.press(leave);
+        let after_last = rig.state.cursor();
+        assert_eq!(after_last, Some(PlanStop::Group(Group::WaitsAfterRun)));
+    }
+}
+
+#[test]
+fn a_mail_left_while_it_is_in_the_plan_again_keeps_the_cursor() {
+    let setup = setup();
+    let mut rig = not_filed_rig(&setup);
+    let mut rows = mail_rows(2, 2);
+    rows.push(placed(202));
+    let shown = mail_of(&rig).id;
+    rig.send(Message::Mail(MailMessage::Select(number(202))));
+    rig.send(mail_plan(&setup, shown, rows));
+    rig.press("right right enter");
+    assert!(is_at_mail(&rig, 202), "{:?}", rig.state.cursor());
+    assert_eq!(mail_of(&rig).marked_link, None);
+}
+
+#[test]
+fn a_mail_clicked_and_left_while_the_plan_is_made_does_not_send_the_cursor_to_the_top() {
+    let setup = setup();
+    let mut rig = not_filed_rig(&setup);
+    rig.press("home");
+    rig.state.mail.as_mut().unwrap().planning = true;
+    let third = PlanStop::Mail(number(203));
+    rig.send(Message::Page(PageMessage::Pressed(third)));
+    rig.press("f8");
+    let shown = mail_of(&rig).id;
+    rig.send(mail_plan(&setup, shown, mail_rows(2, 2)));
+    let after = rig.state.cursor();
+    assert_eq!(after, Some(PlanStop::Group(Group::WaitsAfterRun)));
+}

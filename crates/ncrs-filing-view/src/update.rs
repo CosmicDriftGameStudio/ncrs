@@ -9,7 +9,7 @@ use ncrs_filing::execute::TrashItem;
 use ncrs_filing::sorting::{RowState, RunRequest};
 use ncrs_i18n::Msg;
 use ncrs_index::TargetId;
-use ncrs_intake::{canonical_path, LocationTransfer, SortSource};
+use ncrs_intake::{canonical_path, LocationTransfer, SortSource, SortTarget};
 use ncrs_ui_kit::row_scroll::row_into_view;
 use ncrs_ui_kit::splitter::SplitMessage;
 
@@ -156,20 +156,26 @@ pub fn split(state: &mut State, message: SplitMessage<Bar>, ctx: &Ctx) -> Step {
 }
 
 /// Puts the cursor on a row that is there and drops what belonged to the row it left. While a plan
-/// is being made its rows come piece by piece, so the cursor waits for its own. Returns the cursor.
+/// is being made its rows come piece by piece, so a cursor without a row waits for its own; with one
+/// its place is remembered, also after a click. Returns the cursor.
 fn settle(state: &mut State, before: Option<&PlanStop>) -> Option<PlanStop> {
-    if !state.is_planning() {
-        let stops = state.stops();
-        if let Some(page) = state.page_mut() {
+    let is_planning = state.is_planning();
+    let stops = state.stops();
+    if let Some(page) = state.page_mut() {
+        let list = page.list();
+        let is_there = list.cursor(&stops).map(|stop| &stop.key) == list.key();
+        if is_there || !is_planning {
             page.settle(&stops);
         }
-        if let Some(mail::MailSession { page, rows, .. }) = &mut state.mail {
-            page.list_mut().retain(|stop| {
-                matches!(stop, PlanStop::Mail(mail) if rows.iter().any(|row| row.mail == *mail))
-            });
-        }
     }
-    let after = state.cursor();
+    if let Some(mail::MailSession { page, rows, .. }) = state.mail.as_mut().filter(|_| !is_planning)
+    {
+        page.list_mut().retain(
+            |stop| matches!(stop, PlanStop::Mail(mail) if rows.iter().any(|row| row.mail == *mail)),
+        );
+    }
+    let shown = state.page().and_then(|page| page.list().cursor(&stops));
+    let after = shown.map(|stop| stop.key.clone());
     if after.as_ref() != before {
         state.mark_link(None);
         if let Some(session) = &mut state.session {
@@ -302,13 +308,10 @@ fn edit(session: &mut Session, message: Message, ctx: &Ctx) -> Step {
         Message::RenameCancel => session.renaming = None,
         Message::QuestionAnswer(chosen) => return only(answer_question(session, &chosen, ctx)),
         Message::QuestionConfirm => {
-            return only(
-                match session.question.as_ref().and_then(Question::focused) {
-                    Some(Choice::Places(chosen)) => answer_question(session, &chosen, ctx),
-                    Some(Choice::Leave) => leave_asked(session, ctx),
-                    None => Task::none(),
-                },
-            );
+            let focused = session.question.as_ref().and_then(Question::focused);
+            if let Some(Choice::Places(chosen)) = focused {
+                return only(answer_question(session, &chosen, ctx));
+            }
         }
         Message::QuestionLeave => return only(leave_asked(session, ctx)),
         other => {
@@ -509,9 +512,11 @@ fn pick_folder(session: &mut Session) -> Step {
 }
 
 /// The target of the source that `folder` is in; of nested ones the inner one.
-fn target_of(session: &Session, folder: &std::path::Path) -> Option<(TargetId, PathBuf)> {
-    session
-        .source_targets()
+pub fn target_of<'a>(
+    targets: impl Iterator<Item = (usize, &'a SortTarget)>,
+    folder: &std::path::Path,
+) -> Option<(TargetId, PathBuf)> {
+    targets
         .filter_map(|(_, target)| {
             let relative = folder.strip_prefix(&target.path).ok()?;
             Some((target.id.clone(), relative.to_path_buf()))
@@ -529,7 +534,7 @@ fn folder_picked(session: &mut Session, folder: Option<PathBuf>, ctx: &Ctx) -> T
     let Some(row) = asked_for.and_then(|relative| session.row(&relative)) else {
         return Task::none();
     };
-    let Some((target, below)) = target_of(session, &real_folder) else {
+    let Some((target, below)) = target_of(session.source_targets(), &real_folder) else {
         session.error = Some(ctx.lang.text(Msg::FilingViewErrorOutside).to_owned());
         return Task::none();
     };

@@ -72,12 +72,8 @@ impl Session {
             .collect()
     }
 
-    /// The file under the cursor. Goes through the whole list: ask once and hand it down.
     pub fn selected(&self) -> Option<PathBuf> {
-        match &self.page.list().cursor(&self.stops())?.key {
-            PlanStop::File(relative) => Some(relative.clone()),
-            _ => None,
-        }
+        Some(self.selected_row()?.relative.clone())
     }
 
     /// Puts the cursor on a file, also on one whose row is still to come.
@@ -179,10 +175,15 @@ impl MailSession {
             .collect()
     }
 
+    pub fn cursor(&self) -> Option<PlanStop> {
+        let stops = self.stops();
+        Some(self.page.list().cursor(&stops)?.key.clone())
+    }
+
     /// The mail under the cursor, `None` on a head. Goes through the whole list: ask once and hand
     /// it down.
     pub fn selected(&self) -> Option<DocumentId> {
-        match self.page.list().cursor(&self.stops())?.key {
+        match self.cursor()? {
             PlanStop::Mail(mail) => Some(mail),
             _ => None,
         }

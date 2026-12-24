@@ -117,17 +117,7 @@ fn item_row<'a>(
         } => {
             let chosen = selected == Some(from.as_path());
             let line = match (&session.renaming, chosen) {
-                (Some(typed), true) => editing_row(
-                    depth * LEVEL,
-                    text_field(
-                        ctx.lang.text(Msg::FilingViewRenamePlaceholder),
-                        typed,
-                        RENAME_FIELD,
-                        Some(Message::RenameInput),
-                        Message::RenameSubmit,
-                        palette,
-                    ),
-                ),
+                (Some(typed), true) => rename_row(typed, depth * LEVEL, ctx),
                 _ => new_file_row(
                     NewFileRow {
                         depth: depth * LEVEL,
@@ -165,24 +155,27 @@ fn item_row<'a>(
     }
 }
 
+fn rename_row<'a>(typed: &str, depth: usize, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    editing_row(
+        depth,
+        text_field(
+            ctx.lang.text(Msg::FilingViewRenamePlaceholder),
+            typed,
+            RENAME_FIELD,
+            Some(Message::RenameInput),
+            Message::RenameSubmit,
+            ctx.palette,
+        ),
+    )
+}
+
 /// The field for a new name of a file that has no line in the tree, like one
 /// whose name is taken.
 fn rename_outside_tree<'a>(session: &'a Session, ctx: ViewCtx<'_>) -> Option<Element<'a, Message>> {
     let typed = session.renaming.as_ref()?;
     let row = session.selected_row()?;
-    session.places(row).is_empty().then(|| {
-        editing_row(
-            0,
-            text_field(
-                ctx.lang.text(Msg::FilingViewRenamePlaceholder),
-                typed,
-                RENAME_FIELD,
-                Some(Message::RenameInput),
-                Message::RenameSubmit,
-                ctx.palette,
-            ),
-        )
-    })
+    let has_no_line = session.places(row).is_empty();
+    has_no_line.then(|| rename_row(typed, 0, ctx))
 }
 
 fn header<'a>(session: &Session, ctx: ViewCtx<'_>) -> Element<'a, Message> {

@@ -99,20 +99,11 @@ pub fn figures(session: &Session, lang: Language, palette: &Palette) -> Vec<(Str
         return shown;
     }
     let counts = counts(session);
+    let (done, total) = (session.progress.done(), session.progress.total());
     let read = if session.reading {
-        progress(
-            lang,
-            Msg::FilingViewFigureReading,
-            session.progress.done(),
-            session.progress.total(),
-        )
-    } else if session.planning && session.progress.total() > 0 {
-        progress(
-            lang,
-            Msg::FilingViewFigureChecking,
-            session.progress.done(),
-            session.progress.total(),
-        )
+        progress(lang, Msg::FilingViewFigureReading, done, total)
+    } else if session.planning && total > 0 {
+        progress(lang, Msg::FilingViewFigureChecking, done, total)
     } else {
         count(lang, Msg::SortingFigureRead, counts.read)
     };
@@ -155,7 +146,7 @@ pub fn figures(session: &Session, lang: Language, palette: &Palette) -> Vec<(Str
     shown
 }
 
-fn progress(lang: Language, msg: Msg, done: usize, total: usize) -> String {
+pub fn progress(lang: Language, msg: Msg, done: usize, total: usize) -> String {
     say(
         lang,
         msg,
@@ -188,11 +179,28 @@ fn carry_button<'a>(
     )
 }
 
+pub fn figure_bar<'a>(
+    figures: Vec<(String, Color)>,
+    controls: Vec<Element<'a, Message>>,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let figures = figures.into_iter();
+    let tallies = figures.map(|(text, color)| Tally { text, color }).collect();
+    mode_tally_bar(lang.text(Msg::FilingViewMode), tallies, controls, palette)
+}
+
+pub fn recheck_button<'a>(
+    is_idle: bool,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
+    let label = lang.text(Msg::FilingViewRecheck);
+    let pressed = is_idle.then_some(Message::Recheck);
+    button(label, pressed, Tone::Secondary, palette)
+}
+
 pub fn footer<'a>(session: &Session, lang: Language, palette: &Palette) -> Element<'a, Message> {
-    let tallies = figures(session, lang, palette)
-        .into_iter()
-        .map(|(text, color)| Tally { text, color })
-        .collect();
     let files = session.entries().len();
     let is_over = session.outcome.is_some() && files == 0;
     let mut controls: Vec<Element<'a, Message>> = Vec::new();
@@ -218,12 +226,8 @@ pub fn footer<'a>(session: &Session, lang: Language, palette: &Palette) -> Eleme
         );
     }
     if !session.waiting.is_empty() || session.error.is_some() {
-        controls.push(button(
-            lang.text(Msg::FilingViewRecheck),
-            (!session.planning && !session.is_filing()).then_some(Message::Recheck),
-            Tone::Secondary,
-            palette,
-        ));
+        let is_idle = !session.planning && !session.is_filing();
+        controls.push(recheck_button(is_idle, lang, palette));
     }
     let close = if session.once && session.outcome.is_none() {
         Msg::DialogCancel
@@ -241,5 +245,5 @@ pub fn footer<'a>(session: &Session, lang: Language, palette: &Palette) -> Eleme
             controls.push(carry_button(session, transfer, files, lang, palette));
         }
     }
-    mode_tally_bar(lang.text(Msg::FilingViewMode), tallies, controls, palette)
+    figure_bar(figures(session, lang, palette), controls, lang, palette)
 }

@@ -78,9 +78,11 @@ impl State {
 
     /// The row or head under the cursor.
     pub fn cursor(&self) -> Option<PlanStop> {
-        let stops = self.stops();
-        let stop = self.page()?.list().cursor(&stops)?;
-        Some(stop.key.clone())
+        match (&self.mail, &self.session) {
+            (Some(mail), _) => mail.cursor(),
+            (None, Some(session)) => session.selected().map(PlanStop::File),
+            (None, None) => None,
+        }
     }
 
     /// `cursor` when the user put it there; `None` while it only stands in for a row that is not in
@@ -301,8 +303,16 @@ impl Session {
         self.rows.iter().find(|row| row.relative == relative)
     }
 
+    /// The file under the cursor. Every file is a stop, so the stops are only needed once the file
+    /// the cursor is on has gone.
     pub fn selected_row(&self) -> Option<&Row> {
-        self.row(&self.selected()?)
+        let list = self.page.list();
+        match list.key() {
+            Some(PlanStop::File(relative)) => self
+                .row(relative)
+                .or_else(|| self.rows.get(list.index(&self.stops()))),
+            _ => self.rows.first(),
+        }
     }
 
     /// Where a run would file the row: what the user decided, or else the rule.

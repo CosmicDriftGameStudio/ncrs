@@ -24,7 +24,7 @@ use crate::list::PlanStop;
 use crate::message::Message;
 use crate::state::{Change, Link, Row, Session};
 use crate::texts::{
-    below_target, empty_text, field_name, open_color, read_problem, say, target_list, HEADER_MARGIN,
+    below_target, empty_row, field_name, open_color, read_problem, say, target_list, HEADER_MARGIN,
 };
 
 /// Past every colour of the targets: the plain grey chip.
@@ -250,14 +250,13 @@ pub fn left<'a>(session: &Session, half_width: f32, ctx: ViewCtx<'_>) -> Element
         .iter()
         .map(|row| file_row(session, row, is_selected(row), half_width, ctx))
         .collect();
-    let empty = empty_text(
-        session.planning,
-        session.error.is_some() || !session.waiting.is_empty(),
-        session.planned.then_some(Msg::FilingViewEmpty),
-    );
-    if let Some(why) = empty.filter(|_| rows.is_empty()) {
-        let line = dim_line(ctx.lang.text(why).to_owned(), ctx.palette);
-        rows.push(plan_side_line(line));
+    if rows.is_empty() {
+        rows.extend(empty_row(
+            session.planning,
+            session.error.is_some() || !session.waiting.is_empty(),
+            session.planned.then_some(Msg::FilingViewEmpty),
+            ctx,
+        ));
     }
     column![
         header(session, half_width, ctx),

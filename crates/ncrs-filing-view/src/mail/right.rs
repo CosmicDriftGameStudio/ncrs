@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Length};
-use ncrs_filing::sorting::{NameAnswer, RowState};
+use ncrs_filing::sorting::{AttachmentRow, MailPlanRow, NameAnswer, RowState};
 use ncrs_i18n::Msg;
-use ncrs_index::TargetId;
+use ncrs_index::{DocumentId, TargetId};
 use ncrs_ui_kit::format::shown_path;
 use ncrs_ui_kit::hermes_kit::target_chip_tight;
 use ncrs_ui_kit::kit::{checkbox, dim_line, one_line, Check};
@@ -19,9 +19,11 @@ use ncrs_ui_kit::tree_list::{
 };
 
 use super::message::MailMessage;
-use super::state::{Change, MailSession};
+use super::row_words::target_label;
+use super::state::{candidates, kind_of, Change, Kind, MailSession};
 use crate::ctx::ViewCtx;
 use crate::message::Message;
+use crate::run::file_name;
 use crate::scroll::{RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::State;
 use crate::texts::{count, open_color, say};
@@ -34,10 +36,11 @@ const MAIL_EXISTING_SHOWN: usize = 8;
 
 /// A file that goes into a folder of a target, or is held back there by a name that is taken.
 struct Arrival {
+    folder: PathBuf,
     name: String,
     /// The name it had in the mail.
     old: Option<String>,
-    mail: ncrs_index::DocumentId,
+    mail: DocumentId,
     /// The name is taken by a file with other content and nobody has answered; this is the name
     /// the file would get with a suffix.
     asks: Option<String>,
@@ -45,11 +48,26 @@ struct Arrival {
     done: bool,
 }
 
+impl Arrival {
+    /// `free` is the name the user took instead of the one the plan gives.
+    fn new(mail: DocumentId, attachment: &AttachmentRow, to: &Path, free: Option<String>) -> Self {
+        let name = free.unwrap_or_else(|| file_name(to));
+        Self {
+            folder: to.parent().map(PathBuf::from).unwrap_or_default(),
+            old: (name != attachment.file_name).then(|| attachment.file_name.clone()),
+            name,
+            mail,
+            asks: None,
+            done: false,
+        }
+    }
+}
+
 /// What goes into one folder of a target.
 type Arrivals = Vec<Arrival>;
 
 fn arrivals(session: &MailSession, target: &TargetId) -> BTreeMap<PathBuf, Arrivals> {
-    let mut folders: BTreeMap<PathBuf, Arrivals> = BTreeMap::new();
+    let mut found = Arrivals::new();
     for row in session.listed_rows() {
         for attachment in &row.attachments {
             let mut places = session.places_of(row, attachment);
@@ -72,77 +90,50 @@ fn arrivals(session: &MailSession, target: &TargetId) -> BTreeMap<PathBuf, Arriv
                 if id != *target {
                     continue;
                 }
-                let mut name = relative
-                    .file_name()
-                    .map(|part| part.to_string_lossy().into_owned())
-                    .unwrap_or_default();
                 let free = session.free_name(row);
-                if suffixed {
-                    name = free.clone().unwrap_or(name);
-                }
-                let old = (name != attachment.file_name).then(|| attachment.file_name.clone());
-                let folder = relative.parent().map(PathBuf::from).unwrap_or_default();
-                folders.entry(folder).or_default().push(Arrival {
-                    name,
-                    old,
-                    mail: row.mail,
+                let taken = free.clone().filter(|_| suffixed);
+                found.push(Arrival {
                     asks: asks.then(|| free.unwrap_or_default()),
-                    done: false,
+                    ..Arrival::new(row.mail, attachment, &relative, taken)
                 });
             }
         }
     }
     for filed in session.filed_mails() {
         for attachment in &filed.row.attachments {
-            let place = match (&attachment.state, filed.answer) {
-                (RowState::Place(place), _) => place,
-                (RowState::NameTaken { place, .. }, Some(_)) => place,
+            let (place, free) = match (&attachment.state, filed.answer) {
+                (RowState::Place(place), _) => (place, None),
+                (RowState::NameTaken { place, .. }, Some(NameAnswer::Suffix)) => {
+                    (place, filed.suffixed.clone())
+                }
+                (RowState::NameTaken { place, .. }, Some(NameAnswer::Replace)) => (place, None),
                 _ => continue,
             };
-            if place.target != *target {
-                continue;
+            if place.target == *target {
+                found.push(Arrival {
+                    done: true,
+                    ..Arrival::new(filed.row.mail, attachment, &place.relative, free)
+                });
             }
-            let relative = &place.relative;
-            let suffixed = matches!(
-                (&attachment.state, filed.answer),
-                (RowState::NameTaken { .. }, Some(NameAnswer::Suffix))
-            );
-            let name = match (&filed.suffixed, suffixed) {
-                (Some(free), true) => free.clone(),
-                _ => relative
-                    .file_name()
-                    .map(|part| part.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-            };
-            let old = (name != attachment.file_name).then(|| attachment.file_name.clone());
-            let folder = relative.parent().map(PathBuf::from).unwrap_or_default();
-            folders.entry(folder).or_default().push(Arrival {
-                name,
-                old,
-                mail: filed.row.mail,
-                asks: None,
-                done: true,
-            });
         }
+    }
+    let mut folders: BTreeMap<PathBuf, Arrivals> = BTreeMap::new();
+    for arrival in found {
+        let folder = folders.entry(arrival.folder.clone()).or_default();
+        folder.push(arrival);
     }
     folders
 }
 
 /// How many mails wait for the user to pick this target among several.
 fn waiting_to_pick(session: &MailSession, target: &TargetId) -> usize {
-    session
-        .listed_rows()
-        .into_iter()
-        .filter(|row| super::state::kind_of(row) == super::state::Kind::Several)
-        .filter(|row| {
-            row.attachments
-                .iter()
-                .any(|attachment| match &attachment.state {
-                    RowState::Several(places) => places.iter().any(|place| place.target == *target),
-                    _ => false,
-                })
-        })
-        .count()
+    let fits = |row: &&MailPlanRow| {
+        kind_of(row) == Kind::Several
+            && candidates(row)
+                .flatten()
+                .any(|place| place.target == *target)
+    };
+    session.listed_rows().into_iter().filter(fits).count()
 }
 
 /// The green `+3` at the end of a heading: how many files come new.
@@ -170,11 +161,7 @@ fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
         ctx.palette
     )];
     for (index, target) in session.source_targets() {
-        let label = format!(
-            "{} {}",
-            session.target_number(&target.id, ctx.lang),
-            target.name
-        );
+        let label = target_label(session, &target.id, ctx.lang);
         chips = chips.push(target_chip_tight(index, &label, ctx.palette));
     }
     // The chips keep their room; the words of the checkbox give way at the edge.
@@ -203,30 +190,24 @@ fn header<'a>(session: &MailSession, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     ]
     .spacing(spacing::XS)
     .align_y(alignment::Vertical::Center);
-    let after_run = [
-        (SIGN_DONE, ctx.lang.text(Msg::FilingViewMailLegendDone)),
-        (SIGN_OLD_NAME, ctx.lang.text(Msg::MailViewPlanLegendOldName)),
-    ];
-    let entries: Vec<(&str, &str)> = if session.outcome.is_some() {
-        after_run.to_vec()
+    let signs: &[(&str, Msg)] = if session.outcome.is_some() {
+        &[
+            (SIGN_DONE, Msg::FilingViewMailLegendDone),
+            (SIGN_OLD_NAME, Msg::MailViewPlanLegendOldName),
+        ]
     } else {
-        vec![
-            (SIGN_NEW, ctx.lang.text(Msg::MailViewPlanLegendNew)),
-            (
-                SIGN_SAME_CONTENT,
-                ctx.lang.text(Msg::MailViewPlanLegendSame),
-            ),
-            (SIGN_OLD_NAME, ctx.lang.text(Msg::MailViewPlanLegendOldName)),
-            (
-                SIGN_WAITING,
-                ctx.lang.text(Msg::FilingViewMailLegendWaiting),
-            ),
-            (
-                SIGN_OF_THE_MAIL,
-                ctx.lang.text(Msg::FilingViewMailLegendBar),
-            ),
+        &[
+            (SIGN_NEW, Msg::MailViewPlanLegendNew),
+            (SIGN_SAME_CONTENT, Msg::MailViewPlanLegendSame),
+            (SIGN_OLD_NAME, Msg::MailViewPlanLegendOldName),
+            (SIGN_WAITING, Msg::FilingViewMailLegendWaiting),
+            (SIGN_OF_THE_MAIL, Msg::FilingViewMailLegendBar),
         ]
     };
+    let entries: Vec<(&str, &str)> = signs
+        .iter()
+        .map(|(sign, words)| (*sign, ctx.lang.text(*words)))
+        .collect();
     column![
         plan_side_line(bar.into()),
         plan_side_line(tree_legend(&entries, ctx.palette)),
@@ -379,9 +360,8 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                 depth: 0,
                 open: Some(open),
                 label: format!(
-                    "{} {} \u{b7} {}",
-                    session.target_number(&target.id, ctx.lang),
-                    target.name,
+                    "{} \u{b7} {}",
+                    target_label(session, &target.id, ctx.lang),
                     shown_path(&target.path, ctx.home)
                 ),
                 chosen: false,

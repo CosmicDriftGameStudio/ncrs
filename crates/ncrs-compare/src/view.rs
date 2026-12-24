@@ -346,25 +346,20 @@ fn sync_dialog<'a>(
         plan.copies.len().to_string(),
         plan.deletions.len().to_string(),
     );
-    let label = if plan.deletions.is_empty() {
-        fill_template(
-            lang.text(Msg::CompareSyncCopyOnly),
-            &[("{copies}", &copies)],
-        )
+    let words = if plan.deletions.is_empty() {
+        Msg::CompareSyncCopyOnly
     } else {
-        fill_template(
-            lang.text(Msg::CompareSyncCopyAndDelete),
-            &[("{copies}", &copies), ("{deletions}", &deletions)],
-        )
+        Msg::CompareSyncCopyAndDelete
     };
+    let label = fill_template(
+        lang.text(words),
+        &[("{copies}", &copies), ("{deletions}", &deletions)],
+    );
     let title = fill_template(
         lang.text(Msg::CompareSyncTitle),
         &[(
             "{path}",
-            &format::ellipsize_middle(
-                &target_text,
-                content_chars(DialogSize::Large, window, 0.0).saturating_sub(24),
-            ),
+            &format::ellipsize_middle(&target_text, columns.line_chars.saturating_sub(24)),
         )],
     );
     let keys: &[PageHint] = if can_delete {
