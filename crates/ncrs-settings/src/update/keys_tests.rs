@@ -124,8 +124,8 @@ fn ends_of(count: usize) -> [(&'static str, usize); 3] {
     ]
 }
 
-#[test]
-fn end_page_up_and_home_go_through_the_pages_the_rows_and_an_open_list() {
+#[tokio::test]
+async fn end_page_up_and_home_go_through_the_pages_the_rows_and_an_open_list() {
     let mut rig = rig("");
     let pages = facts(&rig.state).0.listed;
     for (key, at) in ends_of(pages.len()) {

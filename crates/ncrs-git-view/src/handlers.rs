@@ -29,7 +29,7 @@ use crate::message::Message;
 use crate::notice::notice_of;
 use crate::page_keys::tab_stops;
 use crate::snapshot::{self, IntegrationSnapshot, Snapshot};
-use crate::state::{Area, State};
+use crate::state::{Area, Section, SideRow, State};
 use crate::sync_handlers;
 use crate::update::{failed, quiet, Outcome};
 use crate::view::{NAME_ID, RENAME_ID};
@@ -396,7 +396,11 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
     }
     let target = menu_subject(state);
     state.close_menu();
-    if action == MenuAction::Delete && matches!(target, Some(MenuTarget::LocalBranch(_))) {
+    let on_branches = match &target {
+        Some(found) => matches!(found, MenuTarget::LocalBranch(_)),
+        None => state.sidebar.list().key() == Some(&SideRow::Section(Section::Local)),
+    };
+    if action == MenuAction::Delete && on_branches {
         if let Some(outcome) = branch_marks::ask_delete(state) {
             return outcome;
         }

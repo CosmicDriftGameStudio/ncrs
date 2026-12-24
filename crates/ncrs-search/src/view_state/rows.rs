@@ -33,7 +33,12 @@ impl SearchView {
     /// without, the files stay in the order of the results.
     pub fn rebuild_rows(&mut self) {
         let mails = self.mail_count();
-        let mut rows: Vec<RowRef> = (0..self.results.len())
+        let files = if self.origin.includes_files() {
+            self.results.len()
+        } else {
+            0
+        };
+        let mut rows: Vec<RowRef> = (0..files)
             .map(RowRef::File)
             .chain((0..mails).map(RowRef::Mail))
             .collect();

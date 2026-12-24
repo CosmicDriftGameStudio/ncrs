@@ -348,9 +348,9 @@ impl SearchView {
         let kept_on = self.cursor_key();
         self.origin = origin;
         self.rebuild_rows();
-        if let Some(position) = self.position_of(kept_on.as_ref()) {
-            self.cursor = Some(position);
-        }
+        self.cursor = self
+            .position_of(kept_on.as_ref())
+            .or_else(|| self.nearest_row(self.cursor?));
     }
 
     /// The words the mails are searched for: the text in files, else what is

@@ -355,8 +355,7 @@ fn without_marks_the_delete_asks_about_the_one_branch() {
 fn a_filter_or_rows_off_one_line_of_history_keep_the_single_commit() {
     let mut state = chain();
     filter(&mut state, "fix");
-    state.focus.go_to(Area::Commits);
-    press(&mut state, "shift+down shift+down");
+    press(&mut state, "enter shift+down shift+down");
     assert!(crate::range_select::is_blocked(&state));
     assert_eq!(crate::range_select::subject(&state), None);
     assert_eq!(

@@ -636,6 +636,11 @@ fn with_remotes(state: &mut State, remotes: &[&str]) {
     );
 }
 
+fn with_open_remotes(state: &mut State, remotes: &[&str]) {
+    with_remotes(state, remotes);
+    fold_row(state, SidebarItem::Header(Section::Remotes));
+}
+
 fn fold_row(state: &mut State, wanted: SidebarItem) -> Option<Action> {
     let row = state.side_row(wanted)?;
     send(state, Message::Sidebar(PageMessage::Folded(row)))
@@ -644,7 +649,7 @@ fn fold_row(state: &mut State, wanted: SidebarItem) -> Option<Action> {
 #[test]
 fn remote_branches_are_listed_under_their_remote_without_its_prefix() {
     let mut state = opened(&["aaaaaaa"], 0);
-    with_remotes(&mut state, &["origin/main", "origin/dev", "upstream/main"]);
+    with_open_remotes(&mut state, &["origin/main", "origin/dev", "upstream/main"]);
     let remotes_at = |shown: &State| {
         shown
             .sidebar_items()
@@ -685,7 +690,7 @@ fn remote_branches_are_listed_under_their_remote_without_its_prefix() {
 #[test]
 fn the_arrow_keys_walk_every_visible_sidebar_row_once() {
     let mut state = opened(&["aaaaaaa"], 0);
-    with_remotes(&mut state, &["origin/main", "origin/dev", "upstream/main"]);
+    with_open_remotes(&mut state, &["origin/main", "origin/dev", "upstream/main"]);
     fold_row(&mut state, SidebarItem::RemoteHeader(1));
     let items = state.sidebar_items();
     on_side(&mut state, items[0]);
@@ -703,20 +708,20 @@ fn the_arrow_keys_walk_every_visible_sidebar_row_once() {
 #[test]
 fn left_and_right_fold_a_remote_and_ask_the_app_to_remember_it() {
     let mut state = opened(&["aaaaaaa"], 0);
-    with_remotes(&mut state, &["origin/main", "upstream/main"]);
+    with_open_remotes(&mut state, &["origin/main", "upstream/main"]);
     on_side(&mut state, SidebarItem::Remote(0));
     assert_eq!(press(&mut state, "left"), [], "to the remote of the branch");
     assert_eq!(
         press(&mut state, "left"),
         [Action::FoldsChanged {
             root: PathBuf::from("/repo"),
-            folded: vec!["remote:origin".to_owned()],
+            folded: vec!["remote:origin".to_owned(), "seen:remotes".to_owned()],
         }]
     );
     assert!(!state.sidebar_items().contains(&SidebarItem::Remote(0)));
     assert!(matches!(
         press(&mut state, "right").as_slice(),
-        [Action::FoldsChanged { folded: now, .. }] if now.is_empty()
+        [Action::FoldsChanged { folded: now, .. }] if *now == ["seen:remotes"]
     ));
     assert!(state.sidebar_items().contains(&SidebarItem::Remote(0)));
 }
@@ -724,14 +729,15 @@ fn left_and_right_fold_a_remote_and_ask_the_app_to_remember_it() {
 #[test]
 fn folded_groups_come_back_when_the_repository_is_opened_again() {
     let mut state = opened(&["aaaaaaa"], 0);
-    with_remotes(&mut state, &["origin/main"]);
+    with_open_remotes(&mut state, &["origin/main"]);
     fold_row(&mut state, SidebarItem::Header(Section::Tags));
+    fold_row(&mut state, SidebarItem::RemoteHeader(0));
     let Some(Action::FoldsChanged { root, folded }) =
-        fold_row(&mut state, SidebarItem::RemoteHeader(0))
+        fold_row(&mut state, SidebarItem::Header(Section::Remotes))
     else {
         panic!("folding asks the app to remember");
     };
-    assert_eq!(folded, ["remote:origin", "tags"]);
+    assert_eq!(folded, ["remote:origin", "remotes", "seen:remotes", "tags"]);
 
     let remembered = Ctx {
         folded,

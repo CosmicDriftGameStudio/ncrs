@@ -75,6 +75,7 @@ async fn enter_alone_does_not_delete_a_branch_on_the_server() {
     sh(dir.path(), &["push", "-q", "origin", "main:topic"]);
     sh(dir.path(), &["fetch", "-q", "origin"]);
     let mut state = opened(dir.path()).await;
+    open_remotes(&mut state).await;
     only_tab_then_enter_does_it(
         &mut state,
         MenuTarget::RemoteBranch("origin/topic".to_owned()),

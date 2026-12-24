@@ -3,11 +3,13 @@
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
+use ncrs_git::ChangeLists;
 use ncrs_ui_kit::page::keys::PageKey;
 
 use crate::actions::{ChangeSide, WipFocus};
 use crate::keys::KeyContext;
 use crate::panes::Split;
+use crate::snapshot::resolve_selection;
 use crate::state::{Area, State};
 use crate::tests::{area, bar, changed, character, on_commit, opened, press, pressed, send, PLAIN};
 use std::path::PathBuf;
@@ -16,9 +18,15 @@ use crate::{Action, GitKeys, Message};
 
 fn with_local_changes(unstaged: &[&str], staged: &[&str]) -> State {
     let mut state = opened(&["aaaaaaa"], unstaged.len() + staged.len());
-    state.actions.local = Some(crate::actions::LocalChanges {
+    let lists = ChangeLists {
         unstaged: unstaged.iter().map(|path| changed(path)).collect(),
         staged: staged.iter().map(|path| changed(path)).collect(),
+    };
+    state.actions.local = Some(crate::actions::LocalChanges {
+        // Reading the changes always chooses a file.
+        selected: resolve_selection(&lists, None),
+        unstaged: lists.unstaged,
+        staged: lists.staged,
         ..crate::actions::LocalChanges::default()
     });
     if state.has_working_row() {

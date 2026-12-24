@@ -63,6 +63,9 @@ fn send(state: &mut State, message: Message) -> Option<Action> {
 }
 
 fn on_note(setup: &mut Setup, relative: &str) {
+    if let Some(folder) = Path::new(relative).parent() {
+        setup.state.open_folder(folder);
+    }
     let note = RowKey::Note(setup.root.path().join(relative));
     setup.state.put_cursor(note);
 }

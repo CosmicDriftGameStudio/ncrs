@@ -796,5 +796,6 @@ fn a_new_answer_of_mails_moves_only_a_cursor_the_user_put_somewhere() {
     moved.choose_origin(Origin::Mails);
     moved.last(10);
     moved.mail_ran(vec![dated_mail(9, 50)]);
+    assert_eq!(moved.rows.len(), 1, "no file is left in the list");
     assert_eq!(moved.cursor, Some(0), "the last row left");
 }

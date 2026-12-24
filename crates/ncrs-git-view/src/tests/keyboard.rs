@@ -146,7 +146,7 @@ fn the_filter_gives_the_arrows_and_enter_to_the_list_and_escape_undoes_one_step(
     press(&mut state, "down");
     assert_eq!(chosen(&state), Some("c2"));
 
-    press(&mut state, "/ enter");
+    press(&mut state, "enter");
     assert_eq!(state.mode(), KeyMode::List);
     assert_eq!(area(&state), Area::Commits, "Enter opens nothing");
     assert!(state.diff.is_none());

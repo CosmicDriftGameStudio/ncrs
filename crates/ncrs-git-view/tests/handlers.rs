@@ -25,7 +25,7 @@ use ncrs_git_view::actions::{
 };
 use ncrs_git_view::commit_menu::{branch_label, enabled, CommitAction};
 use ncrs_git_view::snapshot::view_lines;
-use ncrs_git_view::state::{Area, Subject};
+use ncrs_git_view::state::{Area, Section, SideRow, Subject};
 use ncrs_git_view::{open, update, Ctx, Message, State};
 use ncrs_i18n::Language;
 use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
@@ -119,6 +119,12 @@ async fn opened(dir: &Path) -> State {
     let task = open(&mut state, dir.to_path_buf(), "repo".to_owned(), &CTX);
     settle(&mut state, task).await;
     state
+}
+
+/// The group of the remotes starts shut.
+async fn open_remotes(state: &mut State) {
+    let head = SideRow::Section(Section::Remotes);
+    send(state, Message::Sidebar(PageMessage::Folded(head))).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -389,6 +395,7 @@ async fn dropping_a_stash_and_deleting_on_the_remote_ask_and_cannot_be_undone() 
     assert_eq!(sh(dir.path(), &["stash", "list"]), "");
     assert!(state.actions.sync.as_ref().unwrap().undo.is_none());
 
+    open_remotes(&mut state).await;
     send(
         &mut state,
         Message::OpenMenu(MenuTarget::RemoteBranch("origin/topic".to_owned())),
@@ -501,6 +508,7 @@ async fn space_stages_the_chosen_file_and_takes_it_back() {
     let dir = repo();
     write(dir.path(), "a.txt", &two_hunks());
     let mut state = opened(dir.path()).await;
+    state.focus.go_to(Area::Wip(WipFocus::Unstaged));
     send(&mut state, Message::ToggleStageSelected).await;
     let local = state.actions.local.as_ref().unwrap();
     assert_eq!((local.unstaged.len(), local.staged.len()), (0, 1));
