@@ -17,7 +17,7 @@ use ncrs_ui_kit::format::{grouped, size_compact};
 use ncrs_ui_kit::hermes_kit::{chip, ChipKind};
 use ncrs_ui_kit::setting_rows::{
     arrow_gutter, button_row, card_title, disclosure_row, grid_disclosure_row, on_cursor,
-    pressable, strong_text, switch, RowButton, RowLayout,
+    pressable, status_text, strong_text, switch, RowButton, RowLayout,
 };
 
 fn send(message: AccountsMessage) -> Message {
@@ -459,7 +459,7 @@ fn folders_row<'a>(
         false,
         title,
         summary,
-        move |colors| {
+        move |_, colors| {
             lines_column(
                 &[Line::Strong(read_names.join(", ")), Line::Dim(help.clone())],
                 colors,
@@ -659,23 +659,43 @@ fn learning_row<'a>(
 fn attachments_switch<'a>(
     view: &SettingsView<'a>,
     account: &MailAccount,
-    palette: &Palette,
+    on_cursor_row: bool,
 ) -> Element<'a, Message> {
-    let lang = view.lang;
+    let (lang, palette) = (view.lang, view.palette);
+    let colors = on_cursor(palette, on_cursor_row);
+    let reads = !account.skip_attachments;
+    let press = send(AccountsMessage::SetSkipAttachments(
+        account.id.clone(),
+        reads,
+    ));
+    // Enter folds the row, so the box has no mark of its own on the cursor row.
+    let tick = if on_cursor_row {
+        let state = if reads {
+            kit::Check::On
+        } else {
+            kit::Check::Off
+        };
+        let word = lang.text(if reads {
+            Msg::SettingsOn
+        } else {
+            Msg::SettingsOff
+        });
+        row![
+            kit::checkbox_on_cursor(state, Some(press), palette),
+            status_text(word.to_owned(), colors.dim_text),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
+    } else {
+        switch(reads, press, lang, palette)
+    };
     row![
         kit::dim_line(
             lang.text(Msg::SettingsAccountsAttachmentsToggle).to_owned(),
-            palette
+            &colors
         ),
-        switch(
-            !account.skip_attachments,
-            send(AccountsMessage::SetSkipAttachments(
-                account.id.clone(),
-                !account.skip_attachments,
-            )),
-            lang,
-            palette,
-        ),
+        tick,
     ]
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center)
@@ -716,10 +736,10 @@ fn more_rows<'a>(
         })
         .to_owned();
     let summary = lang.text(Msg::SettingsAccountsMoreSummary).to_owned();
-    let content = |colors: &Palette| -> Element<'a, Message> {
+    let content = |on_cursor_row: bool, colors: &Palette| -> Element<'a, Message> {
         match synced.filter(|_| !open) {
             Some(known) => row![
-                attachments_switch(view, account, colors),
+                attachments_switch(view, account, on_cursor_row),
                 kit::dim(
                     fill_template(
                         lang.text(Msg::SettingsAccountsMoreClosedLine),
@@ -767,7 +787,7 @@ fn more_rows<'a>(
         None,
         with_right(
             &attachment_lines,
-            attachments_switch(view, account, palette),
+            attachments_switch(view, account, false),
             palette,
         ),
     ));

@@ -7,7 +7,9 @@ use iced_test::futures::futures::StreamExt as _;
 use iced_test::runtime::{task, Action};
 use ncrs_hermes_ui::ui::target_dialog::{FOLDER_FIELD_ID, NAME_FIELD_ID};
 use ncrs_settings::focus::Focus;
+use ncrs_ui_kit::credential_dialog::CREDENTIAL_ID;
 use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::list_page::FILTER_ID;
 use ncrs_viewer::load::{Doc, Loaded};
 
 use super::*;
@@ -107,6 +109,45 @@ fn tab_with_a_field_focused() -> Message {
     Message::TabInPageAnswered {
         backward: false,
         field_focused: true,
+    }
+}
+
+/// The question for a password, as the broker of git sends it for `job`.
+fn login_asked(job: u64) -> Message {
+    Message::GitAsked(ncrs_git::askpass::AskRequest {
+        id: 1,
+        job,
+        prompt: "Password: ".to_owned(),
+        kind: ncrs_git::askpass::PromptKind::Secret,
+    })
+}
+
+const FILTER_THEN_PASSWORD: [&str; 2] = [FILTER_ID, CREDENTIAL_ID];
+
+#[tokio::test]
+async fn a_login_question_of_git_gets_the_keyboard_only_in_the_shown_tab() {
+    for (shown_tab, has_keyboard) in [(None, CREDENTIAL_ID), (Some(ShownTab::Notes), FILTER_ID)] {
+        let mut app = page("Git, filter");
+        let tab = app.shown_git_tab().unwrap();
+        app.shown_tab = shown_tab.unwrap_or(app.shown_tab);
+        let job = app.git_tabs.get(tab).unwrap().job_token.0;
+        let asked = app.update(login_asked(job));
+        let focused = focused_after(asked, &FILTER_THEN_PASSWORD).await;
+        assert_eq!(focused, [has_keyboard]);
+        assert!(app.git_tabs.get(tab).unwrap().actions.dialog.is_some());
+    }
+}
+
+#[tokio::test]
+async fn a_login_question_of_the_repos_gets_the_keyboard_only_on_the_shown_page() {
+    for (shown_tab, has_keyboard) in [(None, CREDENTIAL_ID), (Some(ShownTab::Notes), FILTER_ID)] {
+        let mut app = page("Repos, filter");
+        app.shown_tab = shown_tab.unwrap_or(app.shown_tab);
+        let job = app.repos.as_ref().unwrap().job;
+        let asked = app.update(login_asked(job));
+        let focused = focused_after(asked, &FILTER_THEN_PASSWORD).await;
+        assert_eq!(focused, [has_keyboard]);
+        assert!(app.repos.as_ref().unwrap().credential.is_some());
     }
 }
 

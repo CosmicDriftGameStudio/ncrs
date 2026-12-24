@@ -191,8 +191,8 @@ const FAR_SERVER: &str = "[modules.filing.ai]\nenabled = true\nprovider = \"http
                           endpoint = \"https://ai.example.com/v1\"\nmodel = \"m\"\n";
 
 /// The AI page of a far server with the keyboard on the row `wanted` names.
-fn on_ai_row(wanted: impl Fn(&SettingsMessage) -> bool) -> (SettingsRig, Focus) {
-    let mut rig = rig(FAR_SERVER);
+fn on_ai_row(config: &str, wanted: impl Fn(&SettingsMessage) -> bool) -> (SettingsRig, Focus) {
+    let mut rig = rig(config);
     send(&mut rig, SettingsMessage::Select(SettingsFeature::Ai));
     let row = facts(&rig.state)
         .1
@@ -205,18 +205,27 @@ fn on_ai_row(wanted: impl Fn(&SettingsMessage) -> bool) -> (SettingsRig, Focus) 
 
 #[tokio::test]
 async fn enter_twice_on_test_gives_takes_and_saves_nothing() {
-    let (mut rig, on_test) = on_ai_row(|message| matches!(message, SettingsMessage::TestAiServer));
+    let agreed = format!("{FAR_SERVER}consented_mail = [\"https://ai.example.com\"]\n");
+    let is_test = |message: &SettingsMessage| matches!(message, SettingsMessage::TestAiServer);
+    let (mut rig, on_test) = on_ai_row(&agreed, is_test);
 
-    rig.press("enter enter");
+    rig.press("enter");
+    let first_of_row = match &facts(&rig.state).1[on_test.row] {
+        RowKey::Buttons(all) => all.first().is_some_and(is_test),
+        _ => false,
+    };
+    assert!(first_of_row, "the button stays while the server is asked");
 
+    rig.press("enter");
     assert_eq!(focus(&rig), on_test);
     assert!(rig.state.settings.failure.is_none(), "nothing is written");
 }
 
 #[test]
 fn enter_on_withdraw_all_with_nothing_given_stays_and_writes_nothing() {
-    let (mut rig, on_withdraw) =
-        on_ai_row(|message| matches!(message, SettingsMessage::WithdrawAllAiConsent));
+    let (mut rig, on_withdraw) = on_ai_row(FAR_SERVER, |message| {
+        matches!(message, SettingsMessage::WithdrawAllAiConsent)
+    });
 
     rig.press("enter enter");
 

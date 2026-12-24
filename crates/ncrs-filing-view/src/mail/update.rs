@@ -66,7 +66,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
         if let Some(session) = state
             .mail
             .as_mut()
-            .filter(|session| !session.questions.is_empty())
+            .filter(|session| session.running.is_none() && !session.questions.is_empty())
         {
             return answer_question(session, false);
         }
@@ -442,7 +442,13 @@ fn ran(
     } else {
         Task::none()
     };
-    session.questions.extend(questions);
+    for asked in questions {
+        let open = &mut session.questions;
+        match open.iter_mut().find(|waiting| waiting.rule == asked.rule) {
+            Some(waiting) => *waiting = asked,
+            None => open.push(asked),
+        }
+    }
     let filed_action = (report.run.is_some()).then(|| Action::Filed {
         source: std::path::PathBuf::new(),
         transfer: LocationTransfer::Copy,

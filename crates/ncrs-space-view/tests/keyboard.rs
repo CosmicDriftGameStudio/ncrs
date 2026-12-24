@@ -337,7 +337,7 @@ fn a_question_starts_on_cancel_and_is_answered_by_key() {
 }
 
 #[test]
-fn space_never_turns_delete_anyway_on_and_a_click_sets_only_its_own_box() {
+fn beside_the_worktrees_space_leaves_delete_anyway_off_and_a_click_sets_only_its_own_box() {
     let app = ctx();
     let mut state = small_tab(&app);
     send(
@@ -365,6 +365,19 @@ fn space_never_turns_delete_anyway_on_and_a_click_sets_only_its_own_box() {
         );
         assert_eq!(boxes(&state), (expected, in_use));
     }
+}
+
+#[test]
+fn alone_in_the_question_delete_anyway_is_set_by_space() {
+    let mut app = ctx();
+    app.store_build = true;
+    let mut state = small_tab(&app);
+    let head = SpaceStop::Head(Group::InUse);
+    send(&mut state, Message::Page(PageMessage::Ticked(head)), &app);
+    press(&mut state, "cmd+enter", &app);
+    assert!(!state.confirm().unwrap().with_in_use);
+    press(&mut state, "space", &app);
+    assert!(state.confirm().unwrap().with_in_use);
 }
 
 #[test]

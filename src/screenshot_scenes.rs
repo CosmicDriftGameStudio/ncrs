@@ -167,7 +167,7 @@ impl Scenes {
         let note = self.notes.join(format!("{}.md", words.opened));
         drop(ncrs_notes::update(
             &mut state,
-            ncrs_notes::Message::Page(PageMessage::Pressed(RowKey::Note(note))),
+            ncrs_notes::Message::Pressed(RowKey::Note(note)),
             &ctx,
         ));
         state

@@ -152,17 +152,18 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             quiet(Task::none())
         }
         Message::CreateBranch => create_branch(state),
-        // The next two first: cancel_credential takes whatever dialog is up.
+        // These two first: cancel_credential takes whatever dialog is up.
         Message::CloseDialog if cleanup::close_question(state) => quiet(Task::none()),
         // The deletion goes on without the dialog, and nobody would see what it could not delete.
         Message::CloseDialog if cleanup::is_deleting(state) => quiet(Task::none()),
-        Message::CloseDialog if sync_handlers::cancel_credential(state) => quiet(Task::none()),
         Message::CloseDialog => {
+            if let Some(next_question) = sync_handlers::cancel_credential(state) {
+                return quiet(next_question);
+            }
             state.actions.new_branch = None;
             state.actions.dialog = None;
             state.close_menu();
-            sync_handlers::show_next_credential(state);
-            quiet(Task::none())
+            quiet(sync_handlers::show_next_credential(state))
         }
         Message::RenameNameChanged(name) => {
             if let Some(Dialog::Rename(rename)) = state.actions.dialog.as_mut() {

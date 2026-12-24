@@ -381,8 +381,7 @@ fn list(state: &mut State, message: PageMessage<RepoStop>, ctx: &Ctx) -> Outcome
 /// the keys.
 fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
     if state.credential.is_some() {
-        crate::credential::key(state, key);
-        return quiet(Task::none());
+        return quiet(crate::credential::key(state, key));
     }
     if state.key_mode() == KeyMode::Question {
         return cleanup::question_key(state, key, ctx);
@@ -604,10 +603,7 @@ fn routed(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::Split(incoming) => column_split(state, incoming, ctx),
         Message::PaneSplit(incoming) => pane_split(state, incoming, ctx),
-        Message::Credential(incoming) => {
-            crate::credential::update(state, incoming);
-            quiet(Task::none())
-        }
+        Message::Credential(incoming) => quiet(crate::credential::update(state, incoming)),
         Message::Ui(incoming) => {
             if !matches!(incoming, Ui::AtCursor(_)) {
                 state.focus.leave_bar();

@@ -649,6 +649,51 @@ fn the_move_button_files_and_leaves_the_question_of_a_rule_open() {
     assert_eq!(mail_of(&rig).questions.len(), 1);
 }
 
+fn asks_about_rule_one(oks: u32) -> AutomaticQuestion {
+    AutomaticQuestion {
+        rule: RuleId::from_number(1),
+        oks,
+        name: String::new(),
+        example: String::new(),
+    }
+}
+
+#[test]
+fn a_second_run_does_not_ask_twice_about_the_same_rule() {
+    let setup = setup();
+    let mut rig = mail_rig(&setup, 0, 2);
+    rig.state.mail.as_mut().unwrap().questions = vec![asks_about_rule_one(3)];
+    let report = MailRunReport {
+        run: None,
+        entries: Vec::new(),
+        ask_automatic: vec![(RuleId::from_number(1), 4), (RuleId::from_number(2), 3)],
+    };
+    let shown = mail_of(&rig).id;
+    rig.send(Message::Mail(MailMessage::Ran(shown, Ok(Box::new(report)))));
+    let asked: Vec<_> = mail_of(&rig)
+        .questions
+        .iter()
+        .map(|question| (question.rule, question.oks))
+        .collect();
+    assert_eq!(
+        asked,
+        [(RuleId::from_number(1), 4), (RuleId::from_number(2), 3)]
+    );
+}
+
+#[test]
+fn cancel_stops_the_run_before_it_answers_the_question_of_a_rule() {
+    let setup = setup();
+    let mut rig = mail_rig(&setup, 0, 2);
+    let progress = Arc::new(RunProgress::new(2));
+    let session = rig.state.mail.as_mut().unwrap();
+    session.questions = vec![asks_about_rule_one(3)];
+    session.running = Some(Arc::clone(&progress));
+    rig.send(Message::Cancel);
+    assert!(progress.is_stopped());
+    assert_eq!(mail_of(&rig).questions.len(), 1);
+}
+
 #[test]
 fn the_menu_of_a_taken_name_offers_to_leave_it_once() {
     let setup = setup();

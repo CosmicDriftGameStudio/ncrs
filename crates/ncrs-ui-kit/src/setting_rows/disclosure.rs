@@ -18,13 +18,13 @@ pub fn arrow_gutter<'a, M: Clone + 'a>() -> Element<'a, M> {
 }
 
 /// A row of a card that folds. `summary` stands under the label, `content` is what the row shows
-/// (the short form when closed, the whole when open), drawn in the colours it gets, and `hint` is
-/// the key's words at the right.
+/// (the short form when closed, the whole when open), drawn in the colours it gets (`true`: they
+/// are those of the cursor row), and `hint` is the key's words at the right.
 pub fn disclosure_row<'a, M: Clone + 'a>(
     open: bool,
     label: String,
     summary: Option<String>,
-    content: impl Fn(&Palette) -> Element<'a, M>,
+    content: impl Fn(bool, &Palette) -> Element<'a, M>,
     hint: String,
     on_toggle: M,
     palette: &Palette,
@@ -35,7 +35,7 @@ pub fn disclosure_row<'a, M: Clone + 'a>(
     let control = |on_cursor_row: bool| -> Element<'a, M> {
         let colors = super::on_cursor(palette, on_cursor_row);
         row![
-            container(content(&colors)).width(Length::Fill),
+            container(content(on_cursor_row, &colors)).width(Length::Fill),
             status_text(hint.clone(), colors.dim_text),
         ]
         .spacing(spacing::L)
@@ -90,7 +90,7 @@ pub fn grid_disclosure_row<'a, M: Clone + 'a>(
         true,
         label,
         summary,
-        |_| Space::new().into(),
+        |_, _| Space::new().into(),
         String::new(),
         on_toggle.clone(),
         palette,

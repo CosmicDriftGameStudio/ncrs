@@ -19,6 +19,7 @@ mod ui_tests {
         DocumentsFacts, FavouritesFacts, MailAccountFacts, MailFacts, MailFolderFact, MailLearning,
         MailSyncState, ModelKind, ReposScanFacts,
     };
+    use crate::focus::Focus;
     use crate::question::Asking;
     use crate::settings::view::{page, SettingsView};
     use crate::settings::SettingsState;
@@ -50,6 +51,9 @@ folders = [\"INBOX\", \"Rechnungen\", \"Gesendet\"]
 [mail.account.imap]
 host = \"mail.firma.example\"
 ";
+
+    /// "More about this account" among the rows the keyboard reaches.
+    const CURSOR_ON_MORE: usize = 2;
 
     fn state_of(source: &str) -> SettingsState {
         SettingsState::new(
@@ -142,8 +146,12 @@ host = \"mail.firma.example\"
         card
     }
 
-    fn matches_image(content: iced::Element<'_, crate::message::SettingsMessage>, name: &str) {
-        let palette = ThemePreset::DEFAULT.palette();
+    fn matches_image(
+        content: iced::Element<'_, crate::message::SettingsMessage>,
+        preset: ThemePreset,
+        name: &str,
+    ) {
+        let palette = preset.palette();
         let framed = iced::widget::container(content)
             .width(iced::Length::Fill)
             .height(iced::Length::Fill)
@@ -176,11 +184,22 @@ host = \"mail.firma.example\"
         dialog: bool,
         name: &str,
     ) {
+        shot_in(ThemePreset::DEFAULT, state, servers, facts, dialog, name);
+    }
+
+    fn shot_in(
+        preset: ThemePreset,
+        state: &SettingsState,
+        servers: &[ServerEntry],
+        facts: DocumentsFacts,
+        dialog: bool,
+        name: &str,
+    ) {
         let filing = Filing::default();
-        let palette = ThemePreset::DEFAULT.palette();
+        let palette = preset.palette();
         let view = SettingsView {
             state,
-            preset: ThemePreset::DEFAULT,
+            preset,
             vscode_theme: None,
             filing: &filing,
             servers,
@@ -200,12 +219,12 @@ host = \"mail.firma.example\"
         };
         if dialog {
             let content = crate::dialogs::open_dialog(&view, WINDOW).expect("a dialog is open");
-            matches_image(content, name);
+            matches_image(content, preset, name);
         } else {
             let framed = iced::widget::container(page(Some(SettingsFeature::Servers), &view))
                 .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH)
                 .padding(ncrs_ui_kit::theme::spacing::XXL);
-            matches_image(framed.into(), name);
+            matches_image(framed.into(), preset, name);
         }
     }
 
@@ -238,6 +257,22 @@ host = \"mail.firma.example\"
             three_account_facts(),
             false,
             "settings-accounts-table",
+        );
+    }
+
+    /// Teal draws a chosen button in the ink of the cursor row: the box needs its own colours there.
+    #[test]
+    fn the_box_in_the_folded_row_shows_its_tick_under_the_cursor() {
+        let mut state = state_of(THREE_ACCOUNTS);
+        state.feature = SettingsFeature::Servers;
+        state.focus = Focus::in_rows(CURSOR_ON_MORE);
+        shot_in(
+            ThemePreset::Teal,
+            &state,
+            &[],
+            three_account_facts(),
+            false,
+            "settings-accounts-more-cursor-teal",
         );
     }
 
@@ -379,7 +414,11 @@ folders = [\"INBOX\", \"Rechnungen\"]
         ))
         .max_width(ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH)
         .padding(ncrs_ui_kit::theme::spacing::XXL);
-        matches_image(framed.into(), "settings-accounts-sign-in-failures");
+        matches_image(
+            framed.into(),
+            ThemePreset::DEFAULT,
+            "settings-accounts-sign-in-failures",
+        );
     }
 
     fn table_shot(
