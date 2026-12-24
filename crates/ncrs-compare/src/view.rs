@@ -10,7 +10,7 @@ use ncrs_ui_kit::compare_bar::{compare_bar, Tally};
 use ncrs_ui_kit::compare_cell::{mark_color, mark_message};
 use ncrs_ui_kit::confirm::{dialog_button, focus_ring, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::frame::{content_chars, DialogSize, Frame, KeyHints, PageHint};
+use ncrs_ui_kit::frame::{content_chars, DialogSize, Frame, KeyHints, PageHint, SPACE_BAR};
 use ncrs_ui_kit::kit::{
     self, check_line, dim, error_line, paragraph, Check, Columns, ListView, Tone,
 };
@@ -76,7 +76,7 @@ const SCROLL_KEY: PageHint = PageHint {
 };
 
 const TICK_KEY: PageHint = PageHint {
-    key: "\u{2423}",
+    key: SPACE_BAR,
     verb: Msg::SpaceKeyCheck,
 };
 

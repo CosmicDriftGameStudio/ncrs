@@ -51,7 +51,7 @@ pub const DAY: i64 = 86_400;
 pub const NOW: i64 = 1_790_000_000;
 
 pub fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {
-    support::with_ctx(Language::English, step)
+    support::with_ctx(Language::German, step)
 }
 
 /// Some answers start work on a thread at once, which needs a runtime around it.

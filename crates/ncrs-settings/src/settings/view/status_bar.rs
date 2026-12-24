@@ -293,7 +293,7 @@ fn report_dialog_keys(lang: Language) -> Keys {
             (tab, Msg::MailViewKeyNextField),
             (UP_DOWN, Msg::SavedQueriesKeyHits),
             (ENTER, Msg::SavedQueriesHitShowFolder),
-            ("\u{2423}", Msg::ReadErrorsKeyMark),
+            (lang.text(Msg::SpaceKeyNameSpace), Msg::ReadErrorsKeyMark),
             (tab, Msg::SavedQueriesKeyCheck),
             (SAVE, Msg::SavedQueriesSave),
             (

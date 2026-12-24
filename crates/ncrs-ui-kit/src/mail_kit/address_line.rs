@@ -24,7 +24,7 @@ pub struct AddressLine<'a, M> {
     pub on_pick: Box<dyn Fn(usize) -> M + 'a>,
     /// A link inside the row, at its right end ("Cc/Bcc").
     pub trailing: Option<Element<'a, M>>,
-    /// Under the proposals: "↑↓ wählen · ⏎ übernehmen · aus früheren Mails".
+    /// Under the proposals: "↑↓ wählen · ↵ übernehmen · aus früheren Mails".
     pub hint: &'a str,
 }
 

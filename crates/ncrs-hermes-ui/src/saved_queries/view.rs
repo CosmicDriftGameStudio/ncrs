@@ -203,7 +203,7 @@ pub fn dialog<'a>(
             };
             let save = kit::key_button(
                 ui.lang.text(Msg::SavedQueriesSave),
-                "\u{2318}\u{23ce}",
+                "\u{2318}\u{21b5}",
                 can_save.then_some(Message::Save),
                 Tone::filled_if(can_save),
                 ui.palette,
@@ -481,11 +481,12 @@ fn remove_missing_box<'a>(page: &SavedQueries, ui: Ui<'_>) -> Element<'a, Messag
         palette,
     );
     let mark = lang.text(Msg::SavedQueriesMarkHintLead);
+    let space_bar = lang.text(Msg::SpaceKeyNameSpace);
     let notes = Column::new()
         .push(ui.hint(Msg::SavedQueriesRemoveMissingNote))
-        .push(around_key(mark, "\u{2423}", Msg::SavedQueriesMarkHint))
+        .push(around_key(mark, space_bar, Msg::SavedQueriesMarkHint))
         .spacing(GAP_S);
-    let look = around_key("", "\u{23ce}", Msg::SavedQueriesLookFirst);
+    let look = around_key("", "\u{21b5}", Msg::SavedQueriesLookFirst);
     let rows = Column::new()
         .push(page_kit::sentence(title, palette))
         .push(ui.row(Msg::SavedQueriesLookLabel, look))

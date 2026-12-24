@@ -1029,14 +1029,14 @@
     {
       "key": "conflict.explain_keep",
       "context": "One line under the conflict table, shown while the button Keep existing has the focus, for a file. Starts with the Enter key, then the button name.",
-      "en": "⏎ Keep existing: The entry in the target stays as it is, the new one is not copied. Nothing is lost, the rest goes on.",
-      "de": "⏎ Vorhandene behalten: Der Eintrag im Ziel bleibt, wie er ist, der neue wird nicht kopiert. Es geht nichts verloren, der Rest läuft weiter."
+      "en": "↵ Keep existing: The entry in the target stays as it is, the new one is not copied. Nothing is lost, the rest goes on.",
+      "de": "↵ Vorhandene behalten: Der Eintrag im Ziel bleibt, wie er ist, der neue wird nicht kopiert. Es geht nichts verloren, der Rest läuft weiter."
     },
     {
       "key": "conflict.explain_keep_folder",
       "context": "As conflict.explain_keep, for a folder that meets a folder.",
-      "en": "⏎ Keep existing: the target folder stays unchanged.",
-      "de": "⏎ Vorhandene behalten: Der Zielordner bleibt unverändert."
+      "en": "↵ Keep existing: the target folder stays unchanged.",
+      "de": "↵ Vorhandene behalten: Der Zielordner bleibt unverändert."
     },
     {
       "key": "conflict.explain_keep_both",
@@ -8175,20 +8175,20 @@
     {
       "key": "settings.accounts.disclose_open",
       "context": "Key hint at the right of a folded group in the account details: Enter unfolds it. Enter is the key, kept as the symbol.",
-      "en": "⏎ unfold",
-      "de": "⏎ aufklappen"
+      "en": "↵ unfold",
+      "de": "↵ aufklappen"
     },
     {
       "key": "settings.accounts.disclose_close",
       "context": "Key hint at the right of an unfolded group in the account details: Enter folds it. Enter is the key, kept as the symbol.",
-      "en": "⏎ fold",
-      "de": "⏎ zuklappen"
+      "en": "↵ fold",
+      "de": "↵ zuklappen"
     },
     {
       "key": "settings.accounts.folders_grid_hint",
       "context": "Key hint at the right of the unfolded folder grid in the account details: Enter folds the group, the space bar switches the folder the keyboard is on. Enter is kept as the symbol.",
-      "en": "⏎ fold · Space switches",
-      "de": "⏎ zuklappen · Leertaste schaltet um"
+      "en": "↵ fold · Space switches",
+      "de": "↵ zuklappen · Leertaste schaltet um"
     },
     {
       "key": "settings.accounts.folders_summary",
@@ -24915,8 +24915,8 @@
     {
       "key": "mail.view.status_waiting",
       "context": "Right end of the status bar of the mail list when Hermes waits for the user to decide about mails. {count} is how many wait. After the dot the words of the button that shows the plan, then the Enter key that presses it.",
-      "en": "{count} waiting for you · Show plan ⏎",
-      "de": "{count} warten auf dich · Plan zeigen ⏎"
+      "en": "{count} waiting for you · Show plan ↵",
+      "de": "{count} warten auf dich · Plan zeigen ↵"
     },
     {
       "key": "mail.view.status_waiting_you",
@@ -24981,8 +24981,8 @@
     {
       "key": "mail.view.compose_suggestion_hint",
       "context": "Hint under the address proposals of the mail form",
-      "en": "↑↓ choose · ⏎ take · from earlier mails",
-      "de": "↑↓ wählen · ⏎ übernehmen · aus früheren Mails"
+      "en": "↑↓ choose · ↵ take · from earlier mails",
+      "de": "↑↓ wählen · ↵ übernehmen · aus früheren Mails"
     },
     {
       "key": "mail.view.outbox_kept",

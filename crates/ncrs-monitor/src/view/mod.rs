@@ -7,6 +7,7 @@ use iced::{alignment, Element, Length, Size};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::estimated_width;
 use ncrs_ui_kit::format::shown_name;
+use ncrs_ui_kit::kit::ENTER_KEY;
 use ncrs_ui_kit::page::status_keys::keys_over_the_list;
 use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
@@ -131,7 +132,7 @@ fn hints(state: &State, lang: Language) -> Vec<(&str, &'static str)> {
     let mut keys: Vec<(&str, &'static str)> = Vec::new();
     if state.drive_list_has_focus() {
         keys.push(("\u{2191}\u{2193}", lang.text(Msg::MonitorHintKeyDrive)));
-        keys.push(("Enter", lang.text(Msg::MonitorHintKeyOpen)));
+        keys.push((ENTER_KEY, lang.text(Msg::MonitorHintKeyOpen)));
         if !state.space.key.is_empty() {
             keys.push((&state.space.key, lang.text(Msg::MonitorHintKeySpace)));
         }

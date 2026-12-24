@@ -147,7 +147,7 @@ fn consent_key_hints_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         ("\u{2191}\u{2193}", lang.text(Msg::SettingsAiConsentKeyPick)),
         ("\u{2192}", lang.text(Msg::SettingsAiConsentKeyOpen)),
         ("\u{2190}", lang.text(Msg::SettingsAiConsentKeyClose)),
-        ("\u{23ce}", lang.text(Msg::SettingsAiConsentKeyEnter)),
+        ("\u{21b5}", lang.text(Msg::SettingsAiConsentKeyEnter)),
     ];
     SettingRow {
         layout: RowLayout::Bare,

@@ -36,7 +36,7 @@ const EXAMPLE_ORIGINAL_NAME: &str = "Scan_0042";
 
 /// While a red place is left, Enter in a field goes to the next one.
 const NEXT_RED_HINT: &[PageHint] = &[PageHint {
-    key: "⏎",
+    key: "↵",
     verb: Msg::RulesFormNextRed,
 }];
 

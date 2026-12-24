@@ -33,7 +33,7 @@ pub struct Content<'a, M> {
 }
 
 const ENTER_HINT: [PageHint; 1] = [PageHint {
-    key: "Enter",
+    key: crate::kit::ENTER_KEY,
     verb: Msg::PickerHintChoose,
 }];
 

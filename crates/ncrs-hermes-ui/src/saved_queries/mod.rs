@@ -57,7 +57,7 @@ pub enum Message {
     StepFocus {
         back: bool,
     },
-    /// ⏎ in the dialog: acts on the part the keys are on.
+    /// ↵ in the dialog: acts on the part the keys are on.
     EnterKey,
     /// ␣ in the dialog: acts on the part the keys are on.
     SpaceKey,
@@ -494,7 +494,7 @@ impl SavedQueries {
         };
     }
 
-    /// The file whose last folder ⏎ shows: the hit under the cursor if it is gone for good.
+    /// The file whose last folder ↵ shows: the hit under the cursor if it is gone for good.
     pub fn folder_to_show(&self) -> Option<PathBuf> {
         let gone = self.hit_under_cursor().filter(|hit| hit.is_gone());
         gone.map(|hit| hit.path.clone())

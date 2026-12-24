@@ -116,8 +116,8 @@ pub fn suggest_dialog_key(key: &Key) -> Option<Message> {
 }
 
 /// The dialog of a report over the settings: ⇥ and ⇧⇥ walk the name, the hits and the tick box,
-/// the arrows move the cursor over the hits, ⏎ shows the folder of the hit (or presses the
-/// tick box), ␣ marks the hit (or ticks the box) and ⌘⏎ saves. Typing in the name field never
+/// the arrows move the cursor over the hits, ↵ shows the folder of the hit (or presses the
+/// tick box), ␣ marks the hit (or ticks the box) and ⌘↵ saves. Typing in the name field never
 /// reaches here.
 pub fn saved_query_edit_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
     use crate::message::SavedQueriesMessage;

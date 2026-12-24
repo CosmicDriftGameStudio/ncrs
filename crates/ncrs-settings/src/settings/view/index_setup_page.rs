@@ -73,7 +73,7 @@ fn step_one_row<'a>(view: &SettingsView<'a>, folders: usize) -> SettingRow<'a> {
         Tone::Secondary,
     );
     if folders == 0 {
-        add_button = add_button.with_key("\u{23ce}");
+        add_button = add_button.with_key("\u{21b5}");
     }
     SettingRow {
         problem: view.state.folder_note.clone(),
@@ -102,7 +102,7 @@ fn step_two_row<'a>(view: &SettingsView<'a>, ready: bool) -> SettingRow<'a> {
         },
     );
     if ready {
-        button = button.with_key("\u{23ce}");
+        button = button.with_key("\u{21b5}");
     }
     let note = if ready {
         lang.text(Msg::SettingsIndexSetupStepTwoNote).to_owned()
@@ -208,7 +208,7 @@ fn more_group<'a>(view: &SettingsView<'a>) -> Group<'a> {
                 "\u{21e5}".to_owned(),
                 lang.text(Msg::SettingsIndexMoreKeyReach).to_owned(),
             ),
-            ("\u{23ce}".to_owned(), fold_words.to_owned()),
+            ("\u{21b5}".to_owned(), fold_words.to_owned()),
         ],
         SettingsMessage::ToggleIndexMore,
         view.palette,

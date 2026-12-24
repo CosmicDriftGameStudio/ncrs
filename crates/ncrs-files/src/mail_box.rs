@@ -356,7 +356,7 @@ pub fn mail_box_view<'a>(
             lines.push(mail_box_keys(
                 vec![
                     (
-                        "⏎".to_owned(),
+                        "↵".to_owned(),
                         lang.text(Msg::FileMailBoxOpenVerb).to_owned(),
                     ),
                     (

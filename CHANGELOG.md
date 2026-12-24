@@ -58,6 +58,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The Enter key and the space bar are written the same way in every key hint, and the window with the
+  suggestions for mails names the space bar in the language of the app.
 - Buttons, ticks and choices on the row under the cursor can be read in every theme.
 - Mail: without targets, the folder you pick now takes all marked mails, not only the
   one under the cursor.
