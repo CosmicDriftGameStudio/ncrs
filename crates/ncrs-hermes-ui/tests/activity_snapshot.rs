@@ -315,6 +315,15 @@ mod ui_tests {
     }
 
     #[test]
+    fn the_focused_button_of_a_mail_picture() {
+        picture(
+            page(|page| page.set_detail_focus(Some(3))),
+            "activity-mail-button-focus",
+            Line::Run(BatchId::from_number(8)),
+        );
+    }
+
+    #[test]
     fn the_question_before_an_undo_picture() {
         picture(
             page(|page| page.ask_undo(BatchId::from_number(8))),

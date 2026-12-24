@@ -7,6 +7,7 @@
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
+use iced::widget::{column, container};
 use iced::Element;
 use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
@@ -22,6 +23,7 @@ use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
+use ncrs_ui_kit::theme::spacing;
 
 use crate::activity_page::{ActivityPage, ActivityView, MailSyncLine, RuleQuestion};
 use crate::automatic_ask::AutomaticAsk;
@@ -40,6 +42,7 @@ mod questions;
 mod rules_view;
 mod stayed;
 
+pub use buttons::IN_VIEW_ID;
 pub use detail::{detail, detail_messages};
 pub use list::header;
 #[cfg(test)]
@@ -208,14 +211,13 @@ fn mail_rows<'a>(
 ) -> Vec<SettingRow<'a, Message>> {
     let mut rows = Vec::new();
     for mail in mails.iter().take(MAX_FILES_SHOWN) {
-        rows.push(mail_row(state, batch, mail, home, lang, palette));
+        rows.push(mail_row(keys, state, batch, mail, home, lang, palette));
         let asked_here = state
             .asked_mail()
             .is_some_and(|(_, asked)| asked.mail == mail.mail);
         if asked_here {
-            rows.push(question_row(undo_mail_question(
-                keys, state, mail, home, lang, palette,
-            )));
+            let question = undo_mail_question(keys, state, mail, home, lang, palette);
+            rows.push(question_row(container(question).id(IN_VIEW_ID).into()));
         }
     }
     if mails.len() > MAX_FILES_SHOWN {
@@ -225,6 +227,7 @@ fn mail_rows<'a>(
 }
 
 fn mail_row<'a>(
+    keys: &buttons::DetailButtons,
     state: &ActivityPage,
     batch: &ActivityBatch,
     mail: &ActivityMail,
@@ -308,15 +311,23 @@ fn mail_row<'a>(
             Tone::Secondary,
         ));
     }
-    mail_run_row(
+    let shown = mail_run_row(
         MailRunRow {
             heading: format!("{} \u{b7} {}", mail.sender, mail.subject),
             account,
             outcome,
-            buttons,
+            buttons: Vec::new(),
         },
         palette,
-    )
+    );
+    SettingRow {
+        control: column![
+            shown.control,
+            container(keys.strip(buttons, palette)).padding([0.0, spacing::XL])
+        ]
+        .into(),
+        ..shown
+    }
 }
 
 fn more_row<'a>(rest: usize, lang: Language) -> SettingRow<'a, Message> {
@@ -342,6 +353,7 @@ fn common_source(batch: &ActivityBatch, home: &Path) -> Option<String> {
 }
 
 fn move_rows<'a>(
+    keys: &buttons::DetailButtons,
     batch: &ActivityBatch,
     home: &Path,
     lang: Language,
@@ -352,22 +364,8 @@ fn move_rows<'a>(
         .iter()
         .take(MAX_FILES_SHOWN)
         .map(|(from, to)| {
-            SettingRow::listed_buttons(
-                file_name(to),
-                Some(format!(
-                    "{} \u{2192} {}",
-                    folder_of(from, home),
-                    folder_of(to, home)
-                )),
-                None,
-                vec![RowButton::new(
-                    lang.text(Msg::HermesPagesShowFile),
-                    Some(send(ActivityMessage::ShowFile(to.clone()))),
-                    Tone::Secondary,
-                )],
-                palette,
-            )
-            .indented()
+            let way = format!("{} \u{2192} {}", folder_of(from, home), folder_of(to, home));
+            keys.file_row(to, way, lang, palette).indented()
         })
         .collect();
     if batch.moves.len() > MAX_FILES_SHOWN {

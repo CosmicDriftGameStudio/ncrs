@@ -160,7 +160,7 @@ mod ui_tests {
     fn local_branch_menu_picture() {
         let state = with_menu(
             MenuTarget::LocalBranch("feature/rechnungs-export".to_owned()),
-            150.0,
+            112.0,
         );
         picture(&state, "tests/snapshots/git-branch-menu-local-cosmic");
     }
@@ -169,14 +169,14 @@ mod ui_tests {
     fn remote_branch_menu_picture() {
         let state = with_menu(
             MenuTarget::RemoteBranch("origin/feature/rechnungs-export".to_owned()),
-            500.0,
+            393.0,
         );
         picture(&state, "tests/snapshots/git-branch-menu-remote-cosmic");
     }
 
     #[test]
     fn stash_menu_picture() {
-        let state = with_menu(MenuTarget::Stash("stash-0".to_owned()), 760.0);
+        let state = with_menu(MenuTarget::Stash("stash-0".to_owned()), 598.0);
         picture(&state, "tests/snapshots/git-stash-menu-cosmic");
     }
 
@@ -339,7 +339,7 @@ mod ui_tests {
         let mut state = repository();
         state.actions.merge = Some(merge());
         let conflict = merge().conflicts.swap_remove(2).path;
-        open_menu(&mut state, MenuTarget::Conflict(conflict), 400.0, 200.0);
+        open_menu(&mut state, MenuTarget::Conflict(conflict), 1298.0, 174.0);
         picture(&state, "tests/snapshots/git-conflict-menu-cosmic");
     }
 
@@ -674,7 +674,7 @@ mod ui_tests {
                 label("release/1.4", RefKind::Branch),
             ],
         ));
-        state.focus.go_to(Area::Files);
+        state.focus.go_to(Area::Wip(WipFocus::Unstaged));
         picture(&state, "tests/snapshots/git-detail-full-cosmic");
     }
 
@@ -772,7 +772,7 @@ mod ui_tests {
         state.actions.sync = Some(sync());
         state.marked_commit = Some(commit(6).id);
         let opened_on = state.commit_at(3).unwrap().id.clone();
-        open_menu(&mut state, MenuTarget::Commit(opened_on), 400.0, 160.0);
+        open_menu(&mut state, MenuTarget::Commit(opened_on), 333.0, 167.0);
         let down = Message::Key(PageKey::Move(Step::Down));
         for message in [down.clone(), down] {
             drop(update(&mut state, message, &CTX));

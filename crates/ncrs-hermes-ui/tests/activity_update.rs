@@ -10,6 +10,9 @@
     reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
 )]
 
+#[allow(dead_code, reason = "this file uses part of these helpers")]
+#[path = "support/pages.rs"]
+mod pages;
 mod support;
 
 use iced::keyboard::{key::Named, Key, Modifiers};
@@ -20,7 +23,7 @@ use ncrs_hermes_ui::{
     keys::question_key, update::update, update_activity, view::board, Action, Ctx, Hermes, Message,
 };
 use ncrs_i18n::Language;
-use ncrs_index::{RuleId, RuleMail, RuleStage};
+use ncrs_index::{DocumentId, RuleId, RuleMail, RuleStage};
 use ncrs_ui_kit::setting_rows::RowKey;
 
 fn rule_id() -> RuleId {
@@ -263,4 +266,22 @@ fn closing_the_pages_drops_the_question_that_waited_for_the_runs() {
     hermes.undo_to_ask = Some(ncrs_index::BatchId::from_number(1));
     hermes.close_pages();
     assert_eq!(hermes.undo_to_ask, None);
+}
+
+#[test]
+fn the_arrows_reach_the_undo_of_the_second_mail_of_a_run() {
+    let mut page = pages::activity();
+    let shown = page.state.activity.as_mut().unwrap();
+    shown.loaded(pages::runs_with_mail());
+    page.state.go_to(pages::run(5));
+    let asked = |page: &pages::Page| {
+        let shown = page.state.activity.as_ref().unwrap();
+        shown.asked_mail().map(|(_, mail)| mail.mail)
+    };
+
+    // Undo run, then show mail, show file and undo mail of each mail.
+    page.press("enter down down down down down down");
+    assert_eq!(asked(&page), None);
+    page.press("enter");
+    assert_eq!(asked(&page), Some(DocumentId::from_number(2)));
 }

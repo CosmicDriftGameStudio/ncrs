@@ -104,10 +104,11 @@ mod ui_tests {
             report: None,
             main: "main".to_owned(),
         };
+        // First, because it takes the cursor along.
+        shown.rows.flip(Line::Keep);
         if let Some(second) = shown.stops().into_iter().nth(1) {
             shown.rows.move_to(second.key);
         }
-        shown.rows.flip(Line::Keep);
         shown
     }
 

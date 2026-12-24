@@ -158,7 +158,7 @@ fn file_menu_of_a_commit_picture() {
     on_second_file(&mut state);
     let path = "src/export/mod.rs".to_owned();
     let at = Some(commit(0).id);
-    open_menu(&mut state, MenuTarget::File { path, at }, 1400.0, 420.0);
+    open_menu(&mut state, MenuTarget::File { path, at }, 1298.0, 278.0);
     picture(&state, "tests/snapshots/git-file-menu-commit-cosmic");
 }
 
@@ -169,13 +169,11 @@ fn file_menu_of_a_local_file_picture() {
     let local = state.actions.local.as_mut().expect("local changes");
     let file = local.unstaged.get_mut(2).expect("a third file");
     file.untracked = true;
-    let path = file.path.clone();
-    local.selected = Some((ChangeSide::Unstaged, 2));
-    open_menu(
+    open_menu_with(
         &mut state,
-        MenuTarget::File { path, at: None },
-        1400.0,
-        170.0,
+        Message::OpenChangeMenu(ChangeSide::Unstaged, 2),
+        1204.0,
+        199.0,
     );
     picture(&state, "tests/snapshots/git-file-menu-local-cosmic");
 }

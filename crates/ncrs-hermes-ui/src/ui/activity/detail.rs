@@ -401,7 +401,8 @@ fn run_part<'a>(
         body = body.push(stayed::block(keys, batch, home, lang, palette));
     }
     if batch.undone {
-        if let Some(back) = stayed::back_block(batch, !batch.stayed.is_empty(), home, lang, palette)
+        if let Some(back) =
+            stayed::back_block(keys, batch, !batch.stayed.is_empty(), home, lang, palette)
         {
             body = body.push(back);
         }
@@ -409,7 +410,7 @@ fn run_part<'a>(
     }
     let rows = match &batch.mail {
         Some(mail) => mail_rows(keys, state, batch, &mail.mails, home, lang, palette),
-        None => move_rows(batch, home, lang, palette),
+        None => move_rows(keys, batch, home, lang, palette),
     };
     for section in sections(
         vec![Group {

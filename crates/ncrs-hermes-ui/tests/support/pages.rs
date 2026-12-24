@@ -346,18 +346,21 @@ pub fn runs() -> Vec<ActivityBatch> {
 }
 
 pub fn runs_with_mail() -> Vec<ActivityBatch> {
+    let mail = |number: i64| ActivityMail {
+        mail: DocumentId::from_number(number),
+        sender: "Telekom".to_owned(),
+        subject: format!("Invoice {number}"),
+        account: "anna".to_owned(),
+        files: vec![PathBuf::from(format!(
+            "/home/anna/Documents/invoice-{number}.pdf"
+        ))],
+        moved: None,
+        is_undone: false,
+    };
     let mut runs = runs();
     runs[0].mail = Some(MailRun {
         automatic: false,
-        mails: vec![ActivityMail {
-            mail: DocumentId::from_number(1),
-            sender: "Telekom".to_owned(),
-            subject: "Invoice".to_owned(),
-            account: "anna".to_owned(),
-            files: vec![PathBuf::from("/home/anna/Documents/invoice.pdf")],
-            moved: None,
-            is_undone: false,
-        }],
+        mails: vec![mail(1), mail(2)],
         is_plan: true,
         rules: Vec::new(),
     });

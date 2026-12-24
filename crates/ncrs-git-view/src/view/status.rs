@@ -28,7 +28,11 @@ fn fixed(key: &str, does: Msg) -> Hint {
 }
 
 fn own(ctx: ViewCtx<'_>, shortcut: Shortcut, does: Msg) -> Hint {
-    Some((shortcut.label(ctx.keys), does))
+    // The one named key in the table; the others are signs or letters.
+    match shortcut.label(ctx.keys) {
+        label if label == "Space" => space(ctx, does),
+        label => Some((label, does)),
+    }
 }
 
 fn space(ctx: ViewCtx<'_>, does: Msg) -> Hint {
@@ -92,7 +96,7 @@ fn cleanup_keys(cleanup: &CleanupDialog, ctx: ViewCtx<'_>) -> Vec<Hint> {
         space(ctx, Msg::SpaceKeyToggle).filter(|_| has_lines && is_ready),
         fixed(ENTER, Msg::ReposKeyAskDelete).filter(|_| deletes),
         fixed(&select_all, Msg::ReposKeyAll).filter(|_| has_lines && is_ready),
-        fixed(FOLD, Msg::ReposKeyFold).filter(|_| folds),
+        fixed(FOLD, Msg::SpaceKeyFold).filter(|_| folds),
         escape(ctx, Msg::SplitterEscapeCloses),
     ]
 }

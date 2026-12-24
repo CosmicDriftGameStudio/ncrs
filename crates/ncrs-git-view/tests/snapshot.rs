@@ -19,6 +19,7 @@ mod ui_tests {
         BranchInfo, ChangeKind, ChangedFile, CommitDetail, GraphRow, Log, LogCommit, RefKind,
         RefLabel, RefsOverview, WorktreeInfo,
     };
+    use ncrs_git_view::state::{Section, SideRow};
     use ncrs_git_view::{update, view, Ctx, Message, SavedPanes, State, ViewCtx};
     use ncrs_i18n::Language;
     use ncrs_ui_kit::format::DateFormat;
@@ -141,6 +142,7 @@ mod ui_tests {
             Message::RefsLoaded(read_refs, Box::new(Ok(overview))),
             &CTX,
         ));
+        state.set_head_open(SideRow::Section(Section::Remotes), true);
         let (read_detail, _) = state.loads.detail.begin();
         let first = commit(0, summaries);
         let info = CommitDetail {

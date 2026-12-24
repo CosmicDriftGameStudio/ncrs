@@ -16,7 +16,7 @@ use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
-use ncrs_ui_kit::setting_rows::{switch, BoxLink, RowButton, RowKey, SettingRow, TableCells};
+use ncrs_ui_kit::setting_rows::{BoxLink, RowButton, SettingRow, TableCells};
 use ncrs_ui_kit::theme::spacing;
 
 use crate::message::{Message, TagsMessage};
@@ -49,9 +49,11 @@ pub fn board<'a>(
     let mut show = SettingRow::table_switch(
         lang.text(Msg::SettingsRowFileTagsShow).to_owned(),
         Some(lang.text(Msg::TagsShowHint).to_owned()),
-        switch(setting.show, Message::ToggleFileListTags, lang, palette),
-    )
-    .keyed(RowKey::Press(Message::ToggleFileListTags));
+        setting.show,
+        Message::ToggleFileListTags,
+        lang,
+        palette,
+    );
     show.problem = match state.problem() {
         Some(TagsProblem::Failed(detail)) => Some(fill_template(
             lang.text(Msg::TagsProblemFailed),
@@ -152,7 +154,6 @@ fn items_of<'a>(
                         Some(send(TagsMessage::ToggleGroup(*group))),
                     )),
                     change: Vec::new(),
-                    on_right_press: None,
                     change_note: (*group != TagGroup::Own)
                         .then(|| lang.text(Msg::TagsNamesByHermes).to_owned()),
                 },
@@ -210,7 +211,6 @@ fn items_of<'a>(
                     )),
                     change,
                     change_note: None,
-                    on_right_press: None,
                 },
                 palette,
             );

@@ -171,6 +171,7 @@ pub fn repository() -> State {
         Message::RefsLoaded(read_refs, Box::new(Ok(overview))),
         &CTX,
     ));
+    state.set_head_open(SideRow::Section(Section::Remotes), true);
     state.actions.stashes = vec![
         StashEntry {
             message: "WIP auf main: Mahnwesen umbauen".to_owned(),
@@ -206,11 +207,16 @@ pub fn on_side(state: &mut State, place: usize) {
     state.sidebar.list_mut().move_to(row);
 }
 
-/// Opens the menu under a row at `row_top`, where the page would measure it.
+/// Opens the menu under its row, which the picture shows at `left` and `row_top`; the page itself
+/// would measure them.
 pub fn open_menu(state: &mut State, target: MenuTarget, left: f32, row_top: f32) {
+    open_menu_with(state, Message::OpenMenu(target), left, row_top);
+}
+
+pub fn open_menu_with(state: &mut State, opening: Message, left: f32, row_top: f32) {
     let row = Rectangle::new(Point::new(left, row_top), Size::new(200.0, size::ROW_TALL));
     let measured = Message::Commits(PageMessage::MenuMeasured(Some(row)));
-    for message in [Message::OpenMenu(target), measured] {
+    for message in [opening, measured] {
         drop(update(state, message, &CTX));
     }
 }

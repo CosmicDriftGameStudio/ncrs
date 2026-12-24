@@ -7,6 +7,7 @@ use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
 use ncrs_ui_kit::page::list_model::Stop;
 use ncrs_ui_kit::page::list_page::{Asked, PageMessage};
 use ncrs_ui_kit::page::question::Answer;
+use ncrs_ui_kit::row_scroll::{row_into_view, SETTINGS_SCROLL_ID};
 
 use crate::action::Action;
 use crate::activity_page::{ActivityPage, ActivityView};
@@ -19,6 +20,7 @@ use crate::question::{self, Asking, OpenQuestion};
 use crate::read_errors::{ReadErrorFile, ReadErrorGroup};
 use crate::state::Hermes;
 use crate::tags_page::{self, TagsPage};
+use crate::ui::activity::IN_VIEW_ID;
 use crate::ui::filing_status::targets_of;
 use crate::view;
 
@@ -253,7 +255,13 @@ fn detail_key(
     if matches!(key, PageKey::NextStop { .. }) {
         return None;
     }
-    Some(pressed.map_or_else(Task::none, |message| send(hermes, message, ctx, actions)))
+    let done = pressed.map_or_else(Task::none, |message| send(hermes, message, ctx, actions));
+    let in_view = if focus.is_none() && !question::question_is_open(hermes) {
+        hermes.list.into_view().map(heard)
+    } else {
+        row_into_view(SETTINGS_SCROLL_ID, IN_VIEW_ID)
+    };
+    Some(done.chain(in_view))
 }
 
 fn next_stop(
