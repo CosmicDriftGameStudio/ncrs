@@ -10,382 +10,32 @@
     reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
 )]
 
+#[path = "support/pages.rs"]
+mod pages;
 mod support;
 
-use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
-use std::time::{Duration, SystemTime};
+use std::path::PathBuf;
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
-use iced::Size;
-use ncrs_config::config::{Filing, MailSourceSetting, SourceSetting, TargetSetting};
-use ncrs_config::file_list_tags::TagGroup;
-use ncrs_filing::filing::{ActivityBatch, ActivityMail, MailRun};
-use ncrs_filing::rules_work::{ListedRule, RulesLoad};
-use ncrs_filing::tags_work::{TagsFailure, TagsLoaded};
-use ncrs_hermes_ui::activity_page::{ActivityPage, ActivityView, FileFacts, PutBackAsk};
-use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
-use ncrs_hermes_ui::keys::{list_key, question_key};
+use ncrs_filing::tags_work::TagsFailure;
+use ncrs_hermes_ui::activity_page::{ActivityView, FileFacts, PutBackAsk};
 use ncrs_hermes_ui::question::{asking, focus, Asking};
 use ncrs_hermes_ui::read_errors::ReadErrorGroup;
-use ncrs_hermes_ui::rules_page::RulesPage;
-use ncrs_hermes_ui::saved_queries::SavedQueries;
-use ncrs_hermes_ui::sorting_page::SortingPage;
-use ncrs_hermes_ui::tags_page::TagsPage;
-use ncrs_hermes_ui::target_dialog::{
-    SourceRemoval, TargetConfirmation, TargetQuestion, TargetRemoval,
-};
-use ncrs_hermes_ui::update::update;
+use ncrs_hermes_ui::sorting_page::{SortingMessage, SourceState};
 use ncrs_hermes_ui::view::board;
 use ncrs_hermes_ui::{
-    list_keys, question_is_open, status_keys, Action, ActivityMessage, ConfirmAgain,
-    ConfirmAgainKind, Ctx, Hermes, Line, ListMessage, Message, RulesMessage, TagsMessage,
+    status_keys, Action, ActivityMessage, Hermes, Line, ListMessage, Message, RulesMessage,
+    TagsMessage,
 };
 use ncrs_i18n::{Language, Msg};
-use ncrs_index::{
-    BatchId, BatchKind, DocumentFields, DocumentId, KindLanguage, Kinds, QueryHit, QuerySpec, Rule,
-    RuleConditions, RuleId, RuleOrigin, RuleSpec, SavedQuery, SavedQueryId, TagTally, TargetId,
-};
-use ncrs_intake::{
-    LocationTransfer, MailSortSource, OnNoText, OnSeveralTargets, SortSource, SortTarget,
-};
-use ncrs_pipeline::{ErrorEntry, Snapshot, Task, NO_TEXT};
+use ncrs_index::BatchId;
+use ncrs_pipeline::NO_TEXT;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::page::list_page::PageMessage;
-use ncrs_ui_kit::page::test_support::Rig;
-use tokio::runtime::Runtime;
 
-type Page = Rig<Hermes, (), Message, Action>;
-
-const DAY: i64 = 86_400;
-const NOW: i64 = 1_790_000_000;
-
-fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {
-    support::with_ctx(Language::English, step)
-}
-
-/// Some answers start work on a thread at once, which needs a runtime around it.
-fn runtime() -> &'static Runtime {
-    static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-    RUNTIME.get_or_init(|| Runtime::new().unwrap())
-}
-
-fn key_message(hermes: &Hermes, key: &Key, held: Modifiers) -> Option<Message> {
-    if question_is_open(hermes) {
-        return question_key(key, held);
-    }
-    let menu_pressed = *key == Key::Named(Named::ContextMenu);
-    list_key(list_keys(hermes)?, key, held, menu_pressed)
-}
-
-/// The page after it has read its rows.
-fn opened(hermes: Hermes) -> Page {
-    let mut page = Rig {
-        state: hermes,
-        ctx: (),
-        key: |hermes, (), key, held| key_message(hermes, key, held),
-        update: |hermes, message, ()| {
-            let _guard = runtime().enter();
-            with_ctx(|ctx| update(hermes, message, ctx).unwrap().1)
-        },
-        answers: |_| None,
-    };
-    drop(rows_changed(&mut page));
-    page
-}
-
-/// Any message has the page look at its rows again.
-fn rows_changed(page: &mut Page) -> Vec<Action> {
-    let sized = PageMessage::Sized(Size::new(900.0, 180.0));
-    page.send(Message::List(ListMessage::Page(sized)))
-}
-
-fn shown(page: &Page) -> Vec<Line> {
-    with_ctx(|ctx| {
-        let lines = board(&page.state, &ctx.view).unwrap().lines;
-        lines.into_iter().map(|line| line.stop.key).collect()
-    })
-}
-
-fn mode(page: &Page) -> KeyMode {
-    list_keys(&page.state).unwrap().mode
-}
-
-fn marked(page: &Page) -> Vec<Line> {
-    with_ctx(|ctx| {
-        let stops = board(&page.state, &ctx.view).unwrap().stops();
-        page.state.list.list().ticked(&stops).cloned().collect()
-    })
-}
-
-/// Whether a yes did its work. Without an index that is the message that there is none.
-fn acted(page: &Page, actions: &[Action]) -> bool {
-    let hermes = &page.state;
-    let reports = hermes.saved_queries.as_ref();
-    !actions.is_empty()
-        || hermes
-            .tags
-            .as_ref()
-            .is_some_and(|tags| tags.problem().is_some())
-        || hermes
-            .rules
-            .as_ref()
-            .is_some_and(|rules| rules.problem().is_some())
-        || reports.is_some_and(|open| open.busy || open.shown.problem.is_some())
-}
-
-fn read_again(actions: &[Action]) -> Vec<&Path> {
-    match actions {
-        [Action::ReadPathsAgain(files)] => files.iter().map(PathBuf::as_path).collect(),
-        other => panic!("nothing is read again: {other:?}"),
-    }
-}
-
-fn paths(names: &[&'static str]) -> Vec<&'static Path> {
-    names.iter().map(|name| Path::new(*name)).collect()
-}
-
-fn file(name: &str) -> Line {
-    Line::ErrorFile(PathBuf::from(name))
-}
-
-/// The newest error is the first row of its group.
-fn set_errors(hermes: &mut Hermes, newest_first: &[(&str, &str)]) {
-    let mut snapshot = Snapshot::off();
-    snapshot.errors = newest_first
-        .iter()
-        .rev()
-        .zip(1..)
-        .map(|((name, message), at)| ErrorEntry {
-            file: PathBuf::from(*name),
-            task: Task::Scan,
-            message: (*message).to_owned(),
-            at: SystemTime::UNIX_EPOCH + Duration::from_secs(at),
-            sequence: 1,
-        })
-        .collect();
-    let status = &mut hermes.filing_status;
-    status.set_snapshot(snapshot, SystemTime::UNIX_EPOCH);
-}
-
-const FULL: &str = "disk full";
-
-fn read_errors(newest_first: &[(&str, &str)]) -> Page {
-    let mut hermes = Hermes::default();
-    hermes.filing_status.open_page();
-    set_errors(&mut hermes, newest_first);
-    opened(hermes)
-}
-
-fn three_errors() -> Page {
-    read_errors(&[("/a.pdf", FULL), ("/b.pdf", FULL), ("/c.pdf", FULL)])
-}
-
-fn tags_loaded(own: &[&str]) -> TagsLoaded {
-    let counted = |names: &[&str]| names.iter().map(|name| ((*name).to_owned(), 3)).collect();
-    TagsLoaded {
-        tally: TagTally {
-            own: counted(own),
-            kind: counted(&["invoice", "contract"]),
-            sender: counted(&["telekom", "stadtwerke", "bank", "versicherung"]),
-            ..TagTally::default()
-        },
-        ..TagsLoaded::default()
-    }
-}
-
-fn tags() -> Page {
-    let mut tags = TagsPage::new(Kinds::built_in(KindLanguage::English));
-    tags.loaded(tags_loaded(&["steuer", "offen", "privat"]));
-    opened(Hermes {
-        tags: Some(tags),
-        ..Hermes::default()
-    })
-}
-
-fn tag(name: &str) -> Line {
-    Line::Tag(TagGroup::Own, name.to_owned())
-}
-
-fn reports() -> Page {
-    let mut reports = SavedQueries::new(2026);
-    let rows = [(1, "Company A 2024"), (2, "Taxes 2023")];
-    let rows = rows.map(|(number, name)| SavedQuery {
-        id: SavedQueryId::from_number(number),
-        name: name.to_owned(),
-        spec: QuerySpec::default(),
-    });
-    reports.loaded(rows.into());
-    reports.select(0);
-    let (serial, _) = reports.begin_run().unwrap();
-    let hit = QueryHit {
-        path: PathBuf::from("archive/a.pdf"),
-        fields: DocumentFields::default(),
-        missing: false,
-        stamp: None,
-        missing_since: None,
-        from_mail: None,
-    };
-    reports.ran(serial, vec![hit]);
-    opened(Hermes {
-        saved_queries: Some(reports),
-        ..Hermes::default()
-    })
-}
-
-fn documents() -> SortTarget {
-    SortTarget {
-        id: TargetId::new("documents").unwrap(),
-        name: "Documents".to_owned(),
-        path: PathBuf::from("/home/anna/Documents"),
-        own_volume: Some(false),
-    }
-}
-
-/// Rules with these numbers, in this order.
-fn rules_in_order(numbers: &[i64]) -> RulesLoad {
-    let listed = numbers.iter().zip(0..).map(|(number, at)| ListedRule {
-        rule: Rule {
-            id: RuleId::from_number(*number),
-            position: at + 1,
-            origin: RuleOrigin::Hand,
-            target: documents().id,
-            spec: RuleSpec {
-                name: Some(format!("Rule {number}")),
-                conditions: RuleConditions::all_of(Vec::new()),
-                filing_pattern: "{year}/{sender}.pdf".to_owned(),
-                confirmed: true,
-                enabled: true,
-                ..RuleSpec::default()
-            },
-        },
-        global_index: usize::try_from(at).unwrap(),
-        hits: 3,
-    });
-    RulesLoad {
-        rules: listed.collect(),
-    }
-}
-
-fn rule(number: i64) -> Line {
-    Line::Rule(RuleId::from_number(number))
-}
-
-fn sorting() -> Page {
-    let mut rules = RulesPage::new();
-    rules.loaded(rules_in_order(&[1, 2, 3]));
-    let source = SortSource {
-        path: PathBuf::from("/home/anna/Downloads"),
-        include: "*.pdf".to_owned(),
-        exclude: String::new(),
-        targets: vec![documents().id],
-        watch: true,
-        transfer: LocationTransfer::Move,
-        no_text: OnNoText::Ask,
-        several: OnSeveralTargets::Ask,
-        own_volume: Some(false),
-    };
-    opened(Hermes {
-        sorting: Some(SortingPage::default()),
-        rules: Some(rules),
-        filing_config: Filing {
-            enabled: true,
-            targets: vec![TargetSetting {
-                target: documents(),
-                paused: None,
-            }],
-            sources: vec![SourceSetting {
-                source,
-                paused: None,
-            }],
-            mail_sources: vec![MailSourceSetting {
-                source: MailSortSource {
-                    account: "anna".to_owned(),
-                    folder: "INBOX".to_owned(),
-                    include: "*.pdf".to_owned(),
-                    exclude: String::new(),
-                    targets: vec![documents().id],
-                    watch: true,
-                },
-                paused: None,
-            }],
-            ..Filing::default()
-        },
-        ..Hermes::default()
-    })
-}
-
-/// One run a day, the newest first; the days of the first three are open.
-fn runs() -> Vec<ActivityBatch> {
-    let run = |number: i64| {
-        let to = |at: usize| PathBuf::from(format!("/home/anna/Documents/{number}-{at}.pdf"));
-        let from = |at: usize| PathBuf::from(format!("/home/anna/Scans/{number}-{at}.pdf"));
-        ActivityBatch {
-            kind: BatchKind::Hermes,
-            run: BatchId::from_number(number),
-            at: NOW - (5 - number) * DAY,
-            undone: false,
-            undone_at: None,
-            moves: (0..3).map(|at| (from(at), to(at))).collect(),
-            stayed: Vec::new(),
-            stayed_why: Vec::new(),
-            name: None,
-            mail: None,
-        }
-    };
-    (1..=5).rev().map(run).collect()
-}
-
-fn runs_with_mail() -> Vec<ActivityBatch> {
-    let mut runs = runs();
-    runs[0].mail = Some(MailRun {
-        automatic: false,
-        mails: vec![ActivityMail {
-            mail: DocumentId::from_number(1),
-            sender: "Telekom".to_owned(),
-            subject: "Invoice".to_owned(),
-            account: "anna".to_owned(),
-            files: vec![PathBuf::from("/home/anna/Documents/invoice.pdf")],
-            moved: None,
-            is_undone: false,
-        }],
-        is_plan: true,
-        rules: Vec::new(),
-    });
-    runs
-}
-
-fn journal() -> ActivityPage {
-    ActivityPage::new()
-        .in_utc()
-        .with_now(SystemTime::UNIX_EPOCH + Duration::from_secs(NOW.unsigned_abs()))
-}
-
-fn activity() -> Page {
-    let mut journal = journal();
-    journal.loaded(runs());
-    opened(Hermes {
-        activity: Some(journal),
-        ..Hermes::default()
-    })
-}
-
-fn run(number: i64) -> Line {
-    Line::Run(BatchId::from_number(number))
-}
-
-/// Every page with a row that has a menu.
-fn pages() -> [(Page, Line); 5] {
-    [
-        (three_errors(), file("/b.pdf")),
-        (tags(), tag("offen")),
-        (reports(), Line::Report(SavedQueryId::from_number(1))),
-        (sorting(), rule(2)),
-        (activity(), run(4)),
-    ]
-}
+use pages::*;
 
 #[test]
 fn the_cursor_stays_on_its_file_while_others_come_and_go() {
@@ -632,84 +282,6 @@ fn left_goes_from_a_rule_to_its_target_folds_it_and_then_leaves() {
     assert!(matches!(left.as_slice(), [Action::LeaveList]), "{left:?}");
 }
 
-fn again(name: &str) -> ConfirmAgain {
-    ConfirmAgain {
-        paths: vec![PathBuf::from(name)],
-        kind: ConfirmAgainKind::ProcessAgain,
-        asked_by_button: false,
-    }
-}
-
-fn removal(index: usize) -> SourceRemoval {
-    SourceRemoval {
-        index,
-        name: "Downloads".to_owned(),
-    }
-}
-
-/// Every question that is asked, on the page it is asked on. A report is copied into `folder`.
-fn questions(folder: &Path) -> Vec<Page> {
-    let ask = |mut page: Page, step: &dyn Fn(&mut Hermes)| {
-        step(&mut page.state);
-        drop(rows_changed(&mut page));
-        page
-    };
-    let target = |asked: TargetQuestion| {
-        ask(sorting(), &move |hermes| {
-            hermes.target_removal = Some(asked.clone());
-        })
-    };
-    let on_tags =
-        |step: &dyn Fn(&mut TagsPage)| ask(tags(), &|hermes| step(hermes.tags.as_mut().unwrap()));
-    let on_reports = |step: &dyn Fn(&mut SavedQueries)| {
-        ask(reports(), &|hermes| {
-            step(hermes.saved_queries.as_mut().unwrap());
-        })
-    };
-    let automatic = AutomaticAsk {
-        rule: RuleId::from_number(1),
-        oks: 3,
-    };
-    vec![
-        ask(three_errors(), &|hermes| {
-            hermes.confirm_again.push_back(again("/a.pdf"));
-        }),
-        ask(activity(), &|hermes| {
-            let journal = hermes.activity.as_mut().unwrap();
-            journal.ask_undo(BatchId::from_number(4));
-        }),
-        ask(activity(), &|hermes| {
-            let journal = hermes.activity.as_mut().unwrap();
-            journal.loaded(runs_with_mail());
-            journal.ask_undo_mail(BatchId::from_number(5), DocumentId::from_number(1));
-        }),
-        opened({
-            let mut over_the_panels = Hermes::default();
-            over_the_panels.automatic.push(automatic);
-            over_the_panels
-        }),
-        on_tags(&|tags| tags.ask_delete("steuer".to_owned())),
-        on_tags(&|tags| tags.ask_release("steuer".to_owned())),
-        on_reports(&SavedQueries::ask_delete),
-        on_reports(&|reports| reports.start_export(folder.to_path_buf())),
-        ask(sorting(), &|hermes| {
-            hermes.rules.as_mut().unwrap().ask_delete(0);
-        }),
-        target(TargetQuestion::Remove(TargetRemoval {
-            id: documents().id,
-            name: "Documents".to_owned(),
-            rules: 3,
-            busy: false,
-        })),
-        target(TargetQuestion::Confirm(TargetConfirmation::new(
-            documents(),
-            214,
-        ))),
-        target(TargetQuestion::RemoveSource(removal(0))),
-        target(TargetQuestion::RemoveMailSource(removal(0))),
-    ]
-}
-
 #[test]
 fn enter_alone_takes_nothing_away_and_tab_reaches_the_other_button() {
     let folder = tempfile::TempDir::new().unwrap();
@@ -781,6 +353,37 @@ fn a_question_that_comes_by_itself_takes_the_keys_from_the_filter_and_the_menu()
     }
 }
 
+#[test]
+fn undoing_a_run_of_the_history_asks_first_from_every_way_in() {
+    let line = Line::FiledRun(BatchId::from_number(FILED));
+    let ask = Message::Sorting(SortingMessage::AskUndo(FILED));
+    let by_click = Message::List(ListMessage::Control(line.clone(), Box::new(ask)));
+    let ways: [&dyn Fn(&mut Page) -> Vec<Action>; 3] = [
+        &|page| page.press("enter"),
+        &|page| page.press("menu enter"),
+        &|page| page.send(by_click.clone()),
+    ];
+    for way in ways {
+        let mut page = history();
+        page.state.go_to(line.clone());
+        assert!(way(&mut page).is_empty());
+        assert_eq!(asking(&page.state), Some(Asking::UndoSorting(FILED)));
+        assert_eq!(focus(&page.state), ConfirmFocus::Cancel);
+        assert_eq!(page.state.line(), Some(&line));
+    }
+}
+
+#[test]
+fn a_question_about_a_run_goes_with_the_run() {
+    let mut page = history();
+    page.state
+        .go_to(Line::FiledRun(BatchId::from_number(FILED)));
+    drop(page.press("enter"));
+    page.state.sorting.as_mut().unwrap().runs.clear();
+    drop(rows_changed(&mut page));
+    assert_eq!(mode(&page), KeyMode::List);
+}
+
 /// What the status bar says about a key while the cursor stands on `line`.
 fn hint(page: &mut Page, line: Line, key: &str) -> Option<Msg> {
     page.state.go_to(line);
@@ -803,6 +406,30 @@ fn the_status_bar_names_what_the_keys_do_on_the_line() {
     assert_eq!(hint(&mut sorting(), rule(2), "\u{21b5}"), edit);
     let toggle = Some(Msg::SpaceKeyToggle);
     assert_eq!(hint(&mut tags(), tag("offen"), "\u{21b5}"), toggle);
+}
+
+#[test]
+fn the_status_bar_names_the_mail_that_enter_shows_for_an_attachment() {
+    let name = "invoice.pdf";
+    let mut page = read_errors(&[(name, FULL)]);
+    let senders = [(PathBuf::from(name), "Telekom".to_owned())];
+    page.state.filing_status.set_mail_senders(senders.into());
+    let shows_mail = Some(Msg::FilingStatusShowMail);
+    assert_eq!(hint(&mut page, file(name), "\u{21b5}"), shows_mail);
+}
+
+#[test]
+fn the_status_bar_names_the_first_button_of_a_source() {
+    for (state, does) in [
+        (SourceState::Ready { questions: 0 }, Msg::PageKeyEdit),
+        (SourceState::Ready { questions: 2 }, Msg::SortingShowPlan),
+        (SourceState::FolderMissing, Msg::SortingRepickFolder),
+    ] {
+        let mut page = sorting();
+        page.state.sorting.as_mut().unwrap().states = vec![state];
+        let source = Line::Source(PathBuf::from("/home/anna/Downloads"));
+        assert_eq!(hint(&mut page, source, "\u{21b5}"), Some(does));
+    }
 }
 
 #[test]

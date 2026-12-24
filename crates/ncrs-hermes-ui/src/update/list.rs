@@ -34,6 +34,7 @@ pub fn update(
             page.set_detail_focus(None);
             page.cancel_undo();
         }
+        super::sorting::cancel_undo(hermes);
     }
     match message {
         ListMessage::Page(message) => {

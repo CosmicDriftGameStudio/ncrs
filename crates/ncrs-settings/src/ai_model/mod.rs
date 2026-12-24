@@ -484,7 +484,7 @@ pub struct CountingReader<'a, R> {
 
 impl<'a, R> CountingReader<'a, R> {
     /// Counts on from what `total` holds now.
-    pub(crate) fn new(inner: R, total: &'a AtomicU64) -> Self {
+    pub fn new(inner: R, total: &'a AtomicU64) -> Self {
         Self {
             inner,
             base: total.load(Ordering::Relaxed),

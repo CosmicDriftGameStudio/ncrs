@@ -11,6 +11,7 @@ use crate::message::{
 };
 use crate::rules_page::RulesPage;
 use crate::saved_queries::{Dialog, SavedQueries};
+use crate::sorting_page::{SortingMessage, SortingPage};
 use crate::state::{ConfirmAgain, Hermes};
 use crate::tags_page::{TagStep, TagsPage};
 use crate::target_dialog::TargetQuestion;
@@ -20,6 +21,8 @@ pub enum Asking {
     ConfirmAgain(ConfirmAgain),
     Undo(BatchId),
     UndoMail(BatchId, DocumentId),
+    /// The run of this number in the history of the page Einsortieren.
+    UndoSorting(i64),
     Automatic(RuleId),
     DeleteTag(String),
     ReleaseTag(String),
@@ -36,6 +39,7 @@ impl Asking {
             Self::ConfirmAgain(_) | Self::ExportReport => ConfirmFocus::Confirm,
             Self::Undo(_)
             | Self::UndoMail(..)
+            | Self::UndoSorting(_)
             | Self::Automatic(_)
             | Self::DeleteTag(_)
             | Self::ReleaseTag(_)
@@ -60,6 +64,11 @@ impl Asking {
                     .activity
                     .as_ref()
                     .is_some_and(ActivityPage::is_undoing),
+            ),
+            Self::UndoSorting(batch) => (
+                Message::Sorting(SortingMessage::Undo(*batch)),
+                Message::Sorting(SortingMessage::CancelUndo),
+                true,
             ),
             Self::Automatic(_) => (
                 Message::Rules(RulesMessage::AutomaticAnswer(true)),
@@ -160,6 +169,9 @@ pub fn asking(hermes: &Hermes) -> Option<Asking> {
     if hermes.target_dialog.is_some() || hermes.source_dialog.is_some() || hermes.suggest.is_some()
     {
         return None;
+    }
+    if let Some(run) = hermes.sorting.as_ref().and_then(SortingPage::asked_run) {
+        return Some(Asking::UndoSorting(run.batch));
     }
     let page = activity?;
     if let Some((batch, mail)) = page.asked_mail() {

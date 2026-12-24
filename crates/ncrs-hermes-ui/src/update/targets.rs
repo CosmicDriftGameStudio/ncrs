@@ -1,7 +1,7 @@
 //! The targets of the page Einsortieren: folding their rules, the dialog of a
 //! target and removing one.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::Task;
 use ncrs_config::config::{
@@ -10,7 +10,6 @@ use ncrs_config::config::{
 };
 use ncrs_filing::filing::FilingModule;
 use ncrs_filing::sorting::is_on_own_volume;
-use ncrs_i18n::Msg;
 use ncrs_intake::{SortSource, SortTarget};
 
 use super::{hermes_file, lifecycle, rules, sorting, suggest};
@@ -23,6 +22,7 @@ use crate::target_dialog::{
     target_name, ConfirmCheck, Removed, SuggestAfter, TargetConfirmation, TargetDialog,
     TargetQuestion, TargetRemoval, TargetsMessage,
 };
+use crate::update::{config_path, on_page, writing};
 
 fn targets(message: TargetsMessage) -> Message {
     Message::Targets(message)
@@ -70,39 +70,29 @@ pub fn update(
         }
         TargetsMessage::ConfirmAnyway => return confirm_anyway(hermes, ctx, actions),
         TargetsMessage::FolderChecked { generation, exists } => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.folder_checked(generation, exists);
-            }
+            on_page(&mut hermes.target_dialog, |dialog| {
+                dialog.folder_checked(generation, exists)
+            })
         }
         TargetsMessage::StatesLoaded(states) => {
-            if let Some(page) = hermes.rules.as_mut() {
-                page.set_target_states(states);
-            }
+            on_page(&mut hermes.rules, |page| page.set_target_states(states))
         }
         TargetsMessage::AskRemove(index) => ask_remove(hermes, index),
         TargetsMessage::CancelQuestion => hermes.target_removal = None,
         TargetsMessage::ConfirmRemove => return confirm_remove(hermes, ctx, actions),
         TargetsMessage::Name(text) => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.name = text;
-            }
+            on_page(&mut hermes.target_dialog, |dialog| dialog.name = text)
         }
         TargetsMessage::Folder(text) => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.folder = text;
-            }
+            on_page(&mut hermes.target_dialog, |dialog| dialog.folder = text);
             return check_folder(hermes, ctx);
         }
         TargetsMessage::PickFolder => {
-            if let Some(dialog) = hermes
-                .target_dialog
-                .as_ref()
-                .filter(|d| !d.folder.is_empty())
-            {
-                actions.push(Action::PickTargetFolder(Some(dialog.path(ctx.home))));
-            } else {
-                actions.push(Action::PickTargetFolder(None));
-            }
+            let dialog = hermes.target_dialog.as_ref();
+            let typed = dialog.filter(|open| !open.folder.is_empty());
+            actions.push(Action::PickTargetFolder(
+                typed.map(|open| open.path(ctx.home)),
+            ));
         }
         TargetsMessage::FolderPicked(picked) => {
             if let (Some(folder), Some(dialog)) = (picked, hermes.target_dialog.as_mut()) {
@@ -254,12 +244,11 @@ fn write_confirmed(
     if !is_as_configured(hermes, &target) {
         return Task::none();
     }
-    let Some(config_path) = ctx.config_path.map(PathBuf::from) else {
-        no_config_path(ctx, actions);
+    let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
+    writing(
+        move || {
             let confirmed_volume = own_volume
                 .or_else(|| is_on_own_volume(&target.path))
                 .unwrap_or(false);
@@ -268,12 +257,8 @@ fn write_confirmed(
                 ..target
             };
             upsert_sort_target(&config_path, &confirmed).map(|config| config.filing)
-        }),
-        |joined| {
-            targets(TargetsMessage::Written(Box::new(
-                joined.unwrap_or_else(join_failed),
-            )))
         },
+        |result| targets(TargetsMessage::Written(Box::new(result))),
     )
 }
 
@@ -302,12 +287,6 @@ fn ask_remove(hermes: &mut Hermes, index: usize) {
     }));
 }
 
-fn no_config_path(ctx: &Ctx<'_>, actions: &mut Vec<Action>) {
-    actions.push(Action::ShowError(
-        ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned(),
-    ));
-}
-
 fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
     let Some(dialog) = hermes.target_dialog.as_ref() else {
         return Task::none();
@@ -315,8 +294,7 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
     if !dialog.can_save(&hermes.filing_config, ctx.home) {
         return Task::none();
     }
-    let Some(config_path) = ctx.config_path.map(PathBuf::from) else {
-        no_config_path(ctx, actions);
+    let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
     let draft = dialog.clone();
@@ -329,11 +307,9 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
             .find(|setting| setting.target.id == *id)?;
         Some((setting.target.path.clone(), setting.target.own_volume))
     });
-    if let Some(saving_dialog) = hermes.target_dialog.as_mut() {
-        saving_dialog.saving = true;
-    }
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
+    on_page(&mut hermes.target_dialog, |open| open.saving = true);
+    writing(
+        move || {
             let folder = ncrs_intake::canonical_path(&typed).unwrap_or(typed);
             let own_volume = own_volume_to_save(
                 before.as_ref().map(|(old, saved)| (old.as_path(), *saved)),
@@ -346,20 +322,9 @@ fn save(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<M
                 Some(id) => upsert_sort_target(&config_path, &draft.target(id, folder, own_volume)),
             };
             config.map(|saved_config| saved_config.filing)
-        }),
-        |joined| {
-            targets(TargetsMessage::Written(Box::new(
-                joined.unwrap_or_else(join_failed),
-            )))
         },
+        |result| targets(TargetsMessage::Written(Box::new(result))),
     )
-}
-
-fn join_failed<T>(join: tokio::task::JoinError) -> Result<T, FilingWriteError> {
-    Err(FilingWriteError::Io {
-        path: PathBuf::new(),
-        reason: join.to_string(),
-    })
 }
 
 fn written(
@@ -375,15 +340,12 @@ fn written(
                 .take()
                 .and_then(|dialog| dialog.then_suggest)
                 .and_then(|after| after.added(&filing).map(|added| (added, after.wish)));
-            let applying = take_up(hermes, filing, ctx, actions);
-            let suggesting = match then_suggest {
-                Some((target, wish)) => {
-                    let (task, more) = suggest::open_scheme(hermes, target, wish, ctx);
-                    actions.extend(more);
-                    task
-                }
-                None => Task::none(),
-            };
+            let applying = lifecycle::take_up(hermes, filing, ctx, actions);
+            let suggesting = then_suggest.map_or_else(Task::none, |(target, wish)| {
+                let (task, more) = suggest::open_scheme(hermes, target, wish, ctx);
+                actions.extend(more);
+                task
+            });
             Task::batch([
                 applying,
                 sorting::load(hermes, ctx),
@@ -392,27 +354,11 @@ fn written(
             ])
         }
         Err(error) => {
-            if let Some(dialog) = hermes.target_dialog.as_mut() {
-                dialog.saving = false;
-            }
+            on_page(&mut hermes.target_dialog, |dialog| dialog.saving = false);
             hermes_file::role_save_failed(hermes, &error, ctx, actions);
             Task::none()
         }
     }
-}
-
-fn take_up(
-    hermes: &mut Hermes,
-    filing: Filing,
-    ctx: &Ctx<'_>,
-    actions: &mut Vec<Action>,
-) -> Task<Message> {
-    let (applies, applying) = lifecycle::apply_saved_filing(hermes, filing, ctx);
-    actions.push(Action::ShowNotice(lifecycle::saved_filing_notice(
-        applies, ctx,
-    )));
-    actions.push(Action::RulesChanged);
-    applying
 }
 
 /// The sources that name the target lose it; one left without a target is
@@ -456,56 +402,45 @@ fn confirm_remove(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>)
     if removal.busy {
         return Task::none();
     }
-    let Some(config_path) = ctx.config_path.map(PathBuf::from) else {
-        no_config_path(ctx, actions);
+    let Some(config_path) = config_path(ctx, actions) else {
         return Task::none();
     };
     let id = removal.id.clone();
     removal.busy = true;
     let sources = sources_without(hermes, &id);
     let access = hermes.filing.as_ref().and_then(FilingModule::rules_access);
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            let filing = sources
-                .iter()
-                .try_for_each(|source| upsert_sort_source(&config_path, source, None).map(|_| ()))
-                .and_then(|()| remove_sort_target(&config_path, &id))
-                .map(|config| config.filing);
-            let rules_failure = match (&filing, access) {
-                (Ok(_), Some(rules_access)) => rules_access.delete_rules_of(&id).err(),
-                (Ok(_), None) => Some(ncrs_core::INDEX_NOT_OPEN.to_owned()),
-                (Err(_), _) => None,
+    writing(
+        move || {
+            for source in &sources {
+                upsert_sort_source(&config_path, source, None)?;
+            }
+            let filing = remove_sort_target(&config_path, &id)?.filing;
+            let rules_failure = match access {
+                Some(rules_access) => rules_access.delete_rules_of(&id).err(),
+                None => Some(ncrs_core::INDEX_NOT_OPEN.to_owned()),
             };
-            Removed {
+            Ok(Removed {
                 filing,
                 rules_failure,
-            }
-        }),
-        |joined| {
-            let removed = joined.unwrap_or_else(|join| Removed {
-                filing: join_failed(join),
-                rules_failure: None,
-            });
-            targets(TargetsMessage::Removed(Box::new(removed)))
+            })
         },
+        |result| targets(TargetsMessage::Removed(Box::new(result))),
     )
 }
 
 fn removed_target(
     hermes: &mut Hermes,
-    removed: Removed,
+    result: Result<Removed, FilingWriteError>,
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     if matches!(hermes.target_removal, Some(TargetQuestion::Remove(_))) {
         hermes.target_removal = None;
     }
-    if let Some(reason) = removed.rules_failure {
-        actions.push(Action::ShowError(reason));
-    }
-    match removed.filing {
-        Ok(filing) => {
-            let applying = take_up(hermes, filing, ctx, actions);
+    match result {
+        Ok(removed) => {
+            actions.extend(removed.rules_failure.map(Action::ShowError));
+            let applying = lifecycle::take_up(hermes, removed.filing, ctx, actions);
             Task::batch([
                 applying,
                 sorting::load(hermes, ctx),
@@ -522,6 +457,8 @@ fn removed_target(
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use ncrs_config::config::TargetSetting;
     use ncrs_filing::rules_work::RulesLoad;
     use ncrs_index::TargetId;

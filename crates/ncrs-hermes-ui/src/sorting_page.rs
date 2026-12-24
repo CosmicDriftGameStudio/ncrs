@@ -22,12 +22,24 @@ pub struct SortingPage {
     pub states: Vec<SourceState>,
     pub runs: Vec<RunFacts>,
     pub all_runs: bool,
+    /// The run whose undo is asked about.
+    pub asking_undo: Option<i64>,
     /// The source whose folder is being chosen again.
     pub repick: Option<PathBuf>,
     /// The mail accounts of the config, to name the mail sources.
     pub accounts: Vec<MailAccountChoice>,
     /// What the index counted per mail account; empty until read.
     pub facts: Vec<SourceFacts>,
+}
+
+impl SortingPage {
+    /// `None` as soon as the history no longer offers the undo.
+    pub fn asked_run(&self) -> Option<&RunFacts> {
+        let asked = self.asking_undo?;
+        self.runs
+            .iter()
+            .find(|run| run.undoable && run.batch == asked)
+    }
 }
 
 /// What the index knows of the mails of one account, for the rows of its mail sources.
@@ -149,6 +161,10 @@ pub enum SortingMessage {
     /// The files of the source that wait for an answer, in the plan.
     OpenQuestions(usize),
     ToggleAllRuns,
+    /// "Undo" on a run: asks first.
+    AskUndo(i64),
+    CancelUndo,
+    /// The answer yes to that question.
     Undo(i64),
     Undone(Result<usize, String>),
     /// The config was written; the filing settings read back from it.

@@ -26,6 +26,23 @@ fn file_name_or_path(path: &Path) -> String {
     )
 }
 
+/// Gives the pipeline these files again and returns the ones it took.
+fn queue(hermes: &mut Hermes, paths: Vec<PathBuf>) -> Vec<PathBuf> {
+    let Some(runner) = hermes.live_pipeline() else {
+        return Vec::new();
+    };
+    let since = runner.snapshot().changed_sequence;
+    let queued: Vec<PathBuf> = paths
+        .into_iter()
+        .filter(|path| runner.process_again(path))
+        .collect();
+    for path in &queued {
+        hermes.invalidate_hermes_path(path);
+        hermes.reading_again.ask(path.clone(), since);
+    }
+    queued
+}
+
 /// Hermes reads these files again; the ones the pipeline takes are watched
 /// until their reading ends. Returns how many the pipeline took.
 pub fn read_paths_again(
@@ -34,23 +51,9 @@ pub fn read_paths_again(
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> usize {
-    let since = hermes
-        .live_pipeline()
-        .map_or(0, |runner| runner.snapshot().changed_sequence);
-    let queued: Vec<PathBuf> = paths
-        .into_iter()
-        .filter(|path| {
-            hermes
-                .live_pipeline()
-                .is_some_and(|runner| runner.process_again(path))
-        })
-        .collect();
+    let queued = queue(hermes, paths);
     if queued.is_empty() {
         return 0;
-    }
-    for path in &queued {
-        hermes.invalidate_hermes_path(path);
-        hermes.reading_again.ask(path.clone(), since);
     }
     let text = if queued.len() == 1 {
         ctx.lang.text(Msg::StatusReviewReadAgain).to_owned()
@@ -190,21 +193,28 @@ fn lies_in_a_watched_source(filing: &Filing, path: &Path) -> bool {
         .any(|setting| setting.source.watch && path.starts_with(&setting.source.path))
 }
 
+fn found_or_said(
+    result: Result<Vec<PathBuf>, String>,
+    ctx: &Ctx<'_>,
+    actions: &mut Vec<Action>,
+) -> Option<Vec<PathBuf>> {
+    let said = |reason: String| {
+        actions.push(Action::ShowError(fill_template(
+            ctx.lang.text(Msg::StatusHermesColumnReadFailed),
+            &[("{reason}", &reason)],
+        )));
+    };
+    result.map_err(said).ok()
+}
+
 pub fn process_found_again(
     hermes: &mut Hermes,
     result: Result<Vec<PathBuf>, String>,
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) {
-    let found = match result {
-        Ok(found) => found,
-        Err(reason) => {
-            actions.push(Action::ShowError(fill_template(
-                ctx.lang.text(Msg::StatusHermesColumnReadFailed),
-                &[("{reason}", &reason)],
-            )));
-            return;
-        }
+    let Some(found) = found_or_said(result, ctx, actions) else {
+        return;
     };
     let in_watched_sources = found
         .iter()
@@ -246,21 +256,7 @@ pub fn confirm_process_again(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut V
 }
 
 fn queue_again(hermes: &mut Hermes, found: Vec<PathBuf>, ctx: &Ctx<'_>, actions: &mut Vec<Action>) {
-    let since = hermes
-        .live_pipeline()
-        .map_or(0, |runner| runner.snapshot().changed_sequence);
-    let queued: Vec<PathBuf> = found
-        .into_iter()
-        .filter(|path| {
-            hermes
-                .live_pipeline()
-                .is_some_and(|runner| runner.process_again(path))
-        })
-        .collect();
-    for path in &queued {
-        hermes.invalidate_hermes_path(path);
-        hermes.reading_again.ask(path.clone(), since);
-    }
+    let queued = queue(hermes, found);
     let text = match queued.as_slice() {
         [] => ctx.lang.text(Msg::StatusHermesNotProcessable).to_owned(),
         [only] => fill_template(
@@ -424,24 +420,14 @@ pub fn update(
             return Task::none();
         }
         HermesFileMessage::TextlessFound(result) => {
-            match result {
-                Ok(found) => {
-                    process_textless_found(hermes, found, ctx, actions);
-                }
-                Err(reason) => actions.push(Action::ShowError(fill_template(
-                    ctx.lang.text(Msg::StatusHermesColumnReadFailed),
-                    &[("{reason}", &reason)],
-                ))),
+            if let Some(found) = found_or_said(result, ctx, actions) {
+                process_textless_found(hermes, found, ctx, actions);
             }
             return Task::none();
         }
         HermesFileMessage::TextlessFoundOnRequest(result) => {
-            match result {
-                Ok(found) => process_textless_found_on_request(hermes, found, ctx, actions),
-                Err(reason) => actions.push(Action::ShowError(fill_template(
-                    ctx.lang.text(Msg::StatusHermesColumnReadFailed),
-                    &[("{reason}", &reason)],
-                ))),
+            if let Some(found) = found_or_said(result, ctx, actions) {
+                process_textless_found_on_request(hermes, found, ctx, actions);
             }
             return Task::none();
         }

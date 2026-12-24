@@ -8,13 +8,13 @@ use std::sync::Arc;
 use iced::Task;
 use ncrs_core::INDEX_NOT_OPEN;
 use ncrs_filing::filing::Phase;
-use ncrs_filing::sorting::{self, MailSuggestion, SortError, Suggested};
+use ncrs_filing::sorting::{self, MailSuggestion, SortError, SortingAccess};
 use ncrs_index::{
-    ConditionKind, MailSuggestionState, Rule, RuleId, RuleOrigin, RuleStage, TargetId,
+    ConditionKind, MailSuggestionState, Rule, RuleId, RuleOrigin, RuleSpec, RuleStage, TargetId,
 };
 use ncrs_intake::SortSource;
 
-use super::Outcome;
+use super::{on_page, Outcome};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, RulesMessage};
@@ -209,147 +209,121 @@ fn handle(
 ) -> Task<Message> {
     match message {
         SuggestMessage::Loaded { generation, result } => {
-            let Some(state) = hermes
-                .suggest
-                .as_mut()
-                .filter(|s| s.generation == generation)
-            else {
-                return Task::none();
-            };
-            match result {
+            on_page(&mut asked_as(hermes, generation), |state| match result {
                 Ok(found) => state.loaded(*found),
                 Err(error) => state.failed(error),
-            }
-            Task::none()
+            });
         }
-        SuggestMessage::Toggle(at) => {
-            if let Some(state) = hermes.suggest.as_mut() {
-                state.toggle(at);
-            }
-            Task::none()
-        }
-        SuggestMessage::Select(at) => {
-            if let Some(state) = hermes.suggest.as_mut() {
-                state.cursor = at.min(state.visible_len().saturating_sub(1));
-            }
-            Task::none()
-        }
-        SuggestMessage::CursorUp => move_cursor(hermes, -1),
-        SuggestMessage::CursorDown => move_cursor(hermes, 1),
+        SuggestMessage::Toggle(at) => on_page(&mut hermes.suggest, |state| state.toggle(at)),
+        SuggestMessage::Select(at) => on_page(&mut hermes.suggest, |state| {
+            state.cursor = at.min(state.visible_len().saturating_sub(1));
+        }),
+        SuggestMessage::CursorUp => on_page(&mut hermes.suggest, |state| state.move_cursor(-1)),
+        SuggestMessage::CursorDown => on_page(&mut hermes.suggest, |state| state.move_cursor(1)),
         SuggestMessage::ToggleCursor => {
-            if let Some(state) = hermes.suggest.as_mut() {
-                state.toggle(state.cursor);
-            }
-            Task::none()
+            on_page(&mut hermes.suggest, |state| state.toggle(state.cursor));
         }
         SuggestMessage::Again => {
-            if let Some(state) = hermes.suggest.as_mut() {
-                state.restart();
-            }
-            start(hermes, ctx)
+            on_page(&mut hermes.suggest, Suggest::restart);
+            return start(hermes, ctx);
         }
-        SuggestMessage::Edit(at) => edit(hermes, at),
-        SuggestMessage::Reject(at) => reject(hermes, at, ctx),
-        SuggestMessage::Rejected { generation, result } => {
-            if let (Some(state), Err(detail)) = (
-                hermes
-                    .suggest
-                    .as_mut()
-                    .filter(|s| s.generation == generation),
-                result,
-            ) {
-                state.problem = Some(detail);
-            }
-            Task::none()
+        SuggestMessage::Edit(at) => return edit(hermes, at),
+        SuggestMessage::Reject(at) => return reject(hermes, at, ctx),
+        SuggestMessage::Adopt if asks_about_deleting(hermes) => {
+            return adopt_after_answer(hermes, DeleteAnswer::All, ctx);
         }
-        SuggestMessage::Adopt => {
-            let asking = hermes
-                .suggest
-                .as_ref()
-                .is_some_and(|state| state.confirming_delete);
-            if asking {
-                adopt_after_answer(hermes, DeleteAnswer::All, ctx)
-            } else {
-                adopt(hermes, ctx)
-            }
-        }
-        SuggestMessage::DeleteAnswer(answer) => adopt_after_answer(hermes, answer, ctx),
+        SuggestMessage::Adopt => return adopt(hermes, ctx),
+        SuggestMessage::DeleteAnswer(answer) => return adopt_after_answer(hermes, answer, ctx),
         SuggestMessage::Adopted { generation, result } => {
-            let Some(state) = hermes
-                .suggest
-                .as_mut()
-                .filter(|s| s.generation == generation)
-            else {
-                return Task::none();
-            };
-            match result {
-                Ok(()) => {
+            match (asked_as(hermes, generation), result) {
+                (Some(_), Ok(())) => {
                     hermes.suggest = None;
                     hermes.watching.mark_all();
                     actions.push(Action::RulesChanged);
-                    reload_rules(hermes)
+                    return reload_rules(hermes);
                 }
-                Err(detail) => {
+                (Some(state), Err(detail)) => {
                     state.saving = false;
                     state.problem = Some(detail);
-                    Task::none()
                 }
+                (None, _) => {}
             }
         }
-        SuggestMessage::Close => {
-            let asking = hermes
-                .suggest
-                .as_ref()
-                .is_some_and(|state| state.confirming_delete);
-            if asking {
-                adopt_after_answer(hermes, DeleteAnswer::Cancel, ctx)
-            } else {
-                close(hermes);
-                Task::none()
-            }
+        SuggestMessage::Close if asks_about_deleting(hermes) => {
+            return adopt_after_answer(hermes, DeleteAnswer::Cancel, ctx);
         }
-        SuggestMessage::OpenMail => {
-            let (task, _) = open_mail(hermes, ctx);
-            task
-        }
-        SuggestMessage::NextTab => {
-            if let Some(state) = hermes
-                .suggest
-                .as_mut()
-                .filter(|state| state.mail().is_some())
-            {
+        SuggestMessage::Close => close(hermes),
+        SuggestMessage::OpenMail => return open_mail(hermes, ctx).0,
+        SuggestMessage::NextTab => on_page(&mut hermes.suggest, |state| {
+            if state.mail().is_some() {
                 show_tab(state, state.mail_tab.next());
             }
-            Task::none()
-        }
+        }),
         SuggestMessage::ShowTab(tab) => {
-            if let Some(state) = hermes.suggest.as_mut() {
-                show_tab(state, tab);
-            }
-            Task::none()
+            on_page(&mut hermes.suggest, |state| show_tab(state, tab));
         }
-        SuggestMessage::Restore(at) => decide_dismissed(hermes, at, Decision::Restore, ctx),
-        SuggestMessage::Never(at) => decide_dismissed(hermes, at, Decision::Never, ctx),
-        SuggestMessage::MailDecided { generation, result } => {
-            let Some(state) = hermes
-                .suggest
-                .as_mut()
-                .filter(|s| s.generation == generation)
-            else {
-                return Task::none();
-            };
-            match result {
-                Ok(()) => {
-                    state.restart();
-                    start(hermes, ctx)
-                }
-                Err(detail) => {
-                    state.problem = Some(detail);
-                    Task::none()
-                }
+        SuggestMessage::Restore(at) => return decide_dismissed(hermes, at, None, ctx),
+        SuggestMessage::Never(at) => {
+            return decide_dismissed(hermes, at, Some(MailSuggestionState::Never), ctx);
+        }
+        SuggestMessage::MailDecided {
+            generation,
+            result: Ok(()),
+        } => {
+            if let Some(state) = asked_as(hermes, generation) {
+                state.restart();
+                return start(hermes, ctx);
             }
+        }
+        SuggestMessage::MailDecided {
+            generation,
+            result: Err(detail),
+        } => on_page(&mut asked_as(hermes, generation), |state| {
+            state.problem = Some(detail);
+        }),
+        SuggestMessage::Rejected { generation, result } => {
+            on_page(&mut asked_as(hermes, generation), |state| {
+                if let Err(detail) = result {
+                    state.problem = Some(detail);
+                }
+            });
         }
     }
+    Task::none()
+}
+
+/// The dialog, unless the answer belongs to one before it.
+fn asked_as(hermes: &mut Hermes, generation: u64) -> Option<&mut Suggest> {
+    let open = hermes.suggest.as_mut()?;
+    (open.generation == generation).then_some(open)
+}
+
+fn asks_about_deleting(hermes: &Hermes) -> bool {
+    let open = hermes.suggest.as_ref();
+    open.is_some_and(|state| state.confirming_delete)
+}
+
+/// What the dialog changes in the index; nothing happens without one.
+fn in_index(
+    hermes: &Hermes,
+    ctx: &Ctx<'_>,
+    work: impl FnOnce(&SortingAccess) -> Result<(), SortError> + Send + 'static,
+    answer: impl FnOnce(u64, Result<(), String>) -> SuggestMessage + Send + 'static,
+) -> Option<Task<Message>> {
+    let generation = hermes.suggest.as_ref()?.generation;
+    let access = hermes.sorting_access(&ctx.trash.0)?;
+    Some(blocking(
+        move || work(&access),
+        move |result| send(answer(generation, result)),
+    ))
+}
+
+fn decided(generation: u64, result: Result<(), String>) -> SuggestMessage {
+    SuggestMessage::MailDecided { generation, result }
+}
+
+fn rejected(generation: u64, result: Result<(), String>) -> SuggestMessage {
+    SuggestMessage::Rejected { generation, result }
 }
 
 fn show_tab(state: &mut Suggest, tab: MailTab) {
@@ -357,68 +331,29 @@ fn show_tab(state: &mut Suggest, tab: MailTab) {
     state.cursor = 0;
 }
 
-#[derive(Clone, Copy)]
-enum Decision {
-    Restore,
-    Never,
-}
-
-/// "Wieder vorschlagen" and "Nie mehr vorschlagen" on a turned down sender;
-/// the list is made anew afterwards.
+/// "Wieder vorschlagen" (no state) and "Nie mehr vorschlagen" on a turned down
+/// sender; the list is made anew afterwards.
 fn decide_dismissed(
-    hermes: &mut Hermes,
+    hermes: &Hermes,
     at: usize,
-    decision: Decision,
+    state: Option<MailSuggestionState>,
     ctx: &Ctx<'_>,
 ) -> Task<Message> {
-    let Some(state) = hermes.suggest.as_ref() else {
+    let open = hermes.suggest.as_ref().and_then(Suggest::mail);
+    let Some(sender) = open.and_then(|found| found.dismissed.get(at)).cloned() else {
         return Task::none();
     };
-    let Some(decided) = state
-        .mail()
-        .and_then(|found| found.dismissed.get(at))
-        .cloned()
-    else {
-        return Task::none();
+    let work = move |access: &SortingAccess| match state {
+        None => sorting::suggest_mail_again(access, &sender.key),
+        Some(state) => sorting::decide_mail_suggestion(access, &sender.key, &sender.name, state),
     };
-    let generation = state.generation;
-    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
-        return Task::none();
-    };
-    blocking(
-        move || match decision {
-            Decision::Restore => sorting::suggest_mail_again(&access, &decided.key),
-            Decision::Never => sorting::decide_mail_suggestion(
-                &access,
-                &decided.key,
-                &decided.name,
-                MailSuggestionState::Never,
-            ),
-        },
-        move |result| send(SuggestMessage::MailDecided { generation, result }),
-    )
-}
-
-fn move_cursor(hermes: &mut Hermes, delta: isize) -> Task<Message> {
-    if let Some(state) = hermes.suggest.as_mut() {
-        state.move_cursor(delta);
-    }
-    Task::none()
+    in_index(hermes, ctx, work, decided).unwrap_or_else(Task::none)
 }
 
 /// Ends the work and takes the dialog down; what was ticked is dropped.
 pub fn close(hermes: &mut Hermes) {
     if let Some(state) = hermes.suggest.take() {
         state.stop();
-    }
-}
-
-/// The proposals the dialog would save: the ticked ones, or the rule of a
-/// file.
-fn taken(state: &Suggest) -> Vec<Suggested> {
-    match state.file_rule() {
-        Some(found) => vec![found.rule.clone()],
-        None => state.ticked(),
     }
 }
 
@@ -441,26 +376,32 @@ fn edit(hermes: &mut Hermes, at: usize) -> Task<Message> {
     ) else {
         return Task::none();
     };
-    let rule = Rule {
+    let form = form_of(target, suggested.spec);
+    open_form(hermes, at, form)
+}
+
+fn form_of(target: TargetId, spec: RuleSpec) -> RuleForm {
+    let mut form = RuleForm::from_suggestion(&Rule {
         id: RuleId::unused_in(&[]),
         position: 1,
         origin: RuleOrigin::Suggestion,
         target,
-        spec: suggested.spec,
-    };
-    let mut form = RuleForm::from_suggestion(&rule);
+        spec,
+    });
     form.target = RuleFormTarget::New;
+    form
+}
+
+fn open_form(hermes: &mut Hermes, at: usize, form: RuleForm) -> Task<Message> {
     let fresh = hermes.rules.is_none();
-    hermes
-        .rules
-        .get_or_insert_with(RulesPage::new)
-        .open_form(form);
-    if let Some(edited_state) = hermes.suggest.as_mut() {
-        edited_state.editing = Some(Editing {
+    let page = hermes.rules.get_or_insert_with(RulesPage::new);
+    page.open_form(form);
+    on_page(&mut hermes.suggest, |state| {
+        state.editing = Some(Editing {
             at,
             rules_before: None,
         });
-    }
+    });
     after_rules(hermes);
     if fresh {
         reload_rules(hermes)
@@ -479,15 +420,7 @@ fn edit_mail(hermes: &mut Hermes, at: usize) -> Task<Message> {
     else {
         return Task::none();
     };
-    let rule = Rule {
-        id: RuleId::unused_in(&[]),
-        position: 1,
-        origin: RuleOrigin::Suggestion,
-        target: suggestion.target.clone(),
-        spec: suggestion.spec.clone(),
-    };
-    let mut form = RuleForm::from_suggestion(&rule);
-    form.target = RuleFormTarget::New;
+    let mut form = form_of(suggestion.target.clone(), suggestion.spec.clone());
     form.mail_move_to = suggestion.move_to_folder.clone().unwrap_or_default();
     form.mail_move_on = suggestion.move_to_folder.is_some();
     form.stage = RuleStage::WithOk;
@@ -506,24 +439,8 @@ fn edit_mail(hermes: &mut Hermes, at: usize) -> Task<Message> {
         sender_name: suggestion.sender_name.clone(),
         before,
     });
-    let fresh = hermes.rules.is_none();
-    hermes
-        .rules
-        .get_or_insert_with(RulesPage::new)
-        .open_form(form);
-    if let Some(state) = hermes.suggest.as_mut() {
-        state.editing = Some(Editing {
-            at,
-            rules_before: None,
-        });
-    }
-    after_rules(hermes);
-    let try_run = super::rules::schedule_rule_try(hermes);
-    if fresh {
-        Task::batch([reload_rules(hermes), try_run])
-    } else {
-        try_run
-    }
+    let opened = open_form(hermes, at, form);
+    Task::batch([opened, super::rules::schedule_rule_try(hermes)])
 }
 
 /// Run after every message and every close of the rules page: how the form
@@ -535,22 +452,15 @@ pub fn after_rules(hermes: &mut Hermes) {
 /// [`after_rules`], and a mail proposal whose edited rule was saved is
 /// marked taken, so the sender is not proposed again.
 pub fn after_rules_marking(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(saved) = settle_edit(hermes) else {
-        return Task::none();
-    };
-    let Some(generation) = hermes.suggest.as_ref().map(|state| state.generation) else {
-        return Task::none();
-    };
-    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
-        return Task::none();
-    };
-    blocking(
-        move || {
-            let (key, name) = (&saved.key, &saved.name);
-            sorting::decide_mail_suggestion(&access, key, name, MailSuggestionState::Taken)
-        },
-        move |result| send(SuggestMessage::MailDecided { generation, result }),
-    )
+    settle_edit(hermes)
+        .and_then(|saved| {
+            let work = move |access: &SortingAccess| {
+                let taken = MailSuggestionState::Taken;
+                sorting::decide_mail_suggestion(access, &saved.key, &saved.name, taken)
+            };
+            in_index(hermes, ctx, work, decided)
+        })
+        .unwrap_or_else(Task::none)
 }
 
 /// The mail proposal whose edited rule was saved, taken out of the list.
@@ -588,32 +498,22 @@ fn reject(hermes: &mut Hermes, at: usize, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(state) = hermes.suggest.as_mut() else {
         return Task::none();
     };
-    if let Some(turned_down) = state.mail_fresh().get(at).cloned() {
-        let generation = state.generation;
+    let started = if let Some(sender) = state.mail_fresh().get(at).cloned() {
         state.remove(at);
-        let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
-            return Task::none();
+        let work = move |access: &SortingAccess| {
+            let dismissed = MailSuggestionState::Dismissed;
+            sorting::decide_mail_suggestion(access, &sender.key, &sender.name, dismissed)
         };
-        return blocking(
-            move || {
-                let (key, name) = (&turned_down.key, &turned_down.name);
-                sorting::decide_mail_suggestion(&access, key, name, MailSuggestionState::Dismissed)
-            },
-            move |result| send(SuggestMessage::Rejected { generation, result }),
-        );
-    }
-    let (Some(target), Some(suggested)) = (state.target(), state.items().get(at).cloned()) else {
-        return Task::none();
+        in_index(hermes, ctx, work, rejected)
+    } else if let (Some(target), Some(suggested)) = (state.target(), state.items().get(at).cloned())
+    {
+        state.remove(at);
+        let work = move |access: &SortingAccess| sorting::dismiss(access, &target, &[suggested]);
+        in_index(hermes, ctx, work, rejected)
+    } else {
+        None
     };
-    let generation = state.generation;
-    state.remove(at);
-    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
-        return Task::none();
-    };
-    blocking(
-        move || sorting::dismiss(&access, &target, &[suggested]),
-        move |result| send(SuggestMessage::Rejected { generation, result }),
-    )
+    started.unwrap_or_else(Task::none)
 }
 
 fn adopt(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
@@ -621,42 +521,26 @@ fn adopt(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         return Task::none();
     };
     if state.mail().is_some() {
-        return adopt_mail(hermes, ctx);
+        // "n Regeln übernehmen": the ticked rules of the list of new ones.
+        let take = match state.mail_tab {
+            MailTab::New => state.mail_take(),
+            MailTab::Taken | MailTab::Dismissed => MailTake::Nothing,
+        };
+        return save_mail_rules(hermes, take, ctx);
     }
-    let (Some(target), true) = (state.target(), state.found.is_some()) else {
+    let Some(target) = state.target() else {
         return Task::none();
     };
-    let take = taken(state);
+    let take = match state.file_rule() {
+        Some(found) => vec![found.rule.clone()],
+        None => state.ticked(),
+    };
     if take.is_empty() {
         return Task::none();
     }
-    let generation = state.generation;
-    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
-        return Task::none();
-    };
-    if let Some(saving) = hermes.suggest.as_mut() {
-        saving.saving = true;
-        saving.problem = None;
-    }
-    blocking(
-        move || sorting::adopt(&access, &target, &take).map(|_| ()),
-        move |result| send(SuggestMessage::Adopted { generation, result }),
-    )
-}
-
-/// "n Regeln übernehmen": the ticked rules of the list of new ones.
-fn adopt_mail(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(state) = hermes
-        .suggest
-        .as_mut()
-        .filter(|state| !state.saving && state.mail_tab == MailTab::New)
-    else {
-        return Task::none();
-    };
-    match state.mail_take() {
-        MailTake::Save(take) => save_mail_rules(hermes, take, ctx),
-        MailTake::Nothing | MailTake::AskFirst => Task::none(),
-    }
+    save(hermes, ctx, move |access| {
+        sorting::adopt(access, &target, &take).map(|_| ())
+    })
 }
 
 /// A button or key of the question about rules that delete mail.
@@ -664,27 +548,33 @@ fn adopt_after_answer(hermes: &mut Hermes, answer: DeleteAnswer, ctx: &Ctx<'_>) 
     let Some(state) = hermes.suggest.as_mut().filter(|state| !state.saving) else {
         return Task::none();
     };
-    match state.mail_take_after(answer) {
-        MailTake::Save(take) => save_mail_rules(hermes, take, ctx),
-        MailTake::Nothing | MailTake::AskFirst => Task::none(),
-    }
+    let take = state.mail_take_after(answer);
+    save_mail_rules(hermes, take, ctx)
 }
 
-fn save_mail_rules(hermes: &mut Hermes, take: Vec<MailSuggestion>, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(generation) = hermes.suggest.as_ref().map(|state| state.generation) else {
+fn save_mail_rules(hermes: &mut Hermes, take: MailTake, ctx: &Ctx<'_>) -> Task<Message> {
+    let MailTake::Save(rules) = take else {
         return Task::none();
     };
-    let Some(access) = hermes.sorting_access(&ctx.trash.0) else {
+    save(hermes, ctx, move |access| {
+        sorting::adopt_mail_suggestions(access, &rules).map(|_| ())
+    })
+}
+
+fn save(
+    hermes: &mut Hermes,
+    ctx: &Ctx<'_>,
+    work: impl FnOnce(&SortingAccess) -> Result<(), SortError> + Send + 'static,
+) -> Task<Message> {
+    let answer = |generation, result| SuggestMessage::Adopted { generation, result };
+    let Some(saving) = in_index(hermes, ctx, work, answer) else {
         return Task::none();
     };
-    if let Some(saving) = hermes.suggest.as_mut() {
-        saving.saving = true;
-        saving.problem = None;
-    }
-    blocking(
-        move || sorting::adopt_mail_suggestions(&access, &take).map(|_| ()),
-        move |result| send(SuggestMessage::Adopted { generation, result }),
-    )
+    on_page(&mut hermes.suggest, |state| {
+        state.saving = true;
+        state.problem = None;
+    });
+    saving
 }
 
 fn reload_rules(hermes: &Hermes) -> Task<Message> {

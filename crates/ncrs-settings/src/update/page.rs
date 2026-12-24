@@ -7,7 +7,7 @@ use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::font;
 use ncrs_ui_kit::page::question::Answer;
 
-use super::{accounts, documents, keys, models, notes, own_server, theme};
+use super::{accounts, documents, keys, models, notes, on_open, own_server, theme};
 use crate::action::Action;
 use crate::ai_model::InstallOutcome;
 use crate::ctx::Ctx;
@@ -39,12 +39,11 @@ pub fn update(
                     actions.push(Action::PaneResized(resized));
                 }
             }
-            Task::none()
         }
         SettingsMessage::Toggle if settings.page.is_some() => {
-            leave_page(settings, ctx, close_settings)
+            return leave_page(settings, ctx, close_settings);
         }
-        SettingsMessage::Toggle => open_settings(settings, ctx),
+        SettingsMessage::Toggle => return open_settings(settings, ctx),
         SettingsMessage::SystemLoaded {
             terminals,
             fonts,
@@ -55,19 +54,14 @@ pub fn update(
                 state.installed_fonts = fonts;
                 state.integration = integration;
             }
-            Task::none()
         }
         SettingsMessage::DrivesLoaded(drives) => {
-            let remembered = settings.page.as_mut().and_then(|state| {
+            return in_settings(settings, ctx, |state| {
                 let current = state.config().map(|config| config.space.clone())?;
                 let next = super::documents::with_drives_remembered(&current, &drives);
                 state.space_drives = drives;
-                (next != current).then_some(next)
+                (next != current).then_some(SettingChange::Space(next))
             });
-            match remembered {
-                Some(next) => write_setting(settings, SettingChange::Space(next), ctx),
-                None => Task::none(),
-            }
         }
         SettingsMessage::Integrate { switch, on } => {
             let label = ctx.lang.text(Msg::SettingsExplorerMenuEntry).to_owned();
@@ -75,7 +69,7 @@ pub fn update(
                 .config_path
                 .and_then(|path| path.parent())
                 .map(std::path::Path::to_path_buf);
-            Task::perform(
+            return Task::perform(
                 async move {
                     tokio::task::spawn_blocking(move || {
                         let context = ncrs_handoff::integration::Context {
@@ -85,34 +79,31 @@ pub fn update(
                         ncrs_handoff::integration::apply(switch, on, &context)
                     })
                     .await
-                    .unwrap_or_else(|error| Err(error.to_string()))
                 },
-                |result| Message::Settings(SettingsMessage::Integrated(result)),
-            )
+                |joined| {
+                    let result = joined.unwrap_or_else(|join| Err(join.to_string()));
+                    Message::Settings(SettingsMessage::Integrated(result))
+                },
+            );
         }
-        SettingsMessage::Integrated(result) => {
-            match result {
-                Ok(now) => {
-                    if let Some(state) = settings.page.as_mut() {
-                        state.integration = now;
-                    }
-                }
-                Err(reason) => actions.push(Action::ShowNotice(fill_template(
-                    ctx.lang.text(Msg::SettingsIntegrationFailed),
-                    &[("{reason}", &reason)],
-                ))),
+        SettingsMessage::Integrated(result) => match result {
+            Ok(now) => {
+                on_open(&mut settings.page, |state| state.integration = now);
             }
-            Task::none()
-        }
+            Err(reason) => actions.push(Action::ShowNotice(fill_template(
+                ctx.lang.text(Msg::SettingsIntegrationFailed),
+                &[("{reason}", &reason)],
+            ))),
+        },
         SettingsMessage::ToggleFileListTags => {
             let switched = ncrs_config::file_list_tags::FileListTags {
                 show: !ctx.file_list_tags.show,
                 ..ctx.file_list_tags.clone()
             };
-            write_setting(settings, SettingChange::FileListTags(switched), ctx)
+            return write_setting(settings, SettingChange::FileListTags(switched), ctx);
         }
         SettingsMessage::ChooseFileListTags => {
-            show_setting(settings, ctx, SettingsFeature::Tags, None)
+            return show_setting(settings, ctx, SettingsFeature::Tags, None);
         }
         SettingsMessage::Close
             if settings
@@ -120,12 +111,9 @@ pub fn update(
                 .as_ref()
                 .is_some_and(|state| state.dialog_is_open()) =>
         {
-            if let Some(state) = settings.page.as_mut() {
-                state.close_dialog();
-            }
-            Task::none()
+            on_open(&mut settings.page, SettingsState::close_dialog)
         }
-        SettingsMessage::Close => leave_page(settings, ctx, close_settings),
+        SettingsMessage::Close => return leave_page(settings, ctx, close_settings),
         SettingsMessage::Select(feature)
             if settings
                 .page
@@ -134,151 +122,120 @@ pub fn update(
         {
             let reading = page_data(feature, ctx);
             let left = leave_page(settings, ctx, |held| {
-                if let Some(state) = held.page.as_mut() {
+                in_page(held, |state| {
                     state.feature = feature;
                     state.marked_row = None;
                     state.focus = Focus::default();
-                }
-                Task::none()
+                })
             });
-            Task::batch([left, reading])
+            return Task::batch([left, reading]);
         }
-        SettingsMessage::Select(_) => in_settings(settings, ctx, |state| {
-            state.marked_row = None;
-            state.focus = Focus::default();
-            None
-        }),
-        SettingsMessage::SetFocus(focus) => in_settings(settings, ctx, |state| {
-            state.focus = focus;
-            super::documents::track_space_selection(state, ctx.home);
-            None
-        }),
+        SettingsMessage::Select(_) => {
+            return in_page(settings, |state| {
+                state.marked_row = None;
+                state.focus = Focus::default();
+            })
+        }
+        SettingsMessage::SetFocus(focus) => {
+            return in_page(settings, |state| {
+                state.focus = focus;
+                super::documents::track_space_selection(state, ctx.home);
+            })
+        }
         SettingsMessage::FocusThen(row, then) => {
-            let focused = in_settings(settings, ctx, |state| {
-                let same_row = state.focus.area == Area::Rows && state.focus.row == row;
-                if !same_row {
+            on_open(&mut settings.page, |state| {
+                if state.focus.area != Area::Rows || state.focus.row != row {
                     state.focus = Focus::in_rows(row);
                     super::documents::track_space_selection(state, ctx.home);
                 }
-                None
             });
-            match then {
-                Some(inner) => Task::batch([focused, update(settings, *inner, ctx, actions)]),
-                None => focused,
+            if let Some(inner) = then {
+                return update(settings, *inner, ctx, actions);
             }
         }
         // Without a question it needs the rows of the page; the app turns it into a step.
         SettingsMessage::FocusKey(key) => {
-            let question = settings
-                .page
-                .as_mut()
-                .and_then(|state| state.question.as_mut());
-            let (Some(open), FocusKey::Page(key)) = (question, key) else {
-                return Task::none();
-            };
-            match open.buttons.key(key) {
-                Answer::Yes => answered(settings, true, ctx, actions),
-                Answer::No => answered(settings, false, ctx, actions),
-                Answer::Open => Task::none(),
+            let page = settings.page.as_mut();
+            let question = page.and_then(|state| state.question.as_mut());
+            if let (Some(open), FocusKey::Page(key)) = (question, key) {
+                match open.buttons.key(key) {
+                    Answer::Yes => return answered(settings, true, ctx, actions),
+                    Answer::No => return answered(settings, false, ctx, actions),
+                    Answer::Open => {}
+                }
             }
         }
-        SettingsMessage::Answer(yes) => answered(settings, yes, ctx, actions),
-        SettingsMessage::SearchChanged(query) => in_settings(settings, ctx, |state| {
-            state.query = query;
-            state.marked_row = None;
-            state.focus = Focus::SEARCH;
-            None
-        }),
+        SettingsMessage::Answer(yes) => return answered(settings, yes, ctx, actions),
+        SettingsMessage::SearchChanged(query) => {
+            return in_page(settings, |state| {
+                state.query = query;
+                state.marked_row = None;
+                state.focus = Focus::SEARCH;
+            })
+        }
         SettingsMessage::SearchDone => {
-            if let Some(state) = settings.page.as_mut() {
-                state.focus = Focus::default();
-            }
-            release_focus()
+            on_open(&mut settings.page, |state| state.focus = Focus::default());
+            return release_focus();
         }
-        SettingsMessage::ClearSearch => in_settings(settings, ctx, |state| {
-            state.query.clear();
-            state.marked_row = None;
-            state.focus = Focus::default();
-            None
-        }),
-        SettingsMessage::Edit { field, text } => in_settings(settings, ctx, |state| {
-            state.edit(field, text);
-            None
-        }),
-        SettingsMessage::Submit(field) => in_settings(settings, ctx, |state| state.submit(field)),
+        SettingsMessage::ClearSearch => {
+            return in_page(settings, |state| {
+                state.query.clear();
+                state.marked_row = None;
+                state.focus = Focus::default();
+            })
+        }
+        SettingsMessage::Edit { field, text } => {
+            return in_page(settings, |state| {
+                state.edit(field, text);
+            })
+        }
+        SettingsMessage::Submit(field) => {
+            return in_settings(settings, ctx, |state| state.submit(field))
+        }
         SettingsMessage::TypeRule(TypeRuleEdit::Pick(row)) => {
             let apps_only = settings.page.as_ref().is_some_and(|state| state.sandboxed);
             actions.push(Action::PickRuleProgram { row, apps_only });
-            Task::none()
         }
         SettingsMessage::TypeRule(edit) => {
-            in_settings(settings, ctx, |state| state.edit_type_rule(edit))
+            return in_settings(settings, ctx, |state| state.edit_type_rule(edit));
         }
         SettingsMessage::ChooseProvider(provider) => {
-            in_settings(settings, ctx, |state| state.choose_provider(provider))
+            return in_settings(settings, ctx, |state| state.choose_provider(provider));
         }
         SettingsMessage::ChooseTerminal(choice) => {
-            in_settings(settings, ctx, |state| state.choose_terminal(choice))
+            return in_settings(settings, ctx, |state| state.choose_terminal(choice));
         }
         SettingsMessage::PickProgram(kind) => {
             let apps_only = settings.page.as_ref().is_some_and(|state| state.sandboxed);
             actions.push(Action::PickProgram { kind, apps_only });
-            Task::none()
         }
         SettingsMessage::ProgramPicked {
             kind,
             path: Some(path),
-        } => in_settings(settings, ctx, |state| state.picked_program(kind, &path)),
-        SettingsMessage::PickThemeFile => {
-            actions.push(Action::PickThemeFile);
-            Task::none()
-        }
+        } => return in_settings(settings, ctx, |state| state.picked_program(kind, &path)),
+        SettingsMessage::PickThemeFile => actions.push(Action::PickThemeFile),
         SettingsMessage::ThemeFilePicked(Some(path)) => {
-            theme_file_picked(settings, &path, ctx, actions)
+            return theme_file_picked(settings, &path, ctx, actions);
         }
         SettingsMessage::ProgramPicked { path: None, .. }
-        | SettingsMessage::ThemeFilePicked(None) => Task::none(),
+        | SettingsMessage::ThemeFilePicked(None) => {}
         SettingsMessage::OpenThemeFetch => {
-            theme::update(settings, ThemeFetchMessage::Open, ctx, actions)
+            return theme::update(settings, ThemeFetchMessage::Open, ctx, actions);
         }
         SettingsMessage::OpenKeyBindings => {
-            keys::update(settings, KeyBindingsMessage::Open, ctx, actions)
+            return keys::update(settings, KeyBindingsMessage::Open, ctx, actions);
         }
         SettingsMessage::OpenOcrModels => {
-            models::update_ocr(settings, OcrModelsMessage::Open, ctx, actions)
+            return models::update_ocr(settings, OcrModelsMessage::Open, ctx, actions);
         }
-        SettingsMessage::ReadTextless => {
-            actions.push(Action::ReadTextlessOnRequest);
-            Task::none()
-        }
-        SettingsMessage::AskWhyDiskFull => {
-            actions.push(Action::AskWhyDiskFull);
-            Task::none()
-        }
-        SettingsMessage::OpenIndexSetup => {
-            actions.push(Action::OpenIndexSetup);
-            Task::none()
-        }
-        SettingsMessage::OpenConfigFile => {
-            actions.push(Action::OpenConfigFile);
-            Task::none()
-        }
-        SettingsMessage::ReloadConfig => {
-            actions.push(Action::ReloadConfig);
-            Task::none()
-        }
-        SettingsMessage::OpenServerAdd => {
-            actions.push(Action::OpenServerAdd);
-            Task::none()
-        }
-        SettingsMessage::OpenServer(url) => {
-            actions.push(Action::OpenServer(url));
-            Task::none()
-        }
-        SettingsMessage::Protection(position) => {
-            actions.push(Action::Protection(position));
-            Task::none()
-        }
+        SettingsMessage::ReadTextless => actions.push(Action::ReadTextlessOnRequest),
+        SettingsMessage::AskWhyDiskFull => actions.push(Action::AskWhyDiskFull),
+        SettingsMessage::OpenIndexSetup => actions.push(Action::OpenIndexSetup),
+        SettingsMessage::OpenConfigFile => actions.push(Action::OpenConfigFile),
+        SettingsMessage::ReloadConfig => actions.push(Action::ReloadConfig),
+        SettingsMessage::OpenServerAdd => actions.push(Action::OpenServerAdd),
+        SettingsMessage::OpenServer(url) => actions.push(Action::OpenServer(url)),
+        SettingsMessage::Protection(position) => actions.push(Action::Protection(position)),
         forwarded @ (SettingsMessage::AddFolder(_)
         | SettingsMessage::SpaceListKey(_)
         | SettingsMessage::SelectSpaceFolder { .. }
@@ -295,7 +252,7 @@ pub fn update(
         | SettingsMessage::OpenAiModel
         | SettingsMessage::AskRemoveModel(_)
         | SettingsMessage::ModelRemoved { .. }) => {
-            documents::update(settings, forwarded, ctx, actions)
+            return documents::update(settings, forwarded, ctx, actions);
         }
         own @ (SettingsMessage::AiKey(_)
         | SettingsMessage::TestAiServer
@@ -310,26 +267,23 @@ pub fn update(
         | SettingsMessage::UsageSelectDay(_)
         | SettingsMessage::UsageToggleDayTable
         | SettingsMessage::UsageToggleSort
-        | SettingsMessage::UsageLoaded(..)) => own_server::update(settings, own, ctx),
-        SettingsMessage::Change(change) => write_setting(settings, change, ctx),
+        | SettingsMessage::UsageLoaded(..)) => return own_server::update(settings, own, ctx),
+        SettingsMessage::Change(change) => return write_setting(settings, change, ctx),
         SettingsMessage::Accounts(accounts_message) => {
-            accounts::update(settings, accounts_message, ctx, actions)
+            return accounts::update(settings, accounts_message, ctx, actions);
         }
-        SettingsMessage::Columns(edit) => columns_edit(settings, edit, ctx),
-        SettingsMessage::Notes(edit) => notes::update(settings, edit, ctx, actions),
-        SettingsMessage::Look(edit) => in_settings(settings, ctx, |state| state.look_edit(edit)),
-        SettingsMessage::Store(button) => {
-            actions.push(Action::Store(button));
-            Task::none()
+        SettingsMessage::Columns(edit) => return columns_edit(settings, edit, ctx),
+        SettingsMessage::Notes(edit) => return notes::update(settings, edit, ctx, actions),
+        SettingsMessage::Look(edit) => {
+            return in_settings(settings, ctx, |state| state.look_edit(edit))
         }
-        SettingsMessage::Favourites(edit) => {
-            actions.push(Action::EditFavourites(edit));
-            Task::none()
-        }
+        SettingsMessage::Store(button) => actions.push(Action::Store(button)),
+        SettingsMessage::Favourites(edit) => actions.push(Action::EditFavourites(edit)),
         SettingsMessage::Written { change, result } => {
-            written(settings, change, result, ctx, actions)
+            return written(settings, change, result, ctx, actions);
         }
     }
+    Task::none()
 }
 
 /// Closes the open question; a yes does what it asked about.
@@ -353,19 +307,15 @@ fn answered(
 }
 
 fn columns_edit(settings: &mut Settings, edit: ColumnsEdit, ctx: &Ctx<'_>) -> Task<Message> {
-    let Some(state) = settings.page.as_mut() else {
-        return Task::none();
-    };
-    if let ColumnsEdit::Side(side) = edit {
-        state.columns_side = side;
-        return Task::none();
-    }
-    let current = state.panel_columns();
-    let changed = columns::edited(&current, state.edited_columns_side(), edit);
-    if changed == current {
-        return Task::none();
-    }
-    write_setting(settings, SettingChange::Columns(changed), ctx)
+    in_settings(settings, ctx, |state| {
+        if let ColumnsEdit::Side(side) = edit {
+            state.columns_side = side;
+            return None;
+        }
+        let current = state.panel_columns();
+        let changed = columns::edited(&current, state.edited_columns_side(), edit);
+        (changed != current).then_some(SettingChange::Columns(changed))
+    })
 }
 
 /// Writes the values typed on the page without Enter, one after the
@@ -385,6 +335,15 @@ fn leave_page(
         .reduce(Task::chain)
         .unwrap_or_else(Task::none);
     Task::batch([then(settings), writes])
+}
+
+/// Runs `edit` on the open tab.
+pub(in crate::update) fn in_page(
+    settings: &mut Settings,
+    edit: impl FnOnce(&mut SettingsState),
+) -> Task<Message> {
+    on_open(&mut settings.page, edit);
+    Task::none()
 }
 
 /// Runs `edit` on the open tab and writes the change it asks for.
@@ -546,7 +505,7 @@ fn load_drives(home: std::path::PathBuf) -> Task<Message> {
 /// them asks the system and parses font files.
 fn load_system_lists() -> Task<Message> {
     Task::perform(
-        async {
+        async move {
             tokio::task::spawn_blocking(|| {
                 (
                     ncrs_fs::detect_terminals(),
@@ -626,17 +585,12 @@ fn open_on(
     let reading = page_data(feature, ctx);
     if settings.page.is_some() {
         let left = leave_page(settings, ctx, |held| {
-            if let Some(state) = held.page.as_mut() {
-                state.show(feature, row);
-            }
-            Task::none()
+            in_page(held, |state| state.show(feature, row))
         });
         return Task::batch([left, reading]);
     }
     let opened = open_settings(settings, ctx);
-    if let Some(state) = settings.page.as_mut() {
-        state.show(feature, row);
-    }
+    on_open(&mut settings.page, |state| state.show(feature, row));
     Task::batch([opened, reading])
 }
 

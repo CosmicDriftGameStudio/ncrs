@@ -28,6 +28,7 @@ use crate::question;
 use crate::read_errors::ReadErrorFile;
 use crate::rules_page::RulesPage;
 use crate::saved_queries;
+use crate::sorting_page::SortingMessage;
 use crate::state::Hermes;
 use crate::tags_page::TagsPage;
 use crate::ui::{
@@ -148,7 +149,14 @@ fn board_of<'a>(hermes: &'a Hermes, page: HermesPage, ctx: &ViewCtx<'a>) -> Opti
         HermesPage::Sorting => hermes.sorting.as_ref().map(|state| {
             let rules = (hermes.rules.as_ref(), list);
             let filing = &hermes.filing_config;
-            sorting_ui::board(state, rules, filing, ctx.home, lang, palette)
+            sorting_ui::board(
+                (state, question::focus(hermes)),
+                rules,
+                filing,
+                ctx.home,
+                lang,
+                palette,
+            )
         }),
         HermesPage::SavedQueries => {
             let state = hermes.saved_queries.as_ref()?;
@@ -245,19 +253,9 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
     if board.lines.iter().any(|line| !line.stop.is_row()) {
         hints.push(("\u{2190}/\u{2192}", Msg::SpaceKeyFold));
     }
-    if line.is_some_and(|line| enter_of(hermes, line, ctx).is_some()) {
-        let does = match key {
-            Some(Line::ErrorFile(_)) => Msg::ReadErrorsKeyShow,
-            Some(Line::Report(_) | Line::Rule(_) | Line::Source(_) | Line::MailSource { .. }) => {
-                Msg::PageKeyEdit
-            }
-            Some(Line::TagInUse(_)) => Msg::TagsKeyInUseOpen,
-            Some(Line::Tag(..) | Line::TagSwitch) => Msg::SpaceKeyToggle,
-            Some(Line::ErrorSummary) => Msg::ReadErrorsKeyAgain,
-            Some(Line::FiledRun(_)) => Msg::SettingsHermesHistoryUndo,
-            _ => Msg::MonitorHintKeyOpen,
-        };
-        hints.push(("\u{21b5}", does));
+    let enter = line.and_then(|line| Some((&line.stop.key, enter_of(hermes, line, ctx)?)));
+    if let Some((key, message)) = enter {
+        hints.push(("\u{21b5}", enter_does(key, message)));
     }
     if keys.page == HermesPage::Inspection {
         let file = key.and_then(|key| error_file_at(hermes, key));
@@ -289,6 +287,26 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
     hints.push((lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea));
     hints.push((escape, goes_back));
     named(hints)
+}
+
+/// The word for Enter: what the button it presses does, else what is usual on such a line.
+fn enter_does(line: &Line, enter: &Message) -> Msg {
+    match (enter, line) {
+        (Message::FilingStatus(FilingStatusMessage::ErrorMailActivated(_)), _) => {
+            Msg::FilingStatusShowMail
+        }
+        (Message::Sorting(SortingMessage::OpenQuestions(_)), _) => Msg::SortingShowPlan,
+        (Message::Sorting(SortingMessage::RepickSource(_)), _) => Msg::SortingRepickFolder,
+        (_, Line::ErrorFile(_)) => Msg::ReadErrorsKeyShow,
+        (_, Line::Report(_) | Line::Rule(_) | Line::Source(_) | Line::MailSource { .. }) => {
+            Msg::PageKeyEdit
+        }
+        (_, Line::TagInUse(_)) => Msg::TagsKeyInUseOpen,
+        (_, Line::Tag(..) | Line::TagSwitch) => Msg::SpaceKeyToggle,
+        (_, Line::ErrorSummary) => Msg::ReadErrorsKeyAgain,
+        (_, Line::FiledRun(_)) => Msg::SettingsHermesHistoryUndo,
+        _ => Msg::MonitorHintKeyOpen,
+    }
 }
 
 fn named(hints: Vec<(&str, Msg)>) -> Vec<KeyHint> {

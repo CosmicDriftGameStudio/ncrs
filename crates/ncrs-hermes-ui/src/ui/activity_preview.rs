@@ -1,6 +1,6 @@
 //! The counted nouns and the "what the undo will do" sentences of the activity page.
 
-use ncrs_filing::filing::{ActivityBatch, ActivityMail};
+use ncrs_filing::filing::{ActivityBatch, ActivityMail, MailRun};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format;
 
@@ -62,27 +62,23 @@ pub fn filed_files_text(count: usize, lang: Language) -> String {
     )
 }
 
+pub fn undo_files_preview(files: usize, lang: Language) -> String {
+    fill_template(
+        lang.text(Msg::ActivityUndoPreviewFiles),
+        &[("{files}", &files_text(files, lang))],
+    )
+}
+
 /// What the undo does, before it does it.
 pub fn undo_preview(state: &ActivityPage, batch: &ActivityBatch, lang: Language) -> String {
     let Some(mail_run) = &batch.mail else {
-        return fill_template(
-            lang.text(Msg::ActivityUndoPreviewFiles),
-            &[("{files}", &files_text(batch.moves.len(), lang))],
-        );
+        return undo_files_preview(batch.moves.len(), lang);
     };
     let files = filed_files_text(batch.moves.len(), lang);
     let mut places: Vec<String> = Vec::new();
-    let mut moved: u64 = 0;
-    for mail in &mail_run.mails {
-        let Some(away) = mail.moved.as_ref().filter(|found| !found.is_back) else {
-            continue;
-        };
+    let mut moved = 0;
+    for (_, place) in going_back(state, mail_run) {
         moved += 1;
-        let place = format!(
-            "{} \u{203a} {}",
-            state.account_name(&mail.account),
-            away.from_folder
-        );
         if !places.contains(&place) {
             places.push(place);
         }
@@ -96,42 +92,36 @@ pub fn undo_preview(state: &ActivityPage, batch: &ActivityBatch, lang: Language)
     fill_template(
         lang.text(Msg::ActivityUndoPreviewMail),
         &[
-            ("{mails}", &mails_text(moved as usize, lang)),
+            ("{mails}", &mails_text(moved, lang)),
             ("{places}", &places.join(", ")),
             ("{files}", &files),
         ],
     )
 }
 
+/// The sender of each mail that undoing moves, and the place it goes back to.
+fn going_back<'a>(
+    state: &'a ActivityPage,
+    run: &'a MailRun,
+) -> impl Iterator<Item = (&'a str, String)> {
+    run.mails.iter().filter_map(|mail| {
+        let away = mail.moved.as_ref().filter(|found| !found.is_back)?;
+        let account = state.account_name(&mail.account);
+        let place = format!("{account} \u{203a} {}", away.from_folder);
+        Some((mail.sender.as_str(), place))
+    })
+}
+
 /// "Allianz, HUK-Coburg → Privat › Posteingang · GitHub → Gmail › Posteingang": which senders
 /// go back to which place; `None` when no mail goes back.
-pub fn undo_senders(
-    state: &ActivityPage,
-    batch: &ActivityBatch,
-    _lang: Language,
-) -> Option<String> {
+pub fn undo_senders(state: &ActivityPage, batch: &ActivityBatch) -> Option<String> {
     let mail_run = batch.mail.as_ref()?;
     let mut places: Vec<(String, Vec<&str>)> = Vec::new();
-    for mail in &mail_run.mails {
-        let Some(away) = mail.moved.as_ref().filter(|found| !found.is_back) else {
-            continue;
-        };
-        let place = format!(
-            "{} \u{203a} {}",
-            state.account_name(&mail.account),
-            away.from_folder
-        );
-        let at = match places.iter().position(|(listed, _)| *listed == place) {
-            Some(at) => at,
-            None => {
-                places.push((place, Vec::new()));
-                places.len() - 1
-            }
-        };
-        if let Some((_, senders)) = places.get_mut(at) {
-            if !senders.contains(&mail.sender.as_str()) {
-                senders.push(&mail.sender);
-            }
+    for (sender, place) in going_back(state, mail_run) {
+        match places.iter_mut().find(|(listed, _)| *listed == place) {
+            Some((_, senders)) if senders.contains(&sender) => {}
+            Some((_, senders)) => senders.push(sender),
+            None => places.push((place, vec![sender])),
         }
     }
     (!places.is_empty()).then(|| {

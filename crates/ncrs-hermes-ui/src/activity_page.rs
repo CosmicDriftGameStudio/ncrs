@@ -229,11 +229,6 @@ impl ActivityPage {
             .any(|trouble| trouble.split_once(':').is_some_and(|(who, _)| who == name))
     }
 
-    pub fn with_mailbox_trouble(mut self, trouble: Vec<String>) -> Self {
-        self.mailbox_trouble = trouble;
-        self
-    }
-
     pub fn set_mailbox_trouble(&mut self, trouble: Vec<String>) {
         self.mailbox_trouble = trouble;
     }

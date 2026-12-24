@@ -2,28 +2,12 @@
 
 use super::buttons::DetailButtons;
 use super::*;
+use crate::ui::question;
 
-fn undo_buttons<'a>(
-    keys: &DetailButtons,
-    lang: Language,
-    palette: &Palette,
-) -> Vec<Element<'a, Message>> {
-    let cancel = keys.answer(
-        ConfirmFocus::Cancel,
-        lang.text(Msg::DialogCancel),
-        send(ActivityMessage::CancelUndo),
-        Tone::Primary,
-        palette,
-    );
-    let undo = keys.answer(
-        ConfirmFocus::Confirm,
-        lang.text(Msg::ActivityPageUndo),
-        send(ActivityMessage::ConfirmUndo),
-        Tone::Secondary,
-        palette,
-    );
-    vec![undo, cancel]
-}
+const UNDO_ANSWERS: (Message, Message) = (
+    Message::Activity(ActivityMessage::CancelUndo),
+    Message::Activity(ActivityMessage::ConfirmUndo),
+);
 
 /// The question before a run is taken back, under the run, with what the undo will do.
 pub(in crate::ui::activity) fn undo_question<'a>(
@@ -33,14 +17,7 @@ pub(in crate::ui::activity) fn undo_question<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let mut detail = vec![lang
-        .text(
-            batch
-                .mail
-                .as_ref()
-                .map_or_else(|| kind_text(batch.kind), |_| Msg::ActivityPageKindMail),
-        )
-        .to_owned()];
+    let mut detail = vec![run_kind_text(batch, lang).to_owned()];
     if let Some(mail) = &batch.mail {
         detail.push(
             lang.text(if mail.automatic {
@@ -55,18 +32,13 @@ pub(in crate::ui::activity) fn undo_question<'a>(
     } else {
         detail.push(state.short_time(batch.at, lang));
     }
-    stacked_question(
-        InlineQuestion {
-            tone: QuestionTone::Accent,
-            title: lang.text(Msg::ActivityUndoTitle).to_owned(),
-            detail: Some(detail.join(SEGMENT_SEPARATOR)),
-            lines: vec![undo_preview(state, batch, lang)],
-            fine_print: undo_senders(state, batch, lang).into_iter().collect(),
-            head_link: None,
-            note: None,
-            buttons: undo_buttons(keys, lang, palette),
-        },
-        palette,
+    question::undo(
+        Msg::ActivityUndoTitle,
+        detail.join(SEGMENT_SEPARATOR),
+        undo_preview(state, batch, lang),
+        undo_senders(state, batch),
+        UNDO_ANSWERS,
+        (keys.answer, lang, palette),
     )
 }
 
@@ -79,31 +51,22 @@ pub(in crate::ui::activity) fn undo_mail_question<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    stacked_question(
-        InlineQuestion {
-            tone: QuestionTone::Accent,
-            title: lang.text(Msg::ActivityUndoMailTitle).to_owned(),
-            detail: Some(format!("{} \u{b7} {}", mail.sender, mail.subject)),
-            lines: vec![undo_mail_preview(state, mail, lang)],
-            fine_print: mail
-                .files
-                .first()
-                .map(|path| {
-                    fill_template(
-                        lang.text(Msg::ActivityUndoFileFrom),
-                        &[
-                            ("{file}", &file_name(path)),
-                            ("{folder}", &folder_of(path, home)),
-                        ],
-                    )
-                })
-                .into_iter()
-                .collect(),
-            head_link: None,
-            note: None,
-            buttons: undo_buttons(keys, lang, palette),
-        },
-        palette,
+    let origin = mail.files.first().map(|path| {
+        fill_template(
+            lang.text(Msg::ActivityUndoFileFrom),
+            &[
+                ("{file}", &file_name(path)),
+                ("{folder}", &folder_of(path, home)),
+            ],
+        )
+    });
+    question::undo(
+        Msg::ActivityUndoMailTitle,
+        format!("{} \u{b7} {}", mail.sender, mail.subject),
+        undo_mail_preview(state, mail, lang),
+        origin,
+        UNDO_ANSWERS,
+        (keys.answer, lang, palette),
     )
 }
 

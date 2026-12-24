@@ -5,7 +5,7 @@ use ncrs_ai::Secret;
 use ncrs_config::config::check_ai_endpoint;
 use ncrs_i18n::{fill_template, Msg};
 
-use super::page::in_settings;
+use super::page::{in_page, in_settings};
 use crate::ai_server::{AiCheckJob, AiCheckResult};
 use crate::ctx::Ctx;
 use crate::message::{Message, SettingField, SettingsMessage};
@@ -61,28 +61,20 @@ pub fn update(settings: &mut Settings, message: SettingsMessage, ctx: &Ctx<'_>) 
     }
 }
 
-fn in_page(settings: &mut Settings, edit: impl FnOnce(&mut SettingsState)) -> Task<Message> {
-    if let Some(state) = settings.page.as_mut() {
-        edit(state);
-    }
-    Task::none()
-}
-
 fn test_server(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(state) = settings.page.as_mut() else {
         return Task::none();
     };
     let endpoint = state.typed_endpoint();
-    if endpoint.is_empty() {
-        state
-            .problems
-            .insert(SettingField::AiEndpoint, FieldProblem::Needed);
-        return Task::none();
-    }
-    if let Err(problem) = check_ai_endpoint(&endpoint) {
-        state
-            .problems
-            .insert(SettingField::AiEndpoint, FieldProblem::Endpoint(problem));
+    let problem = if endpoint.is_empty() {
+        Some(FieldProblem::Needed)
+    } else {
+        check_ai_endpoint(&endpoint)
+            .err()
+            .map(FieldProblem::Endpoint)
+    };
+    if let Some(problem) = problem {
+        state.problems.insert(SettingField::AiEndpoint, problem);
         return Task::none();
     }
     state.ai_check = AiCheck::Asking;

@@ -210,6 +210,7 @@ impl Suggest {
         *self = Self {
             wish: self.wish.take(),
             mail_tab: self.mail_tab,
+            account_names: std::mem::take(&mut self.account_names),
             ..Self::new(self.subject.clone(), again)
         };
     }
@@ -503,6 +504,7 @@ mod tests {
     #[test]
     fn asking_again_gets_a_new_generation_and_ends_the_old_work() {
         let mut state = done(&["a"]);
+        state.account_names = vec![("k1".to_owned(), "Privat".to_owned())];
         let (generation, stop) = (state.generation, Arc::clone(&state.stop));
 
         state.restart();
@@ -510,6 +512,7 @@ mod tests {
         assert_ne!(state.generation, generation);
         assert!(stop.load(Ordering::Relaxed));
         assert_eq!((state.again, &state.phase), (1, &SuggestPhase::Running));
+        assert_eq!(state.account_name("k1"), "Privat");
     }
 }
 

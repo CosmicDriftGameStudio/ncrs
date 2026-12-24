@@ -4,6 +4,7 @@ use ncrs_config::config::{Config, FilingWriteError, KeyChange};
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::focus::release_focus;
 
+use super::on_open;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::key_bindings::view::SEARCH_FIELD_ID;
@@ -136,14 +137,12 @@ fn close(settings: &mut Settings) -> Task<Message> {
 fn write(settings: &mut Settings, changes: Vec<KeyChange>, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(config_path) = ctx.config_path.map(std::path::Path::to_path_buf) else {
         let failure = ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned();
-        if let Some(shortcuts) = settings.key_bindings.as_mut() {
+        on_open(&mut settings.key_bindings, |shortcuts| {
             shortcuts.written(ctx.keymap, Some(failure));
-        }
+        });
         return Task::none();
     };
-    if let Some(shortcuts) = settings.key_bindings.as_mut() {
-        shortcuts.start_writing();
-    }
+    on_open(&mut settings.key_bindings, KeyBindings::start_writing);
     let written_path = config_path.clone();
     Task::perform(
         tokio::task::spawn_blocking(move || write_key_changes(&written_path, &changes)),
@@ -175,7 +174,7 @@ fn written(
         }
         Err(error) => Some(write_failure(&error, ctx)),
     };
-    if let Some(shortcuts) = settings.key_bindings.as_mut() {
+    on_open(&mut settings.key_bindings, |shortcuts| {
         shortcuts.written(&keymap, failure);
-    }
+    });
 }

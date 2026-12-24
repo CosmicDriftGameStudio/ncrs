@@ -4,6 +4,7 @@
 use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{Language, Msg};
+use ncrs_ui_kit::activity_rows::{stacked_question, InlineQuestion, QuestionTone};
 use ncrs_ui_kit::confirm::{confirm_dialog, focus_ring, Confirm, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::{self, Tone};
@@ -60,4 +61,46 @@ pub fn answer<'a, M: Clone + 'a>(
         kit::button(label, message, tone, palette)
     };
     focus_ring(button, has_keys, palette)
+}
+
+/// The question before a run, or one mail of it, is taken back: which one it is, what the undo will
+/// do and what the two buttons send.
+pub fn undo<'a>(
+    title: Msg,
+    detail: String,
+    preview: String,
+    fine_print: Option<String>,
+    (cancel, confirm): (Message, Message),
+    (focus, lang, palette): (Option<ConfirmFocus>, Language, &Palette),
+) -> Element<'a, Message> {
+    let button = |label, message, tone, side| {
+        let has_keys = focus == Some(side);
+        answer(lang.text(label), Some(message), tone, has_keys, palette)
+    };
+    stacked_question(
+        InlineQuestion {
+            tone: QuestionTone::Accent,
+            title: lang.text(title).to_owned(),
+            detail: Some(detail),
+            lines: vec![preview],
+            fine_print: fine_print.into_iter().collect(),
+            head_link: None,
+            note: None,
+            buttons: vec![
+                button(
+                    Msg::ActivityPageUndo,
+                    confirm,
+                    Tone::Secondary,
+                    ConfirmFocus::Confirm,
+                ),
+                button(
+                    Msg::DialogCancel,
+                    cancel,
+                    Tone::Primary,
+                    ConfirmFocus::Cancel,
+                ),
+            ],
+        },
+        palette,
+    )
 }

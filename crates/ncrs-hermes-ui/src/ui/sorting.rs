@@ -10,6 +10,7 @@ use ncrs_core::facts::{RunDay, RunFacts};
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{BatchId, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::activity_rows::{state_chip, ChipTone};
+use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::kit::Tone;
 use ncrs_ui_kit::mail_kit::stage_dots;
@@ -17,14 +18,15 @@ use ncrs_ui_kit::setting_rows::RowLayout;
 use ncrs_ui_kit::setting_rows::{Group, RowButton, SettingRow};
 use ncrs_ui_kit::theme::spacing;
 
-use super::{sources, targets};
+use super::activity_preview::undo_files_preview;
+use super::{question, sources, targets};
 use crate::message::{Message, RulesMessage, SuggestMessage};
 use crate::page_list::{menu_of, Board, BoardLine, Item, Line, PageList};
 use crate::rules_page::RulesPage;
 use crate::sorting_page::{SortingMessage, SortingPage, RUNS_SHOWN};
 
 pub fn board<'a>(
-    state: &SortingPage,
+    (state, answer): (&SortingPage, ConfirmFocus),
     (rules, list): (Option<&RulesPage>, &PageList),
     filing: &Filing,
     home: &Path,
@@ -56,7 +58,7 @@ pub fn board<'a>(
         lang,
         palette,
     );
-    push_history(&mut board, state, lang, palette);
+    push_history(&mut board, (state, answer), lang, palette);
     board
 }
 
@@ -151,8 +153,14 @@ fn stages_row<'a>(lang: Language, palette: &Palette) -> SettingRow<'a, Message> 
     }
 }
 
-fn push_history(board: &mut Board<'_>, state: &SortingPage, lang: Language, palette: &Palette) {
+fn push_history(
+    board: &mut Board<'_>,
+    (state, answer): (&SortingPage, ConfirmFocus),
+    lang: Language,
+    palette: &Palette,
+) {
     let runs = &state.runs;
+    let asked = state.asked_run().map(|run| run.batch);
     let shown = if state.all_runs {
         runs.len()
     } else {
@@ -161,7 +169,10 @@ fn push_history(board: &mut Board<'_>, state: &SortingPage, lang: Language, pale
     let mut items: Vec<_> = runs
         .iter()
         .take(shown)
-        .map(|run| run_row(run, lang, palette))
+        .map(|run| {
+            let question = (asked == Some(run.batch)).then_some(answer);
+            run_row(run, question, lang, palette)
+        })
         .collect();
     if runs.is_empty() {
         items.push(Item::plain(SettingRow::text(
@@ -193,19 +204,24 @@ fn push_history(board: &mut Board<'_>, state: &SortingPage, lang: Language, pale
     board.push_headed(head, BoardLine::row(Line::AllRuns, 0), items);
 }
 
-fn run_row<'a>(run: &RunFacts, lang: Language, palette: &Palette) -> Item<'a> {
+/// `question` is the answer the keyboard is on while the undo of this run is asked about.
+fn run_row<'a>(
+    run: &RunFacts,
+    question: Option<ConfirmFocus>,
+    lang: Language,
+    palette: &Palette,
+) -> Item<'a> {
     let examples = (!run.examples.is_empty()).then(|| {
         fill_template(
             lang.text(Msg::SettingsHermesHistoryExamples),
             &[("{folders}", &run.examples.join(", "))],
         )
     });
-    let undo: Vec<_> = run
-        .undoable
+    let undo: Vec<_> = (run.undoable && question.is_none())
         .then(|| {
             RowButton::new(
                 lang.text(Msg::SettingsHermesHistoryUndo),
-                Some(Message::Sorting(SortingMessage::Undo(run.batch))),
+                Some(Message::Sorting(SortingMessage::AskUndo(run.batch))),
                 Tone::Secondary,
             )
         })
@@ -214,16 +230,34 @@ fn run_row<'a>(run: &RunFacts, lang: Language, palette: &Palette) -> Item<'a> {
     let line = BoardLine::of_buttons(Line::FiledRun(BatchId::from_number(run.batch)), &undo)
         .menu(menu_of(&undo));
     let row = SettingRow::listed_buttons(run_line(run, lang), examples, None, undo, palette);
-    Item::of(row, line)
+    let below = question.map(|focus| {
+        question::undo(
+            Msg::ActivityUndoTitle,
+            run_time(run, lang),
+            undo_files_preview(run.files, lang),
+            None,
+            (
+                Message::Sorting(SortingMessage::CancelUndo),
+                Message::Sorting(SortingMessage::Undo(run.batch)),
+            ),
+            (Some(focus), lang, palette),
+        )
+    });
+    Item::of(SettingRow { below, ..row }, line)
 }
 
-fn run_line(run: &RunFacts, lang: Language) -> String {
+/// "Today 14:02".
+fn run_time(run: &RunFacts, lang: Language) -> String {
     let day = match &run.day {
         RunDay::Today => lang.text(Msg::SettingsHermesHistoryToday).to_owned(),
         RunDay::Yesterday => lang.text(Msg::SettingsHermesHistoryYesterday).to_owned(),
         RunDay::On(date) => date.clone(),
     };
-    let when = format!("{day} {}", run.time);
+    format!("{day} {}", run.time)
+}
+
+fn run_line(run: &RunFacts, lang: Language) -> String {
+    let when = run_time(run, lang);
     let line = match run.files {
         1 => fill_template(
             lang.text(Msg::SettingsHermesHistoryRunOne),

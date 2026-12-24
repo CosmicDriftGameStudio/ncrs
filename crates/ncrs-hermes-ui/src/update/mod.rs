@@ -16,12 +16,15 @@ mod status;
 mod suggest;
 mod tags;
 mod targets;
+#[cfg(test)]
+mod test_ctx;
 mod watching;
 
 use std::path::{Path, PathBuf};
 
 use iced::Task;
 use ncrs_config::config::FilingWriteError;
+use ncrs_i18n::Msg;
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::{Action, ProtectionStep};
@@ -67,6 +70,37 @@ where
     })
 }
 
+/// Changes the page that is up, if there is one.
+fn on_page<P, R>(page: &mut Option<P>, change: impl FnOnce(&mut P) -> R) {
+    if let Some(open) = page.as_mut() {
+        change(open);
+    }
+}
+
+/// Writes the config off the UI thread; that it broke off is an error like its own.
+fn writing<T: Send + 'static>(
+    write: impl FnOnce() -> Result<T, FilingWriteError> + Send + 'static,
+    answer: impl FnOnce(Result<T, FilingWriteError>) -> Message + Send + 'static,
+) -> Task<Message> {
+    Task::perform(tokio::task::spawn_blocking(write), |joined| {
+        answer(joined.unwrap_or_else(|join| {
+            Err(FilingWriteError::Io {
+                path: PathBuf::new(),
+                reason: join.to_string(),
+            })
+        }))
+    })
+}
+
+fn config_path(ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Option<PathBuf> {
+    if ctx.config_path.is_none() {
+        actions.push(Action::ShowError(
+            ctx.lang.text(Msg::FilingSetupNoConfigPath).to_owned(),
+        ));
+    }
+    ctx.config_path.map(PathBuf::from)
+}
+
 /// The settings show `page`: what the other Hermes pages held is dropped and
 /// the data of this one is read.
 pub fn show_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Outcome {
@@ -79,7 +113,7 @@ pub fn show_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Outcom
         HermesPage::SavedQueries => saved_queries::open(hermes, ctx, &mut actions),
         HermesPage::Sorting => {
             let rules_task = rules::open(hermes, ctx, &mut actions);
-            Task::batch([sorting::open(hermes, ctx, &mut actions), rules_task])
+            Task::batch([sorting::open(hermes, ctx), rules_task])
         }
         HermesPage::Tags => tags::open(hermes, ctx, &mut actions),
         HermesPage::Activity => activity::open(hermes, ctx, &mut actions),
@@ -114,6 +148,10 @@ pub fn dialog_is_open(hermes: &Hermes) -> bool {
             .activity
             .as_ref()
             .is_some_and(ActivityPage::dialog_is_open)
+        || hermes
+            .sorting
+            .as_ref()
+            .is_some_and(|page| page.asked_run().is_some())
         || hermes.source_dialog.is_some()
         || hermes.target_dialog.is_some()
         || hermes.target_removal.is_some()
@@ -180,6 +218,7 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
     if dialog_holds_unsaved_input(hermes) {
         return Some(Task::none());
     }
+    sorting::cancel_undo(hermes);
     let closed = Task::batch([rules::close_dialog(hermes), tags::close_dialog(hermes)]);
     if let Some(page) = hermes.saved_queries.as_mut() {
         page.cancel_step();
@@ -362,23 +401,4 @@ pub fn apply_ai_change(
 ) -> (SavedFilingApplies, Outcome) {
     let (applies, task) = lifecycle::apply_ai_change(hermes, filing, ctx);
     (applies, (task, Vec::new()))
-}
-
-#[cfg(test)]
-fn view_for_tests<'a>(
-    palette: &'a ncrs_config::palette::Palette,
-    file_list_tags: &'a ncrs_config::file_list_tags::FileListTags,
-    home: &'a Path,
-) -> crate::view::ViewCtx<'a> {
-    crate::view::ViewCtx {
-        lang: ncrs_i18n::Language::English,
-        palette,
-        window_size: iced::Size::new(1740.0, 1130.0),
-        file_list_tags,
-        jobs_busy: false,
-        ai_download: None,
-        home,
-        ocr_models_present: false,
-        system_reads_scans: false,
-    }
 }

@@ -40,7 +40,7 @@ pub enum TargetsMessage {
     Save,
     Cancel,
     Written(Box<Result<Filing, FilingWriteError>>),
-    Removed(Box<Removed>),
+    Removed(Box<Result<Removed, FilingWriteError>>),
 }
 
 /// The target as it was when the disk was asked.
@@ -55,7 +55,7 @@ pub struct ConfirmCheck {
 /// What removing a target made of the config and of its rules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Removed {
-    pub filing: Result<Filing, FilingWriteError>,
+    pub filing: Filing,
     /// Why the rules of the target are still in the index, if they are.
     pub rules_failure: Option<String>,
 }

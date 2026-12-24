@@ -509,7 +509,7 @@ mod ui_tests {
     fn only_a_run_that_can_be_put_back_has_the_undo_button() {
         assert_eq!(
             clicked(&page_with_runs(false), "Undo"),
-            vec![Message::Sorting(SortingMessage::Undo(3))]
+            vec![Message::Sorting(SortingMessage::AskUndo(3))]
         );
     }
 

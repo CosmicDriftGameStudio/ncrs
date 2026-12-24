@@ -22,7 +22,7 @@ use crate::ctx::Ctx;
 use crate::message::{ActivityMessage, HermesPage, Message};
 use crate::page_list::Line;
 use crate::state::Hermes;
-use crate::update::blocking;
+use crate::update::{blocking, on_page};
 
 pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
     if hermes.activity.is_some() {
@@ -36,31 +36,22 @@ pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Ta
         .map(|account| (account.id.clone(), account.name.clone()))
         .collect();
     hermes.activity = Some(ActivityPage::new().with_accounts(accounts));
-    let task = read(hermes);
-    if task.is_none() {
-        if let Some(page) = hermes.activity.as_mut() {
-            page.failed(INDEX_NOT_OPEN.to_owned());
-        }
-    }
-    task.unwrap_or_else(Task::none)
+    read(hermes).unwrap_or_else(|| {
+        on_page(&mut hermes.activity, |page| {
+            page.failed(INDEX_NOT_OPEN.to_owned())
+        });
+        Task::none()
+    })
 }
 
 /// Reads the runs again, for the page that is up.
 pub(in crate::update) fn read(hermes: &Hermes) -> Option<Task<Message>> {
     let generation = hermes.activity_generation;
     let limit = hermes.activity.as_ref().map_or(0, ActivityPage::limit);
-    let reader = hermes
-        .filing
-        .as_ref()
-        .and_then(FilingModule::activity_reader)?;
-    let stages_reader = hermes
-        .filing
-        .as_ref()
-        .and_then(FilingModule::activity_reader)?;
-    let oldest_reader = hermes
-        .filing
-        .as_ref()
-        .and_then(FilingModule::activity_reader)?;
+    let module = hermes.filing.as_ref()?;
+    let reader = module.activity_reader()?;
+    let stages_reader = module.activity_reader()?;
+    let oldest_reader = module.activity_reader()?;
     Some(Task::batch([
         blocking(
             move || oldest_reader.read_oldest_run_at(),
@@ -116,11 +107,13 @@ pub fn update(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
-        ActivityMessage::Loaded { generation, result } => {
-            if generation == hermes.activity_generation {
-                runs_arrived(hermes, result);
-            }
-        }
+        ActivityMessage::Loaded { generation, .. }
+        | ActivityMessage::StagesLoaded { generation, .. }
+        | ActivityMessage::OldestRunLoaded { generation, .. }
+        | ActivityMessage::StayDecided { generation, .. }
+        | ActivityMessage::Undone { generation, .. }
+            if generation != hermes.activity_generation => {}
+        ActivityMessage::Loaded { result, .. } => runs_arrived(hermes, result),
         ActivityMessage::ShowFile(path) => actions.push(Action::RevealFile(path)),
         ActivityMessage::ShowMail(mail) => actions.push(Action::ShowMail(mail)),
         ActivityMessage::OpenWaiting => open_waiting(hermes, actions),
@@ -128,9 +121,7 @@ pub fn update(
         ActivityMessage::OpenReadErrors => actions.push(Action::ShowPage(HermesPage::Inspection)),
         ActivityMessage::Pick => {}
         ActivityMessage::FocusDetail => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.set_detail_focus(Some(0));
-            }
+            on_page(&mut hermes.activity, |page| page.set_detail_focus(Some(0)))
         }
         ActivityMessage::ShowRunInJournal(run) => hermes.reveal = Some(Line::Run(run)),
         ActivityMessage::ShowQuestionInJournal => hermes.reveal = Some(Line::RuleQuestion),
@@ -138,14 +129,10 @@ pub fn update(
             return super::list::switch_view(hermes, view, ctx);
         }
         ActivityMessage::AskPutBack { run, path } => {
-            if let Some(page) = hermes.activity.as_mut() {
-                ask_put_back(page, run, path);
-            }
+            on_page(&mut hermes.activity, |page| ask_put_back(page, run, path));
         }
         ActivityMessage::CancelPutBack => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.cancel_put_back();
-            }
+            on_page(&mut hermes.activity, ActivityPage::cancel_put_back)
         }
         ActivityMessage::PutBackKey(key) => {
             if let Some(answer) = hermes
@@ -193,57 +180,38 @@ pub fn update(
         ActivityMessage::KeepAllStayed(run) => {
             return settle(hermes, ctx, actions, run, Settle::All);
         }
-        ActivityMessage::StayDecided { generation, result } => {
-            if generation == hermes.activity_generation {
-                match result {
-                    Ok(None) => {
-                        actions.extend([Action::ReloadPanels, Action::RequestHermesCounts]);
-                        return read(hermes).unwrap_or_else(Task::none);
-                    }
-                    Ok(Some(reason)) | Err(reason) => actions.push(Action::ShowError(reason)),
-                }
+        ActivityMessage::StayDecided { result, .. } => match result {
+            Ok(None) => {
+                actions.extend([Action::ReloadPanels, Action::RequestHermesCounts]);
+                return read(hermes).unwrap_or_else(Task::none);
             }
-        }
-        ActivityMessage::AskUndo(run) => {
-            ask_undo_run(hermes, run);
-        }
+            Ok(Some(reason)) | Err(reason) => actions.push(Action::ShowError(reason)),
+        },
+        ActivityMessage::AskUndo(run) => ask_undo_run(hermes, run),
         ActivityMessage::AskUndoMail { run, mail } => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.ask_undo_mail(run, mail);
+            on_page(&mut hermes.activity, |page| page.ask_undo_mail(run, mail));
+        }
+        ActivityMessage::OldestRunLoaded { result, .. } => {
+            if let (Some(page), Ok(oldest)) = (hermes.activity.as_mut(), result) {
+                page.set_older_runs_until(oldest);
             }
         }
-        ActivityMessage::OldestRunLoaded { generation, result } => {
-            if generation == hermes.activity_generation {
-                if let (Some(page), Ok(oldest)) = (hermes.activity.as_mut(), result) {
-                    page.set_older_runs_until(oldest);
-                }
+        ActivityMessage::StagesLoaded { result, .. } => {
+            if let (Some(page), Ok(stages)) = (hermes.activity.as_mut(), result) {
+                page.set_stages(stages);
             }
         }
-        ActivityMessage::StagesLoaded { generation, result } => {
-            if generation == hermes.activity_generation {
-                if let (Some(page), Ok(stages)) = (hermes.activity.as_mut(), result) {
-                    page.set_stages(stages);
-                }
-            }
-        }
-        ActivityMessage::CancelUndo => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.cancel_undo();
-            }
-        }
+        ActivityMessage::CancelUndo => on_page(&mut hermes.activity, ActivityPage::cancel_undo),
         ActivityMessage::ConfirmUndo => return confirm_undo(hermes, ctx, actions),
-        ActivityMessage::Undone { generation, result } => {
-            return undone(hermes, generation, result, actions);
+        ActivityMessage::Undone { result, .. } => return undone(hermes, result, actions),
+        ActivityMessage::ReturnRuleToOk => {
+            if let Some(rule) = take_asked_rule(hermes) {
+                return set_rule_with_ok(hermes, rule, actions);
+            }
         }
-        ActivityMessage::ReturnRuleToOk => return return_rule_to_ok(hermes, actions),
         ActivityMessage::ChangeRule => {
-            let asked = hermes
-                .activity
-                .as_mut()
-                .and_then(ActivityPage::take_question);
-            if let Some(question) = asked {
-                hermes.rule_to_edit = Some(question.rule);
-                actions.push(Action::ShowPage(HermesPage::Sorting));
+            if let Some(rule) = take_asked_rule(hermes) {
+                return update(hermes, ActivityMessage::EditRule(rule), ctx, actions);
             }
         }
         ActivityMessage::EditRule(rule) => {
@@ -251,14 +219,10 @@ pub fn update(
             actions.push(Action::ShowPage(HermesPage::Sorting));
         }
         ActivityMessage::LeaveRule => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.take_question();
-            }
+            take_asked_rule(hermes);
         }
         ActivityMessage::ShowAll => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.show_all();
-            }
+            on_page(&mut hermes.activity, ActivityPage::show_all);
             return read(hermes).unwrap_or_else(Task::none);
         }
         ActivityMessage::SetRuleWithOk(rule) => return set_rule_with_ok(hermes, rule, actions),
@@ -297,49 +261,36 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
         return Task::none();
     };
     let generation = hermes.activity_generation;
-    let done = move |joined: Result<Result<ActivityUndo, String>, tokio::task::JoinError>| {
-        Message::Activity(ActivityMessage::Undone {
-            generation,
-            result: joined.unwrap_or_else(|err| Err(err.to_string())),
-        })
-    };
+    let done = move |result| Message::Activity(ActivityMessage::Undone { generation, result });
     if asked_mail.is_some() {
         let Some((run, mail)) = page.begin_undo_mail() else {
             return Task::none();
         };
-        return Task::perform(
-            tokio::task::spawn_blocking(move || match server.as_deref() {
+        return blocking(
+            move || match server.as_deref() {
                 Some(found) => undo_activity_mail(&access, found, run, mail),
                 None => Err(INDEX_NOT_OPEN.to_owned()),
-            }),
+            },
             done,
         );
     }
     let Some(run) = page.begin_undo() else {
         return Task::none();
     };
-    Task::perform(
-        tokio::task::spawn_blocking(move || {
-            let server_ref: Option<&dyn MailServer> = if is_mail_run {
-                server.as_deref().map(|found| -> &dyn MailServer { found })
-            } else {
-                None
-            };
-            undo_activity_run(&access, server_ref, run)
-        }),
+    blocking(
+        move || {
+            let server = server.as_deref().filter(|_| is_mail_run);
+            undo_activity_run(&access, server.map(|found| found as &dyn MailServer), run)
+        },
         done,
     )
 }
 
 fn undone(
     hermes: &mut Hermes,
-    generation: u64,
-    result: Result<ncrs_filing::filing::ActivityUndo, String>,
+    result: Result<ActivityUndo, String>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
-    if generation != hermes.activity_generation {
-        return Task::none();
-    }
     let Some(page) = hermes.activity.as_mut() else {
         return Task::none();
     };
@@ -358,16 +309,10 @@ fn undone(
     }
 }
 
-/// "Zurück auf „mit OK“" on the question about a rule.
-fn return_rule_to_ok(hermes: &mut Hermes, actions: &mut Vec<Action>) -> Task<Message> {
-    let Some(question) = hermes
-        .activity
-        .as_mut()
-        .and_then(ActivityPage::take_question)
-    else {
-        return Task::none();
-    };
-    set_rule_with_ok(hermes, question.rule, actions)
+/// Closes the question about a rule and says which rule it was about.
+fn take_asked_rule(hermes: &mut Hermes) -> Option<ncrs_index::RuleId> {
+    let question = hermes.activity.as_mut()?.take_question()?;
+    Some(question.rule)
 }
 
 /// The "mit OK" side of the stage of a rule: the rule asks for OK again, and its count starts anew.

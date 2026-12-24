@@ -24,7 +24,7 @@ use crate::rule_form::{
 };
 use crate::rules_page::RulesPage;
 use crate::state::Hermes;
-use crate::update::blocking;
+use crate::update::{blocking, on_page};
 
 /// The analysis starts with the view; the list appears when it is done.
 pub fn update(
@@ -47,173 +47,127 @@ fn update_page(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
-        RulesMessage::Loaded { generation, result } => {
-            if generation != hermes.rules_generation {
-                return Task::none();
-            }
+        RulesMessage::Loaded { generation, .. }
+        | RulesMessage::MailsLoaded { generation, .. }
+        | RulesMessage::Counted { generation, .. }
+        | RulesMessage::Changed { generation, .. }
+            if generation != hermes.rules_generation => {}
+        RulesMessage::Loaded { result, .. } => {
             if let Some(view) = hermes.rules.as_mut() {
                 match result {
                     Ok(load) => view.loaded(load),
                     Err(detail) => view.failed(detail),
                 }
             }
-            if let Some(rule) = hermes.rule_to_edit.take() {
-                let at = hermes
-                    .rules
-                    .as_ref()
-                    .and_then(|view| view.rows().iter().position(|listed| listed.rule.id == rule));
-                if let (Some(view), Some(index)) = (hermes.rules.as_mut(), at) {
+            if let (Some(rule), Some(view)) = (hermes.rule_to_edit.take(), hermes.rules.as_mut()) {
+                let at = view.rows().iter().position(|row| row.rule.id == rule);
+                if let Some(index) = at {
                     view.begin_edit(index);
                 }
             }
-            schedule_rule_try(hermes)
+            return schedule_rule_try(hermes);
         }
         RulesMessage::AskAutomatic { rule, oks } => {
-            hermes.automatic.push(AutomaticAsk { rule, oks });
-            Task::none()
+            hermes.automatic.push(AutomaticAsk { rule, oks })
         }
         RulesMessage::AutomaticAnswer(yes) => {
-            let Some(ask) = hermes.automatic.take_current() else {
+            let Some(ask) = hermes.automatic.take_current().filter(|_| yes) else {
                 return Task::none();
             };
-            if !yes {
-                return Task::none();
-            }
             let Some(access) = hermes.filing.as_ref().and_then(FilingModule::rules_access) else {
                 actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
                 return Task::none();
             };
-            blocking(
+            return blocking(
                 move || access.set_rule_stage(ask.rule, RuleStage::Automatic),
                 |result| Message::Rules(RulesMessage::AutomaticSet(result)),
-            )
+            );
         }
         RulesMessage::AutomaticSet(result) => match result {
             Ok(()) => {
                 actions.push(Action::RulesChanged);
-                Task::batch([
+                return Task::batch([
                     reload(hermes),
                     super::activity::read(hermes).unwrap_or_else(Task::none),
-                ])
+                ]);
             }
-            Err(detail) => {
-                actions.push(Action::ShowError(detail));
-                Task::none()
-            }
+            Err(detail) => actions.push(Action::ShowError(detail)),
         },
-        RulesMessage::MailsLoaded { generation, result } => {
-            if generation != hermes.rules_generation {
-                return Task::none();
-            }
+        RulesMessage::MailsLoaded { result, .. } => {
             if let Some(view) = hermes.rules.as_mut() {
                 match result {
                     Ok(mails) => view.set_mails(mails),
                     Err(detail) => view.failed(detail),
                 }
             }
-            Task::none()
         }
-        RulesMessage::Counted { generation, result } => {
+        RulesMessage::Counted { result, .. } => {
             // Without an answer the numbers stay as they were; the next load says why.
             if let (Some(view), Ok(hits)) = (hermes.rules.as_mut(), result) {
-                if generation == hermes.rules_generation {
-                    view.counted(&hits);
-                }
+                view.counted(&hits);
             }
-            Task::none()
         }
         RulesMessage::ToggleAt(index) => {
-            let change = hermes
-                .rules
-                .as_mut()
-                .and_then(|view| view.begin_toggle(index));
-            run_rule_change(hermes, change)
+            let rules = hermes.rules.as_mut();
+            let change = rules.and_then(|view| view.begin_toggle(index));
+            return run_rule_change(hermes, change);
         }
         RulesMessage::ReorderAt { index, delta } => {
-            let change = hermes
-                .rules
-                .as_mut()
-                .and_then(|view| view.begin_move(index, delta));
-            run_rule_change(hermes, change)
+            let rules = hermes.rules.as_mut();
+            let change = rules.and_then(|view| view.begin_move(index, delta));
+            return run_rule_change(hermes, change);
         }
-        RulesMessage::AskDelete(index) => {
-            if let Some(view) = hermes.rules.as_mut() {
-                view.ask_delete(index);
-            }
-            Task::none()
-        }
-        RulesMessage::CancelDelete => {
-            if let Some(view) = hermes.rules.as_mut() {
-                view.cancel_delete();
-            }
-            Task::none()
-        }
+        RulesMessage::AskDelete(index) => on_page(&mut hermes.rules, |view| view.ask_delete(index)),
+        RulesMessage::CancelDelete => on_page(&mut hermes.rules, |view| view.cancel_delete()),
         RulesMessage::ConfirmDelete => {
             let change = hermes.rules.as_mut().and_then(RulesPage::begin_delete);
-            run_rule_change(hermes, change)
+            return run_rule_change(hermes, change);
         }
-        RulesMessage::Changed { generation, result } => {
-            if generation != hermes.rules_generation {
-                return Task::none();
+        RulesMessage::Changed { result, .. } => match result {
+            Ok(()) => {
+                hermes.watching.mark_all();
+                actions.push(Action::RulesChanged);
+                return run_rules_load(hermes);
             }
-            match result {
-                Ok(()) => {
-                    hermes.watching.mark_all();
-                    actions.push(Action::RulesChanged);
-                    run_rules_load(hermes)
-                }
-                Err(detail) => {
-                    if let Some(view) = hermes.rules.as_mut() {
-                        view.failed(detail);
-                    }
-                    Task::none()
-                }
-            }
-        }
+            Err(detail) => on_page(&mut hermes.rules, |view| view.failed(detail)),
+        },
         RulesMessage::NewIn(target) => {
             if let Some(view) = hermes.rules.as_mut() {
                 view.begin_new_in(target);
             }
-            Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
+            return form_opened(hermes);
         }
-        RulesMessage::ClearTagFilter => {
-            if let Some(view) = hermes.rules.as_mut() {
-                view.clear_tag_filter();
-            }
-            Task::none()
-        }
+        RulesMessage::ClearTagFilter => on_page(&mut hermes.rules, |view| view.clear_tag_filter()),
         RulesMessage::Edit(index) => {
             if let Some(view) = hermes.rules.as_mut() {
                 view.begin_edit(index);
             }
-            Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
+            return form_opened(hermes);
         }
-        RulesMessage::Form(form_message) => update_rule_form(hermes, form_message, ctx, actions),
-        RulesMessage::TryElapsed(generation) => run_rule_try(hermes, generation, ctx),
+        RulesMessage::Form(form_message) => {
+            return update_rule_form(hermes, form_message, ctx, actions)
+        }
+        RulesMessage::TryElapsed(generation) => return run_rule_try(hermes, generation, ctx),
         RulesMessage::Tried { generation, result } => {
             if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
                 form.try_answered(generation, result);
             }
-            Task::none()
         }
         RulesMessage::MailTried { generation, result } => {
             if let Some(form) = hermes.rules.as_mut().and_then(RulesPage::form_mut) {
                 form.mail_try_answered(generation, result);
             }
-            Task::none()
         }
         RulesMessage::DocumentLoaded(result) => match result {
             Ok(Some(document)) => {
                 document_loaded(hermes, document, ctx);
-                Task::batch([focus_rule_form(hermes), schedule_rule_try(hermes)])
+                return form_opened(hermes);
             }
-            Ok(None) => Task::none(),
-            Err(detail) => {
-                actions.push(Action::ShowError(detail));
-                Task::none()
-            }
+            Ok(None) => {}
+            Err(detail) => actions.push(Action::ShowError(detail)),
         },
     }
+    Task::none()
 }
 
 /// The form that waited for its document fills in, unless the user typed.
@@ -239,16 +193,15 @@ fn document_loaded(hermes: &mut Hermes, document: DocumentForRule, ctx: &Ctx<'_>
     *form = filled.in_target(destination);
 }
 
-fn focus_rule_form(hermes: &Hermes) -> Task<Message> {
-    if hermes
-        .rules
-        .as_ref()
-        .is_some_and(|view| view.form().is_some())
-    {
-        operation::focus(crate::ui::rules::NAME_FIELD_ID)
-    } else {
-        Task::none()
+/// The keyboard goes to the name of the form, if one is up, and its first try starts.
+fn form_opened(hermes: &mut Hermes) -> Task<Message> {
+    if hermes.rules.as_ref().and_then(RulesPage::form).is_none() {
+        return Task::none();
     }
+    Task::batch([
+        operation::focus(crate::ui::rules::NAME_FIELD_ID),
+        schedule_rule_try(hermes),
+    ])
 }
 
 /// A page that only carried a form is of no use once the form is gone.
@@ -316,11 +269,7 @@ pub fn open_rule_form(
             ));
         }
     }
-    Task::batch([
-        read_document,
-        focus_rule_form(hermes),
-        schedule_rule_try(hermes),
-    ])
+    Task::batch([read_document, form_opened(hermes)])
 }
 
 /// The form changed: its try waits for the form to rest.
@@ -428,32 +377,22 @@ fn update_rule_form(
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
-    let target_roots: Vec<(TargetId, std::path::PathBuf)> = hermes
-        .filing_config
-        .targets
-        .iter()
-        .map(|setting| (setting.target.id.clone(), setting.target.path.clone()))
-        .collect();
+    let targets = &hermes.filing_config.targets;
     let Some(view) = hermes.rules.as_mut() else {
         return Task::none();
     };
     let root_of = |form: &RuleForm| {
-        target_roots
+        targets
             .iter()
-            .find(|(id, _)| *id == form.destination)
-            .map(|(_, path)| path.clone())
+            .find(|setting| setting.target.id == form.destination)
+            .map(|setting| setting.target.path.clone())
     };
     match message {
         RuleFormMessage::ChooseSubfolder => {
-            if let Some(form) = view.form() {
-                if let Some(root) = root_of(form) {
-                    let typed = root.join(form.subfolder_cleaned());
-                    actions.push(Action::PickRuleSubfolder(if typed.is_dir() {
-                        typed
-                    } else {
-                        root
-                    }));
-                }
+            if let Some((form, root)) = view.form().and_then(|form| Some((form, root_of(form)?))) {
+                let typed = root.join(form.subfolder_cleaned());
+                let shown = if typed.is_dir() { typed } else { root };
+                actions.push(Action::PickRuleSubfolder(shown));
             }
             Task::none()
         }
@@ -561,9 +500,9 @@ pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Ta
 fn rules_access(hermes: &mut Hermes) -> Option<RulesAccess> {
     let access = hermes.filing.as_ref().and_then(FilingModule::rules_access);
     if access.is_none() {
-        if let Some(view) = hermes.rules.as_mut() {
-            view.failed(INDEX_NOT_OPEN.to_owned());
-        }
+        on_page(&mut hermes.rules, |view| {
+            view.failed(INDEX_NOT_OPEN.to_owned())
+        });
     }
     access
 }

@@ -261,13 +261,10 @@ pub(in crate::update) fn advance(
 
 #[cfg(test)]
 mod tests {
-    use ncrs_core::PanelSide;
     use ncrs_filing::filing::{FilingMessage, FilingModule};
-    use ncrs_i18n::Language;
-    use ncrs_index::Kinds;
     use tempfile::TempDir;
 
-    use crate::ctx::{Bin, PanelFacts};
+    use crate::update::test_ctx::{self, CtxFacts};
 
     use super::*;
 
@@ -288,44 +285,11 @@ mod tests {
     }
 
     fn with_ctx<R>(config_path: Option<&Path>, step: impl FnOnce(&Ctx<'_>) -> R) -> R {
-        let kinds = Kinds::default();
-        let tags = ncrs_config::file_list_tags::FileListTags::default();
-        let palette = ncrs_config::palette::Palette::default();
-        let nowhere = PathBuf::from("/nowhere");
-        let panel = |side| PanelFacts {
-            side,
-            directory: &nowhere,
-            request_id: 0,
-            readable: true,
-            visible: Vec::new(),
-        };
-        let ctx = Ctx {
-            lang: Language::English,
-            kinds: &kinds,
-            file_list_tags: &tags,
-            start_over_dialog_open: false,
-            hermes_is_restarting: false,
-            search_open: false,
-            jobs_busy: false,
-            watching_allowed: true,
-            trash: Bin(ncrs_fs::system_trash(None)),
-            filing_tab_source: None,
+        let facts = CtxFacts {
             config_path,
-            mail_accounts: &[],
-            mail_server: None,
-            home: &nowhere,
-            filing_status_shortcut: None,
-            active_panel_path: &nowhere,
-            other_panel_path: &nowhere,
-            now: std::time::SystemTime::now(),
-            panels: [panel(PanelSide::Left), panel(PanelSide::Right)],
-            cursor_row: None,
-            overlay_open: false,
-            action_sources: Vec::new(),
-            mail_folders: Vec::new(),
-            view: crate::update::view_for_tests(&palette, &tags, &nowhere),
+            ..CtxFacts::default()
         };
-        step(&ctx)
+        test_ctx::with_ctx(facts, step)
     }
 
     /// The module looked for the index and found none, as at the first start.

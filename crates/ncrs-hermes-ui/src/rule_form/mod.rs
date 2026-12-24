@@ -597,11 +597,6 @@ impl RuleForm {
         spots
     }
 
-    /// Where a refused save points to: the first red place.
-    pub fn first_red_spot(&self) -> Option<RedSpot> {
-        self.red_spots().first().copied()
-    }
-
     /// The red place after the one the last refused save pointed to; the first after the last.
     pub fn next_red_spot(&mut self) -> Option<RedSpot> {
         let spots = self.red_spots();

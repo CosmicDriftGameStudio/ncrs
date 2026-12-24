@@ -36,6 +36,13 @@ pub use self::page::{close_settings, fresh_settings_state, open_settings, show_s
 
 pub type Outcome = (Task<Message>, Vec<Action>);
 
+/// Changes the page or the card that is open, if there is one.
+fn on_open<P>(open: &mut Option<P>, change: impl FnOnce(&mut P)) {
+    if let Some(shown) = open.as_mut() {
+        change(shown);
+    }
+}
+
 /// What decides which entry of the sidebar is chosen and which are listed.
 fn shown_page(settings: &Settings) -> Option<(SettingsFeature, &str)> {
     settings

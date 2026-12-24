@@ -30,14 +30,7 @@ pub fn dialog<'a>(
             Some(rule_title(&listed.rule.spec, lang, page.kinds()))
         })
         .unwrap_or_else(|| lang.text(Msg::RulesAutomaticAskThisRule).to_owned());
-    let times = if ask.oks == 3 {
-        lang.text(Msg::RulesTimesThree).to_owned()
-    } else {
-        fill_template(
-            lang.text(Msg::RulesTimesN),
-            &[("{count}", &ask.oks.to_string())],
-        )
-    };
+    let times = times_text(ask.oks, lang);
     let text = fill_template(
         lang.text(Msg::RulesAutomaticAskQuestion),
         &[("{rule}", &name), ("{times}", &times)],
@@ -52,6 +45,17 @@ pub fn dialog<'a>(
         ),
         palette,
     )
+}
+
+fn times_text(oks: u32, lang: Language) -> String {
+    if oks == 3 {
+        lang.text(Msg::RulesTimesThree).to_owned()
+    } else {
+        fill_template(
+            lang.text(Msg::RulesTimesN),
+            &[("{count}", &oks.to_string())],
+        )
+    }
 }
 
 fn answer(yes: bool) -> Message {
@@ -69,14 +73,7 @@ pub fn inline<'a>(
     palette: &Palette,
 ) -> Element<'a, Message> {
     let enough = ask.oks >= UNCHANGED_OKS_FOR_AUTOMATIC;
-    let times = if ask.oks == 3 {
-        lang.text(Msg::RulesTimesThree).to_owned()
-    } else {
-        fill_template(
-            lang.text(Msg::RulesTimesN),
-            &[("{count}", &ask.oks.to_string())],
-        )
-    };
+    let times = times_text(ask.oks, lang);
     let (title, note, yes, later) = if enough {
         (
             fill_template(
@@ -112,18 +109,19 @@ pub fn inline<'a>(
             title,
             detail: None,
             lines: vec![lang.text(Msg::ActivityAskNoteEarly).to_owned()],
-            fine_print: {
-                let mut lines = Vec::new();
-                if enough && earlier_mails > 0 {
-                    lines.push(fill_template(
+            fine_print: if enough {
+                let earlier = (earlier_mails > 0).then(|| {
+                    fill_template(
                         lang.text(Msg::ActivityAskNoteEarlierMails),
                         &[("{count}", &earlier_mails.to_string())],
-                    ));
-                }
-                if enough {
-                    lines.push(lang.text(note).to_owned());
-                }
-                lines
+                    )
+                });
+                earlier
+                    .into_iter()
+                    .chain([lang.text(note).to_owned()])
+                    .collect()
+            } else {
+                Vec::new()
             },
             head_link: None,
             note: None,

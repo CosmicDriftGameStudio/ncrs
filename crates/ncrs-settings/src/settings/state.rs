@@ -62,8 +62,6 @@ pub const SYSTEM_SECTION: &str = "[system]";
 pub const NOTES_SECTION: &str = "[notes]";
 /// Where the Git page keeps its values.
 pub const REPOS_SECTION: &str = "[repos]";
-/// Where the Platz page keeps its values.
-pub const SPACE_SECTION: &str = "[space]";
 pub const COLUMNS_SECTION: &str = "[columns]";
 
 pub const VIEWER_FIELD_ID: &str = "settings-program-view";
@@ -74,7 +72,6 @@ pub const MODEL_FIELD_ID: &str = "settings-ai-model";
 pub const OWN_NAMES_FIELD_ID: &str = "settings-own-names";
 pub const OWN_IBANS_FIELD_ID: &str = "settings-own-ibans";
 pub const OWN_TAX_IDS_FIELD_ID: &str = "settings-own-tax-ids";
-pub const SWATCH_SIZE: f32 = 16.0;
 
 /// How many characters of the theme file name fit beside its button.
 pub const THEME_FILE_CHARS: usize = 26;
@@ -315,6 +312,11 @@ impl SettingsState {
         self.file.as_deref().ok()
     }
 
+    /// What the file says, or the default while it does not load.
+    fn from_file<T: Default>(&self, read: impl FnOnce(&Config) -> T) -> T {
+        self.config().map(read).unwrap_or_default()
+    }
+
     pub fn ai_section(&self) -> Option<&AiSection> {
         self.config()?
             .modules
@@ -410,39 +412,30 @@ impl SettingsState {
             SettingField::Color(role) => self.saved_color(role).unwrap_or_default().to_owned(),
             SettingField::AiEndpoint => ai_text(ai.and_then(|section| section.endpoint.as_ref())),
             SettingField::AiModel => ai_text(ai.and_then(|section| section.model.as_ref())),
-            SettingField::SpaceWarnFrom => self
-                .config()
-                .map(|config| config.space.warn_from_percent.to_string())
-                .unwrap_or_default(),
+            SettingField::SpaceWarnFrom => {
+                self.from_file(|config| config.space.warn_from_percent.to_string())
+            }
             SettingField::Own(_) => String::new(),
         }
     }
 
     /// The tags of the file lists as the file says.
     pub fn file_list_tags(&self) -> FileListTags {
-        self.config()
-            .map(|config| config.file_list_tags.clone())
-            .unwrap_or_default()
+        self.from_file(|config| config.file_list_tags.clone())
     }
 
     pub fn system_settings(&self) -> SystemSettings {
-        self.config()
-            .map(|config| config.system.clone())
-            .unwrap_or_default()
+        self.from_file(|config| config.system.clone())
     }
 
     /// The `[columns]` section as the file says.
     pub fn panel_columns(&self) -> PanelColumns {
-        self.config()
-            .map(|config| config.columns.clone())
-            .unwrap_or_default()
+        self.from_file(|config| config.columns.clone())
     }
 
     /// The `[appearance]` section as the file says.
     pub fn appearance(&self) -> Appearance {
-        self.config()
-            .map(|config| config.appearance.clone())
-            .unwrap_or_default()
+        self.from_file(|config| config.appearance.clone())
     }
 
     /// The list of the Columns page that is edited: the left one while both
@@ -457,9 +450,7 @@ impl SettingsState {
 
     /// What the file lists for `detail`.
     pub fn own_entries(&self, detail: OwnDetail) -> Vec<String> {
-        self.config()
-            .map(|config| detail.entries_in(&config.modules.filing))
-            .unwrap_or_default()
+        self.from_file(|config| detail.entries_in(&config.modules.filing))
     }
 
     /// What the field shows: the draft, else the value in the file.
@@ -488,7 +479,9 @@ impl SettingsState {
         let checked = match field {
             SettingField::Program(kind) => program_change(kind, text.trim()),
             SettingField::Color(role) => color_change(role, text.trim()),
-            SettingField::AiEndpoint | SettingField::AiModel => self.http_change(),
+            SettingField::AiEndpoint | SettingField::AiModel => {
+                self.typed_server().map(SettingChange::AiProvider)
+            }
             SettingField::SpaceWarnFrom => self.warn_from_change(text.trim()),
             SettingField::Own(detail) => {
                 let entry = text.trim();
@@ -499,13 +492,14 @@ impl SettingsState {
                 own_detail_change(detail, entry, self.own_entries(detail))
             }
         };
-        match checked {
-            Ok(change) => Some(change),
-            Err((wrong, problem)) => {
-                self.problems.insert(wrong, problem);
-                None
-            }
-        }
+        self.or_at_its_row(checked)
+    }
+
+    /// The value, or `None` once its problem shows at the row of the wrong field.
+    fn or_at_its_row<T>(&mut self, checked: Checked<T>) -> Option<T> {
+        checked
+            .map_err(|(wrong, problem)| self.problems.insert(wrong, problem))
+            .ok()
     }
 
     /// Before the page changes or the tab closes: the values typed without
@@ -555,15 +549,13 @@ impl SettingsState {
             .ok()
             .filter(|percent| ncrs_config::space::WARN_FROM_RANGE.contains(percent))
             .ok_or((SettingField::SpaceWarnFrom, FieldProblem::WarnFromRange))?;
-        let mut next = self
-            .config()
-            .map(|config| config.space.clone())
-            .unwrap_or_default();
+        let mut next = self.from_file(|config| config.space.clone());
         next.warn_from_percent = percent;
         Ok(SettingChange::Space(next))
     }
 
-    pub fn http_change(&self) -> Result<SettingChange, (SettingField, FieldProblem)> {
+    /// The own server as typed.
+    fn typed_server(&self) -> Checked<AiProviderChoice> {
         let endpoint = self.field_text(SettingField::AiEndpoint).trim().to_owned();
         let model = self.field_text(SettingField::AiModel).trim().to_owned();
         if endpoint.is_empty() {
@@ -574,11 +566,11 @@ impl SettingsState {
         if model.is_empty() {
             return Err((SettingField::AiModel, FieldProblem::Needed));
         }
-        Ok(SettingChange::AiProvider(AiProviderChoice::Http {
+        Ok(AiProviderChoice::Http {
             endpoint,
             model,
             consented_origins: self.consents(),
-        }))
+        })
     }
 
     fn consents(&self) -> ConsentedOrigins {
@@ -610,52 +602,38 @@ impl SettingsState {
     /// among the ones agreed to for `purpose`. A wrong address or an empty
     /// model shows at its row instead.
     pub fn agree_to_server(&mut self, purpose: ConsentPurpose) -> Option<SettingChange> {
-        match self.http_change() {
-            Ok(SettingChange::AiProvider(choice)) => {
-                let agreed = match crate::ai_consent::ConsentAsk::needed_for(&choice, purpose) {
-                    Some(ask) => ask.agreed(),
-                    None => choice,
-                };
-                Some(SettingChange::AiProvider(agreed))
+        self.change_server(|choice| {
+            match crate::ai_consent::ConsentAsk::needed_for(&choice, purpose) {
+                Some(ask) => ask.agreed(),
+                None => choice,
             }
-            Ok(other) => Some(other),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        })
+    }
+
+    /// The server as typed with `change` done to it, or its problem at the row of the wrong field.
+    pub fn change_server(
+        &mut self,
+        change: impl FnOnce(AiProviderChoice) -> AiProviderChoice,
+    ) -> Option<SettingChange> {
+        let typed = self.typed_server();
+        let choice = self.or_at_its_row(typed)?;
+        Some(SettingChange::AiProvider(change(choice)))
     }
 
     /// "Withdraw" on the AI page: the server as typed is saved without its
     /// origin among the ones agreed to for `purpose`.
     pub fn withdraw_from_server(&mut self, purpose: ConsentPurpose) -> Option<SettingChange> {
-        match self.http_change() {
-            Ok(SettingChange::AiProvider(choice)) => Some(SettingChange::AiProvider(
-                crate::ai_consent::withdrawn(choice, purpose),
-            )),
-            Ok(other) => Some(other),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        self.change_server(|choice| crate::ai_consent::withdrawn(choice, purpose))
     }
 
     /// "Withdraw all" on the AI page: every kind of data is taken back for the
     /// server as typed, and the change is saved.
     pub fn withdraw_all_from_server(&mut self) -> Option<SettingChange> {
-        match self.http_change() {
-            Ok(SettingChange::AiProvider(choice)) => Some(SettingChange::AiProvider(
-                ConsentPurpose::ALL
-                    .into_iter()
-                    .fold(choice, crate::ai_consent::withdrawn),
-            )),
-            Ok(other) => Some(other),
-            Err((field, problem)) => {
-                self.problems.insert(field, problem);
-                None
-            }
-        }
+        self.change_server(|choice| {
+            ConsentPurpose::ALL
+                .into_iter()
+                .fold(choice, crate::ai_consent::withdrawn)
+        })
     }
 
     pub fn consent_details_are_open(&self, purpose: ConsentPurpose) -> bool {
@@ -679,27 +657,17 @@ impl SettingsState {
             self.ai_key = None;
             self.ai_check = crate::settings::AiCheck::Idle;
         }
-        match chosen {
-            AiProviderName::Local if saved != AiProviderName::Local => {
-                Some(SettingChange::AiProvider(AiProviderChoice::Local {
-                    threads: None,
-                }))
-            }
-            AiProviderName::Local | AiProviderName::Http => None,
-        }
+        (chosen == AiProviderName::Local && saved != chosen).then_some(SettingChange::AiProvider(
+            AiProviderChoice::Local { threads: None },
+        ))
     }
 
     /// A picked program file: an app bundle opens through `open -a`, any
     /// other file is the program itself, which the App Store build refuses.
     pub fn picked_program(&mut self, kind: OpenKind, path: &Path) -> Option<SettingChange> {
-        let field = SettingField::Program(kind);
-        let line = match crate::settings::picked_program_line(path, self.sandboxed) {
-            Ok(line) => line,
-            Err(problem) => {
-                self.problems.insert(field, problem);
-                return None;
-            }
-        };
+        let picked = crate::settings::picked_program_line(path, self.sandboxed);
+        let line =
+            self.or_at_its_row(picked.map_err(|problem| (SettingField::Program(kind), problem)))?;
         Some(SettingChange::Program {
             kind,
             line: Some(line),
@@ -811,7 +779,7 @@ fn fields_of(change: &SettingChange) -> Vec<SettingField> {
     }
 }
 
-type Checked = Result<SettingChange, (SettingField, FieldProblem)>;
+type Checked<T = SettingChange> = Result<T, (SettingField, FieldProblem)>;
 
 fn program_change(kind: OpenKind, text: &str) -> Checked {
     let line = if text.is_empty() {

@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use iced::Task;
 
-use super::page::in_settings;
+use super::page::{in_page, in_settings};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{Message, NotesEdit, SettingChange};
@@ -18,9 +18,8 @@ pub fn update(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match edit {
-        NotesEdit::SyncFolderText(text) => in_settings(settings, ctx, |state| {
+        NotesEdit::SyncFolderText(text) => in_page(settings, |state| {
             state.notes.sync_folder_draft = Some(text);
-            None
         }),
         NotesEdit::SyncFolderSubmit => in_settings(settings, ctx, |state| {
             let draft = state.notes.sync_folder_draft.take()?;
@@ -33,13 +32,11 @@ pub fn update(
             actions.push(Action::NotesRecovery);
             Task::none()
         }
-        NotesEdit::HideRecovery => in_settings(settings, ctx, |state| {
+        NotesEdit::HideRecovery => in_page(settings, |state| {
             state.notes.recovery = None;
-            None
         }),
-        NotesEdit::RestoreText(text) => in_settings(settings, ctx, |state| {
+        NotesEdit::RestoreText(text) => in_page(settings, |state| {
             state.notes.restore_draft = text;
-            None
         }),
         NotesEdit::RestoreSubmit => {
             if let Some(state) = settings.page.as_mut() {

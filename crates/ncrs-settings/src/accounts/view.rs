@@ -339,7 +339,7 @@ pub(in crate::accounts) fn error_words(
 
 /// Who the browser sign-in was for: what Microsoft named, else what was typed. Only once the
 /// sign-in is done.
-fn signed_in_address(card: &AccountCard) -> Option<&str> {
+pub fn signed_in_address(card: &AccountCard) -> Option<&str> {
     if card.kind != MailKind::Outlook || card.refresh_token.is_none() {
         return None;
     }
@@ -350,16 +350,11 @@ fn signed_in_address(card: &AccountCard) -> Option<&str> {
     )
 }
 
-fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
+pub fn signed_in_text(address: &str, folders: usize, lang: Language) -> String {
     fill_template(
         lang.text(Msg::SettingsAccountsSignedIn),
         &[("{address}", address), ("{count}", &folders.to_string())],
     )
-}
-
-/// "Signed in as …" once the browser sign-in is done.
-pub fn signed_in_line(card: &AccountCard, folders: usize, lang: Language) -> Option<String> {
-    signed_in_address(card).map(|address| signed_in_text(address, folders, lang))
 }
 
 fn status_lines<'a>(

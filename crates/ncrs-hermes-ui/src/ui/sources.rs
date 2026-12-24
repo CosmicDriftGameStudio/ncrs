@@ -134,11 +134,15 @@ fn source_row<'a>(
 
 /// "Work › Invoices": the name of the account, else its id, and the folder.
 pub fn mail_source_label(source: &MailSortSource, accounts: &[MailAccountChoice]) -> String {
-    let account = accounts
+    let account = account_name(source, accounts);
+    format!("{account} › {}", source.folder)
+}
+
+fn account_name<'a>(source: &'a MailSortSource, accounts: &'a [MailAccountChoice]) -> &'a str {
+    accounts
         .iter()
         .find(|listed| listed.id == source.account)
-        .map_or(source.account.as_str(), |listed| listed.name.as_str());
-    format!("{account} › {}", source.folder)
+        .map_or(source.account.as_str(), |listed| listed.name.as_str())
 }
 
 /// A mailbox that attachments are filed from: its folder as the name, the
@@ -170,11 +174,7 @@ fn mail_row<'a>(
             Tone::Secondary,
         ),
     ];
-    let account_name = page
-        .accounts
-        .iter()
-        .find(|listed| listed.id == source.account)
-        .map_or(source.account.as_str(), |listed| listed.name.as_str());
+    let account_name = account_name(source, &page.accounts);
     let counts = page
         .facts
         .iter()
