@@ -219,9 +219,26 @@ pub fn checkbox<'a, M: Clone + 'a>(
     on_toggle: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
+    styled_checkbox(state, on_toggle, theme::dialog_checkbox(palette))
+}
+
+/// [`checkbox`] on the filled cursor row, in the ink of that row.
+pub fn checkbox_on_cursor<'a, M: Clone + 'a>(
+    state: Check,
+    on_toggle: Option<M>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    styled_checkbox(state, on_toggle, theme::cursor_row_checkbox(palette))
+}
+
+fn styled_checkbox<'a, M: Clone + 'a>(
+    state: Check,
+    on_toggle: Option<M>,
+    style: impl Fn(&iced::Theme, widget_checkbox::Status) -> widget_checkbox::Style + 'a,
+) -> Element<'a, M> {
     let mut boxed = widget_checkbox(state != Check::Off)
         .size(CHECKBOX_SIDE)
-        .style(theme::dialog_checkbox(palette));
+        .style(style);
     if state == Check::Mixed {
         boxed = boxed.icon(widget_checkbox::Icon {
             font: crate::APP_FONT,

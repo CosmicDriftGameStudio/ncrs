@@ -934,11 +934,12 @@ fn tab_gives_the_keys_to_the_handle_and_escape_takes_them_back() {
     let wider = rig.press("right");
     let [Action::PaneResized(Resized {
         id: Bar::Between,
-        size: Some(_),
+        size: Some(saved),
     })] = wider.as_slice()
     else {
         panic!("an arrow moves the handle, got {wider:?}");
     };
+    rig.ctx.saved_left = Some(*saved);
     let reset = Resized {
         id: Bar::Between,
         size: None,

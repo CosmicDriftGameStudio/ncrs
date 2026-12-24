@@ -216,7 +216,7 @@ fn a_filter_without_a_hit_says_what_was_typed() {
     let notes: Vec<_> = with_ctx(|ctx| {
         let groups = board(&page.state, &ctx.view).unwrap().groups;
         let rows = groups.into_iter().flat_map(|group| group.rows);
-        rows.map(|row| row.label).collect()
+        rows.filter_map(|row| row.description).collect()
     });
     assert!(notes.iter().any(|note| note.contains("xyz")), "{notes:?}");
     assert!(notes.iter().all(|note| !note.contains("{filter}")));
@@ -465,10 +465,21 @@ fn tab_walks_the_views_of_the_activity_and_then_leaves() {
     );
 }
 
+/// Run 4 was undone and one of its files stayed: the details offer to keep it and to show it.
+fn activity_with_a_file_that_stayed() -> Page {
+    let mut runs = runs();
+    let undone = &mut runs[1];
+    undone.undone = true;
+    undone.stayed = vec![undone.moves[0].1.clone()];
+    let mut page = activity();
+    page.state.activity.as_mut().unwrap().loaded(runs);
+    page
+}
+
 #[test]
 fn enter_goes_into_the_details_of_a_run_and_escape_comes_back() {
     let pane = |page: &Page| page.state.activity.as_ref().unwrap().detail_focus();
-    let mut page = activity();
+    let mut page = activity_with_a_file_that_stayed();
     page.state.go_to(run(4));
     assert!(page.press("enter").is_empty());
     assert_eq!(pane(&page), Some(0));
@@ -479,7 +490,7 @@ fn enter_goes_into_the_details_of_a_run_and_escape_comes_back() {
     let buttons =
         with_ctx(|ctx| ncrs_hermes_ui::view::detail_messages(&page.state, &run(4), &ctx.view));
     let by_key = page.press("enter down enter");
-    let by_button = activity().send(buttons[1].clone());
+    let by_button = activity_with_a_file_that_stayed().send(buttons[1].clone());
     assert_eq!(format!("{by_key:?}"), format!("{by_button:?}"));
     assert!(!by_key.is_empty(), "the second button does nothing");
 }
@@ -537,41 +548,50 @@ fn a_file_at_the_old_place_is_replaced_only_from_the_last_button() {
 
 /// The menus, the ring of a question and the lists without a hit.
 mod ui_tests {
-    use iced::widget::{container, stack};
+    use iced::widget::{container, stack, Id};
     use iced::{Element, Length};
     use iced_test::Simulator;
     use ncrs_hermes_ui::{dialogs, page_content, row_menu};
     use ncrs_ui_kit::layout::SETTINGS_WIDE_PAGE_MAX_WIDTH;
     use ncrs_ui_kit::page::test_support::WINDOW;
+    use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     use super::*;
 
-    fn picture(page: &Page, name: &str) {
+    fn with_simulator<T>(page: &Page, look: impl FnOnce(&mut Simulator<'_, Message>) -> T) -> T {
         support::with_ctx(Language::German, |ctx| {
             let hermes = &page.state;
             let open = hermes.open_page().unwrap();
             let under = container(page_content(hermes, open, &ctx.view, true))
                 .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH);
-            let mut layers: Vec<Element<'_, Message>> =
-                vec![container(under).center_x(Length::Fill).into()];
+            let mut layers: Vec<Element<'_, Message>> = vec![container(under)
+                .center_x(Length::Fill)
+                .height(Length::Fill)
+                .into()];
             layers.extend(row_menu(hermes, &ctx.view));
             let over = dialogs(hermes, &ctx.view).into_iter();
             layers.extend(over.map(|dialog| container(dialog).center(Length::Fill).into()));
-            let matches = Simulator::with_size(
+            look(&mut Simulator::with_size(
                 iced::Settings {
                     default_font: ncrs_ui_kit::APP_FONT,
                     ..iced::Settings::default()
                 },
                 WINDOW,
                 stack(layers),
-            )
-            .snapshot(&iced::Theme::Dark)
-            .unwrap()
-            .matches_reference_image(format!("tests/snapshots/{name}.png"))
-            .unwrap();
-            assert!(matches, "the picture differs from {name}");
+            ))
+        })
+    }
+
+    fn picture(page: &Page, name: &str) {
+        let matches = with_simulator(page, |simulator| {
+            simulator
+                .snapshot(&iced::Theme::Dark)
+                .unwrap()
+                .matches_reference_image(format!("tests/snapshots/{name}.png"))
+                .unwrap()
         });
+        assert!(matches, "the picture differs from {name}");
     }
 
     #[test]
@@ -580,6 +600,13 @@ mod ui_tests {
         for ((mut page, line), name) in pages().into_iter().zip(names) {
             page.state.go_to(line);
             drop(page.press("menu"));
+            // What the page measures once the row is on the screen.
+            let row = with_simulator(&page, |simulator| {
+                let of_cursor = Id::new(FOCUSED_ROW_ID);
+                simulator.find(of_cursor).unwrap().bounds()
+            });
+            let measured = PageMessage::MenuMeasured(Some(row));
+            drop(page.send(Message::List(ListMessage::Page(measured))));
             picture(&page, &format!("{name}-row-menu"));
         }
     }

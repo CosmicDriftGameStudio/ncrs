@@ -3,7 +3,7 @@
 use iced::widget::button as widget_button;
 use iced::widget::text::Wrapping;
 use iced::widget::{container, row, text, Row};
-use iced::{alignment, Element, Length, Theme};
+use iced::{alignment, Color, Element, Length, Theme};
 
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
@@ -27,6 +27,8 @@ pub enum Tone {
     DangerOutline,
     /// On a row filled in the accent: outlined in the ink of that row.
     OnAccent,
+    /// On a row filled in the accent, the button Enter presses: filled in the ink of that row.
+    OnAccentMarked,
     /// An action that answers a warning: outlined in the warning orange.
     Warning,
     /// The button Enter presses while another one is the filled action: outlined in the focus look.
@@ -36,7 +38,7 @@ pub enum Tone {
 impl Tone {
     /// The button has a fill of its own, so what is drawn on it takes the ink of that fill.
     pub const fn is_filled(self) -> bool {
-        matches!(self, Self::Primary | Self::Danger)
+        matches!(self, Self::Primary | Self::Danger | Self::OnAccentMarked)
     }
 
     /// Filled for the button that is the focus of the dialog, outlined for the
@@ -165,11 +167,12 @@ fn tone_cap<'a, M: Clone + 'a>(
     palette: &Palette,
 ) -> Element<'a, M> {
     let ink = if !enabled {
-        theme::disabled_ink(palette, palette.panel)
+        off_ink(tone, palette)
     } else {
         match tone {
             Tone::Primary => palette.primary_button().1,
             Tone::Danger | Tone::OnAccent => palette.cursor_text,
+            Tone::OnAccentMarked => palette.cursor,
             Tone::Secondary | Tone::Focused | Tone::DangerOutline | Tone::Warning => {
                 return cap(label, false, palette);
             }
@@ -191,6 +194,19 @@ fn tone_cap<'a, M: Clone + 'a>(
     .into()
 }
 
+/// The ink of a disabled button of `tone` on the ground such a button stands on.
+fn off_ink(tone: Tone, palette: &Palette) -> Color {
+    match tone {
+        Tone::OnAccent | Tone::OnAccentMarked => theme::faint_on_cursor(palette),
+        Tone::Primary
+        | Tone::Secondary
+        | Tone::Danger
+        | Tone::DangerOutline
+        | Tone::Warning
+        | Tone::Focused => theme::disabled_ink(palette, palette.panel),
+    }
+}
+
 fn tone_style(
     palette: &Palette,
     tone: Tone,
@@ -200,10 +216,15 @@ fn tone_style(
     let danger = theme::danger_button(palette);
     let danger_outline = theme::danger_outline_button(palette);
     let on_accent = theme::on_accent_button(palette);
+    let on_accent_marked = theme::cursor_row_marked_button(palette);
     let warning = theme::space::warning_outline_button(palette);
     let focused = theme::focused_dialog_button(palette);
-    let ink = theme::disabled_ink(palette, palette.panel);
-    let border = palette.border_inactive;
+    let ink = off_ink(tone, palette);
+    let border = if matches!(tone, Tone::OnAccent | Tone::OnAccentMarked) {
+        ink.scale_alpha(CAP_OUTLINE_ALPHA)
+    } else {
+        palette.border_inactive
+    };
     move |theme, status| {
         let disabled = matches!(status, widget_button::Status::Disabled);
         // A disabled button keeps its fill and outline, only fainter: without
@@ -219,6 +240,7 @@ fn tone_style(
             Tone::Danger => danger(theme, shown),
             Tone::DangerOutline => danger_outline(theme, shown),
             Tone::OnAccent => on_accent(theme, shown),
+            Tone::OnAccentMarked => on_accent_marked(theme, shown),
             Tone::Warning => warning(theme, shown),
             Tone::Focused => focused(theme, shown),
         };
@@ -402,9 +424,10 @@ pub fn icon_button<'a, M: Clone + 'a>(
         Tone::DangerOutline => palette.error,
         Tone::Warning => theme::git::orange(),
         Tone::Danger | Tone::OnAccent => palette.cursor_text,
+        Tone::OnAccentMarked => palette.cursor,
     };
     let ink = if on_press.is_none() {
-        theme::disabled_ink(palette, palette.panel)
+        off_ink(tone, palette)
     } else {
         tone_ink
     };
@@ -442,11 +465,12 @@ pub fn toolbar_button<'a, M: Clone + 'a>(
     let tone_ink = match tone {
         Tone::Secondary | Tone::Focused | Tone::DangerOutline | Tone::Warning => palette.dim_text,
         Tone::OnAccent => palette.cursor_text,
+        Tone::OnAccentMarked => palette.cursor,
         Tone::Primary => palette.primary_button().1.scale_alpha(KEY_ON_FILL_ALPHA),
         Tone::Danger => palette.cursor_text.scale_alpha(KEY_ON_FILL_ALPHA),
     };
     let key_ink = if on_press.is_none() {
-        theme::disabled_ink(palette, palette.panel)
+        off_ink(tone, palette)
     } else {
         tone_ink
     };

@@ -137,7 +137,7 @@ pub fn footer<'a>(
             palette,
         ),
     ];
-    if session.outcome.is_none() {
+    if session.outcome.is_none() || session.can_file() {
         let mails = session.entries().len();
         controls.push(key_button(
             &count(lang, Msg::FilingViewMailButtonMove, mails),

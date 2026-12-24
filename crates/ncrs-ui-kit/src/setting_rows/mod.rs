@@ -30,16 +30,15 @@ pub use card::{card_title, LABEL_WIDTH};
 pub use disclosure::{arrow_gutter, disclosure_row, grid_disclosure_row, strong_text};
 pub use file_list::{FileGroupHead, FileLine};
 pub use matrix::{matrix_control, matrix_header, matrix_mark};
-pub use row_button::{button_row, pressable, RowButton, RowFocus, RowKey};
+pub use row_button::{
+    button_row, button_row_after, pressable, row_tone, RowButton, RowFocus, RowKey,
+};
 pub use row_layout::RowLayout;
 pub use rule_row::{RuleCells, RuleStageCell};
 pub use table_row::{table_columns, BoxLink, TableCells};
 
 /// The label column of [`RowLayout::CardDetail`].
 const DETAIL_LABEL_WIDTH: f32 = 250.0;
-
-/// How much of the cursor ink a hint keeps on the cursor fill.
-const HINT_ON_CURSOR_ALPHA: f32 = 0.7;
 
 /// The label of a row of columns gets one part of the width, the rest this many.
 const COLUMNS_PORTION: u16 = 4;
@@ -179,8 +178,9 @@ pub fn ink(palette: &Palette, has_focus: bool) -> Palette {
     }
     Palette {
         text: palette.cursor_text,
-        dim_text: palette.cursor_text.scale_alpha(HINT_ON_CURSOR_ALPHA),
+        dim_text: theme::faint_on_cursor(palette),
         accent: palette.cursor_text,
+        border: palette.cursor_text,
         ..*palette
     }
 }
@@ -226,6 +226,14 @@ pub fn status_text<'a, M: Clone + 'a>(content: String, color: Color) -> Element<
     text(content)
         .size(font_size::BODY)
         .color(color)
+        .wrapping(Wrapping::None)
+        .into()
+}
+
+/// The arrow of a row that folds, in the ink of the row around it.
+fn fold_arrow<'a, M: 'a>(open: bool) -> Element<'a, M> {
+    text(if open { "▾" } else { "▸" })
+        .size(font_size::BODY)
         .wrapping(Wrapping::None)
         .into()
 }
@@ -455,13 +463,22 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                         Length::Fixed(setting.control_width.unwrap_or(size::CONTROL_WIDTH))
                     }
                 };
+                // A lead without a colour of its own (the arrow of a row that folds) follows the row.
+                let lead_ink = row_palette.text;
+                let inked_lead = setting.leading.map(|lead| {
+                    let inked = container(lead).style(move |_| container::Style {
+                        text_color: Some(lead_ink),
+                        ..container::Style::default()
+                    });
+                    Element::from(inked)
+                });
                 let (matrix_lead, leading) = if matches!(
                     layout,
                     RowLayout::Matrix | RowLayout::SectionBar | RowLayout::FoldBar
                 ) {
-                    (setting.leading, None)
+                    (inked_lead, None)
                 } else {
-                    (None, setting.leading)
+                    (None, inked_lead)
                 };
                 let plain_row = match layout {
                     RowLayout::Card | RowLayout::CardHead => {

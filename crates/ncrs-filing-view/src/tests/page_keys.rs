@@ -500,6 +500,26 @@ fn the_key_line_names_only_what_works_at_that_moment() {
 }
 
 #[test]
+fn the_key_line_names_folding_once_and_a_plan_only_while_there_is_one() {
+    let setup = setup();
+    let escape = LANG.text(Msg::SpaceKeyNameEscape);
+    for (plan, escape_does) in [(2, Msg::FilingViewKeyToPanels), (0, Msg::SpaceKeyBack)] {
+        let mut rig = mail_rig(&setup, 2, plan);
+        rig.state.mail.as_mut().unwrap().outcome = Some(Outcome::default());
+        rig.press("home");
+        assert!(matches!(rig.state.cursor(), Some(PlanStop::Group(_))));
+        let hints = key_hints(&rig.state, LANG);
+        let folds = hints.iter().filter(|(_, does)| *does == Msg::SpaceKeyFold);
+        assert_eq!(folds.count(), 1);
+        assert!(hints.contains(&(escape.to_owned(), escape_does)));
+        let files_all = hints
+            .iter()
+            .any(|(_, does)| *does == Msg::FilingViewKeyFileAll);
+        assert_eq!(files_all, plan > 0);
+    }
+}
+
+#[test]
 fn a_watched_file_that_is_being_filed_offers_no_folder() {
     let setup = setup();
     let mut rig = watched(&setup);

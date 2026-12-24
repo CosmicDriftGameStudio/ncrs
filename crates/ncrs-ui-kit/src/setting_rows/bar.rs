@@ -5,7 +5,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{column, container, mouse_area, row, text, Column, Row, Space};
 use iced::{alignment, Element, Length};
 
-use super::{ink, status_text, RowButton, RowLayout, SettingRow};
+use super::{fold_arrow, ink, RowButton, RowLayout, SettingRow};
 use crate::kit;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
@@ -23,12 +23,10 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
-        let arrow = status_text((if open { "▾" } else { "▸" }).to_owned(), palette.text);
         let build = |marked: Option<usize>| {
             let colors = ink(palette, marked.is_some());
-            let marked_button = marked.and_then(|at| at.checked_sub(1));
             Row::new()
-                .push(super::button_row(None, &buttons, marked_button, palette))
+                .push(super::button_row_after(1, None, &buttons, marked, palette))
                 .push(kit::key_cap(kit::ENTER_KEY, &colors))
                 .push(kit::dim_line(fold_hint.clone(), &colors))
                 .spacing(spacing::M)
@@ -43,7 +41,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
             ..Self::text(label, Some(summary), build(None))
         }
         .with_buttons(presses, build)
-        .with_leading(arrow)
+        .with_leading(fold_arrow(open))
         .with_label_action(on_toggle)
     }
 
@@ -57,7 +55,6 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         on_toggle: M,
         palette: &Palette,
     ) -> Self {
-        let arrow = status_text((if open { "▾" } else { "▸" }).to_owned(), palette.text);
         let build = |marked: Option<usize>| {
             let colors = ink(palette, marked.is_some());
             let mut keys = Row::new()
@@ -79,7 +76,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
             ..Self::text(label, Some(summary), build(None))
         }
         .with_buttons(vec![on_toggle.clone()], build)
-        .with_leading(arrow)
+        .with_leading(fold_arrow(open))
         .with_label_action(on_toggle)
     }
 

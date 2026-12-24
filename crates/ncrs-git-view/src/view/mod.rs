@@ -29,7 +29,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::git_rows::{DiffSide, DiffTone};
 use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::page_text::page_line;
+use ncrs_ui_kit::page_text::{page_line, page_wrapped};
 use ncrs_ui_kit::splitter::{handle, with_split_layer};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
@@ -239,7 +239,7 @@ fn notice<'a>(ctx: ViewCtx<'a>, text: Msg) -> Element<'a, Message> {
 }
 
 fn line_for_a_list<'a>(text: &str, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    container(page_line(text, font_size::BODY, ctx.palette.dim_text))
+    container(page_wrapped(text, font_size::BODY, ctx.palette.dim_text))
         .padding([spacing::M, spacing::PANE_INSET])
         .into()
 }

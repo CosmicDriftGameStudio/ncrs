@@ -9,7 +9,9 @@ use crate::file_row::state_glyph;
 use crate::hermes_state::HermesFileState;
 use crate::kit::{self, Icon, Tone};
 use crate::palette::Palette;
-use crate::setting_rows::{button_row, on_cursor, pressable, RowButton, RowLayout, SettingRow};
+use crate::setting_rows::{
+    button_row, button_row_after, on_cursor, pressable, RowButton, RowLayout, SettingRow,
+};
 use crate::theme::{self, font_size, radius, spacing};
 
 /// How a chip reads: the green of a run that filed by itself, or the plain outline.
@@ -97,7 +99,6 @@ pub fn run_row<'a, M: Clone + 'a>(head: RunRow<M>, palette: &Palette) -> Setting
     let label = head.title.clone();
     let description = head.detail.clone();
     let build = |marked: Option<usize>| {
-        let marked_button = marked.and_then(|at| at.checked_sub(before_buttons));
         let colors = on_cursor(palette, marked.is_some());
         let mut cells = row![
             button_row(None, std::slice::from_ref(&fold), marked, palette),
@@ -112,7 +113,13 @@ pub fn run_row<'a, M: Clone + 'a>(head: RunRow<M>, palette: &Palette) -> Setting
             .push(line(head.detail.clone(), colors.dim_text))
             .push(Space::new().width(Length::Fill))
             .push(line(head.count.clone(), colors.dim_text))
-            .push(button_row(None, &head.buttons, marked_button, palette));
+            .push(button_row_after(
+                before_buttons,
+                None,
+                &head.buttons,
+                marked,
+                palette,
+            ));
         cells.into()
     };
     SettingRow {

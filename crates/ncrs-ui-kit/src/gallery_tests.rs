@@ -737,7 +737,7 @@ mod filing_blocks_ui_tests {
         let focus = RowFocus {
             row: 1,
             open: None,
-            button: 0,
+            button: 1,
         };
         let rows = setting_rows::sections_with_focus(
             vec![group],

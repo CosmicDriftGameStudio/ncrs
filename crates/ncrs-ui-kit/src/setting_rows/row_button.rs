@@ -189,15 +189,38 @@ pub fn pressable<M: Clone>(buttons: &[RowButton<M>]) -> Vec<M> {
         .collect()
 }
 
+/// The look of a button of `tone` in a row: on the cursor row every button is drawn in the ink of
+/// that row, the marked one filled with it.
+pub const fn row_tone(tone: Tone, on_cursor_row: bool, is_marked: bool) -> Tone {
+    match (on_cursor_row, is_marked) {
+        (true, true) => Tone::OnAccentMarked,
+        (true, false) => Tone::OnAccent,
+        (false, _) => tone,
+    }
+}
+
 /// `leading` and the buttons side by side; the `marked`th of those that are
-/// on is highlighted.
+/// on is highlighted. With `marked` the row has the cursor.
 pub fn button_row<'a, M: Clone + 'a>(
     leading: Option<Element<'a, M>>,
     buttons: &[RowButton<M>],
     marked: Option<usize>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let mut on = 0;
+    button_row_after(0, leading, buttons, marked, palette)
+}
+
+/// [`button_row`] for a row whose first `before` keys are not among `buttons` (a tick, the name
+/// that folds): `marked` counts the keys of the whole row.
+pub fn button_row_after<'a, M: Clone + 'a>(
+    before: usize,
+    leading: Option<Element<'a, M>>,
+    buttons: &[RowButton<M>],
+    marked: Option<usize>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let on_cursor_row = marked.is_some();
+    let mut on = before;
     let mut strip = Row::new()
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center);
@@ -207,24 +230,20 @@ pub fn button_row<'a, M: Clone + 'a>(
     for button in buttons {
         let is_marked = button.reachable() && marked == Some(on);
         on += usize::from(button.reachable());
-        let tone = match (marked, is_marked, button.tone) {
-            (_, true, _) => Tone::Primary,
-            // The mark is the only Primary button while the keyboard is here.
-            (Some(_), false, Tone::Primary) => Tone::Secondary,
-            _ => button.tone,
-        };
+        let tone = row_tone(button.tone, on_cursor_row, is_marked);
         let drawn: Element<'a, M> = match button.check {
-            Some(state) => {
-                let tick = kit::checkbox(state, button.message.clone(), palette);
+            Some(state) if on_cursor_row => {
+                let tick = kit::checkbox_on_cursor(state, button.message.clone(), palette);
                 if is_marked {
                     container(tick)
                         .padding(spacing::XS)
-                        .style(theme::focused_setting(palette))
+                        .style(theme::cursor_row_marked_box(palette))
                         .into()
                 } else {
                     tick
                 }
             }
+            Some(state) => kit::checkbox(state, button.message.clone(), palette),
             None => match &button.key {
                 Some(key) => {
                     kit::key_button(&button.label, key, button.message.clone(), tone, palette)

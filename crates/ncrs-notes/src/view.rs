@@ -11,7 +11,7 @@ use ncrs_ui_kit::markdown_view::markdown_view;
 use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
 use ncrs_ui_kit::page::view::{list_row, scrolling_list, with_row_menu};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
-use ncrs_ui_kit::page_text::{page_heading, page_line};
+use ncrs_ui_kit::page_text::{page_heading, page_line, page_wrapped};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
 use ncrs_ui_kit::theme::{font_size, spacing};
@@ -109,7 +109,7 @@ fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Me
     ]
     .spacing(spacing::XS);
     let list = match empty_text(state, ctx) {
-        Some(text) => container(page_line(text, font_size::BODY, palette.dim_text))
+        Some(text) => container(page_wrapped(text, font_size::BODY, palette.dim_text))
             .padding(spacing::CELL_PADDING_X)
             .into(),
         None if state.searching() => hits(state, ctx),

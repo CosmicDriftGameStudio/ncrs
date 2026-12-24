@@ -464,11 +464,11 @@ pub fn protection_group<'a>(view: &SettingsView<'a>) -> Option<Group<'a>> {
             };
             let is_marked = button.enabled && marked == Some(on);
             on += usize::from(button.enabled);
-            let tone = if is_marked || (button.primary && marked.is_none()) {
-                Tone::Primary
-            } else {
-                Tone::Secondary
-            };
+            let tone = ncrs_ui_kit::setting_rows::row_tone(
+                Tone::filled_if(button.primary),
+                marked.is_some(),
+                is_marked,
+            );
             parts.push(kit::button(
                 lang.text(button.label),
                 button

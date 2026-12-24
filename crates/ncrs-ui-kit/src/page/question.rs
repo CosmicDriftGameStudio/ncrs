@@ -25,9 +25,12 @@ impl Question {
     pub const fn new(tone: Tone) -> Self {
         let focus = match tone {
             Tone::Danger | Tone::DangerOutline => ConfirmFocus::Cancel,
-            Tone::Primary | Tone::Secondary | Tone::OnAccent | Tone::Warning | Tone::Focused => {
-                ConfirmFocus::Confirm
-            }
+            Tone::Primary
+            | Tone::Secondary
+            | Tone::OnAccent
+            | Tone::OnAccentMarked
+            | Tone::Warning
+            | Tone::Focused => ConfirmFocus::Confirm,
         };
         Self { focus }
     }

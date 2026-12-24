@@ -61,8 +61,9 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
     } else {
         (answer_count > 0).then_some(Msg::FilingViewKeyAnswer)
     };
+    // Enter folds a head too; the line names the arrows for it.
     let enter = if is_head {
-        Some(Msg::SpaceKeyFold)
+        None
     } else if answer_count > 0 {
         state.marked_link().map(|_| Msg::PageKeyRun)
     } else if facts.mail {
@@ -70,7 +71,16 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
     } else {
         can_rename(state).then_some(Msg::PageKeyRename)
     };
-    let escape = if state.marked_link().is_some() {
+    let run_is_over = state
+        .mail
+        .as_ref()
+        .is_some_and(|mail| mail.outcome.is_some() && mail.entries().is_empty())
+        || state
+            .session
+            .as_ref()
+            .is_some_and(|files| files.outcome.is_some() && files.entries().is_empty());
+    // Once nothing is left to file there is no plan that could stay.
+    let escape = if state.marked_link().is_some() || run_is_over {
         Msg::SpaceKeyBack
     } else {
         Msg::FilingViewKeyToPanels

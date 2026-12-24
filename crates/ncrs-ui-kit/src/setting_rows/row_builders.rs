@@ -86,10 +86,11 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
-        let build = |marked| {
+        let build = |marked: Option<usize>| {
+            let colors = on_cursor(palette, marked.is_some());
             let leading = status
                 .clone()
-                .map(|shown| status_text(shown, palette.dim_text));
+                .map(|shown| status_text(shown, colors.dim_text));
             button_row(leading, &buttons, marked, palette)
         };
         Self {
@@ -111,7 +112,7 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         palette: &Palette,
     ) -> Self {
         let build = |marked: Option<usize>| {
-            let colors = ink(palette, marked.is_some());
+            let colors = on_cursor(palette, marked.is_some());
             let leading = status
                 .clone()
                 .map(|shown| status_text(shown, colors.dim_text));
@@ -144,16 +145,12 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
-        let arrow = if open { "▾" } else { "▸" };
         let arrow_and_lead = Row::new()
-            .push(status_text(arrow.to_owned(), palette.text))
+            .push(fold_arrow(open))
             .push(lead)
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center);
-        let build = |marked: Option<usize>| {
-            let marked_button = marked.and_then(|at| at.checked_sub(1));
-            button_row(None, &buttons, marked_button, palette)
-        };
+        let build = |marked| button_row_after(1, None, &buttons, marked, palette);
         let mut presses = vec![on_toggle.clone()];
         presses.extend(pressable(&buttons));
         Self {

@@ -17,7 +17,7 @@ pub mod space;
 pub use controls::{icon_button, icon_square, search_row, search_toggle};
 pub use field_box::field_box;
 pub use links::{link_button, named_link_button};
-pub use settings::{feature_item, focused_setting, marked_setting};
+pub use settings::*;
 
 /// Behind a modal dialog: darkens the panels without hiding them. Not part of
 /// the palette, so a theme cannot make the dialog's surroundings opaque.
