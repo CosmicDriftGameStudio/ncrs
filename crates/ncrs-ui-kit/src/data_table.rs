@@ -410,7 +410,7 @@ fn table<'a, M: Clone + 'a>(
         if let Some(press) = table_row.on_right_press {
             area = area.on_right_press(press);
         }
-        Element::from(area)
+        crate::page::view::list_row(Element::from(area), table_row.is_cursor)
     });
     column![header, column(body)].into()
 }

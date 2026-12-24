@@ -103,6 +103,11 @@ impl<K: Ord + Clone> ListModel<K> {
         }
     }
 
+    /// The row or head the cursor was put on; `None` while it was never moved. Cheap: asks no stops.
+    pub const fn key(&self) -> Option<&K> {
+        self.cursor.as_ref()
+    }
+
     pub fn cursor<'a>(&self, stops: &'a [Stop<K>]) -> Option<&'a Stop<K>> {
         stops.get(self.index(stops))
     }
@@ -266,6 +271,15 @@ impl<K: Ord + Clone> ListModel<K> {
         self.move_to(head);
     }
 
+    /// Opens or shuts `head` and leaves the cursor where it is (`flip` moves it onto the head).
+    pub fn set_open(&mut self, head: K, starts_open: bool, open: bool) {
+        if starts_open == open {
+            self.flipped.remove(&head);
+        } else {
+            self.flipped.insert(head);
+        }
+    }
+
     /// Left (`open` is false) shuts the open head, else goes to the head above; Right opens the
     /// shut head.
     pub fn fold(&mut self, open: bool, stops: &[Stop<K>]) {
@@ -336,6 +350,29 @@ mod tests {
         let list = List::default();
         assert_eq!(at(&list, &stops(&list)), "a");
         assert_eq!(at(&list, &[Stop::head("only", 0, false)]), "only");
+    }
+
+    #[test]
+    fn the_key_of_the_cursor_is_known_once_it_was_moved() {
+        let mut list = List::default();
+        assert_eq!(list.key(), None);
+        list.move_by(1, &rows(&["a", "b"]));
+        assert_eq!(list.key(), Some(&"b"));
+    }
+
+    #[test]
+    fn a_head_set_open_or_shut_is_so_however_it_starts_and_keeps_the_cursor() {
+        for starts_open in [false, true] {
+            let mut list = List::default();
+            list.move_to("b");
+            for open in [false, true, true, false] {
+                list.set_open("head", starts_open, open);
+                assert_eq!(list.is_open(&"head", starts_open), open);
+            }
+            assert_eq!(list.key(), Some(&"b"));
+            list.set_open("head", starts_open, starts_open);
+            assert_eq!(list.flipped.len(), 0);
+        }
     }
 
     #[test]

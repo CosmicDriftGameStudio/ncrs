@@ -610,6 +610,7 @@ fn put_back_dialog<'a>(state: &ActivityPage, ctx: &ViewCtx<'a>) -> Option<Elemen
             on_cancel: Message::Activity(ActivityMessage::CancelPutBack),
             on_beside: Message::Activity(ActivityMessage::PutBack(PutBack::NextTo)),
             on_replace: Message::Activity(ActivityMessage::PutBack(PutBack::ReplaceExisting)),
+            focused: 0,
         },
         lang,
         ctx.palette,

@@ -15,6 +15,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"
 # The scratch folder the files of a server or an archive are read into when
 # their content is compared.
 tempfile = "3.27"
+ncrs-config = { path = "../ncrs-config", version = "0.0.0" }
 ncrs-core = { path = "../ncrs-core", version = "0.0.0" }
 ncrs-fs = { path = "../ncrs-fs", version = "0.0.0" }
 ncrs-i18n = { path = "../ncrs-i18n", version = "0.0.0" }

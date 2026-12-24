@@ -266,6 +266,15 @@ pub fn page_status_bar_with_trouble<'a, M: Clone + 'a>(
     if let Some(shown_warning) = warning {
         line = line.push(warning_segment(disk_segment(shown_warning), palette));
     }
+    bar_frame(line.into(), palette)
+}
+
+/// The bar of a page that shows its keys and nothing else: no mode field, no status.
+pub fn page_key_bar<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
+    bar_frame(key_line(keys, palette), palette)
+}
+
+fn bar_frame<'a, M: 'a>(line: Element<'a, M>, palette: &Palette) -> Element<'a, M> {
     container(column![
         theme::horizontal_rule(palette.border_inactive),
         container(line).width(Length::Fill).height(Length::Fill),

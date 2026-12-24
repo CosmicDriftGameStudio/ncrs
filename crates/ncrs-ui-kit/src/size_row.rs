@@ -215,7 +215,7 @@ fn size_cell<'a, M: 'a>(words: String, ink: Color, gone: bool) -> Element<'a, M>
 }
 
 fn row_inks<M>(cursor: bool, ext: &SizeRowExt<M>, palette: &Palette) -> (Color, Color) {
-    if cursor && !ext.result_layout {
+    if cursor {
         (palette.cursor_text, palette.cursor_text)
     } else if ext.gone {
         (palette.dim_text, palette.dim_text)
@@ -305,7 +305,11 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
     let mark_kind = item.outcome.as_ref().map(|(kind, _)| *kind);
     let reason: Element<'a, M> = match item.outcome {
         Some((outcome, words)) => {
-            let outcome_ink = outcome.color(palette);
+            let outcome_ink = if item.cursor {
+                palette.cursor_text
+            } else {
+                outcome.color(palette)
+            };
             row![
                 outcome_glyph(outcome, ext.result_layout, outcome_ink),
                 if ext.result_layout {
@@ -334,7 +338,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         None => wrapped_line(item.reason, font_size::SMALL, dim_ink),
     };
     // On the cursor fill the row's own colour would vanish into it.
-    let bar_color = if item.cursor && !ext.result_layout {
+    let bar_color = if item.cursor {
         palette.cursor_text
     } else {
         item.color
@@ -345,7 +349,7 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         size_bar(item.fraction, bar_color)
     };
     if ext.result_layout {
-        let mark = result_mark(mark_kind, has_tick.then_some(tick), palette);
+        let mark = result_mark(mark_kind, has_tick.then_some(tick), item.cursor, palette);
         let folder = ellipsis_line(
             item.path.clone(),
             font_size::SMALL,
@@ -396,7 +400,6 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
             cells,
             row_height,
             item.cursor,
-            ext.result_layout,
             ext.page_edge,
             item.on_press,
             palette,
@@ -471,7 +474,6 @@ pub fn size_row_ext<'a, M: Clone + 'a>(
         cells,
         row_height,
         item.cursor,
-        ext.result_layout,
         ext.page_edge,
         item.on_press,
         palette,
@@ -540,7 +542,6 @@ fn slim_row<'a, M: Clone + 'a>(slim: SlimCells<'a, M>, palette: &Palette) -> Ele
         cells,
         SIZE_ROW_COMPACT,
         slim.cursor,
-        false,
         slim.page_edge,
         slim.on_press,
         palette,
@@ -561,18 +562,14 @@ fn action_cell<'a, M: Clone + 'a>(
         .into()
 }
 
-/// `quiet`: the cursor row stays grey with the focus frame, as in the decide list, instead of the
-/// cursor fill.
 fn finish_row<'a, M: Clone + 'a>(
     cells: iced::widget::Row<'a, M>,
     row_height: f32,
     cursor: bool,
-    quiet: bool,
     page_edge: bool,
     on_press: Option<M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let colors = *palette;
     let framed = container(cells)
         .padding([
             0.0,
@@ -587,15 +584,7 @@ fn finish_row<'a, M: Clone + 'a>(
         .height(row_height)
         .clip(true)
         .align_y(alignment::Vertical::Center)
-        .style(move |theme: &iced::Theme| {
-            if cursor && quiet {
-                let mut style = git::marked_row(&colors, false, false)(theme);
-                style.background = Some(iced::Background::Color(colors.tagged_inactive));
-                style.border = theme::focus_border(&colors);
-                return style;
-            }
-            git::marked_row(&colors, cursor, false)(theme)
-        });
+        .style(git::marked_row(palette, cursor, false));
     match on_press {
         Some(message) => mouse_area(framed).on_press(message).into(),
         None => framed.into(),
@@ -671,10 +660,18 @@ fn outcome_glyph<'a, M: 'a>(outcome: RunOutcome, bare: bool, ink: Color) -> Elem
 fn result_mark<'a, M: 'a>(
     outcome: Option<RunOutcome>,
     box_cell: Option<Element<'a, M>>,
+    cursor: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
     match (outcome, box_cell) {
-        (Some(kind), _) => outcome_glyph(kind, true, kind.color(palette)),
+        (Some(kind), _) => {
+            let ink = if cursor {
+                palette.cursor_text
+            } else {
+                kind.color(palette)
+            };
+            outcome_glyph(kind, true, ink)
+        }
         (None, Some(cell)) => cell,
         (None, None) => Space::new().into(),
     }

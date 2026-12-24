@@ -2,7 +2,7 @@
 //! of their marks, and the controls at the right end. Looks like the
 //! favourites bar above it. A page has it at the bottom, see [`mode_tally_bar`].
 
-use iced::widget::{column, container, row, text, Column, Row, Space};
+use iced::widget::{column, container, row, text, Column, Row};
 use iced::{alignment, Color, Element, Length};
 
 use crate::fkeys::{HINT_GAP, ROW_PADDING_X};
@@ -85,8 +85,9 @@ fn figures_and_controls<'a, M: 'a>(
         figures.push(small(tally.text, tally.color).into());
     }
     row![
-        Row::with_children(figures).spacing(HINT_GAP),
-        Space::new().width(Length::Fill),
+        container(Row::with_children(figures).spacing(HINT_GAP))
+            .width(Length::Fill)
+            .clip(true),
         Row::with_children(controls)
             .spacing(HINT_GAP)
             .align_y(alignment::Vertical::Center),
@@ -102,4 +103,34 @@ fn bar<'a, M: 'a>(lines: Column<'a, M>, palette: &Palette) -> Element<'a, M> {
         .width(Length::Fill)
         .style(theme::statusbar(palette))
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::palette::ThemePreset;
+
+    #[test]
+    fn a_narrow_bar_cuts_the_figures_and_keeps_the_controls() {
+        let palette = ThemePreset::Dracula.palette();
+        let tallies = (0..12)
+            .map(|at| Tally {
+                text: format!("{at} only on the left"),
+                color: palette.text,
+            })
+            .collect();
+        let controls: Vec<Element<'_, ()>> = vec![
+            small("Swap".to_owned(), palette.text).into(),
+            small("Close".to_owned(), palette.text).into(),
+        ];
+        let width = 360.0;
+        let mut page = iced_test::Simulator::with_size(
+            iced::Settings::default(),
+            iced::Size::new(width, COMPARE_BAR_HEIGHT),
+            mode_tally_bar("COMPARE", tallies, controls, &palette),
+        );
+        let close = page.find("Close").unwrap().bounds();
+        assert!(close.width > 0.0);
+        assert!(close.x + close.width <= width);
+    }
 }

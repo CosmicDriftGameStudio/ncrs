@@ -7,6 +7,7 @@ use iced::{alignment, Element, Length, Size};
 use ncrs_i18n::{Language, Msg};
 
 use crate::activity_rows::{state_chip, ChipTone};
+use crate::confirm::focus_ring;
 use crate::frame::{self, DialogSize, Frame, KeyHints};
 use crate::kit::{self, Tone};
 use crate::palette::Palette;
@@ -229,6 +230,8 @@ pub struct PutBackDialog<M> {
     pub on_cancel: M,
     pub on_beside: M,
     pub on_replace: M,
+    /// The button that has the keys: 0 cancels, 1 puts it beside the other, 2 replaces it.
+    pub focused: usize,
 }
 
 pub fn put_back_dialog<'a, M: Clone + 'a>(
@@ -276,6 +279,15 @@ pub fn put_back_dialog<'a, M: Clone + 'a>(
     let beside = lang
         .text(Msg::ActivityPutBackBeside)
         .replace("{name}", &dialog.beside_name);
+    let action = |at: usize, label: &str, on_press: M, tone: Tone| {
+        let has_keys = dialog.focused == at;
+        let button = if has_keys {
+            kit::enter_button(label, Some(on_press), tone, palette)
+        } else {
+            kit::button(label, Some(on_press), tone, palette)
+        };
+        focus_ring(button, has_keys, palette)
+    };
     Frame::new(
         lang.text(Msg::ActivityPutBackTitle),
         body,
@@ -286,18 +298,18 @@ pub fn put_back_dialog<'a, M: Clone + 'a>(
     )
     .subtitle(lang.text(Msg::ActivityPutBackSubtitle))
     .buttons(vec![
-        kit::enter_button(
+        action(
+            0,
             lang.text(Msg::DialogCancel),
-            Some(dialog.on_cancel.clone()),
+            dialog.on_cancel.clone(),
             Tone::Primary,
-            palette,
         ),
-        kit::button(&beside, Some(dialog.on_beside), Tone::Secondary, palette),
-        kit::button(
+        action(1, &beside, dialog.on_beside, Tone::Secondary),
+        action(
+            2,
             lang.text(Msg::ActivityPutBackReplace),
-            Some(dialog.on_replace),
+            dialog.on_replace,
             Tone::Secondary,
-            palette,
         ),
     ])
     .on_close(dialog.on_cancel)

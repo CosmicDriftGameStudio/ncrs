@@ -10,6 +10,9 @@ use crate::theme::spacing;
 /// The id of the container around the row that has the keyboard focus.
 pub const FOCUSED_ROW_ID: &str = "settings-focused-row";
 
+/// The id of the scrollable around the rows of a settings page.
+pub const SETTINGS_SCROLL_ID: &str = "settings-page-scroll";
+
 /// How far the scroll has to move so that `row` (in the content's own
 /// coordinates) lies within the `viewport_height` high window at `scrolled`;
 /// zero when it does.

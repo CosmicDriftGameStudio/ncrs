@@ -7,26 +7,33 @@ use iced::{alignment, Element, Length};
 
 use crate::kit;
 use crate::palette::Palette;
-use crate::theme::{font_size, size, spacing};
+use crate::theme::{font_size, git, size, spacing};
 
 /// `what` is the words of the hidden rows, `key` the cap after them, `word` what the key does.
+/// `has_focus`: the row under the cursor, green like every other.
 pub fn folded_row<'a, M: Clone + 'a>(
     what: &str,
     key: &str,
     word: &str,
     on_press: M,
+    has_focus: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
+    let ink = if has_focus {
+        palette.cursor_text
+    } else {
+        palette.dim_text
+    };
     let dim = |content: String| {
         text(content)
             .size(font_size::SMALL)
-            .color(palette.dim_text)
+            .color(ink)
             .wrapping(Wrapping::None)
     };
     let line = row![
         dim("\u{25b8}".to_owned()),
         dim(what.to_owned()),
-        kit::key_cap(key, palette),
+        kit::key_cap_in_row(key, has_focus, palette),
         dim(word.to_owned()),
     ]
     .spacing(spacing::M)
@@ -36,7 +43,8 @@ pub fn folded_row<'a, M: Clone + 'a>(
             .padding([0.0, spacing::XL])
             .width(Length::Fill)
             .height(size::SIZE_ROW)
-            .align_y(alignment::Vertical::Center),
+            .align_y(alignment::Vertical::Center)
+            .style(git::marked_row(palette, has_focus, false)),
     )
     .on_press(on_press)
     .into()

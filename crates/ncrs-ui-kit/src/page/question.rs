@@ -39,6 +39,11 @@ impl Question {
         }
     }
 
+    /// Starts on `focus` whatever the look of the button says.
+    pub const fn starting_on(focus: ConfirmFocus) -> Self {
+        Self { focus }
+    }
+
     pub const fn focus(&self) -> ConfirmFocus {
         self.focus
     }
@@ -87,6 +92,16 @@ mod tests {
             assert_eq!(Question::new(tone).key(PageKey::Enter), Answer::Yes);
         }
         assert_eq!(Question::undoable().key(PageKey::Enter), Answer::Yes);
+    }
+
+    #[test]
+    fn a_question_starts_on_the_button_it_was_told() {
+        for (focus, answer) in [
+            (ConfirmFocus::Cancel, Answer::No),
+            (ConfirmFocus::Confirm, Answer::Yes),
+        ] {
+            assert_eq!(Question::starting_on(focus).key(PageKey::Enter), answer);
+        }
     }
 
     #[test]

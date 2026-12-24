@@ -494,6 +494,7 @@ fn group_view<'a>(
                 "\u{2192}",
                 ctx.lang.text(Msg::SpaceGroupExpand),
                 Message::ExpandWorktrees,
+                false,
                 ctx.palette,
             ));
         }

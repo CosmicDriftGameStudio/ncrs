@@ -13,10 +13,29 @@ use crate::row_scroll::{row_in_page, row_into_view, FOCUSED_ROW_ID};
 /// The id of the filter field of a page.
 pub const FILTER_ID: &str = "page-filter";
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuLabel {
+    Fixed(Msg),
+    /// Words with a name or a number in them.
+    Worded(String),
+}
+
+impl From<Msg> for MenuLabel {
+    fn from(label: Msg) -> Self {
+        Self::Fixed(label)
+    }
+}
+
+impl From<String> for MenuLabel {
+    fn from(label: String) -> Self {
+        Self::Worded(label)
+    }
+}
+
 /// An entry of a row menu. Its message names the row, which may have moved until it is picked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuItem<M> {
-    pub label: Msg,
+    pub label: MenuLabel,
     /// The key shown at the right end.
     pub key: String,
     /// `None` draws the entry as disabled; the keys and the pointer pass it by.
@@ -81,7 +100,7 @@ pub enum PageMessage<K> {
     AllTicked,
     /// The arrow of a head.
     Folded(K),
-    /// A right click on a row.
+    /// A right click on a row or a head.
     MenuAt(K),
     MenuHovered(usize),
     MenuPressed(usize),
@@ -134,7 +153,8 @@ pub enum Asked<K, M> {
     /// Space or the box on a head. The page knows the rows of the group also while it is shut and
     /// gives them to [`ListModel::toggle_rows`].
     MarkGroup(K),
-    /// The page fills the menu of this row with [`ListPage::show_menu`].
+    /// The page fills the menu of this row or head with [`ListPage::show_menu`]; a page whose heads
+    /// have no menu answers nothing.
     MenuFor(K),
     /// The message of a picked menu entry, for the page's own update.
     Send(M),
@@ -188,6 +208,26 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
 
     pub const fn menu(&self) -> Option<&RowMenu<M>> {
         self.menu.as_ref()
+    }
+
+    /// Another list in the same place (a mailbox, a page of the settings): cursor, marks, folds,
+    /// filter and menu are gone. The id of the list, the row height and the measured room stay: the
+    /// sensor reports the room only when it changes.
+    pub fn start_over(&mut self) {
+        self.list = ListModel::default();
+        self.filter.clear();
+        self.filter_focused = false;
+        self.menu = None;
+    }
+
+    /// Empties the filter; who has the keys does not change.
+    pub fn clear_filter(&mut self) {
+        self.filter.clear();
+    }
+
+    /// For a list that draws rows of another height for a while; PageUp and PageDown count with it.
+    pub const fn set_row_height(&mut self, height: f32) {
+        self.row_height = height;
     }
 
     /// What has the keys here, while the page has no question or form of its own open.
@@ -280,8 +320,7 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
             }
             PageMessage::MenuAt(key) => {
                 self.list.move_to(key);
-                self.row_acted_on(stops)
-                    .map_or(Asked::Nothing, Asked::MenuFor)
+                self.menu_asked(stops)
             }
             PageMessage::MenuHovered(at) => {
                 if let Some(menu) = &mut self.menu {
@@ -372,9 +411,7 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
                 }
                 None => Asked::Nothing,
             },
-            PageKey::Menu => self
-                .row_acted_on(stops)
-                .map_or(Asked::Nothing, Asked::MenuFor),
+            PageKey::Menu => self.menu_asked(stops),
             PageKey::Space => {
                 let asked = self.mark(stops);
                 return (self.into_view(), asked);
@@ -402,6 +439,11 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
         stop.is_row().then_some(stop.key)
     }
 
+    fn menu_asked(&mut self, stops: &[Stop<K>]) -> Asked<K, M> {
+        self.stop_acted_on(stops)
+            .map_or(Asked::Nothing, |stop| Asked::MenuFor(stop.key))
+    }
+
     fn mark(&mut self, stops: &[Stop<K>]) -> Asked<K, M> {
         match self.stop_acted_on(stops) {
             Some(stop) if matches!(stop.kind, StopKind::Head { .. }) => Asked::MarkGroup(stop.key),
@@ -416,14 +458,7 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
     fn rows_of(&self, step: Step) -> isize {
         // One row of the old page stays in view.
         let page = (self.list_height / self.row_height).floor().max(2.0) as isize - 1;
-        match step {
-            Step::Up => -1,
-            Step::Down => 1,
-            Step::PageUp => -page,
-            Step::PageDown => page,
-            Step::First => isize::MIN,
-            Step::Last => isize::MAX,
-        }
+        step.rows(page)
     }
 }
 
@@ -509,7 +544,7 @@ mod tests {
 
     fn item(message: Option<u8>) -> MenuItem<u8> {
         MenuItem {
-            label: Msg::ReposOpen,
+            label: Msg::ReposOpen.into(),
             key: String::new(),
             message,
             is_danger: false,
@@ -693,10 +728,42 @@ mod tests {
     }
 
     #[test]
-    fn a_double_click_or_a_right_click_on_a_head_asks_for_no_row() {
-        for press in [PageMessage::Opened("head"), PageMessage::MenuAt("head")] {
-            assert_eq!(send_asks(&mut page(), press, &group()), Asked::Nothing);
+    fn a_double_click_on_a_head_asks_for_nothing_and_a_right_click_for_its_menu() {
+        for (press, asked) in [
+            (PageMessage::Opened("head"), Asked::Nothing),
+            (PageMessage::MenuAt("head"), Asked::MenuFor("head")),
+        ] {
+            assert_eq!(send_asks(&mut page(), press, &group()), asked);
         }
+    }
+
+    #[test]
+    fn a_page_that_starts_over_keeps_only_its_measured_room() {
+        let (mut page, stops) = (page(), group());
+        press(&mut page, "space home left", &stops);
+        send(&mut page, PageMessage::Typed("x".to_owned()), &stops);
+        open_menu(&mut page, MENU);
+        page.start_over();
+        assert_eq!(page.list(), &ListModel::default());
+        assert_eq!((page.filter(), page.mode()), ("", KeyMode::List));
+        press(&mut page, "pagedown", &rows());
+        assert_eq!(at(&page, &rows()), "3");
+    }
+
+    #[test]
+    fn a_cleared_filter_keeps_the_keys_where_they_are() {
+        let mut page = page();
+        send(&mut page, PageMessage::Typed("x".to_owned()), &[]);
+        page.clear_filter();
+        assert_eq!((page.filter(), page.mode()), ("", KeyMode::Field));
+    }
+
+    #[test]
+    fn a_page_step_counts_with_the_height_of_the_rows() {
+        let (mut page, stops) = (page(), rows());
+        page.set_row_height(ROW_HEIGHT * 2.0);
+        press(&mut page, "pagedown", &stops);
+        assert_eq!(at(&page, &stops), "1");
     }
 
     #[test]
@@ -794,10 +861,15 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_opens_for_a_row_and_not_for_a_head() {
+    fn the_menu_is_asked_for_a_row_and_for_a_head() {
         let (mut page, stops) = (page(), group());
         assert_eq!(press_asks(&mut page, "menu", &stops), Asked::MenuFor("row"));
-        assert_eq!(press_asks(&mut page, "up menu", &stops), Asked::Nothing);
+        assert_eq!(
+            press_asks(&mut page, "up menu", &stops),
+            Asked::MenuFor("head")
+        );
+        open_menu(&mut page, &[]);
+        assert!(page.menu().is_none(), "a head without entries has no menu");
         assert_eq!(
             send_asks(&mut page, PageMessage::MenuAt("no box"), &stops),
             Asked::MenuFor("no box")

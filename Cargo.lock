@@ -4728,6 +4728,7 @@ version = "0.0.0"
 dependencies = [
  "iced",
  "iced_test",
+ "ncrs-config",
  "ncrs-core",
  "ncrs-fs",
  "ncrs-i18n",
@@ -5074,6 +5075,7 @@ dependencies = [
  "iced",
  "iced_test",
  "keyring",
+ "ncrs-config",
  "ncrs-core",
  "ncrs-fs",
  "ncrs-i18n",

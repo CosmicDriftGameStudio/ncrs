@@ -52,6 +52,7 @@ fn the_folded_row_names_what_it_hides_and_the_key() {
         "\u{2192}",
         "expand",
         (),
+        false,
         &p,
     );
     matches_picture("platz-folded-row", Size::new(700.0, 40.0), folded);

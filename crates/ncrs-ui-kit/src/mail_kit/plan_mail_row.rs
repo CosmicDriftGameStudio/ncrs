@@ -199,25 +199,43 @@ pub fn plan_what_cut(what: &str, max_chars: usize) -> String {
     cut
 }
 
-/// The heading over a group of rows: an icon in the colour of the state, the words and the count.
+#[derive(Debug)]
+pub struct PlanGroupHead<'a, M> {
+    pub state: HermesFileState,
+    pub label: &'a str,
+    pub open: bool,
+    pub has_focus: bool,
+    pub on_toggle: M,
+}
+
+/// The heading over a group of rows, which folds it: an arrow, an icon in the colour of the
+/// state, the words and the count.
 pub fn plan_group_head<'a, M: Clone + 'a>(
-    state: HermesFileState,
-    label: &str,
+    head: PlanGroupHead<'_, M>,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let color = theme::hermes_state_color(palette, state);
-    container(
+    let color = theme::hermes_state_color(palette, head.state);
+    let arrow = if head.open { "\u{25be}" } else { "\u{25b8}" };
+    let line = container(
         row![
-            kit::icon(crate::hit_card::state_icon(state), color),
-            piece(label, font_size::SMALL, color, APP_FONT),
+            piece(arrow, font_size::SMALL, color, APP_FONT),
+            kit::icon(crate::hit_card::state_icon(head.state), color),
+            piece(head.label, font_size::SMALL, color, APP_FONT),
         ]
         .spacing(spacing::M)
         .align_y(alignment::Vertical::Center),
     )
     .padding([spacing::XS, spacing::CELL_PADDING_X])
-    .width(Length::Fill)
-    .style(move |_| container::background(palette_ground(color)))
-    .into()
+    .width(Length::Fill);
+    let ground = if head.has_focus {
+        line.style(theme::git::section_head_focused(palette))
+    } else {
+        line.style(move |_| container::background(palette_ground(color)))
+    };
+    mouse_area(ground)
+        .interaction(iced::mouse::Interaction::Pointer)
+        .on_press(head.on_toggle)
+        .into()
 }
 
 fn palette_ground(accent: Color) -> Color {

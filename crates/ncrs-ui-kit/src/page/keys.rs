@@ -33,6 +33,20 @@ pub enum Step {
     Last,
 }
 
+impl Step {
+    /// How many rows it moves; `page` is what PageUp and PageDown move by.
+    pub const fn rows(self, page: isize) -> isize {
+        match self {
+            Self::Up => -1,
+            Self::Down => 1,
+            Self::PageUp => -page,
+            Self::PageDown => page,
+            Self::First => isize::MIN,
+            Self::Last => isize::MAX,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PageKey {
     Move(Step),
@@ -150,6 +164,22 @@ const fn step_of(named: Named) -> Option<Step> {
 mod tests {
     use super::*;
     use crate::page::test_support::parsed;
+
+    #[test]
+    fn a_step_moves_one_row_a_page_or_to_the_end() {
+        let steps = [
+            Step::Up,
+            Step::Down,
+            Step::PageUp,
+            Step::PageDown,
+            Step::First,
+            Step::Last,
+        ];
+        assert_eq!(
+            steps.map(|step| step.rows(7)),
+            [-1, 1, -7, 7, isize::MIN, isize::MAX]
+        );
+    }
 
     const MODES: [KeyMode; 5] = [
         KeyMode::List,

@@ -322,6 +322,19 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
     on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
     palette: &Palette,
 ) -> Vec<Element<'a, M>> {
+    sections_with_menu(groups, shown, marked, focus, on_focus, |_| None, palette)
+}
+
+/// [`sections_with_focus`] with a right click on a keyed row; `on_menu` counts like `on_focus`.
+pub fn sections_with_menu<'a, M: Clone + 'a>(
+    groups: Vec<Group<'a, M>>,
+    shown: impl Fn(&SettingRow<'a, M>) -> bool,
+    marked: Option<&str>,
+    focus: Option<RowFocus>,
+    on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
+    on_menu: impl Fn(usize) -> Option<M> + Copy + 'a,
+    palette: &Palette,
+) -> Vec<Element<'a, M>> {
     let focused = focus.map(|at| at.row);
     // The row above an open picker that has the keyboard: it keeps the cursor fill.
     let picker_owner = focused.and_then(|at| {
@@ -662,9 +675,19 @@ pub fn sections_with_focus<'a, M: Clone + 'a>(
                     is_marked,
                     palette,
                 );
-                let element = match number.and_then(|at| on_focus(at, None)) {
-                    Some(message) => iced::widget::mouse_area(row).on_press(message).into(),
-                    None => row,
+                let press = number.and_then(|at| on_focus(at, None));
+                let menu = number.and_then(on_menu);
+                let element = if press.is_none() && menu.is_none() {
+                    row
+                } else {
+                    let mut area = iced::widget::mouse_area(row);
+                    if let Some(message) = press {
+                        area = area.on_press(message);
+                    }
+                    if let Some(message) = menu {
+                        area = area.on_right_press(message);
+                    }
+                    area.into()
                 };
                 Built::new(layout, continues, head_label, head_has_lead, element)
             })

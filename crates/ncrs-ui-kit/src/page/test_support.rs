@@ -82,7 +82,15 @@ pub(in crate::page) fn parsed(chord: &str) -> Option<(Key, Modifiers)> {
         "enter" => Named::Enter,
         "esc" => Named::Escape,
         "menu" => Named::ContextMenu,
+        "delete" => Named::Delete,
+        "backspace" => Named::Backspace,
+        "f2" => Named::F2,
+        "f3" => Named::F3,
+        "f4" => Named::F4,
         "f5" => Named::F5,
+        "f6" => Named::F6,
+        "f7" => Named::F7,
+        "f8" => Named::F8,
         "f10" => Named::F10,
         letter if letter.chars().count() == 1 => {
             return Some((Key::Character(letter.into()), held))
@@ -192,7 +200,7 @@ mod tests {
             Asked::Open(row) => vec![Action::Opened(row)],
             Asked::MenuFor(row) => {
                 drop(screen.page.show_menu(vec![vec![MenuItem {
-                    label: Msg::ReposRemove,
+                    label: Msg::ReposRemove.into(),
                     key: String::new(),
                     message: Some(Message::Delete(row)),
                     is_danger: true,

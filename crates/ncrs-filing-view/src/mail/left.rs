@@ -450,6 +450,7 @@ fn plan_rows<'a>(
             "\u{2193}",
             ctx.lang.text(Msg::FilingViewMailMoreWord),
             Message::Mail(MailMessage::ToggleUnfolded),
+            false,
             ctx.palette,
         ));
     }
@@ -506,6 +507,7 @@ pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>, left_width: f32) -> Element<
                 "\u{21b5}",
                 ctx.lang.text(Msg::FilingViewMailMoreWord),
                 Message::Mail(MailMessage::ToggleWaits),
+                false,
                 ctx.palette,
             ));
         } else {
@@ -539,6 +541,7 @@ pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>, left_width: f32) -> Element<
                 "\u{21b5}",
                 ctx.lang.text(Msg::FilingViewMailMoreWord),
                 Message::Mail(MailMessage::ToggleDone),
+                false,
                 ctx.palette,
             ));
         }
