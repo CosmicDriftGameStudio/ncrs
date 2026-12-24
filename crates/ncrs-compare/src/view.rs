@@ -188,7 +188,7 @@ fn start_dialog<'a>(
 }
 
 /// The portions of the name, size and mark columns of a sync list.
-const PORTIONS: [u16; 3] = [6, 1, 2];
+const PORTIONS: [u16; 3] = [7, 2, 3];
 
 /// One of the two lists of the sync dialog.
 struct SyncList<'r> {

@@ -17,7 +17,7 @@ use ncrs_ui_kit::theme::{font_size, spacing};
 use crate::ctx::BlockedMailbox;
 use crate::filters::Facet;
 use crate::message::SearchMessage;
-use crate::view_state::{EmptyFix, RegexProblem, SearchView};
+use crate::view_state::{EmptyFix, RegexProblem, SearchField, SearchView};
 
 /// What was typed into the name and content fields, in one line.
 fn asked_text(search: &SearchView) -> String {
@@ -209,7 +209,8 @@ pub(in crate::view) fn empty_box<'a>(
     if let Some(chosen) = fix {
         buttons = buttons.push(hermes_kit::primary(
             &fix_label(chosen, lang),
-            Some(ENTER_CAP),
+            // From the fields the first Enter only goes to the buttons.
+            (search.focused == SearchField::List).then_some(ENTER_CAP),
             Some(chosen.message()),
             palette,
         ));

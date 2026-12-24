@@ -4,7 +4,7 @@
 use iced::widget::{button, column, container, rich_text, row, span, text, Column};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::file_row::{state_glyph, state_glyph_inked};
+use ncrs_ui_kit::file_row::state_glyph;
 use ncrs_ui_kit::format::{home_relative, size_compact, stamp_dated_of, stamp_with_weekday};
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::kit::{self, Tone};
@@ -173,15 +173,10 @@ fn band<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> 
 
 fn attachment<'a>(
     item: &'a AttachmentItem,
-    under_cursor: bool,
     mail_waits: bool,
     ctx: ViewCtx<'a>,
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let cursor_ink = under_cursor.then_some(palette.cursor_text);
-    let dim_ink = cursor_ink.unwrap_or(palette.dim_text);
-    let plain_ink = cursor_ink.unwrap_or(palette.text);
-    let link_ink = cursor_ink.unwrap_or(palette.accent);
     let body_text = |content: String, ink: iced::Color| -> Element<'a, Message> {
         text(content)
             .size(font_size::BODY)
@@ -200,27 +195,22 @@ fn attachment<'a>(
                 .parent()
                 .map(|folder| home_relative(folder, ctx.home))
                 .unwrap_or_default();
-            after.push(state_glyph_inked(
-                HermesFileState::Filed,
-                palette,
-                0.0,
-                cursor_ink,
-            ));
-            after.push(state_word(HermesFileState::Filed, ctx, cursor_ink));
-            after.push(body_text(format!("\u{2192} {name}"), plain_ink));
+            after.push(state_glyph(HermesFileState::Filed, palette, 0.0));
+            after.push(state_word(HermesFileState::Filed, ctx));
+            after.push(body_text(format!("\u{2192} {name}"), palette.text));
             after.push(body_text(
                 fill(
                     ctx.lang,
                     Msg::MailViewReadAttachmentIn,
                     &[("{folder}", &folder)],
                 ),
-                dim_ink,
+                palette.dim_text,
             ));
-            after.push(body_text("\u{b7}".to_owned(), dim_ink));
+            after.push(body_text("\u{b7}".to_owned(), palette.dim_text));
             let link_label: Element<'a, Message> =
                 rich_text([
                     span::<(), _>(ctx.lang.text(Msg::MailViewShowFile).to_owned())
-                        .color(link_ink)
+                        .color(palette.accent)
                         .underline(true),
                 ])
                 .size(font_size::BODY)
@@ -238,16 +228,19 @@ fn attachment<'a>(
             after.push(state_glyph(state, palette, 0.0));
             // The head already says it for the mail; only an attachment that differs says more.
             if !mail_waits {
-                after.push(body_text(state_label(state, ctx.lang).to_owned(), dim_ink));
+                after.push(body_text(
+                    state_label(state, ctx.lang).to_owned(),
+                    palette.dim_text,
+                ));
             }
         }
         _ => {}
     }
     let mut block = Column::new().push(mail_attachment_line(MailAttachmentLine {
         file_width: ATTACHMENT_FILE_WIDTH,
-        file: attachment_row(item, under_cursor, ctx),
+        file: attachment_row(item, false, ctx),
         size: size_compact(item.size, ctx.lang),
-        dim_ink,
+        dim_ink: palette.dim_text,
         after,
     }));
     if let Some(line) = encrypted_line(item, ctx) {
@@ -257,28 +250,14 @@ fn attachment<'a>(
                 .width(Length::Fill),
         );
     }
-    if under_cursor {
-        let cursor = palette.cursor;
-        return container(block)
-            .width(Length::Fill)
-            .style(move |_| container::Style {
-                background: Some(iced::Background::Color(cursor)),
-                ..container::Style::default()
-            })
-            .into();
-    }
     block.into()
 }
 
-fn state_word<'a>(
-    state: HermesFileState,
-    ctx: ViewCtx<'a>,
-    on_cursor: Option<iced::Color>,
-) -> Element<'a, Message> {
+fn state_word<'a>(state: HermesFileState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     text(state_label(state, ctx.lang))
         .size(font_size::BODY)
         .font(APP_FONT_BOLD)
-        .color(on_cursor.unwrap_or_else(|| theme::hermes_state_color(ctx.palette, state)))
+        .color(theme::hermes_state_color(ctx.palette, state))
         .wrapping(iced::widget::text::Wrapping::None)
         .into()
 }
@@ -344,9 +323,9 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             None::<Element<'a, Message>>,
             palette,
         ));
-        for (index, listed) in loaded.attachments.iter().enumerate() {
+        for listed in &loaded.attachments {
             let mail_waits = loaded.filing.as_ref().is_some_and(|filing| filing.waiting);
-            page = page.push(attachment(listed, index == 0, mail_waits, ctx));
+            page = page.push(attachment(listed, mail_waits, ctx));
         }
     }
     let text_hidden = item.gone_since.is_some() && !state.stored_shown;

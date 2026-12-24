@@ -7,9 +7,10 @@ use iced::widget::{button, column, container, row, text, Row, Space};
 use iced::{alignment, Color, Element, Length};
 
 use super::MailFact;
-use crate::file_row::state_glyph;
+use crate::file_row::{state_glyph, state_glyph_inked};
 use crate::hermes_state::HermesFileState;
 use crate::palette::Palette;
+use crate::row_scroll::FOCUSED_ROW_ID;
 use crate::theme::{self, font_size, size, spacing};
 use crate::APP_FONT_BOLD;
 
@@ -281,6 +282,7 @@ pub struct MailEarlierRow<'a, 'f, M> {
     pub file: &'f str,
     pub link: Option<Element<'a, M>>,
     pub on_open: M,
+    pub is_cursor: bool,
 }
 
 /// "FRÜHERE MAILS VON …" with a row per mail: state icon, date, subject, place, file.
@@ -305,31 +307,30 @@ pub fn mail_earlier_table<'a, M: Clone + 'a>(
     .height(size::SECTION_HEAD)
     .align_y(alignment::Vertical::Center);
     let lines = rows.into_iter().map(|earlier| {
+        let ink = earlier.is_cursor.then_some(palette.cursor_text);
+        let text_ink = ink.unwrap_or(palette.text);
+        let dim_ink = ink.unwrap_or(palette.dim_text);
         let icon: Element<'a, M> = earlier.state.map_or_else(
             || Space::new().width(size::ICON).into(),
-            |state| state_glyph(state, palette, 0.0),
+            |state| state_glyph_inked(state, palette, 0.0, ink),
         );
         let place_ink = if earlier.place_is_gone {
-            palette.text
+            text_ink
         } else {
-            palette.dim_text
+            dim_ink
         };
         let mut line = Row::new()
             .spacing(spacing::M)
             .align_y(alignment::Vertical::Center)
             .push(icon)
             .push(
-                container(plain(
-                    earlier.date.to_owned(),
-                    palette.dim_text,
-                    font_size::SMALL,
-                ))
-                .width(EARLIER_DATE_WIDTH),
+                container(plain(earlier.date.to_owned(), dim_ink, font_size::SMALL))
+                    .width(EARLIER_DATE_WIDTH),
             )
             .push(
                 container(plain(
                     earlier.subject.to_owned(),
-                    palette.text,
+                    text_ink,
                     font_size::SMALL,
                 ))
                 .width(EARLIER_SUBJECT_WIDTH),
@@ -338,21 +339,21 @@ pub fn mail_earlier_table<'a, M: Clone + 'a>(
                 container(plain(earlier.place.to_owned(), place_ink, font_size::SMALL))
                     .width(EARLIER_PLACE_WIDTH),
             )
-            .push(plain(
-                earlier.file.to_owned(),
-                palette.text,
-                font_size::SMALL,
-            ));
+            .push(plain(earlier.file.to_owned(), text_ink, font_size::SMALL));
         if let Some(link) = earlier.link {
             line = line.push(link);
         }
-        button(line)
+        let pressable = button(container(line).center_y(Length::Fill))
             .padding([0.0, spacing::PAGE_INSET])
             .height(size::ROW_TALL)
             .width(Length::Fill)
             .on_press(earlier.on_open)
-            .style(theme::row(palette, false, false, true))
-            .into()
+            .style(theme::row(palette, false, earlier.is_cursor, true));
+        if earlier.is_cursor {
+            container(pressable).id(FOCUSED_ROW_ID).into()
+        } else {
+            pressable.into()
+        }
     });
     column![head, column(lines)].into()
 }

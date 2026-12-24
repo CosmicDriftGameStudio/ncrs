@@ -19994,9 +19994,9 @@
     },
     {
       "key": "space.delete_chosen",
-      "context": "Primary button of the Platz tab. Deletes the ticked folders for good, after a question. Verb.",
-      "en": "Delete",
-      "de": "Löschen"
+      "context": "Primary button of the Platz tab. Deletes the ticked folders for good, after a question. Verb; the dots say that a question follows.",
+      "en": "Delete…",
+      "de": "Löschen…"
     },
     {
       "key": "space.small_rows",
@@ -23846,9 +23846,9 @@
     },
     {
       "key": "mail.view.mode",
-      "context": "Mode word at the left end of the status bar of the mail tab. One word.",
-      "en": "Mail",
-      "de": "Mail"
+      "context": "Mode word at the left end of the status bar of the mail tab. One word, in capitals like the other pages.",
+      "en": "MAIL",
+      "de": "MAIL"
     },
     {
       "key": "mail.view.all_inboxes",
@@ -28010,15 +28010,21 @@
     },
     {
       "key": "filing_view.key_answer",
-      "context": "Key line at the bottom of the filing tab, after the arrow keys or Enter: walks through the answers offered in the row under the cursor. Lower case, short.",
-      "en": "choose an answer",
-      "de": "Antwort wählen"
+      "context": "Key line at the bottom of the filing tab, after the arrow keys or Enter: walks through the actions offered in the row under the cursor. Lower case, short.",
+      "en": "choose an action",
+      "de": "Aktion wählen"
     },
     {
       "key": "filing_view.key_take_answer",
-      "context": "Key line at the bottom of the filing tab, after the Enter cap: does what the marked answer in the row under the cursor says, for this file only. Lower case, short.",
-      "en": "take the answer",
-      "de": "Antwort nehmen"
+      "context": "Key line at the bottom of the filing tab, after the Enter cap: runs the marked action in the row under the cursor, for this file only. Lower case, short.",
+      "en": "run the action",
+      "de": "Aktion ausführen"
+    },
+    {
+      "key": "filing_view.key_unmark",
+      "context": "Key line at the bottom of the filing tab, after the Esc cap while an action in the row under the cursor is marked: marks none again, the plan stays. Lower case, short.",
+      "en": "choose none",
+      "de": "keine Aktion"
     },
     {
       "key": "filing_view.key_file_all",

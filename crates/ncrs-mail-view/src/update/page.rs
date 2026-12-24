@@ -7,6 +7,7 @@ use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
 use ncrs_ui_kit::page::list_page::{Asked, PageMessage};
 use ncrs_ui_kit::page::question::Answer;
 use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
+use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
 
 use super::attachments::{ask_save, conflict_side, conflict_toggle_all};
 use super::moves::{accept_delete, ask_delete, ask_move, pick_folder, refusal};
@@ -150,7 +151,7 @@ fn reading_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
                 .earlier_cursor
                 .saturating_add_signed(step.rows(1))
                 .min(earlier - 1);
-            nothing()
+            quiet(row_into_view(READ_ID, FOCUSED_ROW_ID))
         }
         PageKey::Move(step) => scroll(READ_ID, step, ctx),
         PageKey::Enter => open_earlier(state, state.earlier_cursor),

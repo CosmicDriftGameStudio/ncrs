@@ -130,7 +130,8 @@ pub fn warning_segment<'a, M: Clone + 'a>(
     }
 }
 
-/// The keys that fit, the ones in between given up for a `…`: the last is the way out and stays.
+/// The keys that fit, the others given up for a `…`. The way out (the last) and the menu stay:
+/// the menu names what is given up.
 fn key_line<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
     let owned: Vec<(String, String)> = keys
         .iter()
@@ -143,15 +144,15 @@ fn key_line<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, 
             .iter()
             .map(|(key, label)| (key.as_str(), label.as_str()))
             .collect();
-        let line = match (fitting(&shown, room), shown.split_last()) {
-            (count, Some((last, before))) if count < before.len() => row![
-                key_row(before.get(..count).unwrap_or_default(), &colors),
+        let line = match fitting(&shown, room) {
+            Some((first, kept)) => row![
+                key_row(&first, &colors),
                 text("…").size(font_size::SMALL).color(colors.dim_text),
-                key_row(&[*last], &colors),
+                key_row(&kept, &colors),
             ]
             .align_y(alignment::Vertical::Center)
             .into(),
-            _ => key_row(&shown, &colors),
+            None => key_row(&shown, &colors),
         };
         container(line).center_y(Length::Fill).into()
     })
@@ -165,24 +166,28 @@ fn key_width((key, label): &(&str, &str)) -> f32 {
         + 2.0 * spacing::L
 }
 
-/// How many keys before the last one fit into `room` beside it.
-fn fitting(keys: &[(&str, &str)], room: f32) -> usize {
-    let Some((last, before)) = keys.split_last() else {
-        return 0;
-    };
-    let all: f32 = keys.iter().map(key_width).sum();
-    if all <= room {
-        return before.len();
+type Keys<'k> = Vec<(&'k str, &'k str)>;
+
+/// The keys that fit into `room` before the `…` and the ones kept after it; `None` when all fit.
+fn fitting<'k>(keys: &[(&'k str, &'k str)], room: f32) -> Option<(Keys<'k>, Keys<'k>)> {
+    let width = |some: &[(&str, &str)]| some.iter().map(key_width).sum::<f32>();
+    if width(keys) <= room {
+        return None;
     }
-    let mut used = key_width(last) + estimated_width("…", font_size::SMALL) + 2.0 * spacing::L;
-    before
+    let (last, before) = keys.split_last()?;
+    let (mut kept, others): (Keys<'k>, Keys<'k>) = before
         .iter()
+        .partition(|(key, _)| *key == crate::format::menu_key_label());
+    kept.push(*last);
+    let mut used = width(&kept) + estimated_width("…", font_size::SMALL) + 2.0 * spacing::L;
+    let first = others
+        .into_iter()
         .take_while(|key| {
             used += key_width(key);
             used <= room
         })
-        .count()
-        .min(before.len().saturating_sub(1))
+        .collect();
+    Some((first, kept))
 }
 
 fn key_row<'a, M: 'a>(keys: &[(&str, &str)], palette: &Palette) -> Element<'a, M> {
@@ -316,17 +321,20 @@ mod tests {
     }
 
     #[test]
-    fn a_narrow_bar_gives_up_keys_in_between_and_keeps_the_way_out() {
+    fn a_narrow_bar_gives_up_keys_in_between_and_keeps_the_menu_and_the_way_out() {
+        let menu = (crate::format::menu_key_label(), "menu");
         let keys = [
             ("a", "one"),
             ("b", "two"),
-            ("c", "three"),
+            menu,
+            ("Tab", "next"),
             ("Esc", "closes"),
         ];
-        assert_eq!(fitting(&keys, 1000.0), 3);
         let all: f32 = keys.iter().map(key_width).sum();
-        assert_eq!(fitting(&keys, all), 3);
-        assert!((1..3).contains(&fitting(&keys, all - 1.0)));
-        assert_eq!(fitting(&keys, 0.0), 0);
+        assert_eq!(fitting(&keys, all), None);
+        let (first, kept) = fitting(&keys, all - 1.0).unwrap();
+        assert!(!first.is_empty() && first.len() < 3, "{first:?}");
+        assert_eq!(kept, [menu, ("Esc", "closes")]);
+        assert_eq!(fitting(&keys, 0.0).unwrap().0, []);
     }
 }

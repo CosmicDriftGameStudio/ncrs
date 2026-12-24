@@ -28,7 +28,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     };
     let palette = ctx.palette;
     let lang = ctx.lang;
-    let mut keys = vec![("\u{2191}\u{2193}", lang.text(Msg::SpaceKeyScroll))];
+    let scrolling = format!("\u{2191}\u{2193} {}", lang.text(Msg::PageKeyNamePages));
+    let mut keys = vec![(scrolling.as_str(), lang.text(Msg::SpaceKeyScroll))];
     if doc.markdown {
         keys.push((
             lang.text(Msg::SpaceKeyNameTab),

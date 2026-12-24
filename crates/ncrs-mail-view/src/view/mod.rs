@@ -23,7 +23,7 @@ use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog, ConflictEntr
 use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::hermes_state::HermesFileState;
-use ncrs_ui_kit::kit::{self, scrim, Tone};
+use ncrs_ui_kit::kit::{self, scrim, Tone, ENTER_KEY};
 use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
 use ncrs_ui_kit::page::view::row_menu_layer;
@@ -90,6 +90,7 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
         let scrolling = if state.body().is_some_and(|body| !body.earlier.is_empty()) {
             vec![
                 (ARROWS.to_owned(), Msg::SpaceKeyChoose),
+                (ENTER_KEY.to_owned(), Msg::MonitorHintKeyOpen),
                 (pages.to_owned(), Msg::MailViewKeyScroll),
             ]
         } else {

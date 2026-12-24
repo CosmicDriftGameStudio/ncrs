@@ -80,7 +80,9 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
             .as_ref()
             .is_some_and(|files| files.outcome.is_some() && files.entries().is_empty());
     // Once nothing is left to file there is no plan that could stay.
-    let escape = if state.marked_link().is_some() || run_is_over {
+    let escape = if state.marked_link().is_some() {
+        Msg::FilingViewKeyUnmark
+    } else if run_is_over {
         Msg::SpaceKeyBack
     } else {
         Msg::FilingViewKeyToPanels

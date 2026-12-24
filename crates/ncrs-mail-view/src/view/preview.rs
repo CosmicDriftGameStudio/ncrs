@@ -368,10 +368,10 @@ pub fn page<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         column![head, header, text_block].into(),
         Padding::ZERO,
     );
-    column![
-        container(scrolled).height(Length::Fill),
+    // Beside a list that has the keys these would contradict the ones in the bar.
+    let keys = (state.focus() == Pane::Preview).then(|| {
         container(kit::dim(ctx.lang.text(Msg::MailViewPreviewHint), palette))
-            .padding(Padding::from([spacing::HEAD_GAP, spacing::PANE_INSET])),
-    ]
-    .into()
+            .padding(Padding::from([spacing::HEAD_GAP, spacing::PANE_INSET]))
+    });
+    column![container(scrolled).height(Length::Fill), keys].into()
 }

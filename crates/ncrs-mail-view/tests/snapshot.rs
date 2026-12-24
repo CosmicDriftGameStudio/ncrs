@@ -520,7 +520,7 @@ mod ui_tests {
     fn mail_preview_has_the_focus() {
         let fake = Arc::new(Fake::crowded());
         let (mut state, app) = all_inboxes(&fake);
-        key(&mut state, TAB, &app);
+        state.set_focus(ncrs_mail_view::Pane::Preview);
         assert!(matches_picture(
             &state,
             &app,
