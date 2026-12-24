@@ -12,8 +12,8 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use super::decide_text::{day, file_name, group_msg, kind_text, why_lines};
 use crate::ctx::ViewCtx;
-use crate::decide::{DecideItem, DecideMessage, DecideState};
-use crate::message::Message;
+use crate::decide::{DecideItem, DecideState};
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 use crate::texts::fill_plural;
 
@@ -97,7 +97,8 @@ fn item_section<'a>(
         ),
     ]
     .spacing(spacing::M);
-    if let Some(kind) = pane.cursor_group() {
+    let group = pane.cursor_group();
+    if let Some(kind) = group {
         side = side.push(fact(
             ctx.lang.text(Msg::SpaceDecideDetailGroup),
             ctx.lang.text(group_msg(kind)).to_owned(),
@@ -124,7 +125,7 @@ fn item_section<'a>(
                 .width(Length::Fill)
                 .style(theme::outlined(palette)),
         );
-        if pane.is_chosen(&entry.item.path) {
+        if group.is_some_and(|kind| pane.is_chosen(kind, entry)) {
             side = side.push(keep_hint(ctx));
         }
     }
@@ -150,9 +151,7 @@ fn undo_link<'a>(ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .spacing(spacing::M)
     .align_y(alignment::Vertical::Center);
     if ctx.can_undo_trash {
-        mouse_area(line)
-            .on_press(Message::Decide(DecideMessage::Undo))
-            .into()
+        mouse_area(line).on_press(Message::Ui(Ui::UndoTrash)).into()
     } else {
         line.into()
     }

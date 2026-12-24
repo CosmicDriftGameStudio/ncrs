@@ -2,13 +2,14 @@
 //! while the tab is up. The app builds [`SpaceKeys`] from the config and hands them
 //! to the tab; the key handler, the menus and the status bar read them.
 
-use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_config::keymap::{ChordTableError, ShortcutKeys};
+use ncrs_ui_kit::page::keys::{page_key, KeyMode};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 pub use ncrs_config::keymap::KeyOverride;
 
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 
 /// Why `[keys.space]` cannot be applied: the place of the line in the overrides,
@@ -25,96 +26,27 @@ pub enum AppKey {
     ContextMenu,
 }
 
-/// What has the keyboard besides the list.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct KeyMode {
-    pub filter_focused: bool,
-    pub menu_open: bool,
-    pub confirm_open: bool,
-}
-
-/// The message of a press; `app_key` is what the app's keymap makes of it. Escape is not
-/// here: the app sends [`Message::Escape`] whatever field took the key. While the filter
-/// has the keyboard only the keys that leave it count.
+/// The message of a press; `app_key` is what the app's keymap makes of it. The keys that ask for
+/// a delete also answer the question they opened.
 pub fn space_key(
     keys: &SpaceKeys,
-    key: &Key,
-    modifiers: Modifiers,
     mode: KeyMode,
+    key: &Key,
+    held: Modifiers,
     app_key: Option<AppKey>,
 ) -> Option<Message> {
-    if mode.menu_open {
-        if !modifiers.is_empty() {
-            return None;
-        }
-        return match key.as_ref() {
-            Key::Named(Named::ArrowUp) => Some(Message::MenuUp),
-            Key::Named(Named::ArrowDown) => Some(Message::MenuDown),
-            Key::Named(Named::Enter | Named::Space) => Some(Message::MenuEnter),
-            _ => None,
-        };
-    }
-    if mode.confirm_open {
-        if matches!(
-            keys.pressed(key, modifiers),
+    let shortcut = || keys.pressed(key, held);
+    if mode == KeyMode::Question
+        && matches!(
+            shortcut(),
             Some(Shortcut::DeleteSafe | Shortcut::RemoveWorktrees)
-        ) {
-            return Some(Message::ConfirmAccept);
-        }
-        if !modifiers.is_empty() {
-            return None;
-        }
-        return match key.as_ref() {
-            Key::Named(Named::Space) => Some(Message::ConfirmWithWorktreesToggled),
-            Key::Named(Named::Tab | Named::ArrowLeft | Named::ArrowRight) => {
-                Some(Message::ConfirmSwitchFocus)
-            }
-            Key::Named(Named::Enter) => Some(Message::ConfirmEnter),
-            _ => None,
-        };
+        )
+    {
+        return Some(Message::Ui(Ui::Answered(true)));
     }
-    if mode.filter_focused {
-        return match (modifiers.is_empty(), key.as_ref()) {
-            (true, Key::Named(Named::ArrowDown)) => Some(Message::Down),
-            (true, Key::Named(Named::ArrowUp)) => Some(Message::Up),
-            (true, Key::Named(Named::Enter)) => Some(Message::FilterSubmitted),
-            _ => None,
-        };
-    }
-    if let Some(AppKey::ContextMenu) = app_key {
-        return Some(Message::OpenMenuKey);
-    }
-    if let Some(shortcut) = keys.pressed(key, modifiers) {
-        return Some(shortcut.message());
-    }
-    if matches!(key.as_ref(), Key::Named(Named::Tab)) {
-        if modifiers == Modifiers::SHIFT {
-            return Some(Message::PreviousStop);
-        }
-        return modifiers.is_empty().then_some(Message::NextStop);
-    }
-    if modifiers == Modifiers::SHIFT {
-        return match key.as_ref() {
-            Key::Named(
-                arrow @ (Named::ArrowLeft | Named::ArrowRight | Named::ArrowUp | Named::ArrowDown),
-            ) => Some(Message::BarCoarse(arrow)),
-            _ => None,
-        };
-    }
-    if !modifiers.is_empty() {
-        return None;
-    }
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(Message::Up),
-        Key::Named(Named::ArrowDown) => Some(Message::Down),
-        Key::Named(Named::ArrowLeft) => Some(Message::Left),
-        Key::Named(Named::ArrowRight) => Some(Message::Right),
-        Key::Named(Named::PageUp) => Some(Message::PageUp),
-        Key::Named(Named::PageDown) => Some(Message::PageDown),
-        Key::Named(Named::Home) => Some(Message::First),
-        Key::Named(Named::End) => Some(Message::Last),
-        Key::Named(Named::Space) => Some(Message::Toggle),
-        Key::Named(Named::Enter) => Some(Message::Enter),
-        _ => None,
-    }
+    let own = || shortcut().map(Shortcut::message);
+    let menu_pressed = app_key == Some(AppKey::ContextMenu);
+    page_key(mode, key, held, menu_pressed, own, |pressed| {
+        Message::Page(PageMessage::Key(pressed))
+    })
 }

@@ -11,8 +11,7 @@ use ncrs_space::decide::{session_log_items, DownloadGroups, DownloadItem, System
 use ncrs_space::{touches_protected, Os, ScanRequest, SystemProbes};
 
 use crate::confirm::RunPlan;
-use crate::decide::DecideMessage;
-use crate::message::{Finished, Message};
+use crate::message::{Done, Finished, Message};
 
 /// How many reports wait for the UI before further ones are dropped.
 const REPORTS_KEPT: usize = 4;
@@ -34,23 +33,27 @@ pub fn measure(run: u64, request: ScanRequest, stop: Arc<AtomicBool>) -> Task<Me
                     &stop,
                     |update| {
                         // A full channel drops a report: the next one is larger anyway.
-                        drop(progress.try_send(Message::ScanProgress {
+                        drop(progress.try_send(Message::Done(Done::ScanProgress {
                             run,
                             progress: update,
-                        }));
+                        })));
                     },
                     |entry| {
                         // A dropped folder shows with the result at the end.
-                        drop(found.try_send(Message::ScanFound {
+                        drop(found.try_send(Message::Done(Done::ScanFound {
                             run,
                             entry: Box::new(entry.clone()),
-                        }));
+                        })));
                     },
                 )
             })
             .await;
             let scan = done.ok().flatten().map(Arc::new);
-            drop(output.send(Message::Scanned { run, scan }).await);
+            drop(
+                output
+                    .send(Message::Done(Done::Scanned { run, scan }))
+                    .await,
+            );
         }),
         std::convert::identity,
     )
@@ -100,10 +103,10 @@ pub fn delete(
             let mut progress = output.clone();
             let done = tokio::task::spawn_blocking(move || {
                 let mut report = |row: &ncrs_space::LogRow| {
-                    drop(progress.try_send(Message::RunRow {
+                    drop(progress.try_send(Message::Done(Done::RunRow {
                         run,
                         row: Box::new(row.clone()),
-                    }));
+                    })));
                 };
                 let mut log = ncrs_space::delete_chosen(
                     &plan.safe,
@@ -149,7 +152,11 @@ pub fn delete(
             })
             .await;
             if let Ok(finished) = done {
-                drop(output.send(Message::RunFinished(finished)).await);
+                drop(
+                    output
+                        .send(Message::Done(Done::RunFinished(finished)))
+                        .await,
+                );
             }
         }),
         std::convert::identity,
@@ -186,7 +193,7 @@ pub fn load_decide(
             (folder, groups)
         },
         |(loaded_folder, groups)| {
-            Message::Decide(DecideMessage::Loaded {
+            Message::Done(Done::DecideLoaded {
                 folder: loaded_folder,
                 groups: Box::new(groups),
             })
@@ -250,7 +257,7 @@ pub fn read_log(dir: Option<PathBuf>) -> Task<Message> {
                 .await
                 .unwrap_or_default()
         },
-        Message::LogRead,
+        |lines| Message::Done(Done::LogRead(lines)),
     )
 }
 

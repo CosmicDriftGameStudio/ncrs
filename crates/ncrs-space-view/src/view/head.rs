@@ -9,6 +9,8 @@ use ncrs_space::Group;
 use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::kit::{self, text_field, Tone};
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
 use ncrs_ui_kit::page_text::page_heading;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
@@ -17,11 +19,10 @@ use ncrs_ui_kit::theme::{size, spacing};
 
 use super::list::group_color;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 use crate::state::{ResultState, State};
 use crate::texts::{fill_size, percent_of};
-use crate::update::FILTER_ID;
 
 /// The bar of the drive in the head.
 const DRIVE_BAR_WIDTH: f32 = 760.0;
@@ -207,14 +208,14 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         line = line.push(container(kit::progress_bar(fraction, palette)).width(size::FIELD_WIDE));
     }
     line = line.push(Space::new().width(Length::Fill));
-    if state.filter_focused() || !state.filter().is_empty() {
+    if state.page.mode() == KeyMode::Field || !state.filter().is_empty() {
         line = line.push(
             container(text_field(
                 ctx.lang.text(Msg::SpaceFilterPlaceholder),
                 state.filter(),
                 FILTER_ID,
-                Some(Message::FilterChanged),
-                Message::FilterSubmitted,
+                Some(|text| Message::Page(PageMessage::Typed(text))),
+                Message::Page(PageMessage::Submitted),
                 palette,
             ))
             .width(FILTER_WIDTH),
@@ -223,7 +224,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     line = line.push(kit::key_button(
         ctx.lang.text(Msg::SpaceRescan),
         &ctx.keys.label(Shortcut::Rescan),
-        (state.running().is_none()).then_some(Message::Rescan),
+        (state.running().is_none()).then_some(Message::Ui(Ui::Rescan)),
         Tone::Secondary,
         palette,
     ));

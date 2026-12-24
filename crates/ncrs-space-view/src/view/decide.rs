@@ -25,7 +25,7 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
     let middle = column![
         decide_list::folder_line(pane, summary, ctx),
         decide_list::hermes(pane, ctx),
-        decide_list::list(pane, ctx),
+        decide_list::list(pane, state, ctx),
         decide_foot::view(pane, state, ctx),
     ]
     .width(Length::Fill)

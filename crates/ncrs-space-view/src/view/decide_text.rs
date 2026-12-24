@@ -8,7 +8,6 @@ use ncrs_ui_kit::format::{shown_path, time};
 
 use crate::ctx::ViewCtx;
 use crate::decide::{DecideGroupKind, DecideReason, DecideState};
-use crate::shortcuts::Shortcut;
 use crate::texts::fill_plural;
 
 pub fn group_msg(kind: DecideGroupKind) -> Msg {
@@ -183,21 +182,6 @@ pub fn kind_text(path: &Path, is_folder: bool, ctx: ViewCtx<'_>) -> String {
         }
     };
     ctx.lang.text(msg).to_owned()
-}
-
-/// The keys the status bar shows while the pane is open.
-pub fn key_hints(ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
-    vec![
-        ("\u{2191}\u{2193}".to_owned(), Msg::SpaceKeyChoose),
-        (
-            ctx.lang.text(Msg::SpaceDecideKeySpace).to_owned(),
-            Msg::SpaceKeyToggle,
-        ),
-        ("Enter".to_owned(), Msg::SpaceKeyFold),
-        (ctx.keys.label(Shortcut::Trash), Msg::SpaceKeyTrash),
-        ("Tab".to_owned(), Msg::SpaceKeyNextArea),
-        ("Esc".to_owned(), Msg::SpaceKeyBack),
-    ]
 }
 
 /// How many files and how much the pane has chosen, for the right of the status bar.

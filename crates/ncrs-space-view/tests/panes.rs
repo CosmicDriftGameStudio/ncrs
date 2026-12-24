@@ -11,42 +11,36 @@
 
 mod common;
 
-use iced::keyboard::key::Named;
-use iced::keyboard::{Key, Modifiers};
 use iced::{Point, Size};
 use ncrs_space_view::{
-    pane_size, space_key, Action, Ctx, KeyMode, Message, SavedPanes, SpaceKeys, Split, State,
+    pane_size, tab_stops, Action, Ctx, DecideArea, Message, SavedPanes, Split, State, Ui,
 };
 use ncrs_ui_kit::splitter::{Resized, SplitMessage};
 use ncrs_ui_kit::theme::size;
 
-use common::{board_scan, ctx, path, result_tab, send, tab, HOME};
+use common::{board_scan, click, ctx, press, result_tab, send, tab, HOME};
 
 const WIDE: Size = Size::new(1740.0, 1130.0);
 
 fn decide_tab(app: &Ctx) -> State {
     let (mut state, _) = tab(board_scan(true), app);
-    send(
-        &mut state,
-        Message::RowPressed(path(&format!("{HOME}/Downloads"))),
-        app,
-    );
-    send(&mut state, Message::Enter, app);
+    send(&mut state, click(&format!("{HOME}/Downloads")), app);
+    press(&mut state, "enter", app);
     assert!(state.decide().is_some(), "Enter opens the decide pane");
     state
 }
 
-fn press(state: &mut State, named: Named, modifiers: Modifiers, app: &Ctx) -> Vec<Action> {
-    let keys = SpaceKeys::defaults_for(true);
-    let message = space_key(
-        &keys,
-        &Key::Named(named),
-        modifiers,
-        KeyMode::default(),
-        None,
-    )
-    .expect("the key is the tab's");
-    send(state, message, app)
+fn bar_in_focus(state: &State) -> Option<Split> {
+    let bar = state.focus.bar(&tab_stops(state));
+    bar.map(|(split, ..)| split)
+}
+
+/// Whether one of the two lists of the decide pane has the keys.
+fn a_list_has_the_keys(state: &State) -> bool {
+    let stops = tab_stops(state);
+    [DecideArea::Side, DecideArea::List]
+        .into_iter()
+        .any(|area| state.focus.has_keys(area, &stops))
 }
 
 fn drag_to(state: &mut State, split: Split, from: Point, to: Point, app: &Ctx) -> Vec<Action> {
@@ -183,102 +177,101 @@ fn a_small_window_clamps_the_shown_log_and_keeps_the_saved_one() {
 }
 
 #[test]
-fn tab_walks_the_areas_of_the_decide_pane_and_then_the_two_bars() {
+fn tab_walks_the_areas_of_the_decide_pane_and_the_bars_between_them() {
     let app = ctx();
     let mut state = decide_tab(&app);
-    let none = Modifiers::empty();
-    // The list is the area the pane opens in; Tab goes on to the detail pane, then the bars.
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), None);
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Side));
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Detail));
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), None);
-    press(&mut state, Named::Tab, Modifiers::SHIFT, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Detail));
+    // The pane opens in its list; the stops lie on the page from left to right.
+    let here = |state: &State| {
+        let stops = tab_stops(state);
+        let area = [DecideArea::Side, DecideArea::List]
+            .into_iter()
+            .find(|area| state.focus.has_keys(*area, &stops));
+        (area, bar_in_focus(state))
+    };
+    let list = (Some(DecideArea::List), None);
+    let side = (Some(DecideArea::Side), None);
+    let detail_bar = (None, Some(Split::Detail));
+    let side_bar = (None, Some(Split::Side));
+    assert_eq!(here(&state), list);
+    for (key, expected) in [
+        ("tab", detail_bar),
+        ("tab", side),
+        ("tab", side_bar),
+        ("tab", list),
+        ("shift+tab", side_bar),
+        ("shift+tab", side),
+        ("shift+tab", detail_bar),
+        ("shift+tab", list),
+    ] {
+        press(&mut state, key, &app);
+        assert_eq!(here(&state), expected, "{key}");
+    }
 }
 
 #[test]
-fn while_a_bar_has_the_keys_no_area_shows_its_focus_frame() {
+fn while_a_bar_has_the_keys_no_list_has_them() {
     let app = ctx();
     let mut state = decide_tab(&app);
-    let none = Modifiers::empty();
-    let framed = |current: &State| {
-        let pane = current.decide().expect("decide tab");
-        pane.shows_focus(pane.area())
-    };
-    assert!(framed(&state));
-    press(&mut state, Named::Tab, none, &app);
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Side));
-    assert!(!framed(&state));
-    press(&mut state, Named::Tab, Modifiers::SHIFT, &app);
-    press(&mut state, Named::Tab, Modifiers::SHIFT, &app);
-    assert_eq!(state.bar_in_focus(), None);
-    assert!(framed(&state));
+    assert!(a_list_has_the_keys(&state));
+    press(&mut state, "tab", &app);
+    assert_eq!(bar_in_focus(&state), Some(Split::Detail));
+    assert!(!a_list_has_the_keys(&state));
+    press(&mut state, "shift+tab", &app);
+    assert_eq!(bar_in_focus(&state), None);
+    assert!(a_list_has_the_keys(&state));
 }
 
 #[test]
 fn arrows_move_a_bar_that_has_the_keys_home_resets_it_and_escape_leaves_it() {
     let mut app = ctx();
     let mut state = result_tab(&app);
-    let none = Modifiers::empty();
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Detail));
+    press(&mut state, "tab", &app);
+    assert_eq!(bar_in_focus(&state), Some(Split::Detail));
     // The detail pane lies behind its bar: the arrow away from it, to the left, makes it larger.
     assert_eq!(
-        press(&mut state, Named::ArrowLeft, none, &app),
+        press(&mut state, "left", &app),
         vec![resized(Split::Detail, Some(466))]
     );
     app.panes.detail = Some(466);
     assert_eq!(
-        press(&mut state, Named::ArrowRight, Modifiers::SHIFT, &app),
+        press(&mut state, "shift+right", &app),
         vec![resized(Split::Detail, Some(402))]
     );
     assert_eq!(
-        press(&mut state, Named::Home, none, &app),
+        press(&mut state, "home", &app),
         vec![resized(Split::Detail, None)]
     );
     // A key of the list does nothing to the hidden cursor while a bar has the keys.
-    let cursor = state.cursor.clone();
-    press(&mut state, Named::ArrowDown, none, &app);
-    assert_eq!(state.cursor, cursor);
-    send(&mut state, Message::Escape, &app);
-    assert_eq!(state.bar_in_focus(), None);
+    let cursor = state.page.list().key().cloned();
+    press(&mut state, "down", &app);
+    assert_eq!(state.page.list().key().cloned(), cursor);
+    press(&mut state, "esc", &app);
+    assert_eq!(bar_in_focus(&state), None);
 }
 
 #[test]
 fn the_log_bar_is_moved_with_the_up_and_down_arrows() {
     let app = ctx();
     let mut state = result_tab(&app);
-    let none = Modifiers::empty();
-    press(&mut state, Named::Tab, none, &app);
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Log));
+    press(&mut state, "tab", &app);
+    press(&mut state, "tab", &app);
+    assert_eq!(bar_in_focus(&state), Some(Split::Log));
     assert_eq!(
-        press(&mut state, Named::ArrowUp, none, &app),
+        press(&mut state, "up", &app),
         vec![resized(Split::Log, Some(208))]
     );
     // A folded log has no bar: it is no stop any more.
-    send(&mut state, Message::LogToggled, &app);
-    assert_eq!(state.bar_in_focus(), None);
+    send(&mut state, Message::Ui(Ui::LogToggled), &app);
+    assert_eq!(bar_in_focus(&state), None);
 }
 
 #[test]
 fn a_click_on_a_button_of_the_page_takes_the_keys_from_the_bar() {
     let app = ctx();
     let mut state = decide_tab(&app);
-    let none = Modifiers::empty();
-    press(&mut state, Named::Tab, none, &app);
-    press(&mut state, Named::Tab, none, &app);
-    assert_eq!(state.bar_in_focus(), Some(Split::Side));
-    send(
-        &mut state,
-        Message::Decide(ncrs_space_view::DecideMessage::ToggleEmptyTrash),
-        &app,
-    );
-    assert_eq!(state.bar_in_focus(), None);
-    assert_eq!(press(&mut state, Named::ArrowRight, none, &app), vec![]);
+    press(&mut state, "shift+tab", &app);
+    assert_eq!(bar_in_focus(&state), Some(Split::Side));
+    send(&mut state, Message::Ui(Ui::ToggleEmptyTrash), &app);
+    assert_eq!(bar_in_focus(&state), None);
+    assert_eq!(press(&mut state, "right", &app), vec![]);
 }

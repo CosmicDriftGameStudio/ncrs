@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -8,16 +7,22 @@ use ncrs_space::decide::DecideKind;
 use ncrs_space::{
     Entry, EntryKind, Group, LogRow, LoggedRun, MeasureProgress, RunLog, Scan, UnknownUse,
 };
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::list_page::ListPage;
+use ncrs_ui_kit::page::tab_stops::TabStops;
 use ncrs_ui_kit::splitter::SplitState;
+use ncrs_ui_kit::theme::size;
 
 use crate::confirm::{ConfirmKind, ConfirmState, RunPlan};
-use crate::decide::DecideState;
-use crate::message::DecideTarget;
+use crate::decide::{DecideArea, DecideState};
+use crate::message::{DecideTarget, Message};
 use crate::panes::Split;
 use crate::rows::{
-    matches_filter, rows_of, DisplayRow, Item, RowKind, GROUP_ORDER, MIN_SMALL_ROWS,
+    matches_filter, rows_of, DisplayRow, RowKind, SpaceStop, GROUP_ORDER, MIN_SMALL_ROWS,
     SMALL_ROW_BYTES,
 };
+use crate::update::LIST_ID;
 
 /// A measure that runs: the flag stops it, `progress` is how far it has come.
 #[derive(Debug, Clone)]
@@ -128,7 +133,7 @@ impl Running {
 }
 
 /// The merged worktrees listed before the rest folds into one row.
-pub const WORKTREES_SHOWN: usize = 4;
+const WORKTREES_SHOWN: usize = 4;
 
 /// How the last run ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -189,48 +194,32 @@ impl ResultState {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum CursorKey {
-    Head(Group),
-    Small(Group),
-    Row(PathBuf),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MenuState {
-    pub path: PathBuf,
-    pub cursor: usize,
-}
-
+/// The rows of a group that the filter lets through, parted as the list draws them.
 #[derive(Debug, Default)]
+pub struct GroupRows<'a> {
+    pub shown: Vec<&'a DisplayRow>,
+    /// The rows after the first ones, behind one line until the user opens it.
+    pub more: Vec<&'a DisplayRow>,
+    /// The small rows, behind one line of their own.
+    pub small: Vec<&'a DisplayRow>,
+}
+
+#[derive(Debug)]
 pub struct State {
     pub scan: Option<Arc<Scan>>,
     pub rows: Vec<DisplayRow>,
     pub scan_run: u64,
     pub run_id: u64,
     pub measuring: Option<Measuring>,
-    pub folded: HashSet<Group>,
-    pub unticked: HashSet<PathBuf>,
-    /// The ticked rows of the groups that start unticked: what a running program holds, and the
-    /// own files of a result.
-    pub chosen_extra: HashSet<PathBuf>,
-    pub cursor: Option<CursorKey>,
-    pub filter: String,
-    pub filter_focused: bool,
-    pub menu: Option<MenuState>,
+    pub page: ListPage<SpaceStop, Message>,
+    /// The area or the bar that has the keys.
+    pub focus: TabStops<DecideArea, Split>,
     pub confirm: Option<ConfirmState>,
     pub running: Option<Running>,
     pub result: Option<ResultState>,
     pub failure: Option<String>,
-    pub list_scroll: f32,
     pub decide: Option<DecideState>,
     pub show_rules: bool,
-    /// All merged worktrees are listed, not only the first ones.
-    pub worktrees_expanded: bool,
-    /// The folders of the merged Rust-build row are listed under it.
-    pub builds_expanded: bool,
-    /// The groups whose small rows are listed, not one line.
-    pub small_open: HashSet<Group>,
     /// The log panel under the result is folded to its title line.
     pub log_folded: bool,
     /// A measure that ended while the result was up: the rows follow when it closes, so
@@ -244,11 +233,39 @@ pub struct State {
     pub pending_decide: Option<DecideTarget>,
     /// The bars: the one dragged and the one under the pointer.
     pub split: SplitState<Split>,
-    /// The bar that has the keys (reached with Tab).
-    pub bar: Option<Split>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl State {
+    pub fn new() -> Self {
+        Self {
+            scan: None,
+            rows: Vec::new(),
+            scan_run: 0,
+            run_id: 0,
+            measuring: None,
+            page: ListPage::new(LIST_ID, size::SIZE_ROW),
+            focus: TabStops::new(DecideArea::List),
+            confirm: None,
+            running: None,
+            result: None,
+            failure: None,
+            decide: None,
+            show_rules: false,
+            log_folded: false,
+            pending_scan: None,
+            measure_unfinished: false,
+            restored_unshown: false,
+            pending_decide: None,
+            split: SplitState::default(),
+        }
+    }
+
     pub fn scan(&self) -> Option<&Arc<Scan>> {
         self.scan.as_ref()
     }
@@ -305,16 +322,6 @@ impl State {
         self.result.as_ref()
     }
 
-    /// How many rows of the group the list shows: the merged worktrees fold after the first
-    /// ones until the user opens them, or filters.
-    pub fn row_limit(&self, group: Group) -> usize {
-        if group == Group::Worktrees && !self.worktrees_expanded && self.filter.is_empty() {
-            WORKTREES_SHOWN
-        } else {
-            usize::MAX
-        }
-    }
-
     /// The newer measure that waits for the result to close.
     pub fn pending_scan(&self) -> Option<&Scan> {
         self.pending_scan.as_deref()
@@ -333,31 +340,31 @@ impl State {
     }
 
     pub fn filter(&self) -> &str {
-        &self.filter
+        self.page.filter()
     }
 
-    pub const fn filter_focused(&self) -> bool {
-        self.filter_focused
+    /// What the keys are for at the moment.
+    pub fn key_mode(&self) -> KeyMode {
+        match &self.decide {
+            _ if self.confirm.is_some() => KeyMode::Question,
+            _ if self.show_rules => KeyMode::List,
+            Some(pane) => pane.page.mode(),
+            None => self.page.mode(),
+        }
     }
 
-    pub const fn menu_open(&self) -> bool {
-        self.menu.is_some()
-    }
-
-    pub fn menu_path(&self) -> Option<&Path> {
-        self.menu.as_ref().map(|menu| menu.path.as_path())
-    }
-
-    pub fn menu_cursor(&self) -> usize {
-        self.menu.as_ref().map_or(0, |menu| menu.cursor)
+    pub fn takes_text(&self) -> bool {
+        self.key_mode().takes_text()
     }
 
     pub fn rows(&self) -> &[DisplayRow] {
         &self.rows
     }
 
-    pub fn is_folded(&self, group: Group) -> bool {
-        self.folded.contains(&group)
+    /// A group starts open; the lines for its small and its further rows start shut.
+    pub fn is_open(&self, head: &SpaceStop) -> bool {
+        let starts_open = matches!(head, SpaceStop::Head(_));
+        self.page.list().is_open(head, starts_open)
     }
 
     /// Whether the row has a box the user can use: the rows a delete takes, and, in a result,
@@ -366,45 +373,27 @@ impl State {
         row.is_deletable() || (self.result.is_some() && row.is_trashable())
     }
 
-    /// Whether the row starts unticked and is ticked only by the user.
-    fn starts_unticked(row: &DisplayRow) -> bool {
-        matches!(row.group, Group::InUse | Group::Decide)
+    /// Whether a delete can take the row now: what the last run deleted is gone.
+    pub fn is_offered(&self, row: &DisplayRow) -> bool {
+        self.can_tick(row) && !self.is_done(row)
     }
 
-    /// Whether the row is in the next delete: a deletable row of the safe groups is, unless it
-    /// was unticked; a row of the in-use or decide group only when it was ticked.
-    pub fn is_ticked(&self, row: &DisplayRow) -> bool {
-        if !self.can_tick(row) {
-            return false;
-        }
-        if Self::starts_unticked(row) {
-            self.chosen_extra.contains(&row.path)
+    /// The row as a stop of the list. What a running program holds and the user's own files are
+    /// ticked by hand only; what the last run deleted has no box any more.
+    pub fn stop_of(&self, row: &DisplayRow, level: u8) -> Stop<SpaceStop> {
+        let key = row.stop();
+        if !self.is_offered(row) {
+            Stop::row(key, level, None)
+        } else if matches!(row.group, Group::InUse | Group::Decide) {
+            Stop::row_by_hand(key, level)
         } else {
-            !self.unticked.contains(&row.path)
+            Stop::row(key, level, Some(true))
         }
     }
 
-    /// Ticks or unticks the row at `path`; a row without a box stays as it is.
-    pub fn set_ticked(&mut self, path: &Path, on: bool) {
-        let Some(row) = self.row_by_path(path).filter(|row| self.can_tick(row)) else {
-            return;
-        };
-        let opt_in = Self::starts_unticked(row);
-        let owned = path.to_path_buf();
-        match (opt_in, on) {
-            (true, true) => {
-                self.chosen_extra.insert(owned);
-            }
-            (true, false) => {
-                self.chosen_extra.remove(&owned);
-            }
-            (false, true) => {
-                self.unticked.remove(&owned);
-            }
-            (false, false) => {
-                self.unticked.insert(owned);
-            }
-        }
+    /// Whether the row is in the next delete.
+    pub fn is_ticked(&self, row: &DisplayRow) -> bool {
+        self.page.list().is_on(&self.stop_of(row, 1)) == Some(true)
     }
 
     /// The drive as the running measure read it from the disk, once it has said so.
@@ -412,137 +401,114 @@ impl State {
         self.measuring.as_ref()?.progress.volume
     }
 
-    pub fn is_path_ticked(&self, path: &Path) -> bool {
-        self.row_by_path(path)
-            .is_some_and(|row| self.is_ticked(row))
-    }
-
-    /// The stops of the keyboard: the heads of the groups with rows, and the rows of the open
-    /// groups that the filter lets through.
-    pub fn items(&self) -> Vec<Item> {
-        let mut items = Vec::new();
+    /// The stops of the keyboard, in the order of the lines drawn. The worktrees of a result are
+    /// a report and no stops.
+    pub fn stops(&self) -> Vec<Stop<SpaceStop>> {
+        let mut stops = Vec::new();
         for group in GROUP_ORDER {
-            let (big, small) = self.split_small(group);
-            if big.is_empty() && small.is_empty() {
+            let rows = self.group_parts(group);
+            if rows.shown.is_empty() && rows.small.is_empty() {
                 continue;
             }
-            items.push(Item::Head(group));
-            let listed_apart = self.result.is_some() && group == Group::Worktrees;
-            if !self.is_folded(group) && !listed_apart {
-                items.extend(big.into_iter().take(self.row_limit(group)).map(Item::Row));
-                if !small.is_empty() {
-                    items.push(Item::Small(group));
-                    if self.small_open.contains(&group) {
-                        items.extend(small.into_iter().map(Item::Row));
-                    }
+            let head = SpaceStop::Head(group);
+            let open = self.is_open(&head);
+            stops.push(Stop::head(head, 0, open));
+            if !open || self.lists_apart(group) {
+                continue;
+            }
+            stops.extend(rows.shown.iter().map(|row| self.stop_of(row, 1)));
+            if !rows.more.is_empty() {
+                stops.push(Stop::head(SpaceStop::More(group), 1, false));
+            }
+            if !rows.small.is_empty() {
+                let line = SpaceStop::Small(group);
+                let open = self.is_open(&line);
+                stops.push(Stop::head(line, 1, open));
+                if open {
+                    stops.extend(rows.small.iter().map(|row| self.stop_of(row, 2)));
                 }
             }
         }
-        items
+        stops
     }
 
-    /// The places of the rows of a group that the filter lets through: the ones listed one by
-    /// one, and the small ones the group folds into a line. Nothing folds in a result or while
-    /// the filter is in use.
-    pub fn split_small(&self, group: Group) -> (Vec<usize>, Vec<usize>) {
-        let places: Vec<usize> = self
-            .rows
-            .iter()
-            .enumerate()
-            .filter(|(_, row)| row.group == group && matches_filter(row, &self.filter))
-            .map(|(place, _)| place)
+    /// The worktrees of a result are drawn as a table of their own.
+    pub fn lists_apart(&self, group: Group) -> bool {
+        self.result.is_some() && group == Group::Worktrees
+    }
+
+    /// The rows of the group as the list draws them. Nothing is small in a result or while the
+    /// filter is in use.
+    pub fn group_parts(&self, group: Group) -> GroupRows<'_> {
+        let is_filtered = !self.filter().trim().is_empty();
+        let mut shown: Vec<&DisplayRow> = self
+            .group_rows(group)
+            .filter(|row| matches_filter(row, self.filter()))
             .collect();
-        if self.in_run_view() || !self.filter.trim().is_empty() {
-            return (places, Vec::new());
+        let mut small = Vec::new();
+        if !self.in_run_view() && !is_filtered {
+            let is_small = |row: &&DisplayRow| row.bytes < SMALL_ROW_BYTES;
+            if shown.iter().filter(|row| is_small(row)).count() >= MIN_SMALL_ROWS {
+                (small, shown) = shown.into_iter().partition(is_small);
+            }
         }
-        let (small, big): (Vec<usize>, Vec<usize>) = places.iter().copied().partition(|place| {
-            self.rows
-                .get(*place)
-                .is_some_and(|row| row.bytes < SMALL_ROW_BYTES)
-        });
-        if small.len() < MIN_SMALL_ROWS {
-            (places, Vec::new())
+        let folds = group == Group::Worktrees
+            && !is_filtered
+            && !self.lists_apart(group)
+            && !self.is_open(&SpaceStop::More(group));
+        let more = if folds {
+            shown.split_off(shown.len().min(WORKTREES_SHOWN))
         } else {
-            (big, small)
-        }
+            Vec::new()
+        };
+        GroupRows { shown, more, small }
     }
 
-    /// The small rows of the group as rows, in list order.
-    pub fn small_rows(&self, group: Group) -> Vec<&DisplayRow> {
-        self.split_small(group)
-            .1
-            .into_iter()
-            .filter_map(|place| self.rows.get(place))
-            .collect()
-    }
-
-    /// How many of the small rows of the group can be ticked, and how many are.
-    pub fn small_ticks(&self, group: Group) -> (usize, usize) {
-        let rows = self.small_rows(group);
-        let tickable = rows.iter().filter(|row| self.can_tick(row)).count();
-        let ticked = rows.iter().filter(|row| self.is_ticked(row)).count();
-        (ticked, tickable)
+    /// The rows that the box of a head or of the line of small rows stands for. The worktrees of a
+    /// result have no box to show what a key would tick.
+    pub fn stops_under(&self, head: &SpaceStop) -> Vec<Stop<SpaceStop>> {
+        let rows = match head {
+            SpaceStop::Head(group) if self.lists_apart(*group) => Vec::new(),
+            SpaceStop::Head(group) => {
+                let parts = self.group_parts(*group);
+                [parts.shown, parts.more, parts.small].concat()
+            }
+            SpaceStop::Small(group) => self.group_parts(*group).small,
+            SpaceStop::More(_) | SpaceStop::Row(_) | SpaceStop::Builds => Vec::new(),
+        };
+        rows.into_iter().map(|row| self.stop_of(row, 1)).collect()
     }
 
     /// What the next delete takes: the ticked rows not yet deleted, in all groups.
     pub fn chosen_bytes(&self) -> u64 {
         GROUP_ORDER
             .iter()
-            .map(|group| self.open_ticked_bytes(*group))
+            .map(|group| self.ticked_bytes(*group))
             .fold(0, u64::saturating_add)
     }
 
     pub fn chosen_count(&self) -> usize {
         GROUP_ORDER
             .iter()
-            .map(|group| self.open_ticked_count(*group))
+            .map(|group| self.ticked_count(*group))
             .sum()
-    }
-
-    pub fn cursor_index(&self) -> Option<usize> {
-        let key = self.cursor.as_ref()?;
-        self.items()
-            .iter()
-            .position(|item| self.key_of(*item) == *key)
-    }
-
-    pub fn cursor_item(&self) -> Option<Item> {
-        self.items().get(self.cursor_index()?).copied()
     }
 
     /// The row under the cursor; none while the cursor is on a head.
     pub fn cursor_row(&self) -> Option<&DisplayRow> {
-        match self.cursor_item()? {
-            Item::Row(place) => self.rows.get(place),
-            Item::Head(_) | Item::Small(_) => None,
-        }
+        self.row_at(&self.page.list().cursor(&self.stops())?.key)
+    }
+
+    /// The row a stop stands for; a head has none.
+    pub fn row_at(&self, stop: &SpaceStop) -> Option<&DisplayRow> {
+        self.rows.iter().find(|row| row.stop() == *stop)
     }
 
     pub fn cursor_path(&self) -> Option<&Path> {
         self.cursor_row().map(|row| row.path.as_path())
     }
 
-    pub(crate) fn key_of(&self, item: Item) -> CursorKey {
-        match item {
-            Item::Head(group) => CursorKey::Head(group),
-            Item::Small(group) => CursorKey::Small(group),
-            Item::Row(place) => self
-                .rows
-                .get(place)
-                .map_or(CursorKey::Head(Group::Safe), |row| {
-                    CursorKey::Row(row.path.clone())
-                }),
-        }
-    }
-
-    pub(crate) fn set_cursor_index(&mut self, index: usize) {
-        let items = self.items();
-        if let Some(item) = items.get(index.min(items.len().saturating_sub(1))) {
-            self.cursor = Some(self.key_of(*item));
-        }
-    }
-
-    pub(crate) fn row_by_path(&self, path: &Path) -> Option<&DisplayRow> {
+    pub fn row_by_path(&self, path: &Path) -> Option<&DisplayRow> {
         self.rows.iter().find(|row| row.path == path)
     }
 
@@ -595,16 +561,6 @@ impl State {
             .is_some_and(|result| result.is_row_deleted(row))
     }
 
-    /// The ticked rows of the group that the last run did not delete already.
-    pub fn open_ticked_rows(&self, group: Group) -> impl Iterator<Item = &DisplayRow> {
-        self.ticked_rows(group).filter(|row| !self.is_done(row))
-    }
-
-    pub fn open_ticked_bytes(&self, group: Group) -> u64 {
-        self.open_ticked_rows(group)
-            .fold(0, |sum, row| sum.saturating_add(row.bytes))
-    }
-
     /// What would be free after the next delete: the same rows the head counts and the button takes.
     pub fn free_after_chosen(&self) -> Option<u64> {
         let volume = self.volume_now()?;
@@ -614,10 +570,6 @@ impl State {
                 .min(volume.total)
                 .saturating_add(self.chosen_bytes()),
         )
-    }
-
-    pub fn open_ticked_count(&self, group: Group) -> usize {
-        self.open_ticked_rows(group).count()
     }
 
     /// What the last run freed out of the rows of the group.
@@ -646,7 +598,10 @@ impl State {
 
     /// Takes the measure the result held back; without one, the list of the scan loses what the
     /// run deleted, so no row of a folder that is gone stays.
-    pub(crate) fn settle_result(&mut self, home: &Path, store_build: bool) {
+    pub fn settle_result(&mut self, home: &Path, store_build: bool) {
+        if self.result.is_none() {
+            return;
+        }
         let pruned = if self.pending_scan.is_none() {
             self.scan_without_deleted()
         } else {
@@ -656,6 +611,17 @@ impl State {
         if let Some(scan) = self.pending_scan.take().or(pruned) {
             self.take_scan(scan, home, store_build);
         }
+        self.forget_gone_ticks();
+    }
+
+    /// Drops the ticks of rows that are gone for good. Not while a measure fills the list: a
+    /// folder it has not found yet keeps what the user said.
+    pub fn forget_gone_ticks(&mut self) {
+        let rows = &self.rows;
+        self.page.list_mut().retain(|stop| match stop {
+            SpaceStop::Row(_) | SpaceStop::Builds => rows.iter().any(|row| row.stop() == *stop),
+            SpaceStop::Head(_) | SpaceStop::Small(_) | SpaceStop::More(_) => true,
+        });
     }
 
     /// Takes the entries of these paths out of every list: the folders were put in the trash.
@@ -677,14 +643,9 @@ impl State {
             measuring.found.retain(|entry| !paths.contains(&entry.path));
             measuring.before = measuring.before.as_ref().map(without);
         }
-        let rows = &self.rows;
-        self.unticked
-            .retain(|path| rows.iter().any(|row| &row.path == path));
-        self.chosen_extra
-            .retain(|path| rows.iter().any(|row| &row.path == path));
-        if self.cursor_index().is_none() {
-            self.set_cursor_index(0);
-        }
+        self.page
+            .list_mut()
+            .retain(|stop| !matches!(stop, SpaceStop::Row(path) if paths.contains(path)));
     }
 
     /// Drops the rows and the scan of an earlier measure: a new measure starts from nothing.
@@ -692,11 +653,9 @@ impl State {
         self.scan = None;
         self.pending_scan = None;
         self.rows.clear();
-        self.cursor = None;
     }
 
-    /// Replaces the scan, keeping the unticks of rows that are still there.
-    pub(crate) fn take_scan(&mut self, scan: Arc<Scan>, home: &Path, store_build: bool) {
+    pub fn take_scan(&mut self, scan: Arc<Scan>, home: &Path, store_build: bool) {
         if self.result.is_some() {
             self.pending_scan = Some(scan);
             return;
@@ -705,12 +664,7 @@ impl State {
     }
 
     /// Lists the measure under the result, with the folders the run deleted kept as it left them.
-    pub(crate) fn take_scan_under_result(
-        &mut self,
-        measured: Arc<Scan>,
-        home: &Path,
-        store_build: bool,
-    ) {
+    pub fn take_scan_under_result(&mut self, measured: Arc<Scan>, home: &Path, store_build: bool) {
         let (Some(result), Some(shown)) = (&self.result, &self.scan) else {
             self.take_scan(measured, home, store_build);
             return;
@@ -733,23 +687,10 @@ impl State {
     fn show_scan(&mut self, scan: Arc<Scan>, home: &Path, store_build: bool) {
         self.rows = rows_of(&scan, home, store_build);
         self.scan = Some(scan);
-        let rows = &self.rows;
-        self.unticked
-            .retain(|path| rows.iter().any(|row| &row.path == path));
-        self.chosen_extra
-            .retain(|path| rows.iter().any(|row| &row.path == path));
-        if self.cursor_index().is_none() {
-            let items = self.items();
-            let first = items
-                .iter()
-                .find(|item| matches!(item, Item::Row(_)))
-                .or_else(|| items.first());
-            self.cursor = first.map(|item| self.key_of(*item));
-        }
     }
 
     /// The list while a measure runs: what it has found, over the rows of the measure before.
-    pub(crate) fn show_found(&mut self, home: &Path, store_build: bool) {
+    pub fn show_found(&mut self, home: &Path, store_build: bool) {
         let Some(measuring) = &self.measuring else {
             return;
         };
@@ -791,12 +732,7 @@ impl State {
     }
 
     /// A measure that ended without a result: the list goes back to the rows of the one before.
-    pub(crate) fn show_before(
-        &mut self,
-        before: Option<Arc<Scan>>,
-        home: &Path,
-        store_build: bool,
-    ) {
+    pub fn show_before(&mut self, before: Option<Arc<Scan>>, home: &Path, store_build: bool) {
         match before {
             Some(scan) => self.take_scan(scan, home, store_build),
             None => {

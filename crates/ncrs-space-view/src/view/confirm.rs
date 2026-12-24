@@ -16,7 +16,7 @@ use ncrs_ui_kit::theme::{self, spacing};
 use super::list::group_color;
 use crate::confirm::{ConfirmKind, ConfirmState};
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::rows::{DisplayRow, RowKind};
 use crate::shortcuts::Shortcut;
 use crate::state::State;
@@ -203,7 +203,7 @@ pub fn dialog<'a>(
         };
         list = list.push(kit::labelled_checkbox(
             checked,
-            Some(Message::ConfirmWithWorktreesToggled),
+            Some(Message::Ui(Ui::ConfirmWithWorktreesToggled)),
             Some(&label),
             palette,
         ));
@@ -244,7 +244,7 @@ pub fn dialog<'a>(
         };
         list = list.push(kit::labelled_checkbox(
             checked,
-            Some(Message::ConfirmInUseToggled),
+            Some(Message::Ui(Ui::ConfirmInUseToggled)),
             Some(&label),
             palette,
         ));
@@ -274,9 +274,9 @@ pub fn dialog<'a>(
                 key: Some(ctx.keys.label(delete_key)).filter(|label| !label.is_empty()),
             },
             tone: Tone::Danger,
-            focus: ask.focus,
-            on_cancel: Message::ConfirmCancel,
-            on_confirm: Message::ConfirmAccept,
+            focus: ask.focus.focus(),
+            on_cancel: Message::Ui(Ui::Answered(false)),
+            on_confirm: Message::Ui(Ui::Answered(true)),
             window: ctx.window,
             lang: ctx.lang,
             size: DialogSize::ConfirmList,

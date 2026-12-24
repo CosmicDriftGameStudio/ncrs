@@ -16,7 +16,7 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 use super::list::group_color;
 use crate::ctx::ViewCtx;
 use crate::decide::DecideState;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 
@@ -164,14 +164,16 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
             kit::key_button(
                 ctx.lang.text(Msg::SpaceRescan),
                 &ctx.keys.label(Shortcut::Rescan),
-                (state.running().is_none()).then_some(Message::Rescan),
+                (state.running().is_none()).then_some(Message::Ui(Ui::Rescan)),
                 Tone::Secondary,
                 palette,
             ),
             kit::key_button(
                 ctx.lang.text(Msg::SpaceShowInPanel),
                 &pane_key_label(ctx, Shortcut::ShowInPanel),
-                Some(Message::ShowInPanelAtCursor),
+                Some(Message::Ui(Ui::ShowInPanel(
+                    pane.panel_path().to_path_buf()
+                ))),
                 Tone::Secondary,
                 palette,
             ),

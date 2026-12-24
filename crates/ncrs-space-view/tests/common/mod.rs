@@ -12,14 +12,21 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
+use iced::keyboard::key::Named;
+use iced::keyboard::Key;
 use ncrs_core::FolderSize;
 use ncrs_i18n::Language;
-use ncrs_space::decide::DecideKind;
+use ncrs_space::decide::{DecideKind, DownloadGroups, DownloadItem};
 use ncrs_space::{
     CatalogId, Entry, EntryKind, Group, Holder, LogRow, RunLog, Scan, Skip, VolumeSpace,
     WorktreeSpace,
 };
-use ncrs_space_view::{open, update, Action, Ctx, Message, State};
+use ncrs_space_view::{
+    open, space_key, update, Action, AppKey, Ctx, DisplayRow, Done, Finished, Message, SpaceKeys,
+    SpaceStop, State, Ui,
+};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::test_support::Rig;
 
 pub const HOME: &str = "/Users/marc";
 /// A gigabyte as the boards write it: decimal, like the sizes the kit shows.
@@ -195,10 +202,10 @@ pub fn tab(scan: Arc<Scan>, ctx: &Ctx) -> (State, Vec<Action>) {
     let run = state.scan_run();
     let (_scan_task, actions) = update(
         &mut state,
-        Message::Scanned {
+        Message::Done(Done::Scanned {
             run,
             scan: Some(scan),
-        },
+        }),
         ctx,
     );
     (state, actions)
@@ -206,6 +213,89 @@ pub fn tab(scan: Arc<Scan>, ctx: &Ctx) -> (State, Vec<Action>) {
 
 pub fn send(state: &mut State, message: Message, ctx: &Ctx) -> Vec<Action> {
     update(state, message, ctx).1
+}
+
+/// Presses the keys one after the other, as the app hands them to the tab.
+#[track_caller]
+pub fn press(state: &mut State, chords: &str, ctx: &Ctx) -> Vec<Action> {
+    let mut rig = Rig {
+        state: std::mem::take(state),
+        ctx: ctx.clone(),
+        key: |tab: &State, _: &Ctx, key, held| {
+            let keys = SpaceKeys::defaults_for(cfg!(target_os = "macos"));
+            let is_menu = *key == Key::Named(Named::ContextMenu);
+            let app_key = is_menu.then_some(AppKey::ContextMenu);
+            space_key(&keys, tab.key_mode(), key, held, app_key)
+        },
+        update: |tab, message, app| update(tab, message, app).1,
+        answers: |_| None,
+    };
+    let actions = rig.press(chords);
+    *state = rig.state;
+    actions
+}
+
+/// A click on the row of this folder.
+pub fn click(folder: &str) -> Message {
+    Message::Page(PageMessage::Pressed(row(folder)))
+}
+
+pub fn row(folder: &str) -> SpaceStop {
+    SpaceStop::Row(path(folder))
+}
+
+pub fn row_of(state: &State, folder: &str) -> DisplayRow {
+    state.row_by_path(&path(folder)).cloned().unwrap()
+}
+
+/// The folders of [`small_scan`].
+pub const CARGO: &str = "/Users/marc/.cargo-target";
+pub const YARN: &str = "/Users/marc/.yarn/cache";
+pub const GRADLE: &str = "/Users/marc/.gradle";
+pub const MOVIES: &str = "/Users/marc/Movies";
+
+pub fn done(location: &str, bytes: u64) -> ncrs_space::LogRow {
+    ncrs_space::LogRow {
+        path: path(location),
+        size: bytes,
+        outcome: Ok(bytes),
+        last_used: None,
+        use_checked: false,
+        at: now(),
+    }
+}
+
+/// The run that goes on ends with these rows.
+pub fn finish(state: &mut State, rows: Vec<ncrs_space::LogRow>, free_after: u64) {
+    let finished = Finished {
+        run: state.running().unwrap().run,
+        log: log_of(rows),
+        free_after: Some(free_after),
+        log_error: None,
+    };
+    send(state, Message::Done(Done::RunFinished(finished)), &ctx());
+}
+
+/// A file of the downloads.
+pub fn item(name: &str, bytes: u64) -> DownloadItem {
+    DownloadItem {
+        path: path(&format!("{HOME}/Downloads/{name}")),
+        size: bytes,
+        modified: None,
+        touched: None,
+        last_opened: None,
+        open_count: None,
+        is_folder: false,
+    }
+}
+
+/// The folder of the pane has been read.
+pub fn load_downloads(state: &mut State, groups: DownloadGroups, ctx: &Ctx) {
+    let loaded = Done::DecideLoaded {
+        folder: path(&format!("{HOME}/Downloads")),
+        groups: Box::new(groups),
+    };
+    send(state, Message::Done(loaded), ctx);
 }
 
 pub fn path(text: &str) -> PathBuf {
@@ -296,21 +386,21 @@ pub fn log_lines(rows: &[LogRow]) -> Vec<String> {
 /// The tab after a delete run of the safe rows, the result and its log on the page.
 pub fn result_tab(app: &Ctx) -> State {
     let (mut state, _) = tab(crowded_scan(true), app);
-    send(&mut state, Message::DeleteSafe, app);
-    send(&mut state, Message::ConfirmAccept, app);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), app);
+    send(&mut state, Message::Ui(Ui::Answered(true)), app);
     let run = state.running().unwrap().run;
     let rows = board_run_rows();
     let lines = log_lines(&rows);
     send(
         &mut state,
-        Message::RunFinished(ncrs_space_view::Finished {
+        Message::Done(Done::RunFinished(ncrs_space_view::Finished {
             run,
             log: log_of(rows),
             free_after: Some(80 * GB),
             log_error: None,
-        }),
+        })),
         app,
     );
-    send(&mut state, Message::LogRead(lines), app);
+    send(&mut state, Message::Done(Done::LogRead(lines)), app);
     state
 }

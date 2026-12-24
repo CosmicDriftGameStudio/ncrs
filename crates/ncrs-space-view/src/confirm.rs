@@ -3,7 +3,8 @@
 
 use ncrs_i18n::{Language, Msg};
 use ncrs_space::{Entry, InUsePolicy, UnknownUse, WorktreeSpace};
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::question::Question;
 
 use crate::texts::{fill_count, fill_size};
 
@@ -38,7 +39,7 @@ pub struct ConfirmState {
     pub own: Vec<Entry>,
     /// ncrs cannot tell whether a build runs: the run needs this confirm to go on.
     pub unknown_use: bool,
-    pub focus: ConfirmFocus,
+    pub focus: Question,
 }
 
 /// What a run deletes, as it was confirmed.
@@ -91,7 +92,7 @@ impl ConfirmState {
             holders: Vec::new(),
             own: Vec::new(),
             unknown_use,
-            focus: ConfirmFocus::Cancel,
+            focus: Question::new(Tone::Danger),
         }
     }
 

@@ -8,7 +8,6 @@ mod ctx;
 mod decide;
 mod delete_flow;
 mod keys;
-mod menu;
 mod message;
 mod panes;
 mod rows;
@@ -24,16 +23,16 @@ pub use action::Action;
 pub use confirm::{ConfirmKind, ConfirmState, RunPlan};
 pub use ctx::{Ctx, ViewCtx};
 pub use decide::{
-    DecideGroup, DecideGroupKind, DecideItem, DecideMessage, DecideNotice, DecideReason,
+    DecideArea, DecideGroup, DecideGroupKind, DecideItem, DecideKey, DecideNotice, DecideReason,
     DecideState, DECIDE_LIST_ID,
 };
-pub use keys::{space_key, AppKey, KeyMode, KeyOverride, SpaceKeys, SpaceKeysError};
-pub use message::{DecideTarget, Finished, MenuEntry, Message};
-pub use panes::{size_of as pane_size, SavedPanes, Split, RESULT_LIST_TOP, RUN_LIST_TOP};
-pub use rows::{DisplayRow, Item, RowKind};
+pub use keys::{space_key, AppKey, KeyOverride, SpaceKeys, SpaceKeysError};
+pub use message::{DecideTarget, Done, Finished, Message, Ui};
+pub use panes::{size_of as pane_size, tab_stops, SavedPanes, Split};
+pub use rows::{DisplayRow, RowKind, SpaceStop};
 pub use shortcuts::{commands, message_of_command, Shortcut};
 pub use skipped::skipped_lines;
 pub use state::{Measuring, ResultState, RunStatus, Running, State};
 pub use tasks::scan_once;
-pub use update::{open, update, Outcome, FILTER_ID, LIST_ID};
+pub use update::{open, update, Outcome, LIST_ID};
 pub use view::{tab_title, view};

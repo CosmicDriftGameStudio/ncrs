@@ -13,7 +13,7 @@ use ncrs_ui_kit::theme::{self, font_size, size, spacing};
 
 use super::bar_between;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::panes::{size_of, Split};
 use crate::rows::RowKind;
 use crate::state::{ResultState, State};
@@ -215,7 +215,7 @@ pub fn panel<'a>(
         .padding([spacing::XS, spacing::PAGE_INSET])
         .height(crate::panes::LOG_TITLE),
     )
-    .on_press(Message::LogToggled);
+    .on_press(Message::Ui(Ui::LogToggled));
     let mut panel = column![];
     if !state.log_folded {
         panel = panel.push(bar_between(Split::Log, state, ctx));

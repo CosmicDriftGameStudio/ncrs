@@ -1,34 +1,40 @@
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use iced::widget::operation;
 use iced::Task;
 use ncrs_fs::transfer::Tick;
 use ncrs_i18n::Msg;
 use ncrs_space::decide::DecideKind;
 use ncrs_space::{Group, MeasureProgress, Scan};
-use ncrs_ui_kit::confirm::ConfirmFocus;
-use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::list_page::{Asked, MenuItem, PageMessage};
+use ncrs_ui_kit::page::question::Answer;
+use ncrs_ui_kit::page::tab_stops::BarKey;
+use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
+use ncrs_ui_kit::size_row::SIZE_ROW_COMPACT;
+use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
 use crate::confirm::ConfirmKind;
 use crate::ctx::Ctx;
-use crate::decide::{self, DecideMessage};
+use crate::decide::{self, DecideArea, DecideNotice};
 use crate::delete_flow::{accept, open_confirm, retry, run_finished};
-use crate::menu::{menu_items, next_enabled};
-use crate::message::{DecideTarget, MenuEntry, Message};
-use crate::panes;
-use crate::rows::RowKind;
-use crate::state::{CursorKey, Measuring, MenuState, State};
+use crate::message::{DecideTarget, Done, Message, Ui};
+use crate::panes::{self, tab_stops};
+use crate::rows::{RowKind, SpaceStop};
+use crate::shortcuts::Shortcut;
+use crate::state::{Measuring, State};
 use crate::tasks;
 
 /// The id of the scrollable around the groups.
 pub const LIST_ID: &str = "space-list";
-/// The id of the filter field.
-pub const FILTER_ID: &str = "space-filter";
+/// The id of the scrollable around the rules of the delete.
+pub const RULES_SCROLL_ID: &str = "space-rules";
 
-const PAGE_ROWS: usize = 10;
+/// How far an arrow scrolls the rules, and the share of the window Page Up and Page Down go.
+const RULES_LINE_PX: f32 = 48.0;
+const RULES_PAGE_SHARE: f32 = 0.9;
 
 pub type Outcome = (Task<Message>, Vec<Action>);
 
@@ -36,17 +42,13 @@ fn quiet(task: Task<Message>) -> Outcome {
     (task, Vec::new())
 }
 
-fn nothing() -> Outcome {
+pub fn nothing() -> Outcome {
     quiet(Task::none())
-}
-
-fn scroll_to_cursor() -> Task<Message> {
-    row_into_view(LIST_ID, FOCUSED_ROW_ID)
 }
 
 /// Opens the tab and starts measuring the drive.
 pub fn open(ctx: &Ctx) -> (State, Task<Message>) {
-    let mut state = State::default();
+    let mut state = State::new();
     if let Some(last) = &ctx.last_scan {
         state.take_scan(Arc::clone(last), &ctx.home, ctx.store_build);
     }
@@ -76,462 +78,279 @@ pub fn start_measure(state: &mut State, ctx: &Ctx, before: Option<Arc<Scan>>) ->
 }
 
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
-    if let Some(handled) = panes::bar_key(state, &message, ctx.window, ctx.panes) {
-        return handled;
+    let outcome = match message {
+        Message::Page(PageMessage::Key(pressed)) => key(state, pressed, ctx),
+        Message::Page(message) => list(state, message, ctx),
+        Message::Pane(message) => {
+            if message.goes_to_the_list() {
+                state.focus.go_to(DecideArea::List);
+            }
+            pane_list(state, message)
+        }
+        Message::Side(message) => {
+            if message.goes_to_the_list() {
+                state.focus.go_to(DecideArea::Side);
+            }
+            decide::side_update(state, message, ctx)
+        }
+        Message::Split(bar) => panes::split(state, bar, ctx.window, ctx.panes),
+        Message::Ui(asked) => ui(state, asked, ctx),
+        Message::Done(reported) => done(state, reported, ctx),
+    };
+    settle(state);
+    outcome
+}
+
+/// Brings the lists in line with what they show now. The overview and the lines beside the decide
+/// pane wait while a measure fills them from nothing: the row of the cursor may still be found.
+fn settle(state: &mut State) {
+    state.page.set_row_height(if state.in_run_view() {
+        SIZE_ROW_COMPACT
+    } else {
+        size::SIZE_ROW
+    });
+    if let Some(pane) = &mut state.decide {
+        let stops = pane.stops();
+        pane.page.settle(&stops);
     }
-    if panes::takes_the_keys_back(&message) {
-        state.set_bar(None);
+    let fills = |measuring: &Measuring| measuring.before.is_none();
+    if state.measuring.as_ref().is_some_and(fills) {
+        return;
     }
+    let stops = state.stops();
+    state.page.settle(&stops);
+    let side_stops = decide::side_stops(state);
+    if let Some(pane) = &mut state.decide {
+        pane.side.settle(&side_stops);
+    }
+}
+
+/// A key of the page: the question and the rules take every key, then the menu or the filter of
+/// the list, then the bars, then the area with the keys.
+fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    if state.confirm.is_some() {
+        return question_key(state, key, ctx);
+    }
+    if state.show_rules {
+        return rules_key(state, key, ctx);
+    }
+    if key == PageKey::Find && state.decide.is_some() {
+        return nothing();
+    }
+    let left = match (state.key_mode(), key) {
+        (KeyMode::List, _) => Task::none(),
+        (KeyMode::Field, PageKey::NextStop { .. }) => state.page.shut().map(Message::Page),
+        _ => return list_key(state, key, ctx),
+    };
+    let stops = tab_stops(state);
+    match state.focus.key(key, &stops) {
+        BarKey::NotMine => {}
+        BarKey::Done => return quiet(left),
+        BarKey::Split(message) => return panes::split(state, message, ctx.window, ctx.panes),
+    }
+    match key {
+        PageKey::Escape => escape(state, ctx),
+        _ if state.focus.has_keys(DecideArea::Side, &stops) => {
+            decide::side_update(state, PageMessage::Key(key), ctx)
+        }
+        _ => list_key(state, key, ctx),
+    }
+}
+
+/// A key for the list in the middle: the items of the decide pane, or the overview.
+fn list_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
     if state.decide.is_some() {
-        if let Some(handled) = update_decide_keys(state, &message, ctx) {
-            return handled;
-        }
+        pane_list(state, PageMessage::Key(key))
+    } else {
+        list(state, PageMessage::Key(key), ctx)
     }
-    match message {
-        Message::Up => move_cursor(state, -1),
-        Message::Down => move_cursor(state, 1),
-        Message::PageUp => move_cursor(state, -(PAGE_ROWS as isize)),
-        Message::PageDown => move_cursor(state, PAGE_ROWS as isize),
-        Message::First => jump(state, false),
-        Message::Last => jump(state, true),
-        Message::Left => {
-            left(state);
-            quiet(scroll_to_cursor())
-        }
-        Message::Right => {
-            if let Some(CursorKey::Head(group)) = state.cursor.clone() {
-                if !state.folded.remove(&group) && group == Group::Worktrees {
-                    state.worktrees_expanded = true;
-                }
-            } else if let Some(CursorKey::Small(group)) = state.cursor.clone() {
-                state.small_open.insert(group);
-            }
-            nothing()
-        }
-        Message::Toggle => {
-            toggle_at_cursor(state);
-            nothing()
-        }
-        Message::Enter => enter(state, ctx),
-        Message::Escape => escape(state, ctx),
-        Message::FocusFilter => {
-            state.filter_focused = true;
-            quiet(operation::focus(FILTER_ID))
-        }
-        Message::FilterChanged(text) => {
-            state.filter_focused = true;
-            state.filter = text;
-            keep_cursor_in_view(state);
-            nothing()
-        }
-        Message::FilterSubmitted => {
-            state.filter_focused = false;
-            nothing()
-        }
-        Message::OpenMenuKey => {
-            if let Some(row) = state.cursor_row() {
-                state.menu = Some(MenuState {
-                    path: row.path.clone(),
-                    cursor: 0,
-                });
-            }
-            nothing()
-        }
-        Message::DeleteSafe => open_confirm(state, ConfirmKind::Safe, ctx),
-        Message::RemoveWorktrees => open_confirm(state, ConfirmKind::Worktrees, ctx),
-        Message::DeleteOnlyThis => open_confirm(state, ConfirmKind::One, ctx),
-        Message::Rescan => {
-            if state.running.is_some() {
-                return nothing();
-            }
-            // A new measure starts from nothing: no row of the earlier one stays until it is
-            // found again, and the drive is read fresh.
-            state.result = None;
-            state.forget_rows();
-            let measure = start_measure(state, ctx, None);
-            let sort = state
-                .decide
-                .as_ref()
-                .map_or_else(Task::none, |pane| decide::reload(pane, ctx));
-            quiet(Task::batch([measure, sort]))
-        }
-        Message::Retry => retry(state, ctx),
-        Message::GrantHome => (Task::none(), vec![Action::GrantHome]),
-        Message::ShowInPanelAtCursor => show_in_panel(state),
-        Message::RowPressed(path) => {
-            state.cursor = Some(CursorKey::Row(path));
-            nothing()
-        }
-        Message::RowToggled(path) => {
-            state.cursor = Some(CursorKey::Row(path.clone()));
-            toggle_row(state, &path);
-            nothing()
-        }
-        Message::RowOpened(path) => {
-            state.cursor = Some(CursorKey::Row(path));
-            enter(state, ctx)
-        }
-        Message::OpenDecide(target) => open_decide(state, target, ctx),
-        Message::ExpandWorktrees => {
-            state.worktrees_expanded = true;
-            nothing()
-        }
-        Message::LogToggled => {
-            state.log_folded = !state.log_folded;
-            nothing()
-        }
-        Message::SmallToggled(group) => {
-            state.cursor = Some(CursorKey::Small(group));
-            toggle_small_open(state, group);
-            nothing()
-        }
-        Message::SmallTicked(group) => {
-            state.cursor = Some(CursorKey::Small(group));
-            toggle_small_ticks(state, group);
-            nothing()
-        }
-        Message::ExpandBuilds => {
-            state.builds_expanded = true;
-            nothing()
-        }
-        Message::HeadToggled(group) => {
-            state.cursor = Some(CursorKey::Head(group));
-            toggle_fold(state, group);
-            nothing()
-        }
-        Message::OpenMenuAt(path) => {
-            state.cursor = Some(CursorKey::Row(path.clone()));
-            state.menu = Some(MenuState { path, cursor: 0 });
-            nothing()
-        }
-        Message::CloseMenu => {
-            state.menu = None;
-            nothing()
-        }
-        Message::MenuCursor(index) => {
-            if let Some(menu) = &mut state.menu {
-                menu.cursor = index;
-            }
-            nothing()
-        }
-        Message::MenuUp => step_menu(state, -1),
-        Message::MenuDown => step_menu(state, 1),
-        Message::MenuEnter => {
-            let picked = state.menu.as_ref().and_then(|menu| {
-                menu_items(state)
-                    .into_iter()
-                    .nth(menu.cursor)
-                    .filter(|item| item.enabled)
-                    .map(|item| item.entry)
-            });
-            match picked {
-                Some(entry) => update(state, Message::MenuPicked(entry), ctx),
-                None => nothing(),
-            }
-        }
-        Message::MenuPicked(entry) => {
-            state.menu = None;
-            match entry {
-                MenuEntry::ShowInPanel => show_in_panel(state),
-                MenuEntry::DeleteOnlyThis => open_confirm(state, ConfirmKind::One, ctx),
-            }
-        }
-        Message::ListScrolled(offset) => {
-            state.list_scroll = offset;
-            nothing()
-        }
-        Message::ScanProgress { run, progress } => {
-            if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
-                measuring.progress = progress;
-            }
-            nothing()
-        }
-        Message::ScanFound { run, entry } => {
-            if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
-                measuring.found.push(*entry);
-                if state.result.is_none() {
-                    state.show_found(&ctx.home, ctx.store_build);
-                }
-            }
-            nothing()
-        }
-        Message::Scanned { run, scan } => scanned(state, ctx, run, scan),
-        Message::ConfirmCancel => {
+}
+
+fn pane_list(state: &mut State, message: PageMessage<decide::DecideKey>) -> Outcome {
+    match &mut state.decide {
+        Some(pane) => decide::list(pane, message),
+        None => nothing(),
+    }
+}
+
+/// Space sets the box of the question, whatever the focus is on.
+fn question_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    if key == PageKey::Space {
+        toggle_question_box(state, ctx);
+        return nothing();
+    }
+    let answer = state
+        .confirm
+        .as_mut()
+        .map_or(Answer::Open, |confirm| confirm.focus.key(key));
+    match answer {
+        Answer::Yes => accept(state, ctx),
+        Answer::No => {
             state.confirm = None;
             nothing()
         }
-        Message::ConfirmAccept => accept(state, ctx),
-        Message::ConfirmEnter => match state.confirm.as_ref().map(|confirm| confirm.focus) {
-            Some(ConfirmFocus::Confirm) => accept(state, ctx),
-            Some(ConfirmFocus::Cancel) => {
-                state.confirm = None;
-                nothing()
+        Answer::Open => nothing(),
+    }
+}
+
+fn toggle_question_box(state: &mut State, ctx: &Ctx) {
+    if let Some(confirm) = &mut state.confirm {
+        if confirm.offers_worktrees(ctx.store_build) {
+            confirm.with_worktrees = !confirm.with_worktrees;
+        } else if confirm.asks_about_in_use() {
+            confirm.with_in_use = !confirm.with_in_use;
+        }
+    }
+}
+
+/// The list rests behind the rules: the keys scroll the page, Escape goes back.
+fn rules_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    let page = ctx.window.height * RULES_PAGE_SHARE;
+    let step = match key {
+        PageKey::Escape => return escape(state, ctx),
+        PageKey::Move(step) => step,
+        _ => return nothing(),
+    };
+    quiet(match step {
+        Step::Up => scroll_page_by(RULES_SCROLL_ID, -RULES_LINE_PX),
+        Step::Down => scroll_page_by(RULES_SCROLL_ID, RULES_LINE_PX),
+        Step::PageUp => scroll_page_by(RULES_SCROLL_ID, -page),
+        Step::PageDown => scroll_page_by(RULES_SCROLL_ID, page),
+        Step::First => scroll_page_to_edge(RULES_SCROLL_ID, false),
+        Step::Last => scroll_page_to_edge(RULES_SCROLL_ID, true),
+    })
+}
+
+/// A run works through what was ticked when it began: no tick changes until it ends.
+fn while_a_run_goes(message: PageMessage<SpaceStop>) -> Option<PageMessage<SpaceStop>> {
+    match message {
+        PageMessage::Key(PageKey::Space | PageKey::MarkAll)
+        | PageMessage::Ticked(_)
+        | PageMessage::AllTicked => None,
+        PageMessage::Key(PageKey::Extend(step)) => Some(PageMessage::Key(PageKey::Move(step))),
+        other => Some(other),
+    }
+}
+
+fn list(state: &mut State, message: PageMessage<SpaceStop>, ctx: &Ctx) -> Outcome {
+    if message.goes_to_the_list() || matches!(message, PageMessage::Typed(_)) {
+        state.focus.go_to(DecideArea::List);
+    }
+    let message = if state.running.is_some() {
+        while_a_run_goes(message)
+    } else {
+        Some(message)
+    };
+    let Some(message) = message else {
+        return nothing();
+    };
+    let hidden = state.group_parts(Group::Worktrees).more;
+    let first_hidden = hidden.first().map(|row| row.stop());
+    let stops = state.stops();
+    let (heard, asked) = state.page.update(message, &stops);
+    let path_at = |state: &State, stop: &SpaceStop| state.row_at(stop).map(|row| row.path.clone());
+    let (then, actions) = match asked {
+        Asked::Open(stop) => match path_at(state, &stop) {
+            Some(path) => open_row(state, &path, ctx),
+            None => nothing(),
+        },
+        Asked::MarkGroup(line @ SpaceStop::More(_)) => {
+            state.page.list_mut().flip(line);
+            nothing()
+        }
+        Asked::MarkGroup(head) => {
+            toggle_group(state, &head);
+            nothing()
+        }
+        Asked::MenuFor(stop) => match path_at(state, &stop) {
+            Some(path) => {
+                let items = menu_items(state, &path, ctx);
+                quiet(state.page.show_menu(items).map(Message::Page))
             }
             None => nothing(),
         },
-        Message::ConfirmSwitchFocus => {
-            if let Some(confirm) = &mut state.confirm {
-                confirm.focus = match confirm.focus {
-                    ConfirmFocus::Cancel => ConfirmFocus::Confirm,
-                    ConfirmFocus::Confirm => ConfirmFocus::Cancel,
-                };
-            }
-            nothing()
-        }
-        Message::ConfirmWithWorktreesToggled => {
-            if let Some(confirm) = state.confirm.as_mut() {
-                if confirm.offers_worktrees(ctx.store_build) {
-                    confirm.with_worktrees = !confirm.with_worktrees;
-                } else if confirm.asks_about_in_use() {
-                    confirm.with_in_use = !confirm.with_in_use;
-                }
-            }
-            nothing()
-        }
-        Message::ConfirmInUseToggled => {
-            if let Some(confirm) = state.confirm.as_mut().filter(|c| c.asks_about_in_use()) {
-                confirm.with_in_use = !confirm.with_in_use;
-            }
-            nothing()
-        }
-        Message::RunProgress { run, done } => {
-            let Some(running) = state.running.as_mut().filter(|r| r.run == run) else {
-                return nothing();
-            };
-            running.done = done;
-            let tick = Tick::items(done, running.total);
-            (Task::none(), vec![Action::SetJobProgress(tick)])
-        }
-        Message::RunRow { run, row } => {
-            let Some(running) = state.running.as_mut().filter(|r| r.run == run) else {
-                return nothing();
-            };
-            running.rows.push(*row);
-            running.done = running.rows.len();
-            let tick = Tick::items(running.done, running.total);
-            (Task::none(), vec![Action::SetJobProgress(tick)])
-        }
-        Message::RunFinished(finished) => run_finished(state, ctx, finished),
-        Message::CloseResult => {
-            state.settle_result(&ctx.home, ctx.store_build);
-            nothing()
-        }
-        Message::LogRead(lines) => {
-            if let Some(result) = state.result.as_mut() {
-                result.log_run = ncrs_space::parse_log(&lines.join("\n")).pop();
-            }
-            nothing()
-        }
-        Message::ShowRules => {
-            state.show_rules = true;
-            nothing()
-        }
-        Message::HideRules => {
-            state.show_rules = false;
-            nothing()
-        }
-        Message::HeadTicked(group) => {
-            state.cursor = Some(CursorKey::Head(group));
-            toggle_at_cursor(state);
-            nothing()
-        }
-        Message::Decide(inner) => update_decide(state, inner, ctx),
-        Message::Split(bar) => panes::split(state, bar, ctx.window, ctx.panes),
-        Message::NextStop => panes::move_stop(state, true),
-        Message::PreviousStop => panes::move_stop(state, false),
-        Message::BarCoarse(_) => nothing(),
-    }
-}
-
-/// While the decide pane is open the keys of the list drive it.
-fn update_decide_keys(state: &mut State, message: &Message, ctx: &Ctx) -> Option<Outcome> {
-    let inner = match message {
-        Message::Up => DecideMessage::Up,
-        Message::Down => DecideMessage::Down,
-        Message::PageUp => DecideMessage::PageUp,
-        Message::PageDown => DecideMessage::PageDown,
-        Message::First => DecideMessage::First,
-        Message::Last => DecideMessage::Last,
-        Message::Toggle => DecideMessage::Toggle,
-        Message::Enter => DecideMessage::Enter,
-        Message::Left | Message::Right => return Some(nothing()),
-        Message::Escape => {
-            state.decide = None;
-            return Some(nothing());
-        }
-        Message::DeleteSafe | Message::RemoveWorktrees | Message::DeleteOnlyThis => {
-            return Some(nothing());
-        }
-        _ => return None,
+        Asked::Send(picked) if still_offered(state, &picked, ctx) => update(state, picked, ctx),
+        Asked::Escape => escape(state, ctx),
+        Asked::Send(_) | Asked::Nothing => nothing(),
     };
-    Some(update_decide(state, inner, ctx))
+    let more = SpaceStop::More(Group::Worktrees);
+    let first_new = first_hidden.filter(|_| state.is_open(&more));
+    let shown = first_new.map_or_else(Task::none, |row| {
+        state.page.list_mut().move_to(row);
+        state.page.into_view().map(Message::Page)
+    });
+    (
+        Task::batch([heard.map(Message::Page), then, shown]),
+        actions,
+    )
 }
 
-fn update_decide(state: &mut State, message: DecideMessage, ctx: &Ctx) -> Outcome {
-    if let Some(handled) = decide::side_update(state, &message, ctx) {
-        return handled;
-    }
-    match &message {
-        DecideMessage::Trashed { paths, .. } => {
-            state.remove_entries(paths, &ctx.home, ctx.store_build);
+/// The box of a head: all rows it stands for, or none when all were ticked. It ticks also what
+/// a running program holds, which no other key takes along.
+fn toggle_group(state: &mut State, head: &SpaceStop) {
+    let rows = state.stops_under(head);
+    let list = state.page.list_mut();
+    let all_on = !rows.iter().any(|row| list.is_on(row) == Some(false));
+    for row in &rows {
+        if list.is_on(row) == Some(all_on) {
+            list.toggle_row(row);
         }
-        DecideMessage::Undone(_) => state.restored_unshown = true,
-        _ => {}
     }
-    let undone = matches!(message, DecideMessage::Undone(_));
-    let (task, actions) = match state.decide.as_mut() {
-        Some(pane) => decide::update(pane, message, ctx),
-        // The list and a result have no pane, yet the undo key and its answer are theirs too.
-        None if ctx.can_undo_trash && matches!(message, DecideMessage::Undo) => {
-            (Task::none(), vec![Action::UndoTrash])
-        }
-        None => nothing(),
+}
+
+fn menu_items(state: &State, path: &Path, ctx: &Ctx) -> Vec<Vec<MenuItem<Message>>> {
+    let Some(row) = state.row_by_path(path) else {
+        return Vec::new();
     };
-    if !undone || state.running().is_some() {
-        return (task, actions);
-    }
-    let before = state.scan_without_deleted().or_else(|| state.scan.clone());
-    let measure = start_measure(state, ctx, before);
-    (Task::batch([task, measure]), actions)
+    let owned = path.to_path_buf();
+    let show = MenuItem {
+        label: Msg::SpaceShowInPanel.into(),
+        key: ctx.keys.label(Shortcut::ShowInPanel),
+        message: Some(Message::Ui(Ui::ShowInPanel(owned.clone()))),
+        is_danger: false,
+    };
+    let delete = MenuItem {
+        label: Msg::SpaceDeleteOnlyThis.into(),
+        key: ctx.keys.label(Shortcut::DeleteOnlyThis),
+        message: (state.running.is_none() && state.is_offered(row))
+            .then_some(Message::Ui(Ui::DeleteOnly(owned))),
+        is_danger: true,
+    };
+    vec![vec![show], vec![delete]]
 }
 
-fn move_cursor(state: &mut State, step: isize) -> Outcome {
-    let count = state.items().len();
-    if count == 0 {
-        return nothing();
-    }
-    let at = state.cursor_index().unwrap_or(0);
-    state.set_cursor_index(at.saturating_add_signed(step));
-    quiet(scroll_to_cursor())
+/// The list may have changed under the open menu: the row it was opened on must still be there.
+fn still_offered(state: &State, picked: &Message, ctx: &Ctx) -> bool {
+    let Message::Ui(Ui::ShowInPanel(path) | Ui::DeleteOnly(path)) = picked else {
+        return false;
+    };
+    let offered = menu_items(state, path, ctx);
+    offered
+        .iter()
+        .flatten()
+        .any(|item| item.message.as_ref() == Some(picked))
 }
 
-fn jump(state: &mut State, to_end: bool) -> Outcome {
-    let count = state.items().len();
-    state.set_cursor_index(if to_end { count.saturating_sub(1) } else { 0 });
-    quiet(scroll_to_cursor())
+fn show_in_panel(path: &Path) -> Outcome {
+    let shown = Action::ShowInPanel(path.to_path_buf());
+    (Task::none(), vec![shown])
 }
 
-fn keep_cursor_in_view(state: &mut State) {
-    if state.cursor_index().is_none() {
-        state.set_cursor_index(0);
-    }
-}
-
-/// On a head: closes the group. On a row: goes to the head of its group.
-fn left(state: &mut State) {
-    match state.cursor.clone() {
-        Some(CursorKey::Head(group)) => {
-            state.folded.insert(group);
-        }
-        Some(CursorKey::Small(group)) => {
-            if !state.small_open.remove(&group) {
-                state.cursor = Some(CursorKey::Head(group));
-            }
-        }
-        Some(CursorKey::Row(path)) => {
-            if let Some(group) = state.row_by_path(&path).map(|row| row.group) {
-                let in_small = state.small_rows(group).iter().any(|row| row.path == path);
-                state.cursor = Some(if in_small {
-                    CursorKey::Small(group)
-                } else {
-                    CursorKey::Head(group)
-                });
-            }
-        }
-        None => {}
-    }
-}
-
-fn toggle_fold(state: &mut State, group: Group) {
-    if !state.folded.remove(&group) {
-        state.folded.insert(group);
-    }
-}
-
-fn toggle_row(state: &mut State, path: &std::path::Path) {
-    let on = state.is_path_ticked(path);
-    state.set_ticked(path, !on);
-}
-
-/// On a row: ticks or unticks it. On a head: ticks the whole group, or unticks it when all of it was ticked.
-fn toggle_at_cursor(state: &mut State) {
-    match state.cursor.clone() {
-        Some(CursorKey::Row(path)) => toggle_row(state, &path),
-        Some(CursorKey::Small(group)) => toggle_small_ticks(state, group),
-        Some(CursorKey::Head(group)) => {
-            let paths: Vec<PathBuf> = state
-                .group_rows(group)
-                .filter(|row| state.can_tick(row) && !state.is_done(row))
-                .map(|row| row.path.clone())
-                .collect();
-            toggle_paths(state, paths);
-        }
-        None => {}
-    }
-}
-
-/// Ticks all the paths, or unticks them when all of them were ticked.
-fn toggle_paths(state: &mut State, paths: Vec<PathBuf>) {
-    let all_ticked = paths.iter().all(|path| state.is_path_ticked(path));
-    for path in paths {
-        state.set_ticked(&path, !all_ticked);
-    }
-}
-
-fn toggle_small_ticks(state: &mut State, group: Group) {
-    let paths: Vec<PathBuf> = state
-        .small_rows(group)
-        .into_iter()
-        .filter(|row| state.can_tick(row))
-        .map(|row| row.path.clone())
-        .collect();
-    toggle_paths(state, paths);
-}
-
-fn toggle_small_open(state: &mut State, group: Group) {
-    if !state.small_open.remove(&group) {
-        state.small_open.insert(group);
-    }
-}
-
-fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
+/// Enter on a row: a result shows its folder in the file panel, the overview opens a folder to
+/// decide on.
+fn open_row(state: &mut State, path: &Path, ctx: &Ctx) -> Outcome {
     if state.result.is_some() {
-        if let Some(CursorKey::Head(group)) = state.cursor.clone() {
-            toggle_fold(state, group);
-            return nothing();
-        }
-        return show_in_panel(state);
+        return show_in_panel(path);
     }
-    match state.cursor.clone() {
-        Some(CursorKey::Head(group)) => {
-            toggle_fold(state, group);
-            nothing()
-        }
-        Some(CursorKey::Small(group)) => {
-            toggle_small_open(state, group);
-            nothing()
-        }
-        Some(CursorKey::Row(path)) => {
-            let Some(row) = state.row_by_path(&path) else {
-                return nothing();
-            };
-            if row.group != Group::Decide || !row.can_trash() {
-                return nothing();
-            }
-            let is_downloads = row.kind == RowKind::Downloads;
-            let (pane, task) = decide::open(path, is_downloads, ctx);
-            state.decide = Some(pane);
-            quiet(task)
-        }
-        None => nothing(),
-    }
+    let left = state.page.shut().map(Message::Page);
+    let (opened, actions) = decide::open_row(state, path, ctx);
+    (Task::batch([left, opened]), actions)
 }
 
 /// Settles a result that is up, then opens the folder now, or when the measure that runs ends.
 fn open_decide(state: &mut State, target: DecideTarget, ctx: &Ctx) -> Outcome {
-    if state.result.is_some() {
-        state.settle_result(&ctx.home, ctx.store_build);
-    }
+    state.show_rules = false;
+    state.settle_result(&ctx.home, ctx.store_build);
     if state.measuring.is_some() {
         state.pending_decide = Some(target);
         return nothing();
@@ -547,62 +366,212 @@ fn open_target(state: &mut State, target: DecideTarget, ctx: &Ctx) -> Outcome {
     let Some(path) = found.map(|row| row.path.clone()) else {
         return nothing();
     };
-    state.cursor = Some(CursorKey::Row(path));
-    enter(state, ctx)
+    let row = SpaceStop::Row(path.clone());
+    state.page.list_mut().move_to(row);
+    open_row(state, &path, ctx)
 }
 
-/// The first of: the menu, the dialog, the filter, the decide pane, the log, the result, a
-/// run or measure that goes on, a filter text. Nothing left: the tab may close.
+/// One layer goes with each press: the rules, the decide pane, the result, a run or measure
+/// that goes on, a filter text. Nothing left: the tab may close.
 fn escape(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.menu.take().is_some() || state.confirm.take().is_some() {
-        return nothing();
-    }
-    if state.show_rules {
+    let closed_a_view = if state.show_rules {
         state.show_rules = false;
-        return nothing();
-    }
-    if state.filter_focused {
-        state.filter_focused = false;
-        return nothing();
-    }
-    if state.decide.take().is_some() {
-        return nothing();
-    }
-    if state.result.is_some() {
+        true
+    } else if state.decide.take().is_some() {
+        true
+    } else if state.result.is_some() {
         state.settle_result(&ctx.home, ctx.store_build);
-        return nothing();
-    }
-    if state.running.is_some() || state.measuring.is_some() {
+        true
+    } else {
+        false
+    };
+    let goes_on = state.running.is_some() || state.measuring.is_some();
+    if closed_a_view {
+        state.focus.go_to(DecideArea::List);
+    } else if goes_on {
         state.stop_all();
-        return nothing();
     }
-    if !state.filter.is_empty() {
-        state.filter.clear();
-        keep_cursor_in_view(state);
-        return nothing();
+    if state.page.leaves(closed_a_view || goes_on) {
+        return (Task::none(), vec![Action::Closed]);
     }
-    (Task::none(), vec![Action::Closed])
+    quiet(state.page.into_view().map(Message::Page))
 }
 
-fn step_menu(state: &mut State, step: isize) -> Outcome {
-    let items = menu_items(state);
-    if let Some(menu) = &mut state.menu {
-        menu.cursor = next_enabled(&items, menu.cursor, step);
+fn ui(state: &mut State, asked: Ui, ctx: &Ctx) -> Outcome {
+    if matches!(asked, Ui::DeleteOnlyAtCursor | Ui::ShowInPanelAtCursor) {
+        // The cursor rests while the rules are up or a bar has the keys.
+        if state.show_rules || state.focus.bar(&tab_stops(state)).is_some() {
+            return nothing();
+        }
+    } else {
+        state.focus.leave_bar();
     }
-    nothing()
+    match asked {
+        Ui::DeleteSafe => open_confirm(state, ConfirmKind::Safe, None, ctx),
+        Ui::RemoveWorktrees => open_confirm(state, ConfirmKind::Worktrees, None, ctx),
+        Ui::DeleteOnlyAtCursor => {
+            let row = state.cursor_path().map(Path::to_path_buf);
+            open_confirm(state, ConfirmKind::One, row.as_deref(), ctx)
+        }
+        Ui::DeleteOnly(path) => open_confirm(state, ConfirmKind::One, Some(&path), ctx),
+        Ui::Rescan => rescan(state, ctx),
+        Ui::Retry => retry(state, ctx),
+        Ui::ShowInPanelAtCursor => {
+            let path = match &state.decide {
+                Some(pane) => Some(pane.panel_path()),
+                None => state.cursor_path(),
+            };
+            path.map_or_else(nothing, show_in_panel)
+        }
+        Ui::ShowInPanel(path) => show_in_panel(&path),
+        Ui::OpenRow(path) => {
+            let row = SpaceStop::Row(path.clone());
+            state.page.list_mut().move_to(row);
+            open_row(state, &path, ctx)
+        }
+        Ui::OpenDecide(target) => open_decide(state, target, ctx),
+        Ui::CloseDecide => {
+            state.decide = None;
+            state.focus.go_to(DecideArea::List);
+            quiet(state.page.into_view().map(Message::Page))
+        }
+        Ui::StopRun => {
+            state.stop_all();
+            nothing()
+        }
+        Ui::CloseResult => {
+            state.settle_result(&ctx.home, ctx.store_build);
+            quiet(state.page.into_view().map(Message::Page))
+        }
+        Ui::LogToggled => {
+            state.log_folded = !state.log_folded;
+            nothing()
+        }
+        Ui::ShowRules => {
+            state.show_rules = true;
+            quiet(state.page.shut().map(Message::Page))
+        }
+        Ui::HideRules => {
+            state.show_rules = false;
+            quiet(state.page.into_view().map(Message::Page))
+        }
+        Ui::ConfirmWithWorktreesToggled => {
+            toggle_question_box(state, ctx);
+            nothing()
+        }
+        Ui::ConfirmInUseToggled => {
+            if let Some(confirm) = state.confirm.as_mut().filter(|c| c.asks_about_in_use()) {
+                confirm.with_in_use = !confirm.with_in_use;
+            }
+            nothing()
+        }
+        Ui::Answered(true) => accept(state, ctx),
+        Ui::Answered(false) => {
+            state.confirm = None;
+            nothing()
+        }
+        Ui::Trash => match &mut state.decide {
+            Some(pane) => decide::trash(pane, ctx),
+            None => nothing(),
+        },
+        // The list and a result have no pane, yet the undo key is theirs too.
+        Ui::UndoTrash if ctx.can_undo_trash => (Task::none(), vec![Action::UndoTrash]),
+        Ui::UndoTrash => nothing(),
+        Ui::ToggleEmptyTrash => {
+            if let Some(pane) = state.decide.as_mut().filter(|_| ctx.trash_can_purge) {
+                pane.empty_after = !pane.empty_after;
+            }
+            nothing()
+        }
+    }
 }
 
-fn show_in_panel(state: &State) -> Outcome {
-    if let Some(pane) = state.decide() {
-        return (
-            Task::none(),
-            vec![Action::ShowInPanel(pane.panel_path().to_path_buf())],
-        );
+/// A new measure starts from nothing: no row of the earlier one stays until it is found again,
+/// and the drive is read fresh. What the user ticked is kept for the rows that come back.
+fn rescan(state: &mut State, ctx: &Ctx) -> Outcome {
+    if state.running.is_some() {
+        return nothing();
     }
-    match state.menu_path().or_else(|| state.cursor_path()) {
-        Some(path) => (Task::none(), vec![Action::ShowInPanel(path.to_path_buf())]),
-        None => nothing(),
+    state.result = None;
+    state.forget_rows();
+    let measure = start_measure(state, ctx, None);
+    let sort = state
+        .decide
+        .as_ref()
+        .map_or_else(Task::none, |pane| decide::load(pane, ctx));
+    quiet(Task::batch([measure, sort]))
+}
+
+fn done(state: &mut State, reported: Done, ctx: &Ctx) -> Outcome {
+    match reported {
+        Done::ScanProgress { run, progress } => {
+            if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
+                measuring.progress = progress;
+            }
+            nothing()
+        }
+        Done::ScanFound { run, entry } => {
+            if let Some(measuring) = state.measuring.as_mut().filter(|m| m.run == run) {
+                measuring.found.push(*entry);
+                if state.result.is_none() {
+                    state.show_found(&ctx.home, ctx.store_build);
+                }
+            }
+            nothing()
+        }
+        Done::Scanned { run, scan } => scanned(state, ctx, run, scan),
+        Done::RunRow { run, row } => {
+            let Some(running) = state.running.as_mut().filter(|r| r.run == run) else {
+                return nothing();
+            };
+            running.rows.push(*row);
+            running.done = running.rows.len();
+            let tick = Tick::items(running.done, running.total);
+            (Task::none(), vec![Action::SetJobProgress(tick)])
+        }
+        Done::RunFinished(finished) => run_finished(state, ctx, finished),
+        Done::LogRead(lines) => {
+            if let Some(result) = state.result.as_mut() {
+                result.log_run = ncrs_space::parse_log(&lines.join("\n")).pop();
+            }
+            nothing()
+        }
+        Done::DecideLoaded { folder, groups } => {
+            if let Some(pane) = state.decide.as_mut().filter(|pane| pane.folder == folder) {
+                decide::fill(pane, *groups);
+            }
+            nothing()
+        }
+        Done::Trashed { paths, emptied } => {
+            state.remove_entries(&paths, &ctx.home, ctx.store_build);
+            if let Some(pane) = &mut state.decide {
+                decide::trashed(pane, &paths, emptied);
+            }
+            nothing()
+        }
+        Done::Undone(count) => {
+            state.restored_unshown = true;
+            let mut reload = Task::none();
+            if let Some(pane) = &mut state.decide {
+                pane.notice = Some(DecideNotice::Undone { count });
+                reload = decide::load(pane, ctx);
+            }
+            if state.running.is_some() {
+                return quiet(reload);
+            }
+            let before = state.scan_without_deleted().or_else(|| state.scan.clone());
+            let measure = start_measure(state, ctx, before);
+            quiet(Task::batch([reload, measure]))
+        }
     }
+}
+
+/// Whether nothing the user opened since lies over the list or has its keys.
+fn list_is_free(state: &State) -> bool {
+    state.confirm.is_none()
+        && !state.show_rules
+        && !state.in_run_view()
+        && state.page.mode() == KeyMode::List
 }
 
 fn scanned(state: &mut State, ctx: &Ctx, run: u64, scan: Option<Arc<ncrs_space::Scan>>) -> Outcome {
@@ -629,9 +598,12 @@ fn scanned(state: &mut State, ctx: &Ctx, run: u64, scan: Option<Arc<ncrs_space::
             } else {
                 state.take_scan(Arc::clone(&measured), &ctx.home, ctx.store_build);
             }
+            if state.result.is_none() {
+                state.forget_gone_ticks();
+            }
             let (task, mut actions) = match state.pending_decide.take() {
-                Some(target) => open_target(state, target, ctx),
-                None => nothing(),
+                Some(target) if list_is_free(state) => open_target(state, target, ctx),
+                Some(_) | None => nothing(),
             };
             actions.insert(0, Action::Measured(measured));
             (task, actions)

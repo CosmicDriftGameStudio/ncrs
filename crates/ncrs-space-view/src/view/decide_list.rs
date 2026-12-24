@@ -9,31 +9,26 @@ use ncrs_ui_kit::decide_row::{
 };
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Check};
-use ncrs_ui_kit::page_scroll::page_scroll_padded;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::page_text::{bold_line, caps_label, page_line};
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
 use ncrs_ui_kit::stacked_bar::{stacked_bar, BarSegment};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use super::decide_text::{day, file_name, group_msg, hint_msg, reason_text};
 use crate::ctx::ViewCtx;
-use crate::decide::{
-    DecideArea, DecideGroup, DecideItem, DecideKey, DecideMessage, DecideState, DECIDE_LIST_ID,
-};
+use crate::decide::{DecideArea, DecideGroup, DecideGroupKind, DecideItem, DecideKey, DecideState};
 use crate::message::Message;
+use crate::panes::tab_stops;
+use crate::state::State;
 
-fn decide(message: DecideMessage) -> Message {
-    Message::Decide(message)
-}
-
-/// The rows of the cursor are found again by this id to scroll them into view.
-fn marked<'a>(content: Element<'a, Message>, is_cursor: bool) -> Element<'a, Message> {
-    if is_cursor {
-        container(content).id(FOCUSED_ROW_ID).into()
-    } else {
-        content
-    }
+/// The list that is drawn, with the line that has the cursor and whether the keys are here.
+struct List<'a> {
+    pane: &'a DecideState,
+    ctx: ViewCtx<'a>,
+    cursor: Option<DecideKey>,
+    has_keys: bool,
 }
 
 /// What Hermes says about the folder, and the bar of what is chosen and what is not.
@@ -96,14 +91,16 @@ pub fn hermes<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Messag
 }
 
 fn item_row<'a>(
+    kind: DecideGroupKind,
     entry: &'a DecideItem,
     biggest: u64,
-    pane: &'a DecideState,
-    ctx: ViewCtx<'a>,
+    list: &List<'a>,
 ) -> Element<'a, Message> {
+    let ctx = list.ctx;
     let path = &entry.item.path;
-    let is_cursor = pane.cursor == Some(DecideKey::Item(path.clone()));
-    let is_chosen = pane.is_chosen(path);
+    let line = DecideKey::Item(path.clone());
+    let is_cursor = list.cursor.as_ref() == Some(&line);
+    let is_chosen = list.pane.is_chosen(kind, entry);
     let built = file_row(
         FileRow {
             check: Some(if is_chosen { Check::On } else { Check::Off }),
@@ -115,14 +112,15 @@ fn item_row<'a>(
             color: theme::space::decide(),
             dimmed: !is_chosen,
             cursor: is_cursor,
-            focused: pane.shows_focus(DecideArea::List),
-            on_press: Some(decide(DecideMessage::RowPressed(path.clone()))),
-            on_toggle: Some(decide(DecideMessage::RowToggled(path.clone()))),
+            focused: list.has_keys,
+            on_press: Some(Message::Pane(PageMessage::Pressed(line.clone()))),
+            on_toggle: Some(Message::Pane(PageMessage::Ticked(line.clone()))),
         },
         ctx.palette,
     );
-    mouse_area(marked(built, is_cursor))
-        .on_double_click(decide(DecideMessage::RowToggled(path.clone())))
+    mouse_area(list_row(built, is_cursor && list.has_keys))
+        .on_right_press(Message::Pane(PageMessage::MenuAt(line.clone())))
+        .on_double_click(Message::Pane(PageMessage::Opened(line)))
         .into()
 }
 
@@ -130,12 +128,13 @@ fn group_view<'a>(
     group: &'a DecideGroup,
     biggest_group: u64,
     biggest_item: u64,
-    pane: &'a DecideState,
-    ctx: ViewCtx<'a>,
+    list: &List<'a>,
 ) -> Element<'a, Message> {
+    let (pane, ctx) = (list.pane, list.ctx);
     let check = pane.group_check(group);
-    let is_open = !pane.is_folded(group.kind);
-    let head_cursor = pane.cursor == Some(DecideKey::Head(group.kind));
+    let line = DecideKey::Head(group.kind);
+    let is_open = pane.is_open(&line);
+    let head_cursor = list.cursor.as_ref() == Some(&line);
     let head = group_head(
         GroupHead {
             title: ctx.lang.text(group_msg(group.kind)).to_owned(),
@@ -147,21 +146,22 @@ fn group_view<'a>(
             open: is_open,
             check,
             dimmed: check == Check::Off,
-            focused: head_cursor && pane.shows_focus(DecideArea::List),
-            on_toggle: decide(DecideMessage::HeadToggled(group.kind)),
-            on_check: decide(DecideMessage::GroupToggled(group.kind)),
+            focused: head_cursor && list.has_keys,
+            on_toggle: Message::Pane(PageMessage::Folded(line.clone())),
+            on_check: Message::Pane(PageMessage::Ticked(line)),
         },
         ctx.palette,
     );
-    let mut body = column![marked(head, head_cursor)];
+    let mut body = column![list_row(head, head_cursor && list.has_keys)];
     if is_open {
         for entry in group.items.get(..pane.shown_len(group)).unwrap_or_default() {
-            body = body.push(item_row(entry, biggest_item, pane, ctx));
+            body = body.push(item_row(group.kind, entry, biggest_item, list));
         }
         let (hidden, bytes) = pane.hidden_of(group);
         if hidden > 0 {
-            let at_more = pane.cursor == Some(DecideKey::More(group.kind));
-            body = body.push(marked(
+            let line = DecideKey::More(group.kind);
+            let at_more = list.cursor.as_ref() == Some(&line);
+            body = body.push(list_row(
                 more_row(
                     fill_template(
                         ctx.lang.text(Msg::SpaceDecideMore),
@@ -169,24 +169,26 @@ fn group_view<'a>(
                     ),
                     size_compact_gb(bytes, ctx.lang),
                     at_more,
-                    at_more && pane.shows_focus(DecideArea::List),
-                    decide(DecideMessage::MoreOpened(group.kind)),
+                    at_more && list.has_keys,
+                    Message::Pane(PageMessage::Folded(line)),
                     ctx.palette,
                 ),
-                at_more,
+                at_more && list.has_keys,
             ));
         }
     }
     body.into()
 }
 
-fn groups<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn groups<'a>(list: &List<'a>) -> Element<'a, Message> {
+    let (pane, ctx) = (list.pane, list.ctx);
     if pane.groups().is_empty() {
         let note = if pane.is_loaded() {
-            ctx.lang.text(Msg::SpaceEmpty)
+            Msg::SpaceDecideEmpty
         } else {
-            ""
+            Msg::SpaceDecideEmptyReading
         };
+        let note = ctx.lang.text(note);
         return container(page_line(note, font_size::BODY, ctx.palette.dim_text))
             .padding(spacing::PAGE_INSET)
             .into();
@@ -207,14 +209,20 @@ fn groups<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     column(
         pane.groups()
             .iter()
-            .map(|group| group_view(group, biggest_group, biggest_item, pane, ctx)),
+            .map(|group| group_view(group, biggest_group, biggest_item, list)),
     )
     .width(Length::Fill)
     .into()
 }
 
 /// The column titles above the scrolling groups.
-pub fn list<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+pub fn list<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let drawn = List {
+        pane,
+        ctx,
+        cursor: pane.cursor(),
+        has_keys: state.focus.has_keys(DecideArea::List, &tab_stops(state)),
+    };
     column![
         file_columns_header(
             [
@@ -225,10 +233,11 @@ pub fn list<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message>
             ],
             ctx.palette,
         ),
-        container(page_scroll_padded(
-            DECIDE_LIST_ID,
-            groups(pane, ctx),
+        container(scrolling_list(
+            &pane.page,
+            groups(&drawn),
             Padding::ZERO,
+            Message::Pane,
         ))
         .height(Length::Fill),
     ]

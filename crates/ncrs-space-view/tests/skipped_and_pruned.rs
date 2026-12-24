@@ -19,7 +19,7 @@ use ncrs_i18n::Language;
 use ncrs_space::{
     CatalogId, Holder, KeptWhy, KeptWorktree, LogRow, Skip, WorktreeCount, WorktreeRoot,
 };
-use ncrs_space_view::{skipped_lines, Finished, Message};
+use ncrs_space_view::{skipped_lines, Done, Finished, Message, Ui};
 
 fn skipped_row(folder: &str, bytes: u64, skip: Skip) -> LogRow {
     LogRow {
@@ -101,8 +101,8 @@ fn closing_the_result_takes_the_removed_worktrees_out_of_the_group_head_too() {
         kept_list: Vec::new(),
     });
     let (mut state, _) = tab(Arc::new(scan), &ctx);
-    send(&mut state, Message::DeleteSafe, &ctx);
-    send(&mut state, Message::ConfirmAccept, &ctx);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), &ctx);
+    send(&mut state, Message::Ui(Ui::Answered(true)), &ctx);
     let run = state.running().unwrap().run;
     let log = log_of(vec![
         deleted_row("/Users/marc/.cargo-target", 40 * GB),
@@ -110,16 +110,16 @@ fn closing_the_result_takes_the_removed_worktrees_out_of_the_group_head_too() {
     ]);
     send(
         &mut state,
-        Message::RunFinished(Finished {
+        Message::Done(Done::RunFinished(Finished {
             run,
             log,
             free_after: Some(129 * GB),
             log_error: None,
-        }),
+        })),
         &ctx,
     );
 
-    send(&mut state, Message::CloseResult, &ctx);
+    send(&mut state, Message::Ui(Ui::CloseResult), &ctx);
 
     let root = &state.scan().unwrap().worktree_roots[0];
     assert_eq!((root.total.count, root.total.bytes), (2, 4 * GB));
@@ -157,12 +157,12 @@ fn a_removed_worktree_that_was_in_use_counts_off_the_kept_side_of_its_group_head
         }],
     });
     let (mut state, _) = tab(Arc::new(scan), &ctx);
-    send(&mut state, Message::DeleteSafe, &ctx);
-    send(&mut state, Message::ConfirmAccept, &ctx);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), &ctx);
+    send(&mut state, Message::Ui(Ui::Answered(true)), &ctx);
     let run = state.running().unwrap().run;
     send(
         &mut state,
-        Message::RunFinished(Finished {
+        Message::Done(Done::RunFinished(Finished {
             run,
             log: log_of(vec![deleted_row(
                 "/Users/marc/code/ncrs/.wt/old-a",
@@ -170,11 +170,11 @@ fn a_removed_worktree_that_was_in_use_counts_off_the_kept_side_of_its_group_head
             )]),
             free_after: None,
             log_error: None,
-        }),
+        })),
         &ctx,
     );
 
-    send(&mut state, Message::CloseResult, &ctx);
+    send(&mut state, Message::Ui(Ui::CloseResult), &ctx);
 
     let root = &state.scan().unwrap().worktree_roots[0];
     assert_eq!((root.total.count, root.total.bytes), (2, 4 * GB));
@@ -210,12 +210,12 @@ fn a_removed_worktree_counts_off_the_root_of_its_own_folder_not_an_enclosing_one
         root("/Users/marc/code/ncrs/.wt/team", 2, 8 * GB),
     ];
     let (mut state, _) = tab(Arc::new(scan), &ctx);
-    send(&mut state, Message::DeleteSafe, &ctx);
-    send(&mut state, Message::ConfirmAccept, &ctx);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), &ctx);
+    send(&mut state, Message::Ui(Ui::Answered(true)), &ctx);
     let run = state.running().unwrap().run;
     send(
         &mut state,
-        Message::RunFinished(Finished {
+        Message::Done(Done::RunFinished(Finished {
             run,
             log: log_of(vec![deleted_row(
                 "/Users/marc/code/ncrs/.wt/team/old-b",
@@ -223,11 +223,11 @@ fn a_removed_worktree_counts_off_the_root_of_its_own_folder_not_an_enclosing_one
             )]),
             free_after: None,
             log_error: None,
-        }),
+        })),
         &ctx,
     );
 
-    send(&mut state, Message::CloseResult, &ctx);
+    send(&mut state, Message::Ui(Ui::CloseResult), &ctx);
 
     let roots = &state.scan().unwrap().worktree_roots;
     assert_eq!(

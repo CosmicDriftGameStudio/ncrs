@@ -1,177 +1,143 @@
-use std::collections::HashSet;
-use std::path::{Path, PathBuf};
+use std::collections::HashMap;
+use std::path::PathBuf;
 
 use iced::Task;
 use ncrs_space::decide::DownloadGroups;
 use ncrs_space::{InstalledApp, VersionRelation};
-use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
+use ncrs_ui_kit::page::list_page::{Asked, MenuItem, PageMessage};
 
 use super::{
-    DecideArea, DecideGroup, DecideGroupKind, DecideItem, DecideKey, DecideMessage, DecideNotice,
-    DecideReason, DecideState, DECIDE_LIST_ID,
+    stop_of, stops_of, DecideGroup, DecideGroupKind, DecideItem, DecideKey, DecideNotice,
+    DecideReason, DecideState,
 };
 use crate::action::Action;
 use crate::ctx::Ctx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::tasks;
-use crate::update::Outcome;
+use crate::update::{nothing, Outcome};
 
-/// How far Page Up and Page Down go.
-const PAGE_ROWS: isize = 10;
-
-/// Opens the pane for a folder of the overview and reads it off the UI thread.
-pub fn open(folder: PathBuf, is_downloads: bool, ctx: &Ctx) -> (DecideState, Task<Message>) {
-    let task = tasks::load_decide(
-        folder.clone(),
-        is_downloads,
-        ctx.home.clone(),
-        ctx.settings.never_touch.clone(),
-    );
-    (DecideState::new(folder, is_downloads), task)
+/// Opens the pane for a folder of the overview and reads it off the UI thread. An open pane
+/// keeps its lists: they know the room they are drawn in.
+pub fn open(
+    slot: &mut Option<DecideState>,
+    folder: PathBuf,
+    is_downloads: bool,
+    ctx: &Ctx,
+) -> Outcome {
+    let mut pane = DecideState::new(folder, is_downloads);
+    if let Some(mut earlier) = slot.take() {
+        earlier.page.start_over();
+        earlier.side.list_mut().move_to(pane.folder.clone());
+        pane.page = earlier.page;
+        pane.side = earlier.side;
+    }
+    let task = load(&pane, ctx);
+    *slot = Some(pane);
+    (task, Vec::new())
 }
 
-/// Reads the folder again, as the Rescan of the tab does while the pane is open.
-pub fn reload(state: &DecideState, ctx: &Ctx) -> Task<Message> {
+/// Reads the folder of the pane.
+pub fn load(pane: &DecideState, ctx: &Ctx) -> Task<Message> {
     tasks::load_decide(
-        state.folder.clone(),
-        state.is_downloads,
+        pane.folder.clone(),
+        pane.is_downloads,
         ctx.home.clone(),
         ctx.settings.never_touch.clone(),
     )
 }
 
-fn quiet(task: Task<Message>) -> Outcome {
-    (task, Vec::new())
-}
-
-fn scroll_to_cursor() -> Task<Message> {
-    row_into_view(DECIDE_LIST_ID, FOCUSED_ROW_ID)
-}
-
-pub fn update(state: &mut DecideState, message: DecideMessage, ctx: &Ctx) -> Outcome {
-    match message {
-        DecideMessage::Loaded { folder, groups } => {
-            if folder == state.folder {
-                fill(state, *groups);
+/// A key or the pointer in the items.
+pub fn list(pane: &mut DecideState, message: PageMessage<DecideKey>) -> Outcome {
+    let stops = pane.stops();
+    let hidden: Vec<(DecideKey, DecideKey)> = pane
+        .groups
+        .iter()
+        .filter_map(|group| {
+            let first = group.items.get(pane.shown_len(group))?;
+            let first = DecideKey::Item(first.item.path.clone());
+            Some((DecideKey::More(group.kind), first))
+        })
+        .collect();
+    let (mut task, asked) = pane.page.update(message, &stops);
+    match asked {
+        Asked::Open(item) => {
+            if let Some(stop) = stops.iter().find(|stop| stop.key == item) {
+                pane.page.list_mut().toggle_row(stop);
             }
-            quiet(Task::none())
         }
-        DecideMessage::Up
-        | DecideMessage::Down
-        | DecideMessage::PageUp
-        | DecideMessage::PageDown
-        | DecideMessage::First
-        | DecideMessage::Last
-        | DecideMessage::Toggle
-        | DecideMessage::Enter
-            if state.area != DecideArea::List =>
-        {
-            quiet(Task::none())
-        }
-        DecideMessage::Up => move_cursor(state, -1),
-        DecideMessage::Down => move_cursor(state, 1),
-        DecideMessage::PageUp => move_cursor(state, -PAGE_ROWS),
-        DecideMessage::PageDown => move_cursor(state, PAGE_ROWS),
-        DecideMessage::First => jump(state, false),
-        DecideMessage::Last => jump(state, true),
-        DecideMessage::Toggle => {
-            toggle_at_cursor(state);
-            quiet(Task::none())
-        }
-        DecideMessage::Enter => {
-            match state.cursor.clone() {
-                Some(DecideKey::Head(kind)) => fold(state, kind),
-                Some(DecideKey::Item(_)) => toggle_at_cursor(state),
-                Some(DecideKey::More(kind)) => open_more(state, kind),
-                None => {}
+        Asked::MarkGroup(DecideKey::Head(kind)) => {
+            if let Some(group) = pane.groups.iter().find(|group| group.kind == kind) {
+                pane.page.list_mut().toggle_rows(&stops_of(group));
             }
-            quiet(Task::none())
         }
-        DecideMessage::RowPressed(path) => {
-            state.area = DecideArea::List;
-            state.cursor = Some(DecideKey::Item(path));
-            quiet(Task::none())
-        }
-        DecideMessage::RowToggled(path) => {
-            state.area = DecideArea::List;
-            state.cursor = Some(DecideKey::Item(path.clone()));
-            toggle_item(state, &path);
-            quiet(Task::none())
-        }
-        DecideMessage::HeadToggled(kind) => {
-            state.area = DecideArea::List;
-            state.cursor = Some(DecideKey::Head(kind));
-            fold(state, kind);
-            quiet(Task::none())
-        }
-        DecideMessage::GroupToggled(kind) => {
-            state.area = DecideArea::List;
-            state.cursor = Some(DecideKey::Head(kind));
-            toggle_group(state, kind);
-            quiet(Task::none())
-        }
-        DecideMessage::MoreOpened(kind) => {
-            state.area = DecideArea::List;
-            open_more(state, kind);
-            quiet(Task::none())
-        }
-        DecideMessage::SidePressed(_) => quiet(Task::none()),
-        DecideMessage::Trash => {
-            let items = state.chosen_items();
-            if items.is_empty() || state.trashing {
-                return quiet(Task::none());
-            }
-            // Before `trashing`: a refusal gets no answer that would reset it.
-            if !ctx.changes_allowed {
-                return (Task::none(), vec![Action::RefusedLocked]);
-            }
-            state.trashing = true;
-            let action = Action::TrashOwn {
-                root: state.folder.clone(),
-                items,
-                empty_after: state.empty_after && ctx.trash_can_purge,
+        Asked::MarkGroup(more) => pane.page.list_mut().flip(more),
+        Asked::MenuFor(DecideKey::Item(path)) => {
+            let show = MenuItem {
+                label: ncrs_i18n::Msg::SpaceShowInPanel.into(),
+                key: String::new(),
+                message: Some(Message::Ui(Ui::ShowInPanel(path))),
+                is_danger: false,
             };
-            (Task::none(), vec![action])
+            task = Task::batch([task, pane.page.show_menu(vec![vec![show]])]);
         }
-        DecideMessage::Undo => {
-            if ctx.can_undo_trash {
-                (Task::none(), vec![Action::UndoTrash])
-            } else {
-                quiet(Task::none())
-            }
+        Asked::Send(Message::Ui(Ui::ShowInPanel(path))) if pane.item(&path).is_some() => {
+            return (task.map(Message::Pane), vec![Action::ShowInPanel(path)]);
         }
-        DecideMessage::ToggleEmptyTrash => {
-            if ctx.trash_can_purge {
-                state.empty_after = !state.empty_after;
-            }
-            quiet(Task::none())
-        }
-        DecideMessage::Trashed { paths, emptied } => {
-            state.trashing = false;
-            let bytes = remove_items(state, &paths);
-            state.notice = Some(DecideNotice::Trashed {
-                count: paths.len(),
-                bytes,
-                emptied,
-            });
-            quiet(Task::none())
-        }
-        DecideMessage::Undone(count) => {
-            state.notice = Some(DecideNotice::Undone { count });
-            quiet(tasks::load_decide(
-                state.folder.clone(),
-                state.is_downloads,
-                ctx.home.clone(),
-                ctx.settings.never_touch.clone(),
-            ))
-        }
+        Asked::MenuFor(_) | Asked::Send(_) | Asked::Nothing | Asked::Escape => {}
     }
+    if let Some((_, first)) = hidden.into_iter().find(|(more, _)| pane.is_open(more)) {
+        pane.page.list_mut().move_to(first);
+        task = Task::batch([task, pane.page.into_view()]);
+    }
+    (task.map(Message::Pane), Vec::new())
 }
 
-/// The items of a sorted folder as groups. The first time, what exists somewhere else is chosen
-/// and the rest group is folded; a reload keeps what the user chose and chooses by the start
-/// rule only what was not in the list before.
-fn fill(state: &mut DecideState, sorted: DownloadGroups) {
+/// Puts the chosen files in the trash.
+pub fn trash(pane: &mut DecideState, ctx: &Ctx) -> Outcome {
+    let items = pane.chosen_items();
+    if items.is_empty() || pane.trashing {
+        return nothing();
+    }
+    // Before `trashing`: a refusal gets no answer that would reset it.
+    if !ctx.changes_allowed {
+        return (Task::none(), vec![Action::RefusedLocked]);
+    }
+    pane.trashing = true;
+    let action = Action::TrashOwn {
+        root: pane.folder.clone(),
+        items,
+        empty_after: pane.empty_after && ctx.trash_can_purge,
+    };
+    (Task::none(), vec![action])
+}
+
+/// The app put these files in the trash: they leave the list with their ticks.
+pub fn trashed(pane: &mut DecideState, paths: &[PathBuf], emptied: bool) {
+    pane.trashing = false;
+    let mut bytes: u64 = 0;
+    for group in &mut pane.groups {
+        group.items.retain(|entry| {
+            let gone = paths.contains(&entry.item.path);
+            if gone {
+                bytes = bytes.saturating_add(entry.item.size);
+            }
+            !gone
+        });
+    }
+    pane.groups.retain(|group| !group.items.is_empty());
+    pane.page
+        .list_mut()
+        .retain(|key| !matches!(key, DecideKey::Item(path) if paths.contains(path)));
+    pane.notice = Some(DecideNotice::Trashed {
+        count: paths.len(),
+        bytes,
+        emptied,
+    });
+}
+
+/// The items of a sorted folder as groups. An item that was in the list before stays as the user
+/// left it, also when it is in another group now.
+pub fn fill(pane: &mut DecideState, sorted: DownloadGroups) {
     let mut groups = Vec::new();
     let mut add = |kind: DecideGroupKind, items: Vec<DecideItem>| {
         if !items.is_empty() {
@@ -245,123 +211,21 @@ fn fill(state: &mut DecideState, sorted: DownloadGroups) {
             })
             .collect(),
     );
-    let known: HashSet<PathBuf> = state
+    let known: HashMap<PathBuf, bool> = pane
         .groups
         .iter()
-        .flat_map(|group| group.items.iter().map(|entry| entry.item.path.clone()))
+        .flat_map(|group| group.items.iter().map(move |entry| (group.kind, entry)))
+        .map(|(kind, entry)| (entry.item.path.clone(), pane.is_chosen(kind, entry)))
         .collect();
-    let mut chosen = HashSet::new();
     for group in &groups {
         for entry in &group.items {
-            let path = &entry.item.path;
-            let keep = if known.contains(path) {
-                state.chosen.contains(path)
-            } else {
-                group.kind.is_chosen_from_the_start()
-            };
-            if keep {
-                chosen.insert(path.clone());
+            let was_chosen = known.get(&entry.item.path);
+            if was_chosen.is_some_and(|was| *was != pane.is_chosen(group.kind, entry)) {
+                let stop = stop_of(group.kind, entry);
+                pane.page.list_mut().toggle_row(&stop);
             }
         }
     }
-    if !state.loaded {
-        state.folded.insert(DecideGroupKind::Rest);
-    }
-    state.chosen = chosen;
-    state.groups = groups;
-    state.loaded = true;
-    if state.cursor_index().is_none() {
-        state.cursor = state.keys().into_iter().next();
-    }
-}
-
-/// Shows the rest of a long group and puts the cursor on its first new row.
-fn open_more(state: &mut DecideState, kind: DecideGroupKind) {
-    let first_hidden = state
-        .groups
-        .iter()
-        .find(|group| group.kind == kind)
-        .and_then(|group| group.items.get(state.shown_len(group)))
-        .map(|entry| entry.item.path.clone());
-    state.expanded.insert(kind);
-    if let Some(path) = first_hidden {
-        state.cursor = Some(DecideKey::Item(path));
-    }
-}
-
-fn move_cursor(state: &mut DecideState, step: isize) -> Outcome {
-    let keys = state.keys();
-    if keys.is_empty() {
-        return quiet(Task::none());
-    }
-    let at = state.cursor_index().unwrap_or(0);
-    let target = at.saturating_add_signed(step).min(keys.len() - 1);
-    state.cursor = keys.get(target).cloned();
-    quiet(scroll_to_cursor())
-}
-
-fn jump(state: &mut DecideState, to_end: bool) -> Outcome {
-    let keys = state.keys();
-    let target = if to_end { keys.last() } else { keys.first() };
-    state.cursor = target.cloned();
-    quiet(scroll_to_cursor())
-}
-
-fn toggle_item(state: &mut DecideState, path: &Path) {
-    if !state.chosen.remove(path) {
-        state.chosen.insert(path.to_path_buf());
-    }
-}
-
-fn toggle_at_cursor(state: &mut DecideState) {
-    match state.cursor.clone() {
-        Some(DecideKey::Item(path)) => toggle_item(state, &path),
-        Some(DecideKey::Head(kind)) => toggle_group(state, kind),
-        Some(DecideKey::More(kind)) => open_more(state, kind),
-        None => {}
-    }
-}
-
-/// Chooses a whole group, or none of it when all of it was chosen.
-fn toggle_group(state: &mut DecideState, kind: DecideGroupKind) {
-    let paths: Vec<PathBuf> = state
-        .groups
-        .iter()
-        .filter(|group| group.kind == kind)
-        .flat_map(|group| group.items.iter().map(|entry| entry.item.path.clone()))
-        .collect();
-    let all_chosen = paths.iter().all(|path| state.chosen.contains(path));
-    for path in paths {
-        if all_chosen {
-            state.chosen.remove(&path);
-        } else {
-            state.chosen.insert(path);
-        }
-    }
-}
-
-fn fold(state: &mut DecideState, kind: DecideGroupKind) {
-    if !state.folded.remove(&kind) {
-        state.folded.insert(kind);
-    }
-}
-
-/// Drops the items the trash took; the bytes they had.
-fn remove_items(state: &mut DecideState, paths: &[PathBuf]) -> u64 {
-    let mut bytes: u64 = 0;
-    for group in &mut state.groups {
-        group.items.retain(|entry| {
-            let gone = paths.contains(&entry.item.path);
-            if gone {
-                bytes = bytes.saturating_add(entry.item.size);
-            }
-            !gone
-        });
-    }
-    state.groups.retain(|group| !group.items.is_empty());
-    state.chosen.retain(|path| !paths.contains(path));
-    if state.cursor_index().is_none() {
-        state.cursor = state.keys().into_iter().next();
-    }
-    bytes
+    pane.groups = groups;
+    pane.loaded = true;
 }

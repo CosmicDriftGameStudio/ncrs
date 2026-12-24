@@ -20,6 +20,8 @@ pub struct Ctx {
     pub home: PathBuf,
     /// The repositories of the Repos tab: where worktrees and `target` folders are looked for.
     pub repos: Vec<PathBuf>,
+    /// `[keys.space]` applied: the menu of a row shows them.
+    pub keys: Arc<SpaceKeys>,
     /// `[space]` of the config.
     pub settings: SpaceSettings,
     /// The running processes can be listed. `false` in the App Store build: the delete
@@ -50,6 +52,7 @@ impl Ctx {
             lang,
             home,
             repos: Vec::new(),
+            keys: Arc::default(),
             settings: SpaceSettings::default(),
             processes_known: true,
             store_build: false,

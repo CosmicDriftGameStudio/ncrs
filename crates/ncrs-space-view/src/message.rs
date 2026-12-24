@@ -1,16 +1,15 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use ncrs_space::{Entry, Group, LogRow, MeasureProgress, RunLog, Scan};
+use ncrs_space::decide::DownloadGroups;
+use ncrs_space::{Entry, LogRow, MeasureProgress, RunLog, Scan};
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::splitter::SplitMessage;
 
-use crate::decide::DecideMessage;
-
-/// What the menu of a row offers.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MenuEntry {
-    ShowInPanel,
-    DeleteOnlyThis,
-}
+use crate::decide::DecideKey;
+use crate::panes::Split;
+use crate::rows::SpaceStop;
 
 /// How a delete run ended, as the worker reports it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,60 +31,67 @@ pub enum DecideTarget {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
-    // Keys of the list.
-    Up,
-    Down,
-    PageUp,
-    PageDown,
-    First,
-    Last,
-    /// Folds the group of the cursor, or goes to its head.
-    Left,
-    /// Opens the group under the cursor.
-    Right,
-    /// Space: ticks or unticks the row.
-    Toggle,
-    Enter,
-    Escape,
-    FocusFilter,
-    FilterChanged(String),
-    FilterSubmitted,
-    OpenMenuKey,
-    // The actions.
+    /// Every key of the tab, and the pointer in the overview.
+    Page(PageMessage<SpaceStop>),
+    /// The pointer in the list of the decide pane.
+    Pane(PageMessage<DecideKey>),
+    /// The pointer in the folders at the side of the decide pane.
+    Side(PageMessage<PathBuf>),
+    Split(SplitMessage<Split>),
+    Ui(Ui),
+    Done(Done),
+}
+
+impl Message {
+    /// The user goes on in one of the lists.
+    pub const fn moves_the_cursor(&self) -> bool {
+        matches!(
+            self,
+            Self::Page(
+                PageMessage::Key(PageKey::Move(_) | PageKey::Extend(_)) | PageMessage::Pressed(_)
+            ) | Self::Pane(PageMessage::Pressed(_))
+                | Self::Side(PageMessage::Pressed(_))
+        )
+    }
+}
+
+/// What the buttons, the shortcuts and the row menu ask for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ui {
     DeleteSafe,
     RemoveWorktrees,
-    DeleteOnlyThis,
+    DeleteOnlyAtCursor,
+    DeleteOnly(PathBuf),
     Rescan,
+    /// The skipped rows of the last run, once more.
     Retry,
-    GrantHome,
     ShowInPanelAtCursor,
-    // Mouse.
-    RowPressed(PathBuf),
-    RowToggled(PathBuf),
-    HeadToggled(Group),
-    /// The folded row under the merged worktrees: lists all of them.
-    ExpandWorktrees,
-    /// The folded line under the merged Rust-build row: lists the folders of it.
-    ExpandBuilds,
-    /// The line of the small rows of a group: lists them or folds them again.
-    SmallToggled(Group),
-    /// The box of that line: ticks all small rows of the group, or unticks them.
-    SmallTicked(Group),
-    /// The title line of the log panel: folds or opens it.
-    LogToggled,
+    ShowInPanel(PathBuf),
     /// The button of a decide row: the cursor goes there and the pane opens.
-    RowOpened(PathBuf),
+    OpenRow(PathBuf),
     /// Settles the result, then opens the folder's decide pane; once the measure ends if it runs.
     OpenDecide(DecideTarget),
-    OpenMenuAt(PathBuf),
-    CloseMenu,
-    MenuCursor(usize),
-    MenuUp,
-    MenuDown,
-    MenuEnter,
-    MenuPicked(MenuEntry),
-    ListScrolled(f32),
-    // The measure.
+    CloseDecide,
+    StopRun,
+    CloseResult,
+    /// The title line of the log panel: folds or opens it.
+    LogToggled,
+    ShowRules,
+    HideRules,
+    ConfirmWithWorktreesToggled,
+    /// The box "delete anyway" of the question about the programs that hold what was ticked.
+    ConfirmInUseToggled,
+    /// The answer to the open question.
+    Answered(bool),
+    /// The ticked files of the decide pane go to the trash.
+    Trash,
+    UndoTrash,
+    ToggleEmptyTrash,
+}
+
+/// What the work in the background and the app report back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Done {
     ScanProgress {
         run: u64,
         progress: MeasureProgress,
@@ -99,39 +105,23 @@ pub enum Message {
         run: u64,
         scan: Option<Arc<Scan>>,
     },
-    // The confirm.
-    ConfirmCancel,
-    ConfirmAccept,
-    /// Enter in the dialog: does what the focus is on.
-    ConfirmEnter,
-    ConfirmSwitchFocus,
-    ConfirmWithWorktreesToggled,
-    /// The box "delete anyway" of the question about the programs that hold what was ticked.
-    ConfirmInUseToggled,
-    // The run and its result.
-    RunProgress {
-        run: u64,
-        done: usize,
-    },
     /// One folder of the running delete is done, deleted or skipped.
     RunRow {
         run: u64,
         row: Box<LogRow>,
     },
     RunFinished(Finished),
-    CloseResult,
     LogRead(Vec<String>),
-    ShowRules,
-    HideRules,
-    /// The box in the head of a group.
-    HeadTicked(Group),
-    // The decide pane.
-    Decide(DecideMessage),
-    // The bars.
-    Split(ncrs_ui_kit::splitter::SplitMessage<crate::panes::Split>),
-    /// Tab and Shift+Tab: the next stop among the areas of the page and the bars.
-    NextStop,
-    PreviousStop,
-    /// An arrow with Shift: the big step of the bar that has the keys.
-    BarCoarse(iced::keyboard::key::Named),
+    /// The items of a folder were read in the background.
+    DecideLoaded {
+        folder: PathBuf,
+        groups: Box<DownloadGroups>,
+    },
+    /// These paths went to the trash; `emptied`: the trash was emptied afterwards.
+    Trashed {
+        paths: Vec<PathBuf>,
+        emptied: bool,
+    },
+    /// So many files came back from the trash.
+    Undone(usize),
 }

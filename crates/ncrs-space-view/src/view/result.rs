@@ -14,7 +14,7 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::confirm::ConfirmKind;
 use crate::ctx::ViewCtx;
-use crate::message::Message;
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 use crate::state::{ResultState, Running, State};
 use crate::texts::{fill_count, fill_size, measure_step_text, time_left, took_text};
@@ -87,7 +87,7 @@ pub fn summary<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             action: kit::key_button(
                 ctx.lang.text(Msg::SpaceDeleteChosen),
                 &ctx.keys.label(Shortcut::DeleteSafe),
-                (idle && state.chosen_count() > 0).then_some(Message::DeleteSafe),
+                (idle && state.chosen_count() > 0).then_some(Message::Ui(Ui::DeleteSafe)),
                 Tone::Primary,
                 palette,
             ),
@@ -141,35 +141,35 @@ pub fn banner<'a>(
         line = line.push(kit::key_button(
             ctx.lang.text(Msg::SpaceRetrySkipped),
             &ctx.keys.label(Shortcut::Retry),
-            idle.then_some(Message::Retry),
+            idle.then_some(Message::Ui(Ui::Retry)),
             Tone::Secondary,
             palette,
         ));
     }
     let others = state
         .chosen_count()
-        .saturating_sub(state.open_ticked_count(Group::Worktrees));
+        .saturating_sub(state.ticked_count(Group::Worktrees));
     if others > 0 {
         let bytes = state
             .chosen_bytes()
-            .saturating_sub(state.open_ticked_bytes(Group::Worktrees));
+            .saturating_sub(state.ticked_bytes(Group::Worktrees));
         line = line.push(kit::key_button(
             &fill_size(Msg::SpaceConfirmButton, bytes, ctx.lang),
             &ctx.keys.label(Shortcut::DeleteSafe),
-            idle.then_some(Message::DeleteSafe),
+            idle.then_some(Message::Ui(Ui::DeleteSafe)),
             Tone::Primary,
             palette,
         ));
     }
-    if !ctx.store_build && state.open_ticked_count(Group::Worktrees) > 0 {
+    if !ctx.store_build && state.ticked_count(Group::Worktrees) > 0 {
         line = line.push(kit::key_button(
             &fill_size(
                 Msg::SpaceRemoveWorktreesAlso,
-                state.open_ticked_bytes(Group::Worktrees),
+                state.ticked_bytes(Group::Worktrees),
                 ctx.lang,
             ),
             &ctx.keys.label(Shortcut::RemoveWorktrees),
-            idle.then_some(Message::RemoveWorktrees),
+            idle.then_some(Message::Ui(Ui::RemoveWorktrees)),
             Tone::Primary,
             palette,
         ));
@@ -177,7 +177,7 @@ pub fn banner<'a>(
     line = line.push(kit::key_button(
         ctx.lang.text(Msg::SpaceCloseResult),
         ctx.lang.text(Msg::SpaceKeyNameEscape),
-        Some(Message::CloseResult),
+        Some(Message::Ui(Ui::CloseResult)),
         Tone::Secondary,
         palette,
     ));
@@ -213,7 +213,7 @@ pub fn running_banner<'a>(running: &'a Running, ctx: ViewCtx<'a>) -> Element<'a,
         kit::key_button(
             ctx.lang.text(Msg::SpaceRunStop),
             ctx.lang.text(Msg::SpaceKeyNameEscape),
-            Some(Message::Escape),
+            Some(Message::Ui(Ui::StopRun)),
             Tone::Secondary,
             palette,
         ),

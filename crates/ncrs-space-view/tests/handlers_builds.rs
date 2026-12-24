@@ -13,9 +13,10 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{catalog as catalog_entry, ctx, log_of, now, path, scan_of, send, tab, GB};
+use common::{catalog as catalog_entry, ctx, log_of, now, path, press, scan_of, send, tab, GB};
 use ncrs_space::{CatalogId, LogRow};
-use ncrs_space_view::{Finished, Message, RowKind};
+use ncrs_space_view::{Done, Finished, Message, RowKind, SpaceStop, Ui};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 const BUILDS: &str = "/Users/marc/.cargo-target";
 
@@ -79,8 +80,8 @@ fn the_crowded_drive_folds_the_old_builds_and_keeps_the_projects_own_build() {
 fn a_run_that_deleted_every_folder_of_the_merged_row_marks_it_deleted() {
     let ctx = ctx();
     let (mut state, _) = tab(old_builds_scan(), &ctx);
-    send(&mut state, Message::DeleteSafe, &ctx);
-    send(&mut state, Message::ConfirmAccept, &ctx);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), &ctx);
+    send(&mut state, Message::Ui(Ui::Answered(true)), &ctx);
     let run = state.running().unwrap().run;
     let rows = ["ncrs-a", "ncrs-b", "ncrs-c"]
         .iter()
@@ -95,15 +96,42 @@ fn a_run_that_deleted_every_folder_of_the_merged_row_marks_it_deleted() {
         .collect();
     send(
         &mut state,
-        Message::RunFinished(Finished {
+        Message::Done(Done::RunFinished(Finished {
             run,
             log: log_of(rows),
             free_after: None,
             log_error: None,
-        }),
+        })),
         &ctx,
     );
     let row = state.rows().first().cloned().unwrap();
     assert!(state.is_done(&row));
     assert_eq!(state.result().unwrap().outcome_of(&row), Some(Ok(3 * GB)));
+}
+
+#[test]
+fn the_merged_row_stays_unticked_when_a_new_measure_finds_other_builds_first() {
+    let ctx = ctx();
+    let (mut state, _) = tab(old_builds_scan(), &ctx);
+    let on_the_row = Message::Page(PageMessage::Pressed(SpaceStop::Builds));
+    send(&mut state, on_the_row, &ctx);
+    press(&mut state, "space cmd+r", &ctx);
+    let run = state.scan_run();
+    let newer = |name: &str, bytes| {
+        let folder = format!("{BUILDS}/{name}");
+        catalog_entry(&folder, CatalogId::CargoTargetHome, bytes)
+    };
+    let found = Box::new(newer("ncrs-d", 9 * GB));
+    let found = Done::ScanFound { run, entry: found };
+    send(&mut state, Message::Done(found), &ctx);
+    assert_eq!(state.chosen_count(), 0, "while it is measured");
+
+    let scan = Some(scan_of(
+        vec![newer("ncrs-d", 9 * GB), newer("ncrs-b", 3 * GB)],
+        true,
+    ));
+    send(&mut state, Message::Done(Done::Scanned { run, scan }), &ctx);
+    let row = state.cursor_row().unwrap();
+    assert_eq!(row.path, path(&format!("{BUILDS}/ncrs-d")));
+    assert!(!state.is_ticked(row));
 }

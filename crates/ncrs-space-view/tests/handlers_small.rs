@@ -12,9 +12,10 @@ mod common;
 
 use std::sync::Arc;
 
-use common::{catalog, ctx, scan_of, send, small_scan, tab, GB};
+use common::{catalog, ctx, press, scan_of, send, small_scan, tab, GB};
 use ncrs_space::{CatalogId, Group, Scan};
-use ncrs_space_view::{Item, Message};
+use ncrs_space_view::{Message, SpaceStop, State, Ui};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 const MB: u64 = 1_000_000;
 
@@ -37,23 +38,31 @@ fn scan_with_small_caches(small: usize) -> Arc<Scan> {
     scan_of(entries, true)
 }
 
-fn listed_rows(state: &ncrs_space_view::State) -> usize {
-    state
-        .items()
-        .iter()
-        .filter(|item| matches!(item, Item::Row(_)))
-        .count()
+fn listed_rows(state: &State) -> usize {
+    state.stops().iter().filter(|stop| stop.is_row()).count()
+}
+
+fn has_small_line(state: &State) -> bool {
+    let line = SpaceStop::Small(Group::Safe);
+    state.stops().iter().any(|stop| stop.key == line)
+}
+
+/// How many of the small rows are ticked, and how many there are.
+fn small_ticks(state: &State) -> (usize, usize) {
+    let small = state.group_parts(Group::Safe).small;
+    let ticked = small.iter().filter(|row| state.is_ticked(row)).count();
+    (ticked, small.len())
 }
 
 #[test]
 fn three_small_rows_fold_into_one_line_and_two_do_not() {
     let app = ctx();
     let (state, _) = tab(scan_with_small_caches(3), &app);
-    assert!(state.items().contains(&Item::Small(Group::Safe)));
+    assert!(has_small_line(&state));
     assert_eq!(listed_rows(&state), 2);
 
     let (fewer, _) = tab(scan_with_small_caches(2), &app);
-    assert!(!fewer.items().contains(&Item::Small(Group::Safe)));
+    assert!(!has_small_line(&fewer));
     assert_eq!(listed_rows(&fewer), 4);
 }
 
@@ -63,19 +72,28 @@ fn the_box_of_the_small_line_ticks_and_unticks_all_of_them() {
     let (mut state, _) = tab(scan_with_small_caches(4), &app);
     let all = state.chosen_bytes();
     let small: u64 = state
-        .small_rows(Group::Safe)
+        .group_parts(Group::Safe)
+        .small
         .iter()
         .map(|row| row.bytes)
         .sum();
     assert_eq!(small, 100 * MB);
-    assert_eq!(state.small_ticks(Group::Safe), (4, 4));
+    assert_eq!(small_ticks(&state), (4, 4));
 
-    send(&mut state, Message::SmallTicked(Group::Safe), &app);
-    assert_eq!(state.small_ticks(Group::Safe), (0, 4));
+    send(
+        &mut state,
+        Message::Page(PageMessage::Ticked(SpaceStop::Small(Group::Safe))),
+        &app,
+    );
+    assert_eq!(small_ticks(&state), (0, 4));
     assert_eq!(state.chosen_bytes(), all - small);
 
-    send(&mut state, Message::SmallTicked(Group::Safe), &app);
-    assert_eq!(state.small_ticks(Group::Safe), (4, 4));
+    send(
+        &mut state,
+        Message::Page(PageMessage::Ticked(SpaceStop::Small(Group::Safe))),
+        &app,
+    );
+    assert_eq!(small_ticks(&state), (4, 4));
     assert_eq!(state.chosen_bytes(), all);
 }
 
@@ -83,12 +101,16 @@ fn the_box_of_the_small_line_ticks_and_unticks_all_of_them() {
 fn space_on_the_small_line_ticks_them_and_enter_lists_them() {
     let app = ctx();
     let (mut state, _) = tab(scan_with_small_caches(4), &app);
-    send(&mut state, Message::SmallToggled(Group::Safe), &app);
+    send(
+        &mut state,
+        Message::Page(PageMessage::Folded(SpaceStop::Small(Group::Safe))),
+        &app,
+    );
     assert_eq!(listed_rows(&state), 6, "opened: the four are listed");
-    send(&mut state, Message::Enter, &app);
+    press(&mut state, "enter", &app);
     assert_eq!(listed_rows(&state), 2, "enter on the line folds it again");
-    send(&mut state, Message::Toggle, &app);
-    assert_eq!(state.small_ticks(Group::Safe), (0, 4));
+    press(&mut state, "space", &app);
+    assert_eq!(small_ticks(&state), (0, 4));
 }
 
 #[test]
@@ -104,7 +126,11 @@ fn the_head_sum_is_what_is_ticked() {
     assert!(expected > 0);
     assert_eq!(state.chosen_bytes(), expected);
     let first = state.rows()[0].clone();
-    send(&mut state, Message::RowToggled(first.path.clone()), &app);
+    send(
+        &mut state,
+        Message::Page(PageMessage::Ticked(SpaceStop::Row(first.path.clone()))),
+        &app,
+    );
     assert_eq!(state.chosen_bytes(), expected - first.bytes);
 }
 
@@ -113,11 +139,11 @@ fn a_new_measure_starts_with_an_empty_list_and_nothing_to_delete_until_it_finds_
     let app = ctx();
     let (mut state, _) = tab(scan_with_small_caches(3), &app);
     assert!(state.chosen_count() > 0);
-    send(&mut state, Message::Rescan, &app);
+    send(&mut state, Message::Ui(Ui::Rescan), &app);
     assert!(state.is_measuring());
     assert!(state.rows().is_empty());
     assert_eq!(state.chosen_count(), 0);
-    send(&mut state, Message::DeleteSafe, &app);
+    send(&mut state, Message::Ui(Ui::DeleteSafe), &app);
     assert!(state.confirm().is_none());
 }
 
@@ -126,11 +152,15 @@ fn the_free_space_after_the_cleanup_counts_what_the_delete_button_takes() {
     let app = ctx();
     let (mut state, _) = tab(common::board_scan(true), &app);
     let free = state.scan().unwrap().volume.available;
-    let safe = state.open_ticked_bytes(Group::Safe);
-    let worktrees = state.open_ticked_bytes(Group::Worktrees);
+    let safe = state.ticked_bytes(Group::Safe);
+    let worktrees = state.ticked_bytes(Group::Worktrees);
     assert!(safe > 0);
     assert!(worktrees > 0);
     assert_eq!(state.free_after_chosen(), Some(free + safe + worktrees));
-    send(&mut state, Message::HeadTicked(Group::Safe), &app);
+    send(
+        &mut state,
+        Message::Page(PageMessage::Ticked(SpaceStop::Head(Group::Safe))),
+        &app,
+    );
     assert_eq!(state.free_after_chosen(), Some(free + worktrees));
 }

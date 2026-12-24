@@ -10,8 +10,8 @@ use ncrs_ui_kit::page_text::{ellipsis_line, page_wrapped, CutAt};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
 use crate::ctx::ViewCtx;
-use crate::decide::{DecideMessage, DecideNotice, DecideState};
-use crate::message::Message;
+use crate::decide::{DecideNotice, DecideState};
+use crate::message::{Message, Ui};
 use crate::shortcuts::Shortcut;
 use crate::state::State;
 use crate::texts::{fill_count_size, fill_plural};
@@ -65,7 +65,7 @@ fn note<'a>(pane: &'a DecideState, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                     } else {
                         Check::Off
                     },
-                    Some(Message::Decide(DecideMessage::ToggleEmptyTrash)),
+                    Some(Message::Ui(Ui::ToggleEmptyTrash)),
                     Some(ctx.lang.text(Msg::SpaceDecideEmptyTrash)),
                     palette,
                 ),
@@ -129,15 +129,14 @@ pub fn view<'a>(pane: &'a DecideState, state: &'a State, ctx: ViewCtx<'a>) -> El
         kit::key_button(
             ctx.lang.text(Msg::DialogCancel),
             "Esc",
-            Some(Message::Escape),
+            Some(Message::Ui(Ui::CloseDecide)),
             Tone::Secondary,
             palette,
         ),
         kit::key_button(
             &trash_label,
             &ctx.keys.label(Shortcut::Trash),
-            (pane.chosen_count() > 0 && !pane.is_trashing())
-                .then_some(Message::Decide(DecideMessage::Trash)),
+            (pane.chosen_count() > 0 && !pane.is_trashing()).then_some(Message::Ui(Ui::Trash)),
             Tone::Primary,
             palette,
         ),

@@ -1,6 +1,7 @@
 //! The rows the overview lists: one per entry of the scan, except the Downloads
 //! folder, whose items are one row that opens the decide pane.
 
+use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -60,6 +61,15 @@ impl DisplayRow {
         !matches!(&self.kind, RowKind::Place(kind) if !kind.can_trash())
     }
 
+    /// The row as a stop of the keyboard.
+    pub fn stop(&self) -> SpaceStop {
+        if self.kind == RowKind::Catalog(CatalogId::CargoTargetHome) {
+            SpaceStop::Builds
+        } else {
+            SpaceStop::Row(self.path.clone())
+        }
+    }
+
     pub fn name(&self) -> String {
         match &self.kind {
             RowKind::Worktree(branch) => branch.clone(),
@@ -79,13 +89,41 @@ pub fn folder_name(path: &Path) -> String {
 }
 
 /// One stop of the keyboard in the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Item {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SpaceStop {
     Head(Group),
     /// The line that stands for the small rows of the group.
     Small(Group),
-    /// The place in `State::rows`.
-    Row(usize),
+    /// The line that stands for the rows after the first ones.
+    More(Group),
+    /// The row of the folder at this path.
+    Row(PathBuf),
+    /// The one row of the old Rust builds: the folder its path names changes with every measure.
+    Builds,
+}
+
+impl SpaceStop {
+    fn place(&self) -> (usize, u8, Option<&Path>) {
+        match self {
+            Self::Head(group) => (rank(*group), 0, None),
+            Self::Small(group) => (rank(*group), 1, None),
+            Self::More(group) => (rank(*group), 2, None),
+            Self::Row(path) => (GROUP_ORDER.len(), 3, Some(path)),
+            Self::Builds => (GROUP_ORDER.len(), 4, None),
+        }
+    }
+}
+
+impl Ord for SpaceStop {
+    fn cmp(&self, other: &Self) -> Ordering {
+        self.place().cmp(&other.place())
+    }
+}
+
+impl PartialOrd for SpaceStop {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
 }
 
 fn rank(group: Group) -> usize {
