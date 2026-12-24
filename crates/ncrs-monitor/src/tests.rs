@@ -519,7 +519,7 @@ fn a_drive_is_in_warning_from_the_threshold_of_the_settings() {
     let calm = state.head.drives.get(1).map(|drive| drive.level);
     state.set_space_facts(SpaceFacts {
         warn_from_percent: 60,
-        warn_drives: Some(vec!["T7 Fotos".to_owned()]),
+        warn_drives: Some(vec!["T7".to_owned()]),
         ..SpaceFacts::default()
     });
     state.show_recording(recorded(), &ctx());

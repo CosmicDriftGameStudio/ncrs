@@ -281,7 +281,7 @@ pub fn drives(busy: bool) -> Vec<DriveRow> {
     system.written_per_second = Some(written);
     vec![
         system,
-        drive("T7 Fotos", "/Volumes/T7 Fotos", 2_000 * GB, 758 * GB),
+        drive("T7", "/Volumes/T7", 2_000 * GB, 758 * GB),
         drive("Backup", "/Volumes/Backup", 2_100 * GB, 1_200 * GB),
     ]
 }

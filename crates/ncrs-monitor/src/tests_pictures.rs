@@ -136,13 +136,13 @@ fn copying_to_a_slow_drive(finder: bool) -> Recording {
     for row in &mut rows {
         let (read, written, reading, writing) = match row.name.as_str() {
             "Macintosh HD" => (RATE, 0, 0.1, 0.0),
-            "T7 Fotos" => (0, RATE, 0.0, 0.9),
+            "T7" => (0, RATE, 0.0, 0.9),
             _ => continue,
         };
         row.read_per_second = Some(read);
         row.written_per_second = Some(written);
         row.busy = Some(DriveBusy { reading, writing });
-        row.removable = row.name == "T7 Fotos";
+        row.removable = row.name == "T7";
     }
     recording.drive_rounds = std::iter::repeat_n(rows.clone(), crate::copying::ROUNDS).collect();
     recording.drives = rows;

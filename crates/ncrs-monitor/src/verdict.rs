@@ -506,7 +506,7 @@ mod tests {
             memory_short: None,
             copy: Some(CopySeen {
                 from: "Macintosh HD".to_owned(),
-                to: "T7 Fotos".to_owned(),
+                to: "T7".to_owned(),
                 per_second: 90_000_000,
                 brake: Some(Brake::To),
                 brake_is_external: false,
@@ -515,14 +515,14 @@ mod tests {
             ..everything()
         };
         let cpu_first = verdict(&VerdictInput::Now(seen.clone()), false, lang);
-        assert!(!sentence(&cpu_first).contains("T7 Fotos"));
+        assert!(!sentence(&cpu_first).contains("T7"));
         seen.busy_for = None;
         seen.full_drive = None;
         let copy = verdict(&VerdictInput::Now(seen.clone()), false, lang);
         assert_eq!(
             sentence(&copy),
-            "Kopie von Macintosh HD auf T7 Fotos: 90 MB/s. \
-             T7 Fotos bremst: voll ausgelastet, Macintosh HD hat noch Luft."
+            "Kopie von Macintosh HD auf T7: 90 MB/s. \
+             T7 bremst: voll ausgelastet, Macintosh HD hat noch Luft."
         );
         assert_eq!(copy.tone, VerdictTone::Busy);
         if let Some(seen_copy) = &mut seen.copy {
@@ -534,8 +534,8 @@ mod tests {
         assert_eq!(named.program.as_deref(), Some("Finder"));
         assert_eq!(
             sentence(&named),
-            "Finder kopiert von Macintosh HD auf T7 Fotos: 90 MB/s. \
-             Macintosh HD bremst: voll ausgelastet, T7 Fotos hat noch Luft. \
+            "Finder kopiert von Macintosh HD auf T7: 90 MB/s. \
+             Macintosh HD bremst: voll ausgelastet, T7 hat noch Luft. \
              Anderes Kabel oder anderer Anschluss kann helfen."
         );
     }
