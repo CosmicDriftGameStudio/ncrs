@@ -94,7 +94,8 @@ fn the_marked_files_are_read_again_together() {
 #[test]
 fn the_menu_of_a_marked_file_reads_all_marked_ones_again() {
     let mut page = three_errors();
-    let actions = page.press("space shift+down menu down enter");
+    // From the end: "/a.pdf" is no full path on Windows, there the menu does not start with "Show".
+    let actions = page.press("space shift+down menu end up up enter");
     assert_eq!(read_again(&actions), paths(&["/a.pdf", "/b.pdf"]));
 }
 
