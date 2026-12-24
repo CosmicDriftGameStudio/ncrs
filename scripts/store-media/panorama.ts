@@ -24,7 +24,7 @@ export const slides: Slide[] = [
   {
     shot: "01-filing",
     crop: [0, 0, 0.58],
-    cutout: [0.575, 0.805, 0.425, 0.14],
+    cutout: [0.503, 0.7835, 0.49, 0.1365],
     text: {
       de: {
         title: "ncrs — Einsortieren",
@@ -41,7 +41,7 @@ export const slides: Slide[] = [
   {
     shot: "02-search",
     crop: [0, 0, 0.58],
-    cutout: [0, 0.27, 0.56, 0.228],
+    cutout: [0, 0.273, 0.466, 0.2275],
     cutPos: [0.585, 0.08],
     cutW: 1250,
     text: {
@@ -60,7 +60,7 @@ export const slides: Slide[] = [
   {
     shot: "03-mail",
     crop: [0, 0, 0.62],
-    cutout: [0, 0.79, 0.46, 0.12],
+    cutout: [0, 0.786, 0.46, 0.123],
     text: {
       de: {
         title: "ncrs — Mail",
@@ -111,7 +111,7 @@ export const slides: Slide[] = [
   {
     shot: "06-main",
     crop: [0, 0, 0.68],
-    cutout: [0, 0, 0.5, 0.22],
+    cutout: [0, 0, 0.496, 0.209],
     text: {
       de: {
         title: "ncrs — Dateimanager",
@@ -145,37 +145,54 @@ export const slides: Slide[] = [
   {
     shot: "08-git",
     crop: [0, 0, 0.78],
-    cutout: [0.25, 0.345, 0.5, 0.2],
+    cutout: [0.26, 0.2755, 0.472, 0.192],
     cutPos: [0.56, 0.08],
     text: {
       de: {
         title: "ncrs — Git",
         headline: "Dein ganzer Git-Verlauf in einem Fenster.",
-        sub: "Commits, Diffs und Konflikte ansehen und lösen, ohne das Programm zu wechseln.",
+        sub: "Commits, Branches und Diffs lesen, ohne das Programm zu wechseln.",
       },
       en: {
         title: "ncrs — Git",
         headline: "Your whole Git history in one window.",
-        sub: "See commits, diffs and conflicts and resolve them without switching programs.",
+        sub: "Read commits, branches and diffs without switching programs.",
+      },
+    },
+  },
+  {
+    shot: "10-monitor",
+    crop: [0, 0, 0.62],
+    cutout: [0, 0.04, 0.55, 0.283],
+    text: {
+      de: {
+        title: "ncrs — Monitor",
+        headline: "Sieh, was dein Mac gerade leistet.",
+        sub: "Prozessor, Speicher, Netzwerk und Laufwerke, bis zu 24 Stunden zurück.",
+      },
+      en: {
+        title: "ncrs — Monitor",
+        headline: "See how hard your Mac is working.",
+        sub: "Processor, memory, network and drives, up to 24 hours back.",
       },
     },
   },
   {
     shot: "09-repos",
     crop: [0, 0, 0.9],
-    cutout: [0.02, 0.125, 0.98, 0.19],
+    cutout: [0.015, 0.131, 0.97, 0.19],
     cutPos: [0.04, 0.6],
     cutW: 2300,
     text: {
       de: {
         title: "ncrs — Repositories",
-        headline: "Alle Repositories auf einmal aufräumen.",
-        sub: "Gemergte Branches und Worktrees finden und löschen, über alle Projekte hinweg.",
+        headline: "Alle Repositories auf einen Blick.",
+        sub: "Branch, Rückstand und offene Änderungen aller Projekte in einer Liste.",
       },
       en: {
         title: "ncrs — Repositories",
-        headline: "Clean up all your repositories at once.",
-        sub: "Delete merged branches and worktrees across all projects.",
+        headline: "All your repositories at a glance.",
+        sub: "Branch, commits behind and open changes of every project in one list.",
       },
     },
   },

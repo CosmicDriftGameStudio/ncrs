@@ -376,7 +376,12 @@ pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
         lang: language,
         own_copy_rate: None,
     };
-    sample_day::opened_on(sample_day::recorded(), &ctx)
+    let recording = if cfg!(feature = "sandbox") {
+        sample_day::recorded_in_the_sandbox()
+    } else {
+        sample_day::recorded()
+    };
+    sample_day::opened_on(recording, &ctx)
 }
 
 /// A document: file, month, sender, kind, tags and euro cents.

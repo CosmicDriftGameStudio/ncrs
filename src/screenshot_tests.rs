@@ -629,7 +629,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "writes docs/store-screenshots; run with `cargo test -p ncrs --features media-tools store_screenshots -- --ignored`"]
+    #[ignore = "writes docs/store-screenshots; run with `cargo test -p ncrs --features media-tools,sandbox store_screenshots -- --ignored`"]
     fn store_screenshots() {
         for (file_prefix, language) in [("en", Language::English), ("de", Language::German)] {
             let pages = Scenes::new(language);
@@ -641,7 +641,7 @@ mod tests {
 
             type Scene<'a> = (&'static str, Box<dyn Fn() -> App + 'a>);
             let dense = || paged(dense_showcase_app());
-            let scenes: [Scene<'_>; 9] = [
+            let scenes: [Scene<'_>; 10] = [
                 (
                     "01-filing",
                     Box::new(|| {
@@ -684,6 +684,13 @@ mod tests {
                         dense()
                             .showing_repos_for_test(repos_tab(language))
                             .in_sandbox_build_for_test()
+                    }),
+                ),
+                (
+                    "10-monitor",
+                    Box::new(|| {
+                        paged(showcase_app())
+                            .showing_monitor_for_test(monitor(STORE_WINDOW_SIZE, language))
                     }),
                 ),
                 (
