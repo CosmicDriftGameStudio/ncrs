@@ -154,7 +154,16 @@ pub fn header_menu_view<'a>(
 
 #[cfg(test)]
 mod tests {
+    use std::path::{Path, PathBuf};
+    use std::time::Instant;
+
+    use iced::keyboard::Modifiers;
+
     use super::*;
+    use crate::ctx::Ctx;
+    use crate::panel::PanelState;
+    use crate::state::Panels;
+    use crate::update::update;
 
     #[test]
     fn the_name_is_listed_ticked_and_cannot_be_switched_off() {
@@ -209,5 +218,50 @@ mod tests {
         let (entries, separators) = counts();
         assert!(menu.origin.x + MENU_WIDTH <= window.width);
         assert!(menu.origin.y + column_menu_height(entries, separators) <= window.height);
+    }
+
+    #[test]
+    fn first_and_last_skip_rows_that_cannot_be_chosen() {
+        let ctx = Ctx {
+            columns: ColumnSettings::STANDARD,
+            has_hermes_column: false,
+            visible_rows: 20,
+            window_size: Size::new(1740.0, 1130.0),
+            left_panel_width: None,
+            modifiers: Modifiers::empty(),
+            is_context_click: false,
+            pointer: Point::ORIGIN,
+            overlay_is_open: false,
+            context_menu_is_open: false,
+            clock: &Instant::now,
+            nearest_existing_directory: |_| None,
+            lang: Language::English,
+            home: Path::new("/"),
+            session_home: &|_| None,
+            saved_servers: &[],
+        };
+        let mut panels = Panels::new(
+            PanelState::new(PathBuf::from("/")),
+            PanelState::new(PathBuf::from("/")),
+            PanelSide::Left,
+        );
+        let mut selected_after = |message| {
+            let _ = update(&mut panels, message, &ctx);
+            panels.header_menu.and_then(|menu| menu.selected)
+        };
+        let entries = entry_messages(&Column::DEFAULT, true);
+        let first = entries.iter().position(Option::is_some);
+        let last = entries.iter().rposition(Option::is_some);
+        let name = entries.iter().position(Option::is_none);
+        assert_ne!(first, last);
+
+        selected_after(PanelMessage::HeaderContext(PanelSide::Left));
+        assert_eq!(selected_after(PanelMessage::HeaderMenuLast), last);
+        assert_eq!(selected_after(PanelMessage::HeaderMenuLast), last);
+        assert_eq!(selected_after(PanelMessage::HeaderMenuFirst), first);
+        assert_eq!(selected_after(PanelMessage::HeaderMenuFirst), first);
+        assert_ne!(selected_after(PanelMessage::HeaderMenuMove(1)), name);
+        assert_eq!(selected_after(PanelMessage::HeaderMenuFirst), first);
+        assert_eq!(selected_after(PanelMessage::HeaderMenuMove(-1)), last);
     }
 }

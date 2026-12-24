@@ -80,7 +80,13 @@ impl Panels {
             } => {
                 let panel = self.panel_mut(side);
                 if panel.request_id == request_id && panel.is_hit_list() {
+                    let cursor_before = panel.selected_entry().map(|entry| entry.path.clone());
+                    let tags_before = panel.selection.clone();
                     panel.apply_hit_entries(entries, visible_rows);
+                    let cursor_now = panel.selected_entry().map(|entry| &entry.path);
+                    if cursor_now != cursor_before.as_ref() || panel.selection != tags_before {
+                        self.close_menu_of_reloaded(side);
+                    }
                 }
                 None
             }
@@ -142,4 +148,92 @@ pub fn hit_line_text(
             ),
         ],
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use iced::{Point, Size};
+    use ncrs_core::{EntryDetails, FileEntry};
+
+    use super::*;
+    use crate::context_menu_flow::MenuFacts;
+    use crate::panel::PanelState;
+
+    const ROWS: usize = 20;
+
+    fn hit(name: &str) -> FileEntry {
+        FileEntry {
+            name: OsString::from(name),
+            path: PathBuf::from("/work").join(name),
+            is_dir: false,
+            is_symlink: false,
+            is_parent: false,
+            size: 0,
+            modified: None,
+            folder_size: None,
+            details: EntryDetails::default(),
+        }
+    }
+
+    /// The list is read (again) and holds `names`.
+    fn read(panels: &mut Panels, names: &[&str]) {
+        let request_id = panels.left.begin_load();
+        let entries = names.iter().copied().map(hit).collect();
+        let asked = panels.update_hit_list(
+            HitListMessage::Read {
+                side: PanelSide::Left,
+                request_id,
+                entries,
+            },
+            ROWS,
+        );
+        assert_eq!(asked, None);
+    }
+
+    /// The menu is open on `b` of the hits `a`, `b` and `c`.
+    fn menu_on_b() -> Panels {
+        let mut panels = Panels::new(
+            PanelState::new(PathBuf::from("/work")),
+            PanelState::new(PathBuf::from("/work")),
+            PanelSide::Left,
+        );
+        panels.left.begin_hit_list(HitList {
+            query: "x".to_owned(),
+            scope: PathBuf::from("/work"),
+            return_to: PathBuf::from("/work"),
+        });
+        read(&mut panels, &["a", "b", "c"]);
+        panels.left.select(1, ROWS);
+        panels.show_context_menu(
+            PanelSide::Left,
+            Point::ORIGIN,
+            Size::new(1740.0, 1130.0),
+            &MenuFacts::default(),
+        );
+        assert!(panels.context_menu.is_some());
+        panels
+    }
+
+    #[test]
+    fn the_menu_of_a_hit_closes_when_its_file_is_gone() {
+        let mut panels = menu_on_b();
+        read(&mut panels, &["a", "c"]);
+        assert!(panels.context_menu.is_none());
+    }
+
+    #[test]
+    fn the_menu_of_a_hit_stays_while_its_file_is_there() {
+        let mut panels = menu_on_b();
+        read(&mut panels, &["b", "c"]);
+        assert!(panels.context_menu.is_some());
+        assert_eq!(panels.left.selected_entry().unwrap().name, "b");
+    }
+
+    #[test]
+    fn the_menu_of_a_hit_closes_when_a_marked_file_is_gone() {
+        let mut panels = menu_on_b();
+        panels.left.selection.toggle(Path::new("/work/c"));
+        read(&mut panels, &["a", "b"]);
+        assert!(panels.context_menu.is_none());
+    }
 }

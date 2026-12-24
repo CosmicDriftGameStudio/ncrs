@@ -368,7 +368,12 @@ pub fn update(
             }
         }
         PanelMessage::HeaderMenuClose => panels.header_menu = None,
-        PanelMessage::HeaderMenuMove(step) => move_header_menu_selection(panels, ctx, step),
+        PanelMessage::HeaderMenuMove(step) => {
+            let selected = panels.header_menu.and_then(|menu| menu.selected);
+            move_header_menu_selection(panels, ctx, selected, step);
+        }
+        PanelMessage::HeaderMenuFirst => move_header_menu_selection(panels, ctx, None, 1),
+        PanelMessage::HeaderMenuLast => move_header_menu_selection(panels, ctx, None, -1),
         PanelMessage::HeaderMenuChoose => {
             if let Some(chosen) = chosen_header_menu_entry(panels, ctx) {
                 return update(panels, chosen, ctx);
@@ -462,11 +467,16 @@ pub fn update(
     (task, actions)
 }
 
-fn move_header_menu_selection(panels: &mut Panels, ctx: &Ctx<'_>, step: isize) {
+fn move_header_menu_selection(
+    panels: &mut Panels,
+    ctx: &Ctx<'_>,
+    start: Option<usize>,
+    step: isize,
+) {
     if let Some(menu) = panels.header_menu.as_mut() {
         let entries =
             crate::header_menu::entry_messages(ctx.columns.of(menu.side), ctx.columns.same_in_both);
-        menu.selected = crate::header_menu::step_selection(menu.selected, &entries, step);
+        menu.selected = crate::header_menu::step_selection(start, &entries, step);
     }
 }
 

@@ -222,10 +222,6 @@ impl Panels {
         if ctx.blocking_overlay_is_open || ctx.search_side == Some(side) {
             return None;
         }
-        // An open menu is replaced by a right click and left alone by the keys.
-        if anchor.is_none() && self.context_menu.is_some() {
-            return None;
-        }
         self.active = side;
         let panel = self.panel_mut(side);
         let on_untagged_row = panel
