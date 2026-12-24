@@ -44,9 +44,9 @@ All notable changes to this project are documented here. The format follows
 - Sources and targets, activity: undoing a whole run asks first.
 - Git tab: `Esc` in the files goes back to the commits before it closes the tab.
 - Repos tab: the status bar names the keys that work right now, marked
-  repositories are purple as in the file panes, and an empty list says why it is
-  empty. `Esc` closes the tab, `Tab` reaches every area, `←` and `→` fold a
-  group, and `Home` and `End` work in the menu of a row.
+  repositories have the color of marked files, and an empty list says why it is
+  empty. `Esc` closes the tab, `←` and `→` fold a group, and `Home` and `End`
+  work in the menu of a row.
 - Cleaning up branches and worktrees asks before it deletes, in the Git tab and
   in the Repos tab. It names what undo does not bring back.
 - Git tab: a question about something undo cannot bring back starts on "Cancel".
@@ -66,6 +66,10 @@ All notable changes to this project are documented here. The format follows
 - Filing: when several rules wait for "run by itself", your yes goes to the rule that was
   asked about.
 - Filing: a double click on a file in the plan works.
+- Filing: a new target opens with the caret in its name.
+- Filing: a rule without a pattern says so under the field.
+- Settings: when notes are copied and when they lock again can be read in full.
+- Settings: the keyboard reaches the tiles that add the first mailbox.
 - A mailbox that cannot be read says so in the list, with "Try again".
 - Notes: `⌘V` no longer pastes files into the pane behind the notes.
 - "Go to path", the other name and pattern prompts and the connect dialog close

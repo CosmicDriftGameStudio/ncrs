@@ -28,7 +28,7 @@ use crate::source_dialog::{
     SourceMedium,
 };
 use crate::state::Hermes;
-use crate::target_dialog::{SourceRemoval, TargetDialog, TargetQuestion, TargetsMessage};
+use crate::target_dialog::{SourceRemoval, TargetQuestion, TargetsMessage};
 use crate::ui::source_dialog::{
     EXCLUDE_FIELD_ID, FOLDER_FIELD_ID, INCLUDE_FIELD_ID, MAIL_FOLDER_FIELD_ID,
 };
@@ -258,7 +258,9 @@ pub fn update(
         }
         SortingMessage::Written(result) => return written(hermes, *result, ctx, actions),
         SortingMessage::Enter => match &hermes.source_dialog {
-            Some(dialog) if dialog.focus == SourceField::AddTarget => press_focused(hermes),
+            Some(dialog) if dialog.focus == SourceField::AddTarget => {
+                return press_focused(hermes);
+            }
             Some(dialog) => {
                 let plans = dialog.starts_watching();
                 return save(hermes, plans, ctx, actions);
@@ -313,7 +315,7 @@ pub fn update(
         }
         SortingMessage::FocusNext => return move_focus(hermes, true),
         SortingMessage::FocusPrevious => return move_focus(hermes, false),
-        SortingMessage::Press => press_focused(hermes),
+        SortingMessage::Press => return press_focused(hermes),
         SortingMessage::ToggleTarget(id) => {
             let listed = &hermes.filing_config.targets;
             let at = listed.iter().position(|setting| setting.target.id == id);
@@ -356,9 +358,9 @@ fn move_focus(hermes: &mut Hermes, forward: bool) -> Task<Message> {
     }
 }
 
-fn press_focused(hermes: &mut Hermes) {
+fn press_focused(hermes: &mut Hermes) -> Task<Message> {
     let Some(dialog) = hermes.source_dialog.as_mut() else {
-        return;
+        return Task::none();
     };
     match dialog.focus {
         SourceField::Target(at) => {
@@ -368,10 +370,11 @@ fn press_focused(hermes: &mut Hermes) {
         }
         SourceField::AddTarget => {
             dialog.remember_targets(&hermes.filing_config);
-            hermes.target_dialog = Some(TargetDialog::new(None));
+            return super::targets::open_empty_dialog(hermes);
         }
         _ => dialog.step_choice(),
     }
+    Task::none()
 }
 
 /// Changes the field of the message; the keyboard goes with it.

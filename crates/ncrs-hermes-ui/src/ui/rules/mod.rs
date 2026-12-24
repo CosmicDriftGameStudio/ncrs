@@ -779,10 +779,7 @@ pub(in crate::ui) fn pattern_control<'a>(
         .iter()
         .map(|(label, message)| (label.as_str(), message.clone()))
         .collect();
-    let problem = form
-        .problems()
-        .unknown_placeholder
-        .map(|name| unknown_block_problem(form, &name, lang));
+    let problem = pattern_problem(form, lang);
     let preview = if problem.is_none() {
         pattern_preview(form, lang)
     } else {
@@ -838,6 +835,16 @@ fn in_words(form: &RuleForm, lang: Language) -> Option<String> {
             &[("{sentence}", &sentence)],
         )
     })
+}
+
+/// Why the pattern is one of the red places of the form.
+fn pattern_problem(form: &RuleForm, lang: Language) -> Option<ErrorBlock<Message>> {
+    let problems = form.problems();
+    if problems.no_target {
+        return Some(ErrorBlock::plain(lang.text(Msg::RulesFormProblemNoPattern)));
+    }
+    let name = problems.unknown_placeholder?;
+    Some(unknown_block_problem(form, &name, lang))
 }
 
 /// A block of the pattern that does not exist: with the block it most likely meant, the

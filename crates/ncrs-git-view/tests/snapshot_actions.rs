@@ -38,6 +38,7 @@ mod ui_tests {
     use ncrs_ui_kit::format::DateFormat;
     use ncrs_ui_kit::git_rows::CommitColumns;
     use ncrs_ui_kit::page::keys::{PageKey, Step};
+    use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
     use ncrs_ui_kit::splitter::SplitMessage;
@@ -708,6 +709,16 @@ mod ui_tests {
         on_row(&mut state, 0);
         state.focus.go_to(Area::Wip(WipFocus::Unstaged));
         picture(&state, "tests/snapshots/git-wip-row-cosmic");
+    }
+
+    #[test]
+    fn filter_without_a_hit_picture() {
+        let mut state = repository();
+        state.actions.local = Some(local_changes());
+        let typed = Message::Commits(PageMessage::Typed("zoidberg".to_owned()));
+        drop(update(&mut state, typed, &Ctx::new(Language::German)));
+        state.log.as_mut().unwrap().commits.clear();
+        picture(&state, "tests/snapshots/git-filter-no-hit-cosmic");
     }
 
     #[test]

@@ -100,7 +100,9 @@ pub fn warning_segment<'a, M: Clone + 'a>(
         text(warning.text)
             .size(font_size::SMALL)
             .color(orange)
-            .wrapping(Wrapping::None),
+            .wrapping(Wrapping::None)
+            .height(Length::Fill)
+            .align_y(alignment::Vertical::Center),
     )
     .on_press(warning.on_press)
     .padding([0.0, spacing::L])

@@ -199,9 +199,11 @@ async fn a_key_of_the_user_goes_before_the_comparison_bar() {
 #[tokio::test]
 async fn tab_goes_from_field_to_field_in_the_target_dialog() {
     let mut app = App::with_fixed_panels();
-    drop(app.update(Message::Targets(ncrs_hermes_ui::TargetsMessage::Add)));
-    let tab = app.update(tab_with_a_field_focused());
     let fields = [NAME_FIELD_ID, FOLDER_FIELD_ID];
+    let opened = app.update(Message::Targets(ncrs_hermes_ui::TargetsMessage::Add));
+    let in_folder = [FOLDER_FIELD_ID, NAME_FIELD_ID];
+    assert_eq!(focused_after(opened, &in_folder).await, [NAME_FIELD_ID]);
+    let tab = app.update(tab_with_a_field_focused());
     assert_eq!(focused_after(tab, &fields).await, [FOLDER_FIELD_ID]);
 }
 

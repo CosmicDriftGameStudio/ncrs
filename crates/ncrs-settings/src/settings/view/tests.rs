@@ -710,6 +710,19 @@ fn the_keyboard_starts_the_ai_page_on_the_hermes_switch() {
     ));
 }
 
+#[test]
+fn the_keyboard_reaches_every_tile_that_adds_the_first_mailbox() {
+    let state = state_of("");
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let view = ai_view(&state, &filing, &palette, Language::English);
+    let keys =
+        ncrs_ui_kit::setting_rows::keyed_rows(groups_of(SettingsFeature::Servers, &view), |_| true);
+    assert!(keys.iter().any(|key| matches!(
+        key,
+        ncrs_ui_kit::setting_rows::RowKey::Buttons(tiles) if tiles.len() == 3
+    )));
+}
+
 const FAR_SERVER: &str = "[modules.filing.ai]\nenabled = true\nprovider = \"http\"\n\
                           endpoint = \"https://ai.example.com/v1\"\nmodel = \"m\"\n";
 

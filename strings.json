@@ -10351,6 +10351,12 @@
       "de": "Füge mindestens eine Bedingung hinzu, sonst würde die Regel auf jedes Dokument passen."
     },
     {
+      "key": "rules.form_problem_no_pattern",
+      "context": "Error line under the empty pattern field of the rule form, after the user tried to save. The pattern makes the folder and the file name.",
+      "en": "Add a pattern. It says what the file is called and which folder it goes to.",
+      "de": "Trag ein Muster ein. Es legt fest, wie die Datei heißt und in welchen Ordner sie kommt."
+    },
+    {
       "key": "action.search_documents",
       "context": "Former entry of the command list for the key action search_documents. The action is no longer offered; a key bound to it still opens the Search view.",
       "en": "Search documents",
@@ -17775,8 +17781,8 @@
     {
       "key": "git_view.undo_cleaned_up",
       "context": "Git tab, toolbar: what the undo button would take back, shown after \"Undo: \". Several branches were deleted together by the clean up. {count} is how many, at least 1.",
-      "en": "cleaned up {count} branch(es)",
-      "de": "{count} Branch(es) aufgeräumt"
+      "en": "branches cleaned up: {count}",
+      "de": "aufgeräumte Branches: {count}"
     },
     {
       "key": "git_view.menu_delete_marked",

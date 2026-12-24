@@ -114,6 +114,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let mut rows = Column::new();
     rows = rows.extend(working);
     rows = rows.extend(commits);
+    if log.commits.is_empty() {
+        let why = why_empty(state, true, Msg::GitViewNoCommits, ctx.lang);
+        rows = rows.push(line_for_a_list(&why, ctx));
+    }
     if log.has_more {
         rows = rows.push(load_more(Message::LoadMore, ctx));
     }

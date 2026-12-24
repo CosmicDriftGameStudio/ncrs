@@ -35,3 +35,17 @@ fn the_example_of_a_pattern_with_the_original_name_shows_a_name() {
         Some("2026/Scan_0042.pdf")
     );
 }
+
+#[test]
+fn a_missing_pattern_says_so_once_a_save_was_tried() {
+    let mut form = RuleForm::new();
+    assert!(pattern_problem(&form, Language::German).is_none());
+
+    assert!(form.save_request().is_none());
+
+    let block = pattern_problem(&form, Language::German).unwrap();
+    assert_eq!(
+        block.text,
+        "Trag ein Muster ein. Es legt fest, wie die Datei heißt und in welchen Ordner sie kommt."
+    );
+}

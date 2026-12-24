@@ -158,7 +158,11 @@ fn side_line<'a>(
         label: fitted,
         chosen,
         dim: false,
-        lead: current.then(|| ("\u{2713}".to_owned(), git::purple(ctx.palette))),
+        lead: if is_marked {
+            Some(("*".to_owned(), ctx.palette.text))
+        } else {
+            current.then(|| ("\u{2713}".to_owned(), git::purple(ctx.palette)))
+        },
         trail: if trail.is_empty() {
             Vec::new()
         } else {

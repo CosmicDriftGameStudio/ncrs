@@ -3,6 +3,7 @@
 
 use std::path::Path;
 
+use iced::widget::operation;
 use iced::Task;
 use ncrs_config::config::{
     add_sort_target, remove_sort_target, upsert_sort_source, upsert_sort_target, Filing,
@@ -22,10 +23,17 @@ use crate::target_dialog::{
     target_name, ConfirmCheck, Removed, SuggestAfter, TargetConfirmation, TargetDialog,
     TargetQuestion, TargetRemoval, TargetsMessage,
 };
+use crate::ui::target_dialog::NAME_FIELD_ID;
 use crate::update::{config_path, on_page, writing};
 
 fn targets(message: TargetsMessage) -> Message {
     Message::Targets(message)
+}
+
+/// Opens the dialog of a new target with the caret in its name.
+pub(in crate::update) fn open_empty_dialog(hermes: &mut Hermes) -> Task<Message> {
+    hermes.target_dialog = Some(TargetDialog::new(None));
+    operation::focus(NAME_FIELD_ID)
 }
 
 /// Opens the dialog of a new target at `folder`; once it is saved, the
@@ -40,7 +48,7 @@ pub fn open_dialog_then_suggest(
     dialog.folder = folder.to_string_lossy().into_owned();
     dialog.then_suggest = Some(SuggestAfter::new(wish, &hermes.filing_config));
     hermes.target_dialog = Some(dialog);
-    check_folder(hermes, ctx)
+    Task::batch([check_folder(hermes, ctx), operation::focus(NAME_FIELD_ID)])
 }
 
 pub fn update(
@@ -55,7 +63,7 @@ pub fn update(
             actions.extend(more);
             return task;
         }
-        TargetsMessage::Add => hermes.target_dialog = Some(TargetDialog::new(None)),
+        TargetsMessage::Add => return open_empty_dialog(hermes),
         TargetsMessage::Change(index) => {
             hermes.target_dialog = hermes
                 .filing_config
