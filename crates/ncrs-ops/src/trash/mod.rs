@@ -44,10 +44,12 @@ impl TrashView {
         self.loading = true;
     }
 
-    /// Takes what a listing gave. The cursor stays on its row number, inside
-    /// the new list; tags stay on the entries that are still listed.
+    /// Takes what a listing gave. The cursor stays on its entry, or on its row
+    /// number inside the new list when that is gone; tags stay on the entries
+    /// that are still listed.
     pub fn set_items(&mut self, result: Result<Vec<TrashedItem>, String>, visible_rows: usize) {
         self.loading = false;
+        let kept_on = self.items.get(self.cursor).map(|item| item.key.clone());
         match result {
             Ok(items) => {
                 let listed: HashSet<&OsString> = items.iter().map(|item| &item.key).collect();
@@ -61,9 +63,11 @@ impl TrashView {
                 self.error = Some(reason);
             }
         }
-        self.cursor = self.cursor.min(self.items.len().saturating_sub(1));
-        self.window
-            .ensure_visible(self.cursor, self.items.len(), visible_rows);
+        let still_at = self
+            .items
+            .iter()
+            .position(|item| kept_on.as_ref() == Some(&item.key));
+        self.select(still_at.unwrap_or(self.cursor), visible_rows);
     }
 
     pub fn move_cursor(&mut self, delta: isize, visible_rows: usize) {

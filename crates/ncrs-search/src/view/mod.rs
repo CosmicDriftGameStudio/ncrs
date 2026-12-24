@@ -32,6 +32,7 @@ mod empty;
 mod filters;
 mod form;
 mod mail;
+mod status_keys;
 mod summary;
 use form::header;
 use mail::mail_result_row;
@@ -41,7 +42,8 @@ pub const QUERY_ID: &str = "search-query";
 pub const EXCLUDE_ID: &str = "search-exclude";
 pub const FOLDER_ID: &str = "search-folder";
 pub const ORIGIN_ID: &str = "search-origin";
-pub const ACTIONS_ID: &str = "search-actions";
+/// No widget has it, so focusing it takes the keys from the fields.
+pub const LIST_ID: &str = "search-list";
 
 pub fn field_id(field: SearchField) -> &'static str {
     match field {
@@ -50,7 +52,7 @@ pub fn field_id(field: SearchField) -> &'static str {
         SearchField::Query => QUERY_ID,
         SearchField::Exclude => EXCLUDE_ID,
         SearchField::Origin => ORIGIN_ID,
-        SearchField::Actions => ACTIONS_ID,
+        SearchField::List => LIST_ID,
     }
 }
 
@@ -97,7 +99,6 @@ pub fn view<'a>(
                 home,
                 side_is_remote,
                 mail_blocked: &ctx.mail_blocked,
-                next_field_key: ctx.shortcuts.next_field.as_deref(),
             },
         )
     } else if search.row_count() == 0 {

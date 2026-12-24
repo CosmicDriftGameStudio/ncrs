@@ -20,8 +20,11 @@ use crate::filters::{MailFilters, SearchFilters};
 
 mod empty;
 mod rows;
+mod stops;
 pub use empty::{EmptyFix, RegexProblem};
+use rows::RowKey;
 pub use rows::RowRef;
+pub use stops::SearchField;
 
 /// The line number of a snippet from the index, which does not know lines;
 /// real lines count from 1.
@@ -33,47 +36,6 @@ pub const INDEX_HIT_LIMIT: usize = 100_000;
 
 /// Characters of a snippet kept in a result row.
 const SNIPPET_CHARS: usize = 160;
-
-/// The four text fields of the search view and the choice of the origin.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SearchField {
-    /// The name pattern at the top.
-    Names,
-    /// The folder the search looks in, right below the names.
-    Folder,
-    /// The text to find in the files; there while `in_files` is on.
-    Query,
-    Exclude,
-    /// The choice between files, mails and both; it takes the arrow keys.
-    Origin,
-    /// The buttons of the box of an empty result; Enter presses the green one.
-    Actions,
-}
-
-impl SearchField {
-    /// The field Alt+F7 moves to when the search is already up. The text field
-    /// is skipped while it is not shown.
-    pub fn next(self, in_files: bool) -> Self {
-        self.next_among(in_files, true, false)
-    }
-
-    /// [`Self::next`] for a form that may have the exclude field folded away and
-    /// the buttons of an empty result after the fields.
-    pub fn next_among(self, in_files: bool, exclude_shown: bool, actions_shown: bool) -> Self {
-        let after_fields = if actions_shown {
-            Self::Actions
-        } else {
-            Self::Names
-        };
-        match self {
-            Self::Names => Self::Folder,
-            Self::Folder if in_files => Self::Query,
-            Self::Folder | Self::Query if exclude_shown => Self::Exclude,
-            Self::Folder | Self::Query | Self::Exclude => after_fields,
-            Self::Actions | Self::Origin => Self::Names,
-        }
-    }
-}
 
 /// The folder a typed text names: `~` stands for the home folder. `None` when
 /// it is not an existing folder this user may read. A relative text is taken
@@ -159,7 +121,7 @@ pub struct SearchView {
     pub case_sensitive: bool,
     pub whole_word: bool,
     pub regex: bool,
-    /// The field the keys type into, and the one the next `OpenSearch` leaves.
+    /// What has the keyboard, and the stop the next `OpenSearch` leaves.
     pub focused: SearchField,
     /// Kept sorted by path, whatever order the files arrive in.
     pub results: Vec<FileResult>,
@@ -182,6 +144,9 @@ pub struct SearchView {
     /// Until the user moves the cursor it stays on the first row, however many
     /// files sort in front of it; afterwards it stays on the item it is on.
     pub cursor_moved_by_user: bool,
+    /// The item and the row number the cursor comes back to while the same
+    /// question is asked again.
+    place_kept: Option<(RowKey, usize)>,
     pub scroll_offset: usize,
     pub scroll_remainder: f32,
     /// Answers the running search's events; one from an older search is stale.
@@ -239,6 +204,7 @@ impl SearchView {
             tagged: HashSet::new(),
             cursor: None,
             cursor_moved_by_user: false,
+            place_kept: None,
             scroll_offset: 0,
             scroll_remainder: 0.0,
             generation: 0,
@@ -272,8 +238,8 @@ impl SearchView {
     }
 
     /// Puts what the index found, narrowed to the folder of the search and
-    /// its file name globs, in place of the results. The cursor stays on its
-    /// file when the file is still there.
+    /// its file name globs, in place of the results. A cursor the user moved
+    /// stays on its file, or on its row number when the file is gone.
     pub fn mirror_index(&mut self, visible_rows: usize) {
         self.mirror_index_within(visible_rows, INDEX_HIT_LIMIT);
     }
@@ -314,7 +280,8 @@ impl SearchView {
             })
             .collect();
         let not_shown = admitted.count();
-        let kept_on = self.cursor_key();
+        let kept_on = self.cursor_key().filter(|_| self.cursor_moved_by_user);
+        let kept_row = self.cursor.filter(|_| self.cursor_moved_by_user);
         let busy = filters.is_busy();
         let matches = results.iter().map(|result| result.lines.len()).sum();
         self.totals = Some(SearchTotals {
@@ -338,8 +305,9 @@ impl SearchView {
             .collect();
         self.tagged.retain(|path| present.contains(path.as_path()));
         self.cursor = self
-            .position_of(kept_on)
-            .or_else(|| (self.row_count() > 0).then_some(0));
+            .position_of(kept_on.as_ref())
+            .or_else(|| self.nearest_row(kept_row.unwrap_or(0)));
+        self.settle_place();
         self.ensure_visible(visible_rows);
     }
 
@@ -383,7 +351,7 @@ impl SearchView {
         let kept_on = self.cursor_key();
         self.origin = origin;
         self.rebuild_rows();
-        if let Some(position) = self.position_of(kept_on) {
+        if let Some(position) = self.position_of(kept_on.as_ref()) {
             self.cursor = Some(position);
         }
     }
@@ -427,25 +395,6 @@ impl SearchView {
         self.content_text().is_empty()
     }
 
-    /// The field Alt+F7 moves on to.
-    pub fn next_field(&mut self) {
-        let exclude_shown = self.filters.is_none() || self.more_is_open();
-        let actions_shown = self.empty_fix().is_some();
-        self.focused = self
-            .focused
-            .next_among(self.in_files, exclude_shown, actions_shown);
-    }
-
-    /// The text field the content is typed into: the content field while it is asked, else
-    /// the names.
-    pub fn content_field(&self) -> SearchField {
-        if self.in_files {
-            SearchField::Query
-        } else {
-            SearchField::Names
-        }
-    }
-
     /// The folded-out filters are on show: asked for, or exclude has a value.
     /// Only a form with filters has them folded at all.
     pub fn more_is_open(&self) -> bool {
@@ -464,15 +413,6 @@ impl SearchView {
             0
         };
         facets + mails + usize::from(!self.exclude.trim().is_empty())
-    }
-
-    /// Esc folds the part that was opened as long as the focus is in it; a value in exclude keeps
-    /// it open, and then Esc leaves the search as everywhere.
-    pub fn escape_folds_more(&self) -> bool {
-        self.focused == SearchField::Exclude
-            && self.more_requested
-            && self.exclude.trim().is_empty()
-            && self.filters.is_some()
     }
 
     /// How much of the rarely used filters the form shows, for its height.
@@ -529,11 +469,10 @@ impl SearchView {
 
     /// Puts the cursor on row `index` (clamped) and scrolls it into view.
     pub fn select_row(&mut self, index: usize, visible_rows: usize) {
-        let Some(last) = self.row_count().checked_sub(1) else {
+        let Some(row) = self.nearest_row(index) else {
             return;
         };
-        self.cursor = Some(index.min(last));
-        self.cursor_moved_by_user = true;
+        self.put_cursor(row);
         self.ensure_visible(visible_rows);
     }
 
@@ -563,8 +502,7 @@ impl SearchView {
         if let Some(index) = self.cursor {
             let held = index.clamp(self.scroll_offset, self.scroll_offset + rows - 1);
             if held != index {
-                self.cursor = Some(held.min(self.row_count().saturating_sub(1)));
-                self.cursor_moved_by_user = true;
+                self.put_cursor(held.min(self.row_count().saturating_sub(1)));
             }
         }
     }
@@ -587,7 +525,8 @@ impl SearchView {
         self.scroll_offset = self.scroll_offset.min(max_offset);
     }
 
-    /// Forgets the results of the search before, keeping what the user set.
+    /// Forgets the results of the search before, keeping what the user set and
+    /// the place the cursor comes back to. Mails already answered stay listed.
     pub fn clear_results(&mut self) {
         self.results.clear();
         self.rebuild_rows();
@@ -595,7 +534,7 @@ impl SearchView {
         self.provenance.clear();
         self.third_line = false;
         self.tagged.clear();
-        self.cursor = None;
+        self.cursor = self.nearest_row(0);
         self.cursor_moved_by_user = false;
         self.scroll_offset = 0;
         self.scroll_remainder = 0.0;
@@ -657,6 +596,7 @@ impl SearchView {
             }
         }
         self.insert_files(incoming);
+        self.settle_place();
     }
 
     /// Merges `incoming` into the results, which stay sorted by path; a path
@@ -676,9 +616,9 @@ impl SearchView {
         self.results = merged.into_values().collect();
         self.rebuild_rows();
         self.cursor = if self.cursor_moved_by_user {
-            self.position_of(kept_on)
+            self.position_of(kept_on.as_ref())
         } else {
-            (self.row_count() > 0).then_some(0)
+            self.nearest_row(0)
         };
     }
 
@@ -745,8 +685,7 @@ impl SearchView {
         }
         let neighbour = file.checked_add_signed(delta.signum());
         if let Some(next) = neighbour.filter(|next| *next < self.row_count()) {
-            self.cursor = Some(next);
-            self.cursor_moved_by_user = true;
+            self.put_cursor(next);
             self.ensure_visible(visible_rows);
         }
     }

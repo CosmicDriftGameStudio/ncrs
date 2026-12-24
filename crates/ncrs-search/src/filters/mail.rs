@@ -197,6 +197,11 @@ impl MailFilters {
         self.problem = Some(detail);
     }
 
+    /// The index changed: the same words are asked again, and the mails stay listed until then.
+    pub fn expire_answer(&mut self) {
+        self.answered = false;
+    }
+
     /// Forgets the answer, for a search that has no index to ask.
     pub fn clear_answer(&mut self) {
         self.busy = false;

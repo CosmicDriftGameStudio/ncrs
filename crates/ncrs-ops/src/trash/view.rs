@@ -163,7 +163,7 @@ pub fn view<'a>(props: Props<'a>) -> Element<'a, OpsMessage> {
     let keys = mail_box_keys(
         vec![
             (
-                "\u{23ce}".to_owned(),
+                "\u{21b5}".to_owned(),
                 lang.text(Msg::TrashFooterPutBack).to_owned(),
             ),
             (

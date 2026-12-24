@@ -1,7 +1,7 @@
 //! What a key does while the search view is up.
 
-use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use ncrs_ui_kit::page::keys::{page_key, KeyMode};
 
 use crate::message::SearchMessage;
 
@@ -25,40 +25,26 @@ pub struct SearchKeyFacts {
     pub type_ahead: Option<String>,
 }
 
-/// Keys while the search view is up. A text field captures what it types, so
-/// what arrives here is either not text (arrows, function keys, chords) or the
-/// field has no focus, and then the result list has the keys.
-pub fn search_key(key: &Key, modifiers: Modifiers, facts: SearchKeyFacts) -> Option<SearchKey> {
+/// Keys while the search view is up. A text field captures what it types, so what arrives here in
+/// `KeyMode::Field` is not text (arrows, function keys, chords); on the hits and the origin every
+/// key arrives.
+pub fn search_key(
+    mode: KeyMode,
+    key: &Key,
+    held: Modifiers,
+    facts: SearchKeyFacts,
+) -> Option<SearchKey> {
     let message = |message| Some(SearchKey::Message(message));
-    // Tagging and the toggles skip the filter below, which would drop Space,
-    // `*` and the Alt chords as typing: a key only gets here when no text field
-    // took it. Before the arrow match too, which ignores Shift and would turn
-    // Shift+arrows into plain moves.
+    // First, for its keys mean something else to the page keys (Space, Shift+arrows) or are
+    // typing (`*`), and the Alt chords work in a text field, too.
     if let Some(tagging) = facts.tag_or_toggle {
         return message(tagging);
     }
-    if (modifiers - Modifiers::SHIFT).is_empty() {
-        match key.as_ref() {
-            Key::Named(Named::ArrowUp) => return message(SearchMessage::Move(-1)),
-            Key::Named(Named::ArrowDown) => return message(SearchMessage::Move(1)),
-            Key::Named(Named::PageUp) => return message(SearchMessage::Page(-1)),
-            Key::Named(Named::PageDown) => return message(SearchMessage::Page(1)),
-            Key::Named(Named::Home) => return message(SearchMessage::First),
-            Key::Named(Named::End) => return message(SearchMessage::Last),
-            Key::Named(Named::Enter) => return message(SearchMessage::Activate),
-            _ => {}
-        }
+    if let Some(pressed) = page_key(mode, key, held, false, || None, SearchMessage::Key) {
+        return message(pressed);
     }
     if facts.bound_untyped {
         return Some(SearchKey::Bound);
-    }
-    // Only the origin choice reads these; `update` ignores them elsewhere.
-    if modifiers.is_empty() {
-        match key.as_ref() {
-            Key::Named(Named::ArrowLeft) => return message(SearchMessage::OriginStep(-1)),
-            Key::Named(Named::ArrowRight) => return message(SearchMessage::OriginStep(1)),
-            _ => {}
-        }
     }
     message(SearchMessage::AppendToQuery(facts.type_ahead?))
 }

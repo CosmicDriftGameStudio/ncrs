@@ -160,6 +160,8 @@ pub(in crate::view) fn shows_box(search: &SearchView) -> bool {
     search.invalid_regex().is_some() || search.is_empty_result()
 }
 
+const ENTER_CAP: &str = "\u{21b5}";
+
 /// What the box reads from the app besides the search.
 pub(in crate::view) struct BoxCtx<'c> {
     pub lang: Language,
@@ -167,7 +169,6 @@ pub(in crate::view) struct BoxCtx<'c> {
     pub home: &'c Path,
     pub side_is_remote: bool,
     pub mail_blocked: &'c [BlockedMailbox],
-    pub next_field_key: Option<&'c str>,
 }
 
 pub(in crate::view) fn empty_box<'a>(
@@ -180,7 +181,6 @@ pub(in crate::view) fn empty_box<'a>(
         home,
         side_is_remote,
         mail_blocked,
-        next_field_key,
     } = ctx;
     let fix = search.empty_fix();
     let mut lines: Vec<Element<'a, SearchMessage>> = Vec::new();
@@ -209,7 +209,7 @@ pub(in crate::view) fn empty_box<'a>(
     if let Some(chosen) = fix {
         buttons = buttons.push(hermes_kit::primary(
             &fix_label(chosen, lang),
-            Some("\u{23ce}"),
+            Some(ENTER_CAP),
             Some(chosen.message()),
             palette,
         ));
@@ -235,14 +235,9 @@ pub(in crate::view) fn empty_box<'a>(
     lines.push(buttons.into());
     if fix.is_some() {
         lines.push(card_note(lang.text(Msg::SearchEmptyKeys), palette));
-        if let Some(key) = next_field_key {
-            lines.push(key_row(key, lang.text(Msg::SearchEmptyKeyJump), palette));
+        for step in [Msg::SearchEmptyKeyJump, Msg::SearchEmptyKeyPress] {
+            lines.push(key_row(ENTER_CAP, lang.text(step), palette));
         }
-        lines.push(key_row(
-            "\u{23ce}",
-            lang.text(Msg::SearchEmptyKeyPress),
-            palette,
-        ));
     }
     if matches!(fix, Some(EmptyFix::DropFacet(_) | EmptyFix::DropAllFilters)) {
         lines.push(card_note(lang.text(Msg::SearchEmptyRemoveOne), palette));

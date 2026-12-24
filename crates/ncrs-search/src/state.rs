@@ -6,11 +6,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use iced::widget::operation;
-use iced::{Size, Task};
+use iced::{Point, Size, Task};
 use ncrs_core::PanelSide;
 use ncrs_index::Origin;
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::layout::{self, HIT_LIST_ROW_HEIGHT};
+use ncrs_ui_kit::page::keys::KeyMode;
 
 use crate::ctx::Ctx;
 use crate::engine::{self, search_events, SearchError, SearchEvent};
@@ -99,6 +100,28 @@ impl Search {
         self.view.as_ref().is_some_and(|view| view.in_files)
     }
 
+    /// What the keys mean now: `Field` while a text field has them.
+    pub fn key_mode(&self) -> KeyMode {
+        self.view
+            .as_ref()
+            .map_or(KeyMode::List, SearchView::key_mode)
+    }
+
+    /// Where the menu of the cursor row opens: below the row, in the panel that starts at
+    /// `panel_left`. `None` without a cursor.
+    pub fn cursor_row_anchor(&self, panel_left: f32, bar_height: f32) -> Option<Point> {
+        let view = self.view.as_ref()?;
+        let row_in_view = view.cursor?.checked_sub(view.scroll_offset)?;
+        let header =
+            layout::search_header_height(self.filtered(), self.in_files(), view.search_more());
+        Some(layout::cursor_row_anchor(
+            panel_left,
+            row_in_view,
+            view.row_height(),
+            bar_height + header,
+        ))
+    }
+
     /// The mail accounts that are still reading their first mails, by the
     /// name the user gave them. Does nothing while the view does not exist
     /// yet; the app calls it again when the search opens.
@@ -126,13 +149,14 @@ impl Search {
         self.generation
     }
 
-    /// Searches again once the typing pauses; the running search stops now.
+    /// Searches for the changed question once the typing pauses; the running search stops now.
     pub fn schedule(&mut self) -> Task<SearchMessage> {
         self.handle = None;
         let generation = self.next_generation();
         if let Some(view) = self.view.as_mut() {
             view.generation = generation;
             view.running = false;
+            view.forget_place();
             if !view.origin.includes_files() {
                 view.files_found = None;
             }
@@ -143,7 +167,8 @@ impl Search {
         )
     }
 
-    /// Searches again now, for when the files changed under the results.
+    /// Asks the same question again now, for when the files changed under the results; the
+    /// cursor keeps its place.
     pub fn restart(&mut self, ctx: &Ctx) -> Task<SearchMessage> {
         // The search walks the disk of this computer; a panel on a server has
         // nothing for it to walk.
@@ -151,8 +176,16 @@ impl Search {
             return Task::none();
         }
         self.handle = None;
+        if let Some(view) = self.view.as_mut() {
+            view.remember_place();
+        }
         let generation = self.next_generation();
-        self.start(generation, ctx)
+        let task = self.start(generation, ctx);
+        if let Some(view) = self.view.as_mut() {
+            view.settle_place();
+            view.ensure_visible(self.rows);
+        }
+        task
     }
 
     /// Stops the run and empties the results, for a folder that cannot be
@@ -162,6 +195,7 @@ impl Search {
         let generation = self.next_generation();
         if let Some(view) = self.view.as_mut() {
             view.generation = generation;
+            view.forget_place();
             view.clear_results();
         }
     }

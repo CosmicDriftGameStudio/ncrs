@@ -47,8 +47,6 @@ pub struct ToggleShortcuts {
     pub whole_word: Option<String>,
     pub regex: Option<String>,
     pub more_filters: Option<String>,
-    /// The key that jumps from the fields to the buttons of an empty result.
-    pub next_field: Option<String>,
 }
 
 /// A mail account that cannot be read right now, so the mail search leaves it out.

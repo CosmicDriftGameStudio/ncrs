@@ -1,4 +1,7 @@
 use super::*;
+use crate::ctx::Ctx;
+use crate::message::TrashMessage;
+use crate::update::update_trash;
 
 const VISIBLE: usize = 3;
 
@@ -93,6 +96,42 @@ fn a_new_listing_clamps_the_cursor_and_keeps_the_tags_of_entries_still_listed() 
     assert!(view.is_tagged(0));
     assert!(!view.is_tagged(1));
     assert_eq!(view.tagged_count(), 1);
+
+    view.first(VISIBLE);
+    view.set_items(Ok(vec![item("e", 4), item("d", 1), item("a", 3)]), VISIBLE);
+
+    assert_eq!(view.cursor, 2, "the entry is still listed");
+    assert!(view.is_tagged(2));
+}
+
+#[test]
+fn the_cursor_stays_on_its_entry_when_a_new_one_is_listed_above_it() {
+    let mut view = view_of(&["a", "b", "c", "d"]);
+    view.move_cursor(2, VISIBLE);
+    let mut items = vec![item("new", 9)];
+    items.extend(view.items.clone());
+
+    view.set_items(Ok(items), VISIBLE);
+
+    assert_eq!(view.action_items(), vec![item("c", 2)]);
+    assert_eq!(view.cursor, 3);
+    assert_eq!(view.window.offset(5, VISIBLE), 1, "it is in view");
+}
+
+#[test]
+fn space_marks_the_row_and_goes_on_until_the_last_one() {
+    let mut view = view_of(&["a", "b"]);
+    let ctx = Ctx {
+        trash_rows: VISIBLE,
+        trash_generation: 1,
+    };
+
+    update_trash(Some(&mut view), TrashMessage::ToggleTag, &ctx);
+    assert_eq!(view.cursor, 1);
+    update_trash(Some(&mut view), TrashMessage::ToggleTag, &ctx);
+
+    assert_eq!(view.cursor, 1);
+    assert!(view.is_tagged(0) && view.is_tagged(1));
 }
 
 #[test]

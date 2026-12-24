@@ -82,14 +82,13 @@ impl<'a> Form<'a, '_> {
         value: &str,
         id: &'static str,
         changed: fn(String) -> SearchMessage,
-        submit: SearchMessage,
     ) -> Element<'a, SearchMessage> {
         let press = Rc::clone(self.toggle_for_press);
         key_intercept(
             text_input(placeholder, value)
                 .id(id)
                 .on_input(changed)
-                .on_submit(submit)
+                .on_submit(SearchMessage::ToList)
                 .size(font_size::ROW)
                 .padding([spacing::XS, spacing::M])
                 .style(theme::search_input(self.palette))
@@ -171,7 +170,6 @@ impl<'a> Form<'a, '_> {
                 &self.search.names,
                 NAMES_ID,
                 SearchMessage::NamesChanged,
-                SearchMessage::Activate,
             ),
         ))
     }
@@ -192,7 +190,6 @@ impl<'a> Form<'a, '_> {
                     &folder_shown(search, home),
                     FOLDER_ID,
                     SearchMessage::FolderChanged,
-                    SearchMessage::FolderChanged(search.folder_text.clone()),
                 ),
                 kit::button(
                     self.lang.text(Msg::SearchChooseFolder),
@@ -233,7 +230,6 @@ impl<'a> Form<'a, '_> {
                         &search.query,
                         QUERY_ID,
                         SearchMessage::QueryChanged,
-                        SearchMessage::Activate,
                     ),
                 ),
                 self.toggle(
@@ -272,7 +268,6 @@ impl<'a> Form<'a, '_> {
                 &self.search.exclude,
                 EXCLUDE_ID,
                 SearchMessage::ExcludeChanged,
-                SearchMessage::Activate,
             ),
         ))
     }
