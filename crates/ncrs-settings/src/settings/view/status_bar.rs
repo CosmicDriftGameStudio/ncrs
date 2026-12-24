@@ -95,6 +95,9 @@ pub(in crate::settings::view) fn key_line(bar: &StatusBar<'_>) -> (String, Keys)
     if let (Some(LookKeys::NoRows { pages_found }), false) = (&bar.look_keys, bar.config_broken) {
         return (place, page_list_keys(state, *pages_found, false, lang));
     }
+    if bar.page_keys == Some(PageKeys::ReportDialog) {
+        return (place_of(state.feature, lang), report_dialog_keys(lang));
+    }
     if let Some(hints) = &bar.page_hints {
         return (hermes.unwrap_or_default(), in_words(hints.clone(), lang));
     }
@@ -115,10 +118,9 @@ pub(in crate::settings::view) fn key_line(bar: &StatusBar<'_>) -> (String, Keys)
         return (String::new(), accounts_keys(state, lang));
     }
     match bar.page_keys {
-        Some(PageKeys::ReportDialog) => (place_of(state.feature, lang), report_dialog_keys(lang)),
         Some(PageKeys::IndexSetup) => (place_of(state.feature, lang), index_setup_keys(lang)),
-        None if state.focus.area == Area::Rows => (place, row_keys(bar.look_keys.as_ref(), lang)),
-        None => (place, page_list_keys(state, true, true, lang)),
+        _ if state.focus.area == Area::Rows => (place, row_keys(bar.look_keys.as_ref(), lang)),
+        _ => (place, page_list_keys(state, true, true, lang)),
     }
 }
 

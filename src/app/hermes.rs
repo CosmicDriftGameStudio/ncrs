@@ -133,7 +133,6 @@ impl App {
             filing_status_shortcut: self
                 .keymap
                 .shortcut_label(&Message::FilingStatus(FilingStatusMessage::OpenQuestion)),
-            active_panel_path: &panel.path,
             other_panel_path: &self.panel(side.other()).path,
             search_open: self.search.open,
             jobs_busy: self.jobs.is_busy(),

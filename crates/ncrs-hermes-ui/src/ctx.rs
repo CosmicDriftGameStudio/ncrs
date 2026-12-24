@@ -55,7 +55,6 @@ pub struct Ctx<'a> {
     pub home: &'a Path,
     /// The key that opens the status page, worded for a notice.
     pub filing_status_shortcut: Option<String>,
-    pub active_panel_path: &'a Path,
     pub other_panel_path: &'a Path,
     /// The wall clock the status page measures the time of a worker by.
     pub now: SystemTime,

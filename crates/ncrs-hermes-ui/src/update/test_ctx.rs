@@ -47,7 +47,6 @@ pub fn with_ctx<R>(facts: CtxFacts<'_>, step: impl FnOnce(&Ctx<'_>) -> R) -> R {
         mail_server: None,
         home: nowhere,
         filing_status_shortcut: None,
-        active_panel_path: nowhere,
         other_panel_path: nowhere,
         now: std::time::SystemTime::now(),
         panels: [panel(PanelSide::Left), panel(PanelSide::Right)],

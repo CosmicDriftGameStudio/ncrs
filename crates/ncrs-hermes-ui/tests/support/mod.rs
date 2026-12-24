@@ -38,7 +38,6 @@ pub fn with_ctx<R>(lang: Language, step: impl FnOnce(&Ctx<'_>) -> R) -> R {
         mail_server: None,
         home,
         filing_status_shortcut: None,
-        active_panel_path: home,
         other_panel_path: home,
         now: std::time::SystemTime::now(),
         panels: [

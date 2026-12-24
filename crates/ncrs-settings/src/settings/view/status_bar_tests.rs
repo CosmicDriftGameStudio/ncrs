@@ -125,3 +125,21 @@ fn the_status_bar_names_a_mail_account_that_is_out_of_reach() {
     assert!(shown(Some("Firma: Passwort abgelehnt")));
     assert!(!shown(None));
 }
+
+#[test]
+fn an_open_report_dialog_names_its_own_keys_over_those_of_the_list_behind_it() {
+    let palette = Palette::default();
+    let mut state = state_of("");
+    state.feature = SettingsFeature::Reports;
+    state.focus.area = Area::Rows;
+    let bar = StatusBar {
+        page_hints: Some(vec![("Esc".to_owned(), Msg::SplitterEscapeCloses)]),
+        page_keys: Some(PageKeys::ReportDialog),
+        ..plain_bar(&state, &palette)
+    };
+    let (_, keys) = status_bar::key_line(&bar);
+    assert!(
+        keys.iter().any(|(key, _)| key == "\u{2318}\u{21b5}"),
+        "{keys:?}"
+    );
+}
