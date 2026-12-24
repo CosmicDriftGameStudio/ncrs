@@ -13,6 +13,7 @@ use ncrs_index::IncludeOutcome;
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::{HermesColumnMessage, HermesFileMessage, HermesPage, Message, TargetsMessage};
+use crate::page_list::Line;
 use crate::source_dialog::SourceDialogKind;
 use crate::state::{ConfirmAgain, ConfirmAgainKind, Hermes};
 use crate::ui::filing_setup as filing_setup_ui;
@@ -492,7 +493,7 @@ pub fn update(
             toggle_hermes_exclusion(hermes, path.to_path_buf(), excluded, actions)
         }
         HermesFileMessage::ShowInInspection => {
-            hermes.filing_status.reveal_read_error(path);
+            hermes.reveal = Some(Line::ErrorFile(path.to_path_buf()));
             show_in_inspection(actions);
             Task::none()
         }

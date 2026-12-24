@@ -12,8 +12,6 @@ use crate::sorting_page::typed_path;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum TargetsMessage {
-    /// Folds the rules of a target in or out.
-    ToggleFold(TargetId),
     /// "Schema vorschlagen" and "Regeln vorschlagen" on a target.
     Suggest(TargetId),
     Add,
@@ -35,10 +33,6 @@ pub enum TargetsMessage {
     /// "Trotzdem bestätigen".
     ConfirmAnyway,
     CancelQuestion,
-    /// Enter: the button of the question that has the focus.
-    AnswerQuestion,
-    /// The other button of the question gets the focus.
-    SwitchAnswer,
     Name(String),
     Folder(String),
     PickFolder,
@@ -215,14 +209,14 @@ pub fn target_name(target: &SortTarget) -> String {
 pub enum TargetQuestion {
     Remove(TargetRemoval),
     Confirm(TargetConfirmation),
-    /// The question before a folder source is removed; it shares the keys of the target questions.
     RemoveSource(SourceRemoval),
+    RemoveMailSource(SourceRemoval),
 }
 
-/// The question before a folder source is removed.
+/// The question before a folder or a mailbox is no source any more.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceRemoval {
-    /// The place of the source in the config.
+    /// The place of the source among its kind in the config.
     pub index: usize,
     pub name: String,
 }
@@ -233,17 +227,11 @@ pub struct SourceRemoval {
 pub struct TargetConfirmation {
     pub target: SortTarget,
     pub gone: usize,
-    /// The focus is on "Trotzdem bestätigen"; it starts on "Abbrechen".
-    pub confirm_focused: bool,
 }
 
 impl TargetConfirmation {
-    pub fn new(target: SortTarget, gone: usize) -> Self {
-        Self {
-            target,
-            gone,
-            confirm_focused: false,
-        }
+    pub const fn new(target: SortTarget, gone: usize) -> Self {
+        Self { target, gone }
     }
 }
 

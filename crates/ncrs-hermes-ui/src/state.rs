@@ -14,6 +14,8 @@ use crate::hermes_column::{ColumnStage, HermesColumn};
 use crate::index_setup::IndexSetup;
 use crate::mail_watching::MailWatching;
 use crate::message::HermesPage;
+use crate::page_list::{Line, PageList};
+use crate::question::OpenQuestion;
 use crate::reading_again::ReadingAgain;
 use crate::rules_page::RulesPage;
 use crate::saved_queries::SavedQueries;
@@ -49,6 +51,13 @@ pub struct ConfirmAgain {
 /// closed and opened again is not taken for the answer of the new one.
 #[derive(Debug, Default)]
 pub struct Hermes {
+    /// The keyboard in the rows of the open page.
+    pub list: PageList,
+    /// The question that is up, with the button that has the keyboard.
+    pub question: Option<OpenQuestion>,
+    /// The line the open page, or the one about to open, is to show; kept until the page has
+    /// read its lines.
+    pub reveal: Option<Line>,
     /// The files found, held while the question about many files is up. The dialog shows the
     /// front; a question that arrives while one is open waits behind it, so an answer meant for
     /// the open one never lands on another.
@@ -211,7 +220,18 @@ impl Hermes {
         }
     }
 
+    /// The line the cursor was put on; `None` while it follows the first row.
+    pub fn line(&self) -> Option<&Line> {
+        self.list.list().key()
+    }
+
+    pub fn go_to(&mut self, line: Line) {
+        self.list.list_mut().move_to(line);
+    }
+
     pub fn close_pages(&mut self) {
+        self.list.start_over();
+        self.question = None;
         self.sorting = None;
         self.suggest = None;
         self.rules = None;

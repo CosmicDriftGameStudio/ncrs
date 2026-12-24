@@ -4,31 +4,32 @@
 //! Renaming and deleting an own tag ask in a small dialog. Pure view over [`TagsPage`].
 
 use iced::widget::{container, Column};
-use iced::{Element, Point, Size};
+use iced::{Element, Size};
 use ncrs_config::file_list_tags::{FileListTags, TagGroup};
 use ncrs_config::palette::Palette;
 use ncrs_filing::tags_work::spec_without_tag;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::{KindCatalog, RuleId, RuleSpec};
+use ncrs_ui_kit::confirm::{Confirm, ConfirmFocus};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{self, Tone};
-use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
-use ncrs_ui_kit::setting_rows::{
-    switch, BoxLink, Group, RowButton, RowKey, SettingRow, TableCells,
-};
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::setting_rows::{switch, BoxLink, RowButton, RowKey, SettingRow, TableCells};
 use ncrs_ui_kit::theme::spacing;
 
 use crate::message::{Message, TagsMessage};
+use crate::page_list::{
+    danger_entry, entry, heard, menu_of, Board, BoardLine, Item, Line, PageList, ENTER_KEY,
+};
 use crate::rules_page::{rule_sentence, rule_title};
-use crate::tags_page::{RowMenuEntry, TagRow, TagStep, TagsPage, TagsProblem, ROW_MENU_ENTRIES};
+use crate::tags_page::{starts_open, TagRow, TagStep, TagsPage, TagsProblem};
+use crate::ui::question;
 
 pub const RENAME_ID: &str = "tags-rename";
-pub const SEARCH_ID: &str = "tags-search";
 
 const RENAME_WIDTH: f32 = 220.0;
-const ENTER_KEY: &str = "\u{23ce}";
 const ESCAPE_KEY: &str = "Esc";
 /// A rule whose pattern files by year: the box explains the word "Year".
 const YEAR_BLOCK: &str = "{year}";
@@ -37,14 +38,14 @@ fn send(message: TagsMessage) -> Message {
     Message::Tags(message)
 }
 
-/// The sections of the page: the switch for the file lists, the search and
-/// the table of the tags.
-pub fn groups<'a>(
-    state: &'a TagsPage,
+/// The switch for the file lists, the filter and the table of the tags.
+pub fn board<'a>(
+    state: &TagsPage,
+    list: &'a PageList,
     setting: &FileListTags,
     lang: Language,
     palette: &Palette,
-) -> Vec<Group<'a, Message>> {
+) -> Board<'a> {
     let mut show = SettingRow::table_switch(
         lang.text(Msg::SettingsRowFileTagsShow).to_owned(),
         Some(lang.text(Msg::TagsShowHint).to_owned()),
@@ -63,15 +64,17 @@ pub fn groups<'a>(
         None,
         page_kit::text_field(
             "",
-            state.search(),
-            SEARCH_ID,
-            Some(|typed| send(TagsMessage::SearchChanged(typed))),
-            send(TagsMessage::SearchChanged(state.search().to_owned())),
+            list.filter(),
+            FILTER_ID,
+            Some(|typed| heard(PageMessage::Typed(typed))),
+            heard(PageMessage::Submitted),
             palette,
         ),
-    )
-    .keyed(RowKey::Text(SEARCH_ID));
-    let mut rows = vec![show, search];
+    );
+    let switch_line = BoardLine::row(Line::TagSwitch, 0)
+        .enter(Some(Message::ToggleFileListTags))
+        .space(Some(Message::ToggleFileListTags));
+    let mut items = vec![Item::of(show, switch_line), Item::plain(search)];
     if !state.is_loaded() || !state.has_tags() {
         let note = if state.problem().is_some() {
             None
@@ -81,14 +84,14 @@ pub fn groups<'a>(
             Some(Msg::TagsEmpty)
         };
         if let Some(sentence) = note {
-            rows.push(SettingRow::adding(
+            items.push(Item::plain(SettingRow::adding(
                 Some(lang.text(sentence).to_owned()),
                 None,
                 Vec::new(),
-            ));
+            )));
         }
     } else {
-        rows.push(SettingRow::table_head(
+        items.push(Item::plain(SettingRow::table_head(
             [
                 lang.text(Msg::TagsColumnName).to_owned(),
                 lang.text(Msg::TagsColumnFiles).to_owned(),
@@ -96,62 +99,74 @@ pub fn groups<'a>(
                 lang.text(Msg::TagsColumnChange).to_owned(),
             ],
             palette,
-        ));
-        let tag_rows = state.rows();
+        )));
+        let is_open = |group| {
+            list.list()
+                .is_open(&Line::TagGroup(group), starts_open(group))
+        };
+        let tag_rows = state.rows(list.filter(), is_open);
         if tag_rows.is_empty() {
-            rows.push(SettingRow::adding(
-                Some(lang.text(Msg::TagsNoMatch).to_owned()),
+            items.push(Item::plain(SettingRow::adding(
+                Some(fill_template(
+                    lang.text(Msg::TagsNoMatch),
+                    &[("{filter}", list.filter().trim())],
+                )),
                 None,
                 Vec::new(),
-            ));
+            )));
         }
+        let is_open = |group| !list.filter().trim().is_empty() || is_open(group);
         for tag_row in &tag_rows {
-            rows.extend(rows_of(state, setting, tag_row, lang, palette));
+            items.extend(items_of(state, setting, tag_row, is_open, lang, palette));
         }
     }
-    vec![Group {
-        intro: None,
-        title: String::new(),
-        rows,
-    }]
+    let mut board = Board::default();
+    board.push(None, String::new(), items);
+    board
 }
 
 /// The row of the table, and under an own tag that rules ask for the box about them.
-fn rows_of<'a>(
+fn items_of<'a>(
     state: &TagsPage,
     setting: &FileListTags,
     tag_row: &TagRow,
+    is_open: impl Fn(TagGroup) -> bool,
     lang: Language,
     palette: &Palette,
-) -> Vec<SettingRow<'a, Message>> {
+) -> Vec<Item<'a>> {
+    let unless_busy = |message| (!state.is_busy()).then_some(message);
     match tag_row {
-        TagRow::Group(group) => vec![SettingRow::table_group_head(
-            state.is_open(*group),
-            (
-                lang.text(group_label(*group)).to_owned(),
-                group_example(*group).map(|words| lang.text(words).to_owned()),
-                group_count_text(state.tag_count(*group), lang),
+        TagRow::Group(group) => vec![Item::of(
+            SettingRow::table_group_head(
+                is_open(*group),
+                (
+                    lang.text(group_label(*group)).to_owned(),
+                    group_example(*group).map(|words| lang.text(words).to_owned()),
+                    group_count_text(state.tag_count(*group), lang),
+                ),
+                heard(PageMessage::Folded(Line::TagGroup(*group))),
+                TableCells {
+                    count: None,
+                    check: Some(RowButton::check(
+                        state.group_check(setting, *group),
+                        Some(send(TagsMessage::ToggleGroup(*group))),
+                    )),
+                    change: Vec::new(),
+                    on_right_press: None,
+                    change_note: (*group != TagGroup::Own)
+                        .then(|| lang.text(Msg::TagsNamesByHermes).to_owned()),
+                },
+                palette,
             ),
-            send(TagsMessage::ToggleOpen(*group)),
-            TableCells {
-                count: None,
-                check: Some(RowButton::check(
-                    state.group_check(setting, *group),
-                    Some(send(TagsMessage::ToggleGroup(*group))),
-                )),
-                change: Vec::new(),
-                on_right_press: None,
-                change_note: (*group != TagGroup::Own)
-                    .then(|| lang.text(Msg::TagsNamesByHermes).to_owned()),
-            },
-            palette,
+            BoardLine::head(Line::TagGroup(*group), 0, is_open(*group)),
         )],
         TagRow::Tag {
             group,
             tag,
             documents,
         } => {
-            let change = if *group == TagGroup::Own {
+            let is_own = *group == TagGroup::Own;
+            let change = if is_own {
                 vec![
                     RowButton::new(
                         lang.text(Msg::TagsMenuRename),
@@ -167,27 +182,42 @@ fn rows_of<'a>(
             } else {
                 Vec::new()
             };
-            let mut rows = vec![SettingRow::table_row(
+            let toggle = send(TagsMessage::ToggleTag {
+                group: *group,
+                tag: tag.clone(),
+            });
+            let menu = if is_own {
+                let rename = unless_busy(send(TagsMessage::StartRename(tag.clone())));
+                let remove = unless_busy(send(TagsMessage::AskDelete(tag.clone())));
+                vec![
+                    vec![entry(Msg::TagsMenuRename, "", rename)],
+                    vec![danger_entry(Msg::TagsMenuRemove, remove)],
+                ]
+            } else {
+                Vec::new()
+            };
+            let line = BoardLine::row(Line::Tag(*group, tag.clone()), 1)
+                .enter(unless_busy(toggle.clone()))
+                .space(unless_busy(toggle.clone()))
+                .menu(menu);
+            let row = SettingRow::table_row(
                 state.label(*group, tag),
                 TableCells {
                     count: Some(format::files_counted(*documents as usize, lang)),
                     check: Some(RowButton::check(
                         state.tag_check(setting, *group, tag),
-                        Some(send(TagsMessage::ToggleTag {
-                            group: *group,
-                            tag: tag.clone(),
-                        })),
+                        Some(toggle),
                     )),
                     change,
                     change_note: None,
-                    on_right_press: (*group == TagGroup::Own)
-                        .then(|| send(TagsMessage::OpenRowMenu(tag.clone()))),
+                    on_right_press: None,
                 },
                 palette,
-            )];
+            );
+            let mut items = vec![Item::of(row, line)];
             if let Some(TagsProblem::InUse { tag: held, rules }) = state.problem() {
-                if *group == TagGroup::Own && held == tag {
-                    rows.push(in_use_box(
+                if is_own && held == tag {
+                    items.push(in_use_box(
                         held,
                         rules,
                         &state.kinds().catalog,
@@ -196,13 +226,17 @@ fn rows_of<'a>(
                     ));
                 }
             }
-            rows
+            items
         }
-        TagRow::More { group, rest } => vec![SettingRow::table_more(
-            fill_template(lang.text(Msg::TagsMore), &[("{count}", &rest.to_string())]),
-            lang.text(Msg::TagsShowAll).to_owned(),
-            send(TagsMessage::Unfold(*group)),
-            palette,
+        TagRow::More { group, rest } => vec![Item::of(
+            SettingRow::table_more(
+                fill_template(lang.text(Msg::TagsMore), &[("{count}", &rest.to_string())]),
+                lang.text(Msg::TagsShowAll).to_owned(),
+                send(TagsMessage::Unfold(*group)),
+                palette,
+            ),
+            BoardLine::row(Line::MoreTags(*group), 1)
+                .enter(Some(send(TagsMessage::Unfold(*group)))),
         )],
     }
 }
@@ -214,7 +248,7 @@ fn in_use_box<'a>(
     kinds: &KindCatalog,
     lang: Language,
     palette: &Palette,
-) -> SettingRow<'a, Message> {
+) -> Item<'a> {
     let sentence = match rules {
         [_] => fill_template(lang.text(Msg::TagsInUseOne), &[("{tag}", tag)]),
         _ => fill_template(
@@ -264,7 +298,18 @@ fn in_use_box<'a>(
         )
         .with_key(ESCAPE_KEY),
     ];
-    SettingRow::problem_box(sentence, links, Some(hint), buttons, palette)
+    let mut menu = menu_of(&buttons);
+    for (item, key) in menu.iter_mut().flatten().zip([ENTER_KEY, "", ESCAPE_KEY]) {
+        key.clone_into(&mut item.key);
+    }
+    let line = BoardLine::row(Line::TagInUse(tag.to_owned()), 1)
+        .enter(Some(send(TagsMessage::OpenRules(tag.to_owned()))))
+        .button(rules.len())
+        .menu(menu);
+    Item::of(
+        SettingRow::problem_box(sentence, links, Some(hint), buttons, palette),
+        line,
+    )
 }
 
 fn group_count_text(count: usize, lang: Language) -> String {
@@ -302,151 +347,103 @@ fn group_example(group: TagGroup) -> Option<Msg> {
 /// deleted, or the question before the rules change and it is deleted.
 pub fn dialog<'a>(
     state: &'a TagsPage,
+    focus: ConfirmFocus,
     window: Size,
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
-    let (title, body, confirm_label, confirm, tone, size): (
-        Msg,
-        Element<'a, Message>,
-        Msg,
-        Message,
-        Tone,
-        DialogSize,
-    ) = match state.step()? {
-        TagStep::Rename { tag, text } => (
-            Msg::TagsRenameTitle,
-            Column::new()
-                .push(
-                    container(page_kit::text_field(
-                        "",
-                        text,
-                        RENAME_ID,
-                        Some(|typed| send(TagsMessage::RenameChanged(typed))),
-                        send(TagsMessage::ConfirmRename),
-                        palette,
-                    ))
-                    .width(RENAME_WIDTH),
-                )
-                .push(page_kit::hint(
-                    fill_template(
-                        lang.text(Msg::TagsRenameHint),
-                        &[(
-                            "{documents}",
-                            &format::files_counted(
-                                state.documents_of(TagGroup::Own, tag) as usize,
-                                lang,
-                            ),
-                        )],
-                    ),
-                    palette,
-                ))
-                .spacing(spacing::LINE_GAP)
-                .into(),
-            Msg::RulesFormSave,
-            send(TagsMessage::ConfirmRename),
-            Tone::Primary,
-            DialogSize::Small,
-        ),
-        TagStep::ConfirmDelete(tag) => (
-            Msg::TagsDeleteConfirm,
-            kit::paragraph(
-                fill_template(
-                    lang.text(Msg::TagsDeleteQuestion),
-                    &[
-                        ("{tag}", tag),
-                        (
-                            "{count}",
-                            &format::grouped(state.documents_of(TagGroup::Own, tag), lang),
-                        ),
-                    ],
-                ),
-                palette,
-            ),
-            Msg::TagsDeleteConfirm,
-            send(TagsMessage::ConfirmDelete),
-            Tone::Danger,
-            DialogSize::Small,
-        ),
-        TagStep::ConfirmRelease(tag) => (
-            Msg::TagsReleaseTitle,
-            release_question(state, tag, lang, palette),
-            Msg::TagsReleaseTitle,
-            send(TagsMessage::ConfirmRelease),
-            Tone::Danger,
-            DialogSize::Wide,
-        ),
+    let counted = |text: Msg, tag: &str| {
+        let count = format::grouped(state.documents_of(TagGroup::Own, tag), lang);
+        fill_template(lang.text(text), &[("{tag}", tag), ("{count}", &count)])
     };
-    Some(
-        Frame::new(lang.text(title), body, size, window, lang, palette)
-            .ask(
-                Msg::DialogCancel,
-                send(TagsMessage::CancelStep),
-                (lang.text(confirm_label), Some(confirm), tone),
-                EnterKey::None,
-            )
-            .into_element(),
-    )
+    let asked = |title: Msg, body: String, yes: TagsMessage| {
+        question::confirm(
+            lang.text(title).to_owned(),
+            body,
+            (Msg::DialogCancel, send(TagsMessage::CancelStep)),
+            (title, send(yes), Tone::Danger),
+            (focus, window, lang),
+        )
+    };
+    Some(match state.step()? {
+        TagStep::Rename { tag, text } => rename_dialog(state, (tag, text), window, lang, palette),
+        TagStep::ConfirmDelete(tag) => question::dialog(
+            asked(
+                Msg::TagsDeleteConfirm,
+                counted(Msg::TagsDeleteQuestion, tag),
+                TagsMessage::ConfirmDelete,
+            ),
+            palette,
+        ),
+        TagStep::ConfirmRelease(tag) => question::dialog(
+            Confirm {
+                list: Some(rules_before_and_after(state, tag, lang, palette)),
+                size: DialogSize::Wide,
+                ..asked(
+                    Msg::TagsReleaseTitle,
+                    counted(Msg::TagsReleaseQuestion, tag),
+                    TagsMessage::ConfirmRelease,
+                )
+            },
+            palette,
+        ),
+    })
 }
 
-/// Where the menu starts across the window: past the tag names, before the count column.
-const ROW_MENU_LEFT_SHARE: f32 = 0.30;
-
-/// The menu of the row of an own tag, a little above the middle of the window and left of the
-/// count column, which stays readable: the page does not know where its row stands.
-pub fn row_menu<'a>(
-    state: &'a TagsPage,
+fn rename_dialog<'a>(
+    state: &TagsPage,
+    (tag, text): (&str, &'a str),
     window: Size,
     lang: Language,
     palette: &Palette,
-) -> Option<Element<'a, Message>> {
-    let menu = state.row_menu()?;
-    let entries = ROW_MENU_ENTRIES
-        .iter()
-        .enumerate()
-        .map(|(at, entry)| PopupEntry {
-            label: lang
-                .text(match entry {
-                    RowMenuEntry::Rename => Msg::TagsMenuRename,
-                    RowMenuEntry::Remove => Msg::TagsMenuRemove,
-                })
-                .to_owned(),
-            key: None,
-            is_selected: at == menu.cursor,
-            on_press: Some(send(TagsMessage::RowMenuPick(Some(at)))),
-            on_hover: Some(send(TagsMessage::RowMenuHover(at))),
-        })
-        .collect();
-    let origin = Point::new(window.width * ROW_MENU_LEFT_SHARE, window.height / 3.0);
-    Some(popup_layer(
-        popup_menu(entries, origin, palette),
-        Some(send(TagsMessage::CloseRowMenu)),
-        RightPress::Dismiss,
-    ))
+) -> Element<'a, Message> {
+    let files = format::files_counted(state.documents_of(TagGroup::Own, tag) as usize, lang);
+    let body = Column::new()
+        .push(
+            container(page_kit::text_field(
+                "",
+                text,
+                RENAME_ID,
+                Some(|typed| send(TagsMessage::RenameChanged(typed))),
+                send(TagsMessage::ConfirmRename),
+                palette,
+            ))
+            .width(RENAME_WIDTH),
+        )
+        .push(page_kit::hint(
+            fill_template(lang.text(Msg::TagsRenameHint), &[("{documents}", &files)]),
+            palette,
+        ))
+        .spacing(spacing::LINE_GAP);
+    Frame::new(
+        lang.text(Msg::TagsRenameTitle),
+        body,
+        DialogSize::Small,
+        window,
+        lang,
+        palette,
+    )
+    .ask(
+        Msg::DialogCancel,
+        send(TagsMessage::CancelStep),
+        (
+            lang.text(Msg::RulesFormSave),
+            Some(send(TagsMessage::ConfirmRename)),
+            Tone::Primary,
+        ),
+        EnterKey::None,
+    )
+    .into_element()
 }
 
-/// The question and, for each rule that asks for the tag, the rule before and after.
-fn release_question<'a>(
-    state: &'a TagsPage,
+/// Each rule that asks for the tag, before and after.
+fn rules_before_and_after<'a>(
+    state: &TagsPage,
     tag: &str,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let mut lines = Column::new()
-        .push(kit::paragraph(
-            fill_template(
-                lang.text(Msg::TagsReleaseQuestion),
-                &[
-                    ("{tag}", tag),
-                    (
-                        "{count}",
-                        &format::grouped(state.documents_of(TagGroup::Own, tag), lang),
-                    ),
-                ],
-            ),
-            palette,
-        ))
-        .spacing(spacing::L);
+    let mut lines = Column::new().spacing(spacing::L);
     let kinds = &state.kinds().catalog;
     if let Some(TagsProblem::InUse { rules, .. }) = state.problem() {
         for (_, spec) in rules {

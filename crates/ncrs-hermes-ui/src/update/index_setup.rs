@@ -290,6 +290,7 @@ mod tests {
     fn with_ctx<R>(config_path: Option<&Path>, step: impl FnOnce(&Ctx<'_>) -> R) -> R {
         let kinds = Kinds::default();
         let tags = ncrs_config::file_list_tags::FileListTags::default();
+        let palette = ncrs_config::palette::Palette::default();
         let nowhere = PathBuf::from("/nowhere");
         let panel = |side| PanelFacts {
             side,
@@ -322,6 +323,7 @@ mod tests {
             overlay_open: false,
             action_sources: Vec::new(),
             mail_folders: Vec::new(),
+            view: crate::update::view_for_tests(&palette, &tags, &nowhere),
         };
         step(&ctx)
     }

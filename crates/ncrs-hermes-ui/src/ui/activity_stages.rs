@@ -4,15 +4,17 @@
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::ActivityRuleStage;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{RuleId, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
+use ncrs_index::{RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::activity_rows::question_row;
+use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::setting_rows::{RowKey, SettingRow};
+use ncrs_ui_kit::setting_rows::SettingRow;
 use ncrs_ui_kit::stage_row::{stage_row, NoteInk, StageControl, StageCounter, StageRow};
 
 use crate::activity_page::ActivityPage;
 use crate::automatic_ask::AutomaticAsk;
 use crate::message::{ActivityMessage, Message, RulesMessage};
+use crate::page_list::{entry, BoardLine, Item, Line, ENTER_KEY};
 use crate::ui::automatic_ask as automatic_ask_ui;
 
 fn send(message: ActivityMessage) -> Message {
@@ -24,11 +26,11 @@ fn send(message: ActivityMessage) -> Message {
 /// be made automatic.
 pub(in crate::ui) fn stage_rows<'a>(
     state: &ActivityPage,
-    ask: Option<&AutomaticAsk>,
+    ask: Option<(&AutomaticAsk, ConfirmFocus)>,
     filter: &str,
     lang: Language,
     palette: &Palette,
-) -> Vec<(SettingRow<'a, Message>, Option<RuleId>)> {
+) -> Vec<Item<'a>> {
     let needle = filter.to_lowercase();
     let mut rows = Vec::new();
     for stage in state.stages().iter().filter(|stage| {
@@ -39,28 +41,64 @@ pub(in crate::ui) fn stage_rows<'a>(
                 .as_deref()
                 .is_some_and(|account| state.account_name(account).to_lowercase().contains(&needle))
     }) {
-        let plain_row = stage_row_of(state, stage, lang, palette);
-        // A locked rule has no switch to reach, but the cursor still stops there for its detail.
-        let row = if plain_row.key.is_none() {
-            plain_row.keyed(RowKey::Press(send(ActivityMessage::FocusDetail)))
-        } else {
-            plain_row
-        };
-        rows.push((row, Some(stage.rule)));
-        if let Some(asked) = ask.filter(|asked| asked.rule == stage.rule) {
-            rows.push((
-                question_row(automatic_ask_ui::inline(
-                    asked,
-                    &stage.name,
-                    stage.filed_mails,
-                    lang,
-                    palette,
-                )),
-                None,
-            ));
+        rows.push(Item::of(
+            stage_row_of(state, stage, lang, palette),
+            stage_line(state, stage, lang),
+        ));
+        if let Some((asked, focus)) = ask.filter(|(asked, _)| asked.rule == stage.rule) {
+            rows.push(Item::plain(question_row(automatic_ask_ui::inline(
+                asked,
+                &stage.name,
+                stage.filed_mails,
+                focus,
+                lang,
+                palette,
+            ))));
         }
     }
     rows
+}
+
+/// A rule whose account has trouble, or that clashes with another one, cannot run by itself.
+fn is_locked(state: &ActivityPage, stage: &ActivityRuleStage) -> bool {
+    stage
+        .account
+        .as_deref()
+        .is_some_and(|account| state.account_has_trouble(account))
+        || state.conflicting_rule_name(stage.rule).is_some()
+}
+
+/// What turns the stage of the rule to the other side; `None` where it is locked.
+fn stage_switch(state: &ActivityPage, stage: &ActivityRuleStage) -> Option<Message> {
+    if stage.mail.stage == RuleStage::Automatic {
+        return Some(send(ActivityMessage::SetRuleWithOk(stage.rule)));
+    }
+    (!is_locked(state, stage)).then(|| {
+        Message::Rules(RulesMessage::AskAutomatic {
+            rule: stage.rule,
+            oks: stage.mail.unchanged_oks,
+        })
+    })
+}
+
+fn stage_line(state: &ActivityPage, stage: &ActivityRuleStage, lang: Language) -> BoardLine {
+    let switch = stage_switch(state, stage);
+    let other_side = if stage.mail.stage == RuleStage::Automatic {
+        Msg::ActivityPageStageWithOk
+    } else {
+        Msg::ActivityPageStageAutomatic
+    };
+    BoardLine::row(Line::Stage(stage.rule), 0)
+        .enter(Some(send(ActivityMessage::FocusDetail)))
+        .space(switch.clone())
+        .menu(vec![vec![
+            entry(
+                Msg::ActivityPageRulesEdit,
+                ENTER_KEY,
+                Some(send(ActivityMessage::EditRule(stage.rule))),
+            ),
+            entry(other_side, lang.text(Msg::SpaceKeyNameSpace), switch),
+        ]])
 }
 
 fn stage_row_of<'a>(
@@ -75,7 +113,8 @@ fn stage_row_of<'a>(
         .as_deref()
         .is_some_and(|account| state.account_has_trouble(account));
     let clashing_rule = state.conflicting_rule_name(stage.rule);
-    let is_locked = has_trouble || clashing_rule.is_some();
+    let is_locked = is_locked(state, stage);
+    let switch = stage_switch(state, stage);
     let has_question = state
         .question()
         .is_some_and(|question| question.rule == stage.rule);
@@ -83,13 +122,8 @@ fn stage_row_of<'a>(
         .account
         .as_deref()
         .map(|account| state.account_name(account).to_owned());
-    let on_with_ok = is_automatic.then(|| send(ActivityMessage::SetRuleWithOk(stage.rule)));
-    let on_automatic = (!is_automatic && !is_locked).then(|| {
-        Message::Rules(RulesMessage::AskAutomatic {
-            rule: stage.rule,
-            oks: stage.mail.unchanged_oks,
-        })
-    });
+    let on_with_ok = switch.clone().filter(|_| is_automatic);
+    let on_automatic = switch.clone().filter(|_| !is_automatic);
     let done = stage.mail.unchanged_oks.min(UNCHANGED_OKS_FOR_AUTOMATIC) as usize;
     let of = UNCHANGED_OKS_FOR_AUTOMATIC as usize;
     let counter = (!is_automatic && !is_locked).then(|| StageCounter {
@@ -181,10 +215,6 @@ fn stage_row_of<'a>(
             NoteInk::Dim,
         )
     };
-    let keys = [on_with_ok.clone(), on_automatic.clone()]
-        .into_iter()
-        .flatten()
-        .collect();
     stage_row(
         StageRow {
             name: stage.name.clone(),
@@ -203,7 +233,7 @@ fn stage_row_of<'a>(
             explanation_ink,
             is_locked,
         },
-        keys,
+        switch.into_iter().collect(),
         palette,
     )
 }

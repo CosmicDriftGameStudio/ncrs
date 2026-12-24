@@ -10,18 +10,17 @@
     reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
 )]
 
-use std::path::Path;
+mod support;
 
-use ncrs_config::config::Filing;
-use ncrs_config::file_list_tags::FileListTags;
-use ncrs_config::palette::Palette;
+use iced::keyboard::{key::Named, Key, Modifiers};
 use ncrs_filing::filing::{ActivityRuleStage, ActivityUndo, AskedRule, UndoneFiling};
 use ncrs_hermes_ui::activity_page::ActivityPage;
 use ncrs_hermes_ui::message::{ActivityMessage, RulesMessage};
-use ncrs_hermes_ui::ui::activity::groups;
-use ncrs_hermes_ui::{update_activity, Action, Bin, Ctx, Hermes, Message};
+use ncrs_hermes_ui::{
+    keys::question_key, update::update, update_activity, view::board, Action, Ctx, Hermes, Message,
+};
 use ncrs_i18n::Language;
-use ncrs_index::{Kinds, RuleId, RuleMail, RuleStage};
+use ncrs_index::{RuleId, RuleMail, RuleStage};
 use ncrs_ui_kit::setting_rows::RowKey;
 
 fn rule_id() -> RuleId {
@@ -29,45 +28,7 @@ fn rule_id() -> RuleId {
 }
 
 fn with_ctx<R>(step: impl FnOnce(&Ctx<'_>) -> R) -> R {
-    let kinds = Kinds::default();
-    let tags = FileListTags::default();
-    let nowhere = Path::new("/nowhere");
-    let panel = |side| ncrs_hermes_ui::ctx::PanelFacts {
-        side,
-        directory: nowhere,
-        request_id: 0,
-        readable: true,
-        visible: Vec::new(),
-    };
-    let ctx = Ctx {
-        lang: Language::German,
-        kinds: &kinds,
-        file_list_tags: &tags,
-        start_over_dialog_open: false,
-        hermes_is_restarting: false,
-        search_open: false,
-        jobs_busy: false,
-        watching_allowed: true,
-        trash: Bin(ncrs_fs::system_trash(None)),
-        filing_tab_source: None,
-        config_path: None,
-        mail_accounts: &[],
-        mail_server: None,
-        home: nowhere,
-        filing_status_shortcut: None,
-        active_panel_path: nowhere,
-        other_panel_path: nowhere,
-        now: std::time::SystemTime::now(),
-        panels: [
-            panel(ncrs_core::PanelSide::Left),
-            panel(ncrs_core::PanelSide::Right),
-        ],
-        cursor_row: None,
-        overlay_open: false,
-        action_sources: Vec::new(),
-        mail_folders: Vec::new(),
-    };
-    step(&ctx)
+    support::with_ctx(Language::German, step)
 }
 
 fn hermes_with(page: ActivityPage) -> Hermes {
@@ -180,24 +141,21 @@ fn stage_of(rule: RuleId, account: &str) -> ActivityRuleStage {
     }
 }
 
-fn asks_for_automatic(page: &ActivityPage) -> bool {
-    groups(
-        page,
-        None,
-        None,
-        &Filing::default(),
-        Path::new("/home"),
-        Language::German,
-        &Palette::default(),
-    )
-    .iter()
-    .flat_map(|group| group.rows.iter())
-    .filter_map(|row| row.key.as_ref())
-    .any(|key| match key {
-        RowKey::Buttons(messages) => messages
+fn asks_for_automatic(page: ActivityPage) -> bool {
+    let hermes = hermes_with(page);
+    with_ctx(|ctx| {
+        let shown = board(&hermes, &ctx.view).unwrap();
+        shown
+            .groups
             .iter()
-            .any(|message| matches!(message, Message::Rules(RulesMessage::AskAutomatic { .. }))),
-        _ => false,
+            .flat_map(|group| group.rows.iter())
+            .filter_map(|row| row.key.as_ref())
+            .any(|key| match key {
+                RowKey::Buttons(messages) => messages.iter().any(|message| {
+                    matches!(message, Message::Rules(RulesMessage::AskAutomatic { .. }))
+                }),
+                _ => false,
+            })
     })
 }
 
@@ -211,8 +169,8 @@ fn a_rule_of_an_account_with_a_rejected_password_cannot_go_automatic() {
         page.switch_view(ncrs_hermes_ui::activity_page::ActivityView::Rules);
         page
     };
-    assert!(asks_for_automatic(&page(Vec::new())));
-    assert!(!asks_for_automatic(&page(vec![
+    assert!(asks_for_automatic(page(Vec::new())));
+    assert!(!asks_for_automatic(page(vec![
         "Firma: Passwort abgelehnt".to_owned()
     ])));
 }
@@ -235,9 +193,8 @@ fn enter_on_the_question_before_an_undo_cancels_it_and_never_undoes() {
     }]);
     page.ask_undo(BatchId::from_number(1));
     let mut hermes = hermes_with(page);
-    drop(with_ctx(|ctx| {
-        update_activity(&mut hermes, ActivityMessage::Enter, ctx)
-    }));
+    let enter = question_key(&Key::Named(Named::Enter), Modifiers::empty()).unwrap();
+    drop(with_ctx(|ctx| update(&mut hermes, enter, ctx)));
     let after = hermes.activity.as_ref().unwrap();
     assert!(after.asked_batch().is_none());
     assert!(!after.is_undoing());

@@ -22,7 +22,7 @@ use crate::message::Message as PageMessage;
 use crate::state::Hermes;
 use crate::update::{blocking, Outcome};
 
-pub use view::{dialog, groups};
+pub use view::{board, dialog};
 
 const NAME_ID: &str = "saved-query-name";
 
@@ -412,6 +412,11 @@ impl SavedQueries {
         self.hit_counts.remove(&id);
         self.selected = None;
         self.leave_query();
+    }
+
+    /// Whether the export has files to copy and nothing else runs.
+    pub fn can_export(&self) -> bool {
+        !self.busy && query_work::copies_of(self.hits()) > 0
     }
 
     /// What to copy and where, once the user said go.

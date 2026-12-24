@@ -224,15 +224,8 @@ mod ui_tests {
         let shown: Element<'_, Message> = match dialogs(hermes, &ctx).pop() {
             Some(dialog) => container(dialog).center(Length::Fill).into(),
             None => container(
-                container(page_content(
-                    hermes,
-                    HermesPage::Sorting,
-                    &ctx,
-                    None,
-                    |message| message,
-                    |_, pressed| pressed,
-                ))
-                .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH),
+                container(page_content(hermes, HermesPage::Sorting, &ctx, false))
+                    .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH),
             )
             .center_x(Length::Fill)
             .into(),

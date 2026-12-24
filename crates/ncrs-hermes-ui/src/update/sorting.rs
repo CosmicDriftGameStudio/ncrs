@@ -30,6 +30,7 @@ use crate::target_dialog::{SourceRemoval, TargetDialog, TargetQuestion, TargetsM
 use crate::ui::source_dialog::{
     EXCLUDE_FIELD_ID, FOLDER_FIELD_ID, INCLUDE_FIELD_ID, MAIL_FOLDER_FIELD_ID,
 };
+use crate::ui::sources::mail_source_label;
 use crate::update::blocking;
 
 /// Runs the history can list.
@@ -200,6 +201,18 @@ pub fn update(
                     TargetQuestion::RemoveSource(SourceRemoval {
                         index,
                         name: source_folder_name(&setting.source.path),
+                    })
+                });
+            }
+            Task::none()
+        }
+        SortingMessage::AskRemoveMailSource(index) => {
+            if let Some(setting) = hermes.filing_config.mail_sources.get(index) {
+                let accounts = MailAccountChoice::of_all(ctx.mail_accounts);
+                hermes.target_removal.get_or_insert_with(|| {
+                    TargetQuestion::RemoveMailSource(SourceRemoval {
+                        index,
+                        name: mail_source_label(&setting.source, &accounts),
                     })
                 });
             }
@@ -589,7 +602,7 @@ fn show_plan(hermes: &mut Hermes, ctx: &Ctx<'_>) -> Task<Message> {
     )
 }
 
-pub(in crate::update) fn remove(
+fn remove(
     hermes: &Hermes,
     index: usize,
     ctx: &Ctx<'_>,
@@ -765,6 +778,7 @@ mod tests {
     fn step(hermes: &mut Hermes, message: SortingMessage) -> Vec<Action> {
         let kinds = Kinds::default();
         let tags = ncrs_config::file_list_tags::FileListTags::default();
+        let palette = ncrs_config::palette::Palette::default();
         let nowhere = PathBuf::from("/nowhere");
         let panel = |side| crate::ctx::PanelFacts {
             side,
@@ -800,6 +814,7 @@ mod tests {
             overlay_open: false,
             action_sources: Vec::new(),
             mail_folders: Vec::new(),
+            view: crate::update::view_for_tests(&palette, &tags, &nowhere),
         };
         let mut actions = Vec::new();
         drop(update(hermes, message, &ctx, &mut actions));

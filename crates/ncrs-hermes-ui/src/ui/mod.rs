@@ -13,6 +13,7 @@ pub mod hermes_overview;
 pub mod index_setup;
 pub mod mail_confirm;
 pub mod mail_suggest;
+pub mod question;
 pub mod review_reason;
 pub mod rule_try;
 pub mod rules;

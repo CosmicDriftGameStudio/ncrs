@@ -17,7 +17,7 @@ use super::{hermes_file, lifecycle, rules, sorting, suggest};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::message::Message;
-use crate::sorting_page::own_volume_to_save;
+use crate::sorting_page::{own_volume_to_save, SortingMessage};
 use crate::state::Hermes;
 use crate::target_dialog::{
     target_name, ConfirmCheck, Removed, SuggestAfter, TargetConfirmation, TargetDialog,
@@ -50,11 +50,6 @@ pub fn update(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     match message {
-        TargetsMessage::ToggleFold(id) => {
-            if let Some(page) = hermes.rules.as_mut() {
-                page.toggle_fold(id);
-            }
-        }
         TargetsMessage::Suggest(id) => {
             let (task, more) = suggest::open_scheme(hermes, id, None, ctx);
             actions.extend(more);
@@ -86,18 +81,6 @@ pub fn update(
         }
         TargetsMessage::AskRemove(index) => ask_remove(hermes, index),
         TargetsMessage::CancelQuestion => hermes.target_removal = None,
-        TargetsMessage::AnswerQuestion => {
-            let answer = answer_of(hermes.target_removal.as_ref());
-            return match answer {
-                Some(reply) => update(hermes, reply, ctx, actions),
-                None => Task::none(),
-            };
-        }
-        TargetsMessage::SwitchAnswer => {
-            if let Some(TargetQuestion::Confirm(asked)) = hermes.target_removal.as_mut() {
-                asked.confirm_focused = !asked.confirm_focused;
-            }
-        }
         TargetsMessage::ConfirmRemove => return confirm_remove(hermes, ctx, actions),
         TargetsMessage::Name(text) => {
             if let Some(dialog) = hermes.target_dialog.as_mut() {
@@ -177,17 +160,6 @@ pub fn load_states(hermes: &Hermes, ctx: &Ctx<'_>) -> Task<Message> {
         }),
         |joined| targets(TargetsMessage::StatesLoaded(joined.unwrap_or_default())),
     )
-}
-
-/// What Enter presses in the question that is up.
-fn answer_of(question: Option<&TargetQuestion>) -> Option<TargetsMessage> {
-    Some(match question? {
-        TargetQuestion::Remove(_) | TargetQuestion::RemoveSource(_) => {
-            TargetsMessage::ConfirmRemove
-        }
-        TargetQuestion::Confirm(asked) if asked.confirm_focused => TargetsMessage::ConfirmAnyway,
-        TargetQuestion::Confirm(_) => TargetsMessage::CancelQuestion,
-    })
 }
 
 /// "Bestätigen": looks for the documents known in the folder. An empty mount
@@ -465,10 +437,18 @@ fn sources_without(hermes: &Hermes, id: &ncrs_index::TargetId) -> Vec<SortSource
 }
 
 fn confirm_remove(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
-    if let Some(TargetQuestion::RemoveSource(asked)) = &hermes.target_removal {
-        let index = asked.index;
+    let source = match &hermes.target_removal {
+        Some(TargetQuestion::RemoveSource(asked)) => {
+            Some(SortingMessage::RemoveSource(asked.index))
+        }
+        Some(TargetQuestion::RemoveMailSource(asked)) => {
+            Some(SortingMessage::RemoveMailSource(asked.index))
+        }
+        _ => None,
+    };
+    if let Some(remove) = source {
         hermes.target_removal = None;
-        return super::sorting::remove(hermes, index, ctx, actions);
+        return sorting::update(hermes, remove, ctx, actions);
     }
     let Some(TargetQuestion::Remove(removal)) = hermes.target_removal.as_mut() else {
         return Task::none();
@@ -594,25 +574,16 @@ mod tests {
     }
 
     #[test]
-    fn a_target_without_its_documents_is_not_confirmed_by_enter_alone() {
+    fn a_target_without_its_documents_is_asked_about_with_their_number() {
         let mut hermes = hermes_with_rules(0);
         let target = hermes.filing_config.targets[0].target.clone();
 
         ask_confirm(&mut hermes, target.clone(), 12);
 
-        let Some(TargetQuestion::Confirm(asked)) = hermes.target_removal.as_mut() else {
+        let Some(TargetQuestion::Confirm(asked)) = hermes.target_removal else {
             panic!("no question");
         };
-        assert_eq!((&asked.target, asked.gone), (&target, 12));
-        assert_eq!(
-            answer_of(Some(&TargetQuestion::Confirm(asked.clone()))),
-            Some(TargetsMessage::CancelQuestion)
-        );
-        asked.confirm_focused = true;
-        assert_eq!(
-            answer_of(hermes.target_removal.as_ref()),
-            Some(TargetsMessage::ConfirmAnyway)
-        );
+        assert_eq!((asked.target, asked.gone), (target, 12));
     }
 
     #[test]

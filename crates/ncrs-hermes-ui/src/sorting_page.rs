@@ -138,6 +138,8 @@ pub enum SortingMessage {
     /// The mail source at this place of `Filing.mail_sources`.
     ChangeMailSource(usize),
     RemoveMailSource(usize),
+    /// "Remove" on a mailbox: the question opens.
+    AskRemoveMailSource(usize),
     SetMedium(SourceMedium),
     /// The id of the account.
     SetMailAccount(String),

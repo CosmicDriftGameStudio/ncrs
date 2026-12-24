@@ -29,8 +29,8 @@ mod ui_tests {
     use ncrs_hermes_ui::source_dialog::{FolderCheck, SourceDialog, SourceField};
     use ncrs_hermes_ui::target_dialog::{TargetConfirmation, TargetQuestion};
     use ncrs_hermes_ui::{
-        dialogs, page_content, Hermes, HermesPage, Message, SortingMessage, SourceDialogKind,
-        ViewCtx,
+        dialogs, page_content, Hermes, HermesPage, ListMessage, Message, SortingMessage,
+        SourceDialogKind, ViewCtx,
     };
     use ncrs_i18n::Language;
     use ncrs_index::{
@@ -349,16 +349,9 @@ mod ui_tests {
             None => row![
                 Space::new().width(SETTINGS_NAV_WIDTH),
                 scrollable(
-                    container(page_content(
-                        hermes,
-                        HermesPage::Sorting,
-                        &ctx,
-                        None,
-                        |message| message,
-                        |_, pressed| pressed,
-                    ))
-                    .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH)
-                    .padding(spacing::XXL),
+                    container(page_content(hermes, HermesPage::Sorting, &ctx, false))
+                        .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH)
+                        .padding(spacing::XXL),
                 )
                 .width(Length::Fill)
                 .height(Length::Fill),
@@ -399,7 +392,12 @@ mod ui_tests {
     fn clicked(hermes: &Hermes, text: &str) -> Vec<Message> {
         rendered(hermes, Language::English, |mut simulator| {
             simulator.click(text).expect("shown");
-            simulator.into_messages().collect()
+            let messages = simulator.into_messages();
+            let sent = messages.map(|message| match message {
+                Message::List(ListMessage::Control(_, control)) => *control,
+                other => other,
+            });
+            sent.collect()
         })
     }
 

@@ -12,7 +12,8 @@ use crate::ui::activity_stages::stage_rows;
 
 pub(in crate::ui::activity) fn items<'a>(
     state: &ActivityPage,
-    ask: Option<&AutomaticAsk>,
+    ask: Option<(&AutomaticAsk, ConfirmFocus)>,
+    filter: &str,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Item<'a>> {
@@ -27,18 +28,11 @@ pub(in crate::ui::activity) fn items<'a>(
         Item::plain(bare(explanation_card(lang, palette))),
         Item::plain(bare(column_head(lang, palette))),
     ];
-    let rules = stage_rows(state, ask, state.filter(), lang, palette);
+    let rules = stage_rows(state, ask, filter, lang, palette);
     if rules.is_empty() {
-        items.push(Item::plain(SettingRow::adding(
-            Some(lang.text(Msg::ActivityPageNothingMatches).to_owned()),
-            None,
-            Vec::new(),
-        )));
+        items.push(list::nothing_matches(filter, lang));
     }
-    items.extend(rules.into_iter().map(|(row, rule)| match rule {
-        Some(known) => Item::of(row, Entry::Rule(known)),
-        None => Item::plain(row),
-    }));
+    items.extend(rules);
     items
 }
 

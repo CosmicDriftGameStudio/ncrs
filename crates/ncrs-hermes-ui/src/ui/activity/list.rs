@@ -5,9 +5,16 @@ use ncrs_ui_kit::activity_board::{
     compact_run_row, day_head_row, wait_row, CompactRun, DayHead, WaitMark, WaitRow,
 };
 
-use super::*;
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
 
-const ENTER_KEY_LABEL: &str = "\u{21b5}";
+use super::*;
+use crate::page_list::heard;
+
+/// A line of what waits: Enter presses its one button.
+fn waiting<'a>(line: Line, row: WaitRow<Message>, palette: &Palette) -> Item<'a> {
+    let line = BoardLine::row(line, 0).enter(row.button.message.clone());
+    Item::of(wait_row(row, palette), line)
+}
 
 /// The summary of what was filed, and the calm line of what Hermes does now and the mailboxes.
 pub(in crate::ui::activity) fn head_items<'a>(
@@ -202,7 +209,7 @@ fn summary_row_of<'a>(
 
 fn enter_button_of(label: &str, message: ActivityMessage) -> RowButton<Message> {
     RowButton {
-        key: Some(ENTER_KEY_LABEL.to_owned()),
+        key: Some(crate::page_list::ENTER_KEY.to_owned()),
         ..RowButton::new(label, Some(send(message)), Tone::Secondary)
     }
 }
@@ -248,68 +255,62 @@ pub(in crate::ui::activity) fn waiting_items<'a>(
                 &[("{date}", &state.short_day(filed.at, lang))],
             )
         });
-        items.push(Item::of(
-            wait_row(
-                WaitRow {
-                    mark: WaitMark::Question,
-                    text: fill_template(
-                        lang.text(Msg::ActivityPageWaitRuleQuestion),
-                        &[("{rule}", &question.name)],
-                    ),
-                    extra,
-                    button: enter_button_of(
-                        lang.text(Msg::ActivityPageWaitQuestionButton),
-                        ActivityMessage::FocusDetail,
-                    ),
-                },
-                palette,
-            ),
-            Entry::RuleQuestion,
+        items.push(waiting(
+            Line::RuleQuestion,
+            WaitRow {
+                mark: WaitMark::Question,
+                text: fill_template(
+                    lang.text(Msg::ActivityPageWaitRuleQuestion),
+                    &[("{rule}", &question.name)],
+                ),
+                extra,
+                button: enter_button_of(
+                    lang.text(Msg::ActivityPageWaitQuestionButton),
+                    ActivityMessage::FocusDetail,
+                ),
+            },
+            palette,
         ));
     }
     if state.mail_planned() > 0 {
-        items.push(Item::of(
-            wait_row(
-                WaitRow {
-                    mark: WaitMark::Plan,
-                    text: count_text(
-                        Msg::ActivityPageWaitPlanOne,
-                        Msg::ActivityPageWaitPlanOther,
-                        state.mail_planned(),
-                        lang,
-                    ),
-                    extra: Some(lang.text(Msg::ActivityPageWaitPlanExtra).to_owned()),
-                    button: plain_button(
-                        lang.text(Msg::ActivityPageWaitPlanButton),
-                        ActivityMessage::OpenWaiting,
-                    ),
-                },
-                palette,
-            ),
-            Entry::Plan,
+        items.push(waiting(
+            Line::Plan,
+            WaitRow {
+                mark: WaitMark::Plan,
+                text: count_text(
+                    Msg::ActivityPageWaitPlanOne,
+                    Msg::ActivityPageWaitPlanOther,
+                    state.mail_planned(),
+                    lang,
+                ),
+                extra: Some(lang.text(Msg::ActivityPageWaitPlanExtra).to_owned()),
+                button: plain_button(
+                    lang.text(Msg::ActivityPageWaitPlanButton),
+                    ActivityMessage::OpenWaiting,
+                ),
+            },
+            palette,
         ));
     }
     let asking = status.map_or(0, |known| known.waiting);
     if asking > 0 {
-        items.push(Item::of(
-            wait_row(
-                WaitRow {
-                    mark: WaitMark::Question,
-                    text: count_text(
-                        Msg::ActivityPageWaitFilesOne,
-                        Msg::ActivityPageWaitFilesOther,
-                        asking,
-                        lang,
-                    ),
-                    extra: None,
-                    button: plain_button(
-                        lang.text(Msg::ActivityPageWaitFilesButton),
-                        ActivityMessage::OpenWaiting,
-                    ),
-                },
-                palette,
-            ),
-            Entry::Files,
+        items.push(waiting(
+            Line::Files,
+            WaitRow {
+                mark: WaitMark::Question,
+                text: count_text(
+                    Msg::ActivityPageWaitFilesOne,
+                    Msg::ActivityPageWaitFilesOther,
+                    asking,
+                    lang,
+                ),
+                extra: None,
+                button: plain_button(
+                    lang.text(Msg::ActivityPageWaitFilesButton),
+                    ActivityMessage::OpenWaiting,
+                ),
+            },
+            palette,
         ));
     }
     for (at, trouble) in state.mailbox_trouble().iter().enumerate() {
@@ -327,46 +328,42 @@ pub(in crate::ui::activity) fn waiting_items<'a>(
                 lang,
             )
         });
-        items.push(Item::of(
-            wait_row(
-                WaitRow {
-                    mark: WaitMark::Trouble,
-                    text: fill_template(
-                        lang.text(Msg::ActivityPageWaitMailbox),
-                        &[("{trouble}", trouble)],
-                    ),
-                    extra,
-                    button: plain_button(
-                        lang.text(Msg::ActivityPageOpenAccounts),
-                        ActivityMessage::OpenAccounts,
-                    ),
-                },
-                palette,
-            ),
-            Entry::Mailbox(at),
+        items.push(waiting(
+            Line::Mailbox(at),
+            WaitRow {
+                mark: WaitMark::Trouble,
+                text: fill_template(
+                    lang.text(Msg::ActivityPageWaitMailbox),
+                    &[("{trouble}", trouble)],
+                ),
+                extra,
+                button: plain_button(
+                    lang.text(Msg::ActivityPageOpenAccounts),
+                    ActivityMessage::OpenAccounts,
+                ),
+            },
+            palette,
         ));
     }
     let failed = status.map_or(0, |known| known.failed);
     if failed > 0 {
-        items.push(Item::of(
-            wait_row(
-                WaitRow {
-                    mark: WaitMark::Trouble,
-                    text: count_text(
-                        Msg::ActivityPageWaitReadErrorsOne,
-                        Msg::ActivityPageWaitReadErrorsOther,
-                        failed,
-                        lang,
-                    ),
-                    extra: None,
-                    button: plain_button(
-                        lang.text(Msg::ActivityPageWaitReadErrorsButton),
-                        ActivityMessage::OpenReadErrors,
-                    ),
-                },
-                palette,
-            ),
-            Entry::ReadErrors,
+        items.push(waiting(
+            Line::ReadErrors,
+            WaitRow {
+                mark: WaitMark::Trouble,
+                text: count_text(
+                    Msg::ActivityPageWaitReadErrorsOne,
+                    Msg::ActivityPageWaitReadErrorsOther,
+                    failed,
+                    lang,
+                ),
+                extra: None,
+                button: plain_button(
+                    lang.text(Msg::ActivityPageWaitReadErrorsButton),
+                    ActivityMessage::OpenReadErrors,
+                ),
+            },
+            palette,
         ));
     }
     items
@@ -521,8 +518,41 @@ fn day_detail(runs: &[&ActivityBatch], lang: Language) -> String {
     text
 }
 
+/// The filter found nothing: what was looked for and the way out.
+pub(in crate::ui::activity) fn nothing_matches<'a>(filter: &str, lang: Language) -> Item<'a> {
+    Item::plain(SettingRow::adding(
+        Some(fill_template(
+            lang.text(Msg::ActivityPageNothingMatches),
+            &[("{filter}", filter)],
+        )),
+        None,
+        Vec::new(),
+    ))
+}
+
+fn run_item_line(state: &ActivityPage, batch: &ActivityBatch) -> BoardLine {
+    let undo = entry(
+        Msg::ActivityPageUndo,
+        "",
+        (!state.is_undoing()).then(|| send(ActivityMessage::AskUndo(batch.run))),
+    );
+    let keep_all = entry(
+        Msg::ActivityPageStayKeepAll,
+        "",
+        Some(send(ActivityMessage::KeepAllStayed(batch.run))),
+    );
+    let entries = [
+        (!batch.undone).then_some(undo),
+        (batch.stayed.len() > 1).then_some(keep_all),
+    ];
+    BoardLine::row(Line::Run(batch.run), 1)
+        .enter(Some(send(ActivityMessage::FocusDetail)))
+        .menu(vec![entries.into_iter().flatten().collect()])
+}
+
 pub(in crate::ui::activity) fn journal_items<'a>(
     state: &ActivityPage,
+    list: &PageList,
     home: &Path,
     lang: Language,
     palette: &Palette,
@@ -530,7 +560,10 @@ pub(in crate::ui::activity) fn journal_items<'a>(
     if let Some(problem) = state.problem() {
         return vec![Item::plain(SettingRow::adding(
             Some(String::new()),
-            Some(problem.to_owned()),
+            Some(fill_template(
+                lang.text(Msg::ActivityPageFailed),
+                &[("{detail}", problem)],
+            )),
             Vec::new(),
         ))];
     }
@@ -548,7 +581,8 @@ pub(in crate::ui::activity) fn journal_items<'a>(
             Vec::new(),
         ))];
     }
-    let needle = state.filter().to_lowercase();
+    let needle = list.filter().to_lowercase();
+    let open_at_first = state.default_open_days();
     let mut items = vec![Item::plain(legend_row(lang, palette))];
     let mut days: Vec<(i64, Vec<&ActivityBatch>)> = Vec::new();
     for batch in state
@@ -563,15 +597,15 @@ pub(in crate::ui::activity) fn journal_items<'a>(
         }
     }
     if days.is_empty() {
-        return vec![Item::plain(SettingRow::adding(
-            Some(lang.text(Msg::ActivityPageNothingMatches).to_owned()),
-            None,
-            Vec::new(),
-        ))];
+        return vec![nothing_matches(list.filter(), lang)];
     }
     for (day, runs) in &days {
         let first_at = runs.first().map_or(0, |batch| batch.at);
-        let is_open = !needle.is_empty() || state.day_is_open(*day);
+        let is_open = !needle.is_empty()
+            || list
+                .list()
+                .is_open(&Line::Day(*day), open_at_first.contains(day));
+        let fold = heard(PageMessage::Folded(Line::Day(*day)));
         items.push(Item::of(
             day_head_row(
                 DayHead {
@@ -586,18 +620,18 @@ pub(in crate::ui::activity) fn journal_items<'a>(
                             Msg::ActivityPageDayKeyOpen
                         })
                         .to_owned(),
-                    on_fold: send(ActivityMessage::FoldDay(*day)),
-                    on_unfold: send(ActivityMessage::UnfoldDay(*day)),
+                    on_fold: fold.clone(),
+                    on_unfold: fold,
                 },
                 palette,
             ),
-            Entry::Day(*day),
+            BoardLine::head(Line::Day(*day), 0, is_open),
         ));
         if is_open {
             for batch in runs {
                 items.push(Item::of(
                     compact_run_row(run_line(state, batch, home, lang), palette),
-                    Entry::Run(batch.run),
+                    run_item_line(state, batch),
                 ));
             }
         }
@@ -620,16 +654,19 @@ pub(in crate::ui::activity) fn journal_items<'a>(
                 },
                 palette,
             ),
-            Entry::Older,
+            BoardLine::row(Line::Older, 0).enter(Some(send(ActivityMessage::ShowAll))),
         ));
     }
     items
 }
 
-pub const FILTER_FIELD_ID: &str = "activity-filter";
-
 /// The switch between the journal and the rules, and the filter field of the view.
-pub fn header<'a>(state: &ActivityPage, lang: Language, palette: &Palette) -> Element<'a, Message> {
+pub fn header<'a>(
+    state: &ActivityPage,
+    filter: &str,
+    lang: Language,
+    palette: &Palette,
+) -> Element<'a, Message> {
     let rules = fill_template(
         lang.text(Msg::ActivityPageViewRules),
         &[("{count}", &state.stages().len().to_string())],
@@ -659,10 +696,10 @@ pub fn header<'a>(state: &ActivityPage, lang: Language, palette: &Palette) -> El
         iced::widget::Space::new().width(iced::Length::Fill),
         iced::widget::container(kit::text_field(
             placeholder,
-            state.filter(),
-            FILTER_FIELD_ID,
-            Some(|typed| send(ActivityMessage::Filter(typed))),
-            send(ActivityMessage::Pick),
+            filter,
+            FILTER_ID,
+            Some(|typed| heard(PageMessage::Typed(typed))),
+            heard(PageMessage::Submitted),
             palette,
         ))
         .width(iced::Length::Fixed(ncrs_ui_kit::theme::size::FIELD_WIDE)),

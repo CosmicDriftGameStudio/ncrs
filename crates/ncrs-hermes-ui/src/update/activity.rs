@@ -13,24 +13,16 @@ use ncrs_filing::filing::{
 use ncrs_filing::sorting::MailServer;
 use ncrs_i18n::Msg;
 use ncrs_index::RuleStage;
+use ncrs_ui_kit::page::keys::PageKey;
 
 use super::status::open_waiting;
 use crate::action::Action;
-use crate::activity_page::{ActivityPage, FileFacts, PutBackAsk, Reveal};
+use crate::activity_page::{ActivityPage, FileFacts, PutBackAsk, PUT_BACK_BUTTONS};
 use crate::ctx::Ctx;
-use crate::message::{ActivityMessage, HermesPage, Message, RulesMessage};
+use crate::message::{ActivityMessage, HermesPage, Message};
+use crate::page_list::Line;
 use crate::state::Hermes;
 use crate::update::blocking;
-
-/// Enter on the activity page has something to do: a question is up. Otherwise the key stays with
-/// the row that has the cursor.
-pub fn enter_has_work(hermes: &Hermes) -> bool {
-    hermes
-        .activity
-        .as_ref()
-        .is_some_and(ActivityPage::enter_cancels)
-        || hermes.automatic.is_asking()
-}
 
 pub fn open(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -> Task<Message> {
     if hermes.activity.is_some() {
@@ -96,6 +88,7 @@ fn runs_arrived(hermes: &mut Hermes, result: Result<Vec<ActivityBatch>, String>)
             page.loaded(batches);
             if let Some(run) = hermes.undo_to_ask.take() {
                 page.ask_undo(run);
+                hermes.reveal = Some(Line::Run(run));
             }
         }
         Err(detail) => {
@@ -108,7 +101,10 @@ fn runs_arrived(hermes: &mut Hermes, result: Result<Vec<ActivityBatch>, String>)
 /// While the runs are still being read the question waits for them.
 fn ask_undo_run(hermes: &mut Hermes, run: ncrs_index::BatchId) {
     match hermes.activity.as_mut() {
-        Some(page) if !page.is_loading() => page.ask_undo(run),
+        Some(page) if !page.is_loading() => {
+            page.ask_undo(run);
+            hermes.reveal = Some(Line::Run(run));
+        }
         _ => hermes.undo_to_ask = Some(run),
     }
 }
@@ -130,54 +126,16 @@ pub fn update(
         ActivityMessage::OpenWaiting => open_waiting(hermes, actions),
         ActivityMessage::OpenAccounts => actions.push(Action::OpenAccounts),
         ActivityMessage::OpenReadErrors => actions.push(Action::ShowPage(HermesPage::Inspection)),
-        ActivityMessage::ToggleDay(day) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.toggle_day(day);
-            }
-        }
-        ActivityMessage::FoldDay(day) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.set_day_open(day, false);
-            }
-        }
-        ActivityMessage::UnfoldDay(day) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.set_day_open(day, true);
-            }
-        }
         ActivityMessage::Pick => {}
         ActivityMessage::FocusDetail => {
             if let Some(page) = hermes.activity.as_mut() {
                 page.set_detail_focus(Some(0));
             }
         }
-        ActivityMessage::SetDetailFocus(focus) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.set_detail_focus(focus);
-            }
-        }
-        ActivityMessage::FocusFilter => {
-            return iced::widget::operation::focus(crate::ui::activity::FILTER_FIELD_ID);
-        }
-        ActivityMessage::ShowRunInJournal(run) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.reveal(Reveal::Run(run));
-            }
-        }
-        ActivityMessage::ShowQuestionInJournal => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.reveal(Reveal::Question);
-            }
-        }
+        ActivityMessage::ShowRunInJournal(run) => hermes.reveal = Some(Line::Run(run)),
+        ActivityMessage::ShowQuestionInJournal => hermes.reveal = Some(Line::RuleQuestion),
         ActivityMessage::SwitchView(view) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.switch_view(view);
-            }
-        }
-        ActivityMessage::Filter(text) => {
-            if let Some(page) = hermes.activity.as_mut() {
-                page.set_filter(text);
-            }
+            return super::list::switch_view(hermes, view, ctx);
         }
         ActivityMessage::AskPutBack { run, path } => {
             if let Some(page) = hermes.activity.as_mut() {
@@ -187,6 +145,15 @@ pub fn update(
         ActivityMessage::CancelPutBack => {
             if let Some(page) = hermes.activity.as_mut() {
                 page.cancel_put_back();
+            }
+        }
+        ActivityMessage::PutBackKey(key) => {
+            if let Some(answer) = hermes
+                .activity
+                .as_mut()
+                .and_then(|page| put_back_key(page, key))
+            {
+                return update(hermes, answer, ctx, actions);
             }
         }
         ActivityMessage::PutBack(how) => {
@@ -265,21 +232,6 @@ pub fn update(
             }
         }
         ActivityMessage::ConfirmUndo => return confirm_undo(hermes, ctx, actions),
-        // Enter takes the default of the question that is up, and in every one of them it is "Abbrechen".
-        ActivityMessage::Enter => {
-            let cancelled = hermes
-                .activity
-                .as_mut()
-                .is_some_and(|page| page.cancel_put_back() || page.cancel_undo());
-            if !cancelled && hermes.automatic.current().is_some() {
-                return super::rules::update(
-                    hermes,
-                    RulesMessage::AutomaticAnswer(false),
-                    ctx,
-                    actions,
-                );
-            }
-        }
         ActivityMessage::Undone { generation, result } => {
             return undone(hermes, generation, result, actions);
         }
@@ -455,7 +407,29 @@ fn ask_put_back(page: &mut ActivityPage, run: ncrs_index::BatchId, path: PathBuf
         existing: FileFacts::of(&old_place),
         path,
         old_place,
+        focused: 0,
     });
+}
+
+/// The arrows and Tab walk round the three answers, Enter presses the one with the ring.
+fn put_back_key(page: &mut ActivityPage, key: PageKey) -> Option<ActivityMessage> {
+    let ask = page.put_back_ask_mut()?;
+    let back = match key {
+        PageKey::Escape => return Some(ActivityMessage::CancelPutBack),
+        PageKey::Enter => {
+            return Some(match ask.focused {
+                0 => ActivityMessage::CancelPutBack,
+                1 => ActivityMessage::PutBack(PutBack::NextTo),
+                _ => ActivityMessage::PutBack(PutBack::ReplaceExisting),
+            })
+        }
+        PageKey::Side { right, .. } => !right,
+        PageKey::NextStop { back } => back,
+        _ => return None,
+    };
+    let step = if back { PUT_BACK_BUTTONS - 1 } else { 1 };
+    ask.focused = (ask.focused + step) % PUT_BACK_BUTTONS;
+    None
 }
 
 /// Settles files of a run that an undo left behind, off the UI thread.

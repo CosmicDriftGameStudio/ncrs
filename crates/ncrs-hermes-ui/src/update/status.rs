@@ -292,35 +292,8 @@ fn filing_status_step(
             }
             Task::none()
         }
-        FilingStatusMessage::ToggleGroup(group) => {
-            hermes.filing_status.keep_default_group_open();
-            hermes.filing_status.read_errors_mut().toggle(group);
-            Task::none()
-        }
-        FilingStatusMessage::OpenGroup(group) => {
-            hermes.filing_status.keep_default_group_open();
-            hermes.filing_status.read_errors_mut().set_open(group, true);
-            Task::none()
-        }
-        FilingStatusMessage::CloseGroup(group) => {
-            hermes.filing_status.keep_default_group_open();
-            hermes
-                .filing_status
-                .read_errors_mut()
-                .set_open(group, false);
-            Task::none()
-        }
-        FilingStatusMessage::OpenAllGroups => {
-            hermes.filing_status.keep_default_group_open();
-            hermes.filing_status.read_errors_mut().open_all();
-            Task::none()
-        }
         FilingStatusMessage::ToggleTechnical => {
             hermes.filing_status.read_errors_mut().toggle_technical();
-            Task::none()
-        }
-        FilingStatusMessage::Mark(file) => {
-            hermes.filing_status.read_errors_mut().toggle_mark(file);
             Task::none()
         }
         FilingStatusMessage::ExcludeFiles(files) => {
@@ -343,8 +316,6 @@ fn filing_status_step(
             actions.extend(technical.map(Action::CopyText));
             Task::none()
         }
-        // Resolved by the app into the message of the file under the cursor.
-        FilingStatusMessage::CursorKey(_) => Task::none(),
         FilingStatusMessage::LoadOcrModels => {
             actions.push(Action::OpenOcrModels);
             Task::none()

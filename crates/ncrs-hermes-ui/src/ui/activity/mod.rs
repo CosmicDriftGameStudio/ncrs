@@ -2,8 +2,7 @@
 //! file mail, with a detail pane beside the list that follows the cursor. Pure view over
 //! [`ActivityPage`].
 //!
-//! The list and the keyboard rows are built together: every row the keyboard reaches has an
-//! [`Entry`] at the same place, so the detail pane can say what the cursor stands on.
+//! The detail pane says what the cursor stands on.
 
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -13,11 +12,12 @@ use ncrs_config::config::Filing;
 use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{ActivityBatch, ActivityMail, MailRun};
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{BatchId, BatchKind, RuleId};
+use ncrs_index::BatchKind;
 use ncrs_ui_kit::activity_rows::{
     mail_run_row, question_row, stacked_question, summary_row, ChipTone, InlineQuestion,
     MailRunOutcome, MailRunRow, QuestionTone,
 };
+use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_state::{state_label, HermesFileState};
 use ncrs_ui_kit::kit::{self, Tone};
@@ -27,9 +27,11 @@ use crate::activity_page::{ActivityPage, ActivityView, MailSyncLine, RuleQuestio
 use crate::automatic_ask::AutomaticAsk;
 use crate::hermes_status::HermesStatus;
 use crate::message::{ActivityMessage, Message};
+use crate::page_list::{entry, Board, BoardLine, Item, Line, PageList};
 use crate::ui::activity_preview::{
     files_text, mails_text, undo_mail_preview, undo_preview, undo_senders,
 };
+use crate::view::ViewCtx;
 
 mod buttons;
 mod detail;
@@ -39,7 +41,7 @@ mod rules_view;
 mod stayed;
 
 pub use detail::{detail, detail_messages};
-pub use list::{header, FILTER_FIELD_ID};
+pub use list::header;
 #[cfg(test)]
 use questions::rule_question_reason;
 use questions::{undo_mail_question, undo_question};
@@ -49,78 +51,16 @@ const MAX_FILES_SHOWN: usize = 50;
 const FOLDER_CHARS: usize = 60;
 const SEGMENT_SEPARATOR: &str = " \u{b7} ";
 
-/// What a row the keyboard reaches stands for; the detail pane shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Entry {
-    RuleQuestion,
-    /// What waits in the plan.
-    Plan,
-    /// Hermes' questions about single files.
-    Files,
-    /// A mailbox with trouble, by its place in the list of troubles.
-    Mailbox(usize),
-    ReadErrors,
-    /// The head of a day, by its day number.
-    Day(i64),
-    Run(BatchId),
-    /// The line of the runs older than the ones listed.
-    Older,
-    Rule(RuleId),
-}
-
-/// One row of the list and what it stands for when the keyboard reaches it.
-pub(in crate::ui::activity) struct Item<'a> {
-    row: SettingRow<'a, Message>,
-    entry: Option<Entry>,
-}
-
-impl<'a> Item<'a> {
-    fn plain(row: SettingRow<'a, Message>) -> Self {
-        Self { row, entry: None }
-    }
-
-    fn of(row: SettingRow<'a, Message>, entry: Entry) -> Self {
-        Self {
-            row,
-            entry: Some(entry),
-        }
-    }
-}
-
-/// The groups of the list and the entries of its keyed rows, in the order of the rows.
-#[derive(Debug)]
-pub struct Board<'a> {
-    pub groups: Vec<Group<'a, Message>>,
-    /// One per keyed row, so the row the cursor is on finds its entry by its number.
-    pub entries: Vec<Option<Entry>>,
-}
-
-impl<'a> Board<'a> {
-    fn push(&mut self, intro: Option<String>, title: String, items: Vec<Item<'a>>) {
-        let mut rows = Vec::new();
-        for item in items {
-            if item.row.key.is_some() {
-                self.entries.push(item.entry);
-            }
-            rows.push(item.row);
-        }
-        self.groups.push(Group { intro, title, rows });
-    }
-}
-
 pub fn board<'a>(
     state: &ActivityPage,
+    list: &PageList,
     status: Option<HermesStatus>,
-    ask: Option<&AutomaticAsk>,
+    ask: Option<(&AutomaticAsk, ConfirmFocus)>,
     filing: &Filing,
-    home: &Path,
-    lang: Language,
-    palette: &Palette,
+    view: &ViewCtx<'_>,
 ) -> Board<'a> {
-    let mut board = Board {
-        groups: Vec::new(),
-        entries: Vec::new(),
-    };
+    let (lang, palette) = (view.lang, view.palette);
+    let mut board = Board::default();
     board.push(
         Some(lang.text(Msg::ActivityPageIntro).to_owned()),
         String::new(),
@@ -140,31 +80,18 @@ pub fn board<'a>(
             board.push(
                 None,
                 String::new(),
-                list::journal_items(state, home, lang, palette),
+                list::journal_items(state, list, view.home, lang, palette),
             );
         }
         ActivityView::Rules => {
             board.push(
                 None,
                 String::new(),
-                rules_view::items(state, ask, lang, palette),
+                rules_view::items(state, ask, list.filter(), lang, palette),
             );
         }
     }
     board
-}
-
-/// The groups of the list, for the keyboard rows of the page.
-pub fn groups<'a>(
-    state: &ActivityPage,
-    status: Option<HermesStatus>,
-    ask: Option<&AutomaticAsk>,
-    filing: &Filing,
-    home: &Path,
-    lang: Language,
-    palette: &Palette,
-) -> Vec<Group<'a, Message>> {
-    board(state, status, ask, filing, home, lang, palette).groups
 }
 
 pub(in crate::ui) fn send(message: ActivityMessage) -> Message {

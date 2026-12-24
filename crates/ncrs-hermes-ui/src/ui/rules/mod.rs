@@ -8,11 +8,14 @@ use ncrs_config::config::{Filing, TargetSetting};
 use ncrs_config::palette::Palette;
 use ncrs_filing::rules_work::SortTryState;
 use ncrs_i18n::{fill_template, Language, Msg};
-use ncrs_index::{ConditionKind, DocumentFields, Kinds, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
+use ncrs_index::{
+    ConditionKind, DocumentFields, Kinds, RuleSpec, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC,
+};
 use ncrs_intake::{
     block_label, closest_block, pattern_sentence, render_pattern_in, unknown_placeholder,
     FILE_NAME_PLACEHOLDERS, FILING_PLACEHOLDERS,
 };
+use ncrs_ui_kit::confirm::{Confirm, ConfirmFocus};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame, KeyHints, PageHint};
 use ncrs_ui_kit::hermes_kit::{self as page_kit, ChipKind, MenuItem, GAP_S, GAP_XS};
@@ -20,7 +23,7 @@ use ncrs_ui_kit::kit::{self, ErrorBlock, PatternField, Tone};
 use ncrs_ui_kit::ui::Ui;
 
 use super::block_hint::{block_hint, blocks_legend};
-use super::{mail_confirm, rule_try};
+use super::{mail_confirm, question, rule_try};
 use crate::condition_editor::{add_condition_link, combinator_choice, condition_editor_rows};
 use crate::message::{Message, RuleFormMessage, RulesMessage};
 use crate::rule_form::{chip_text, RuleForm, RuleFormTarget, TryStatus};
@@ -65,12 +68,14 @@ pub(in crate::ui) fn problem_text(raw_detail: &str, lang: Language) -> String {
 pub fn dialog<'a>(
     state: &'a RulesPage,
     filing: &Filing,
+    focus: ConfirmFocus,
     window: Size,
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
-    if state.is_confirming_delete() {
-        return Some(delete_dialog(state, window, lang, palette));
+    if let Some(rule) = state.deleting() {
+        let ask = (focus, window, lang);
+        return Some(delete_dialog(state, &rule.rule.spec, ask, palette));
     }
     let form = state.form()?;
     if form.confirming_automatic {
@@ -88,58 +93,39 @@ fn remove_message(state: &RulesPage, form: &RuleForm) -> Option<RulesMessage> {
 
 fn delete_dialog<'a>(
     state: &RulesPage,
-    window: Size,
-    lang: Language,
+    spec: &RuleSpec,
+    ask: (ConfirmFocus, Size, Language),
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let (name, conditions) = state
-        .selected()
-        .map(|listed| {
-            (
-                listed
-                    .rule
-                    .spec
-                    .name
-                    .clone()
-                    .filter(|name| !name.is_empty()),
-                conditions_text(&listed.rule.spec, lang, state.kinds()),
-            )
-        })
-        .unwrap_or_default();
-    let question = match name {
+    let lang = ask.2;
+    let conditions = conditions_text(spec, lang, state.kinds());
+    let text = match spec.name.as_deref().filter(|name| !name.is_empty()) {
         Some(rule_name) => fill_template(
             lang.text(Msg::RulesDeleteQuestion),
-            &[("{name}", &rule_name), ("{conditions}", &conditions)],
+            &[("{name}", rule_name), ("{conditions}", &conditions)],
         ),
         None => fill_template(
             lang.text(Msg::RulesDeleteQuestionUnnamed),
             &[("{conditions}", &conditions)],
         ),
     };
-    let mut body = Column::new().spacing(GAP_S);
-    if let Some(detail) = state.problem() {
-        body = body.push(page_kit::error_line(problem_text(detail, lang), palette));
-    }
-    body = body.push(kit::paragraph(question, palette));
-    Frame::new(
-        lang.text(Msg::RulesDeleteConfirm),
-        body,
-        DialogSize::Small,
-        window,
-        lang,
-        palette,
-    )
-    .ask(
-        Msg::RulesCancel,
-        send(RulesMessage::CancelDelete),
-        (
-            lang.text(Msg::RulesDeleteConfirm),
-            Some(send(RulesMessage::ConfirmDelete)),
-            Tone::Danger,
-        ),
-        EnterKey::None,
-    )
-    .into_element()
+    let asked = Confirm {
+        list: state
+            .problem()
+            .map(|detail| page_kit::error_line(problem_text(detail, lang), palette)),
+        ..question::confirm(
+            lang.text(Msg::RulesDeleteConfirm).to_owned(),
+            text,
+            (Msg::RulesCancel, send(RulesMessage::CancelDelete)),
+            (
+                Msg::RulesDeleteConfirm,
+                send(RulesMessage::ConfirmDelete),
+                Tone::Danger,
+            ),
+            ask,
+        )
+    };
+    question::dialog(asked, palette)
 }
 
 fn form_dialog<'a>(

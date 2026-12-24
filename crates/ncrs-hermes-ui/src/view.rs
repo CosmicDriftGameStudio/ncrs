@@ -1,8 +1,7 @@
-//! What the app draws of the Hermes pages: the single pages under the
-//! title bar, the keys line under them and the parts of the status
-//! bar that speak for Hermes.
+//! What the app draws of the Hermes pages: the pages in the settings, their dialogs, the keys
+//! the status bar names and the parts of it that speak for Hermes.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use iced::widget::{container, Column, Row};
 use iced::{Element, Length, Size};
@@ -11,18 +10,26 @@ use ncrs_config::palette::Palette;
 use ncrs_filing::filing::{FilingModule, Phase};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::KindCatalog;
-use ncrs_ui_kit::format::{shown_path, target_number};
-use ncrs_ui_kit::setting_rows;
+use ncrs_ui_kit::format::{copy_key_label, menu_key_label, shown_path, target_number};
+use ncrs_ui_kit::page::list_model::StopKind;
+use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
+use ncrs_ui_kit::page::view::row_menu_layer;
+use ncrs_ui_kit::setting_rows::RowFocus;
 use ncrs_ui_kit::theme::spacing;
 use ncrs_ui_kit::ui::Ui;
 
 use crate::activity_page::ActivityPage;
 use crate::hermes_overview::{ModuleState, OverviewFacts, Protection};
 use crate::hermes_status::HermesStatus;
-use crate::message::{FilingStatusMessage, HermesPage, Message};
+use crate::keys::list_keys;
+use crate::message::{ActivityMessage, FilingStatusMessage, HermesPage, Message};
+use crate::page_list::{self, heard, Board, BoardLine, Line};
+use crate::question;
+use crate::read_errors::ReadErrorFile;
 use crate::rules_page::RulesPage;
 use crate::saved_queries;
 use crate::state::Hermes;
+use crate::tags_page::TagsPage;
 use crate::ui::{
     activity as activity_ui, automatic_ask as automatic_ask_ui, confirm_again as confirm_again_ui,
     filing_status as filing_status_ui, index_setup as index_setup_ui,
@@ -100,39 +107,193 @@ pub fn overview_facts(hermes: &Hermes, ctx: &ViewCtx<'_>) -> OverviewFacts {
     }
 }
 
-/// The rows of one of the pages the settings window fills from here: the
-/// sources and targets, the reports, the tags or the read errors.
-///
-/// The page for the messages `wrap` makes of its own; a click on a row sends
-/// what `on_focus` makes of the row's number.
-pub fn page_content<'a, M: Clone + 'a>(
+/// One of the pages the settings window fills from here. Without the keys no row carries the
+/// cursor and a page with a detail pane shows it empty.
+pub fn page_content<'a>(
     hermes: &'a Hermes,
     page: HermesPage,
     ctx: &ViewCtx<'a>,
-    focus: Option<setting_rows::RowFocus>,
-    wrap: impl Fn(Message) -> M + Copy + 'a,
-    on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
-) -> Element<'a, M> {
-    if page == HermesPage::Activity {
-        if let Some(state) = hermes.activity.as_ref() {
-            return activity_content(hermes, state, ctx, focus, wrap, on_focus);
+    has_keys: bool,
+) -> Element<'a, Message> {
+    let board = board_of(hermes, page, ctx).unwrap_or_default();
+    let at = hermes.list.list().index(&board.stops());
+    let under_cursor = board.lines.get(at).filter(|_| has_keys);
+    let focus = under_cursor.map(|line| RowFocus {
+        row: at,
+        open: None,
+        button: line.button,
+    });
+    let line = under_cursor.map(|line| line.stop.key.clone());
+    let groups = board.groups.len();
+    let sections = page_list::draw(board, focus, ctx.palette).into_iter();
+    match (page, hermes.activity.as_ref()) {
+        (HermesPage::Inspection, _) => {
+            inspection_content(hermes, ctx, line.as_ref(), sections, groups > 1)
+        }
+        (HermesPage::Activity, Some(state)) => {
+            activity_content(hermes, state, ctx, line.as_ref(), sections)
+        }
+        _ => Column::with_children(sections).into(),
+    }
+}
+
+/// The rows of the page that is open and what the keys do on them.
+pub fn board<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Option<Board<'a>> {
+    board_of(hermes, hermes.open_page()?, ctx)
+}
+
+fn board_of<'a>(hermes: &'a Hermes, page: HermesPage, ctx: &ViewCtx<'a>) -> Option<Board<'a>> {
+    let (list, lang, palette) = (&hermes.list, ctx.lang, ctx.palette);
+    match page {
+        HermesPage::Sorting => hermes.sorting.as_ref().map(|state| {
+            let rules = (hermes.rules.as_ref(), list);
+            let filing = &hermes.filing_config;
+            sorting_ui::board(state, rules, filing, ctx.home, lang, palette)
+        }),
+        HermesPage::SavedQueries => {
+            let state = hermes.saved_queries.as_ref()?;
+            Some(saved_queries::board(state, ctx.ui()))
+        }
+        HermesPage::Tags => {
+            let state = hermes.tags.as_ref()?;
+            let setting = ctx.file_list_tags;
+            Some(tags_ui::board(state, list, setting, lang, palette))
+        }
+        HermesPage::Activity => hermes.activity.as_ref().map(|state| {
+            let ask = hermes.automatic.current();
+            activity_ui::board(
+                state,
+                list,
+                hermes_status(hermes),
+                ask.map(|ask| (ask, question::focus(hermes))),
+                &hermes.filing_config,
+                ctx,
+            )
+        }),
+        HermesPage::Inspection => Some(filing_status_ui::board(
+            &hermes.filing_status,
+            list,
+            &inspection_facts(hermes, ctx),
+            ctx.home,
+            palette,
+        )),
+    }
+}
+
+/// Whether the keyboard has a line to stand on.
+pub fn has_lines(hermes: &Hermes, ctx: &ViewCtx<'_>) -> bool {
+    board(hermes, ctx).is_some_and(|board| !board.lines.is_empty())
+}
+
+/// The menu at its row, as a layer over the page.
+pub fn row_menu<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    let list = &hermes.list;
+    row_menu_layer(list, heard, ctx.window_size, ctx.lang, ctx.palette)
+}
+
+/// What Enter does on the line; a pane without a button to press takes no keys.
+pub fn enter_of<'l>(
+    hermes: &Hermes,
+    line: &'l BoardLine,
+    ctx: &ViewCtx<'_>,
+) -> Option<&'l Message> {
+    let enter = line.enter.as_ref()?;
+    let goes_to_pane = *enter == Message::Activity(ActivityMessage::FocusDetail);
+    let has_work = !goes_to_pane || !detail_messages(hermes, &line.stop.key, ctx).is_empty();
+    has_work.then_some(enter)
+}
+
+/// The keys that do something where the cursor stands, for the status bar.
+pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
+    let lang = ctx.lang;
+    let Some(keys) = list_keys(hermes) else {
+        return Vec::new();
+    };
+    if let Some(hints) = keys_over_the_list(keys.mode, None, lang) {
+        return hints;
+    }
+    let escape = lang.text(Msg::SpaceKeyNameEscape);
+    let activity = hermes.activity.as_ref();
+    if activity.is_some_and(|page| page.detail_focus().is_some()) {
+        return named(vec![
+            ("\u{2191}\u{2193}", Msg::SpaceKeyNextButton),
+            ("\u{21b5}", Msg::SpaceKeyFocusedButton),
+            (escape, Msg::SettingsKeyHandleBack),
+        ]);
+    }
+    let board = board(hermes, ctx).unwrap_or_default();
+    let line = board.lines.get(hermes.list.list().index(&board.stops()));
+    let key = line.map(|line| &line.stop.key);
+    let mut hints = Vec::new();
+    if board.lines.len() > 1 {
+        hints.push(("\u{2191}\u{2193}", Msg::SpaceKeyChoose));
+    }
+    let toggles = line.is_some_and(|line| {
+        let has_box = matches!(
+            line.stop.kind,
+            StopKind::Row {
+                starts_marked: Some(_),
+                ..
+            }
+        );
+        let marks_group = matches!(line.stop.key, Line::ErrorGroup(_) | Line::TagGroup(_));
+        line.space.is_some() || has_box || marks_group
+    });
+    if toggles {
+        hints.push((lang.text(Msg::SpaceKeyNameSpace), Msg::SpaceKeyToggle));
+    }
+    if board.lines.iter().any(|line| !line.stop.is_row()) {
+        hints.push(("\u{2190}/\u{2192}", Msg::SpaceKeyFold));
+    }
+    if line.is_some_and(|line| enter_of(hermes, line, ctx).is_some()) {
+        let does = match key {
+            Some(Line::ErrorFile(_)) => Msg::ReadErrorsKeyShow,
+            Some(Line::Report(_) | Line::Rule(_) | Line::Source(_) | Line::MailSource { .. }) => {
+                Msg::PageKeyEdit
+            }
+            Some(Line::TagInUse(_)) => Msg::TagsKeyInUseOpen,
+            Some(Line::Tag(..) | Line::TagSwitch) => Msg::SpaceKeyToggle,
+            Some(Line::ErrorSummary) => Msg::ReadErrorsKeyAgain,
+            Some(Line::FiledRun(_)) => Msg::SettingsHermesHistoryUndo,
+            _ => Msg::MonitorHintKeyOpen,
+        };
+        hints.push(("\u{21b5}", does));
+    }
+    if keys.page == HermesPage::Inspection {
+        let file = key.and_then(|key| error_file_at(hermes, key));
+        if file.as_ref().is_some_and(|file| file.group.retry_helps()) {
+            hints.push(("R", Msg::ReadErrorsKeyAgain));
+        }
+        if board.lines.iter().any(|line| !line.stop.is_row()) {
+            hints.push(("\u{21e7}\u{2192}", Msg::ReadErrorsKeyAll));
+        }
+        if file.is_some_and(|file| file.message.is_some()) {
+            hints.push((copy_key_label(), Msg::ReadErrorsKeyCopy));
         }
     }
-    if page == HermesPage::Inspection {
-        return inspection_content(hermes, ctx, focus, wrap, on_focus);
+    if matches!(keys.page, HermesPage::Activity | HermesPage::Tags) {
+        hints.push(("/", Msg::SpaceKeySearch));
     }
-    let mut content = Column::new();
-    let groups = page_groups(hermes, page, ctx)
-        .unwrap_or_default()
-        .into_iter()
-        .map(|group| group.map(wrap))
-        .collect();
-    let sections =
-        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, ctx.palette);
-    for section in sections {
-        content = content.push(section);
+    if line.is_some_and(|line| !line.menu.is_empty()) {
+        hints.push((menu_key_label(), Msg::ReposKeyMenu));
     }
-    content.into()
+    let tags = hermes.tags.as_ref();
+    let has_problem = tags.is_some_and(|page| page.problem().is_some());
+    let goes_back = if tags.is_some_and(TagsPage::shows_in_use) {
+        Msg::TagsKeyInUseClose
+    } else if hermes.list.filter().is_empty() && !has_problem {
+        Msg::SettingsKeyHandleBack
+    } else {
+        Msg::SpaceKeyBack
+    };
+    hints.push((lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea));
+    hints.push((escape, goes_back));
+    named(hints)
+}
+
+fn named(hints: Vec<(&str, Msg)>) -> Vec<KeyHint> {
+    let owned = hints.into_iter().map(|(key, does)| (key.to_owned(), does));
+    owned.collect()
 }
 
 fn inspection_facts(hermes: &Hermes, ctx: &ViewCtx<'_>) -> filing_status_ui::Facts {
@@ -144,142 +305,73 @@ fn inspection_facts(hermes: &Hermes, ctx: &ViewCtx<'_>) -> filing_status_ui::Fac
     }
 }
 
-fn inspection_board<'a>(hermes: &Hermes, ctx: &ViewCtx<'a>) -> filing_status_ui::Board<'a> {
-    filing_status_ui::board(
-        &hermes.filing_status,
-        &inspection_facts(hermes, ctx),
-        ctx.home,
-        ctx.palette,
-    )
-}
-
-/// The file of the list the cursor is on, when it is on one.
-pub fn read_error_file_at<'a>(
-    hermes: &Hermes,
-    cursor_row: usize,
-    ctx: &ViewCtx<'a>,
-) -> Option<crate::read_errors::ReadErrorFile> {
-    inspection_board(hermes, ctx)
-        .entries
-        .into_iter()
-        .nth(cursor_row)
-        .flatten()
-}
-
-/// The files the keys of the page act on for the cursor row: the marked ones when the cursor
-/// file is one of them.
-pub fn read_error_targets<'a>(
-    hermes: &Hermes,
-    cursor_row: usize,
-    ctx: &ViewCtx<'a>,
-) -> Vec<PathBuf> {
-    read_error_file_at(hermes, cursor_row, ctx)
-        .map(|listed| filing_status_ui::targets_of(&hermes.filing_status, &listed.file))
-        .unwrap_or_default()
+/// The file of the read errors a line stands for.
+pub fn error_file_at(hermes: &Hermes, line: &Line) -> Option<ReadErrorFile> {
+    let Line::ErrorFile(path) = line else {
+        return None;
+    };
+    let files = hermes.filing_status.read_error_files();
+    files.into_iter().find(|listed| listed.file == *path)
 }
 
 /// The read errors page: the list in groups, and the detail of the file under the cursor beside
 /// it.
-fn inspection_content<'a, M: Clone + 'a>(
+fn inspection_content<'a>(
     hermes: &'a Hermes,
     ctx: &ViewCtx<'a>,
-    focus: Option<setting_rows::RowFocus>,
-    wrap: impl Fn(Message) -> M + Copy + 'a,
-    on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
-) -> Element<'a, M> {
-    let (lang, palette) = (ctx.lang, ctx.palette);
-    let board = inspection_board(hermes, ctx);
-    let entry = focus
-        .and_then(|at| board.entries.get(at.row))
-        .cloned()
-        .flatten();
-    let has_files = board.entries.iter().any(Option::is_some);
-    let detail = filing_status_ui::detail(
-        &hermes.filing_status,
-        entry.as_ref(),
-        &inspection_facts(hermes, ctx),
-        ctx.home,
-        palette,
-    )
-    .map(wrap);
-    let has_summary = board.groups.len() > 1;
-    let groups = board
-        .groups
-        .into_iter()
-        .map(|group| group.map(wrap))
-        .collect();
-    let mut sections =
-        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, palette)
-            .into_iter();
+    line: Option<&Line>,
+    mut sections: impl Iterator<Item = Element<'a, Message>>,
+    has_summary: bool,
+) -> Element<'a, Message> {
     let mut page = Column::new().spacing(spacing::L);
     if let Some(searched) = hermes.pdf_library_missing.as_deref() {
-        page = page.push(filing_status_ui::pdf_missing_notice(searched, lang, palette).map(wrap));
+        let notice = filing_status_ui::pdf_missing_notice(searched, ctx.lang, ctx.palette);
+        page = page.push(notice);
     }
     if has_summary {
         page = page.extend(sections.next());
     }
-    let list = sections
-        .fold(Column::new(), Column::push)
-        .spacing(spacing::L);
-    if !has_files {
+    let list = Column::with_children(sections).spacing(spacing::L);
+    if hermes.filing_status.read_error_files().is_empty() {
         return page.push(list).into();
     }
-    page.push(
-        Row::new()
-            .push(container(list).width(Length::Fill))
-            .push(detail)
-            .spacing(spacing::XXL),
-    )
-    .into()
+    let detail = filing_status_ui::detail(
+        (&hermes.filing_status, &hermes.list),
+        line.and_then(|line| error_file_at(hermes, line)).as_ref(),
+        &inspection_facts(hermes, ctx),
+        ctx.home,
+        ctx.palette,
+    );
+    page.push(beside(list, detail)).into()
 }
 
 /// The activity page: the list with its switch and filter, and the detail of the row under the
 /// cursor beside it.
-fn activity_content<'a, M: Clone + 'a>(
+fn activity_content<'a>(
     hermes: &'a Hermes,
     state: &'a ActivityPage,
     ctx: &ViewCtx<'a>,
-    focus: Option<setting_rows::RowFocus>,
-    wrap: impl Fn(Message) -> M + Copy + 'a,
-    on_focus: impl Fn(usize, Option<M>) -> Option<M> + Copy + 'a,
-) -> Element<'a, M> {
+    line: Option<&Line>,
+    mut sections: impl Iterator<Item = Element<'a, Message>>,
+) -> Element<'a, Message> {
     let (lang, palette) = (ctx.lang, ctx.palette);
-    let board = activity_ui::board(
-        state,
-        hermes_status(hermes),
-        hermes.automatic.current(),
-        &hermes.filing_config,
-        ctx.home,
-        lang,
-        palette,
-    );
-    let entry = focus
-        .and_then(|at| board.entries.get(at.row))
-        .cloned()
-        .flatten();
-    let detail = activity_ui::detail(
-        state,
-        entry.as_ref(),
-        ctx.home,
-        lang,
-        palette,
-        state.detail_focus(),
-    )
-    .map(wrap);
-    let groups = board
-        .groups
-        .into_iter()
-        .map(|group| group.map(wrap))
-        .collect();
-    let mut sections =
-        setting_rows::sections_with_focus(groups, |_| true, None, focus, on_focus, palette)
-            .into_iter();
-    let mut list = Column::new();
-    if let Some(head) = sections.next() {
-        list = list.push(head);
-    }
-    list = list.push(activity_ui::header(state, lang, palette).map(wrap));
-    list = sections.fold(list, Column::push).spacing(spacing::L);
+    let answer = Some(question::focus(hermes));
+    let pane = state.detail_focus();
+    let detail = activity_ui::detail(state, line, ctx.home, lang, palette, pane, answer);
+    let list = Column::new()
+        .extend(sections.next())
+        .push(activity_ui::header(
+            state,
+            hermes.list.filter(),
+            lang,
+            palette,
+        ))
+        .extend(sections)
+        .spacing(spacing::L);
+    beside(list, detail)
+}
+
+fn beside<'a>(list: Column<'a, Message>, detail: Element<'a, Message>) -> Element<'a, Message> {
     Row::new()
         .push(container(list).width(Length::Fill))
         .push(detail)
@@ -287,118 +379,18 @@ fn activity_content<'a, M: Clone + 'a>(
         .into()
 }
 
-fn activity_board<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Option<activity_ui::Board<'a>> {
-    let state = hermes.activity.as_ref()?;
-    Some(activity_ui::board(
-        state,
-        hermes_status(hermes),
-        hermes.automatic.current(),
-        &hermes.filing_config,
-        ctx.home,
-        ctx.lang,
-        ctx.palette,
-    ))
-}
-
-/// What the buttons of the activity detail send, in the order the keyboard walks them, for the
-/// row of the list the cursor is on.
-pub fn activity_detail_keys<'a>(
-    hermes: &'a Hermes,
-    cursor_row: usize,
-    ctx: &ViewCtx<'a>,
-) -> Vec<Message> {
-    let (Some(state), Some(board)) = (hermes.activity.as_ref(), activity_board(hermes, ctx)) else {
-        return Vec::new();
-    };
-    let entry = board.entries.get(cursor_row).cloned().flatten();
-    activity_ui::detail_messages(state, entry.as_ref(), ctx.home, ctx.lang, ctx.palette)
-}
-
-/// The place in the list of the row of an entry, when the list shows it.
-pub fn activity_entry_row<'a>(
-    hermes: &'a Hermes,
-    wanted: &activity_ui::Entry,
-    ctx: &ViewCtx<'a>,
-) -> Option<usize> {
-    activity_board(hermes, ctx)?
-        .entries
-        .iter()
-        .position(|entry| entry.as_ref() == Some(wanted))
-}
-
-/// The place in the list of the row a link asked for.
-pub fn activity_revealed_row<'a>(
-    hermes: &'a Hermes,
-    target: crate::activity_page::Reveal,
-    ctx: &ViewCtx<'a>,
-) -> Option<usize> {
-    use crate::activity_page::Reveal;
-    activity_entry_row(
-        hermes,
-        &match target {
-            Reveal::Question => activity_ui::Entry::RuleQuestion,
-            Reveal::Run(run) => activity_ui::Entry::Run(run),
-        },
-        ctx,
-    )
-}
-
-/// The rows of the page that answer the keyboard.
-pub fn page_keys<'a>(
-    hermes: &'a Hermes,
-    page: HermesPage,
-    ctx: &ViewCtx<'a>,
-) -> Vec<setting_rows::RowKey<Message>> {
-    setting_rows::keyed_rows(page_groups(hermes, page, ctx).unwrap_or_default(), |_| true)
-}
-
-fn page_groups<'a>(
-    hermes: &'a Hermes,
-    page: HermesPage,
-    ctx: &ViewCtx<'a>,
-) -> Option<Vec<setting_rows::Group<'a, Message>>> {
-    let (lang, palette) = (ctx.lang, ctx.palette);
-    match page {
-        HermesPage::Sorting => hermes.sorting.as_ref().map(|state| {
-            sorting_ui::groups(
-                state,
-                hermes.rules.as_ref(),
-                &hermes.filing_config,
-                ctx.home,
-                lang,
-                palette,
-            )
-        }),
-        HermesPage::SavedQueries => hermes.saved_queries.as_ref().map(|state| {
-            let groups = saved_queries::groups(state, ctx.ui()).into_iter();
-            groups
-                .map(|group| group.map(Message::SavedQueries))
-                .collect()
-        }),
-        HermesPage::Tags => hermes
-            .tags
-            .as_ref()
-            .map(|state| tags_ui::groups(state, ctx.file_list_tags, lang, palette)),
-        HermesPage::Activity => hermes.activity.as_ref().map(|state| {
-            activity_ui::board(
-                state,
-                hermes_status(hermes),
-                hermes.automatic.current(),
-                &hermes.filing_config,
-                ctx.home,
-                lang,
-                palette,
-            )
-            .groups
-        }),
-        HermesPage::Inspection => Some(inspection_board(hermes, ctx).groups),
-    }
+/// What the buttons of the activity pane send for a line, in the order the keyboard walks them.
+pub fn detail_messages(hermes: &Hermes, line: &Line, ctx: &ViewCtx<'_>) -> Vec<Message> {
+    hermes.activity.as_ref().map_or_else(Vec::new, |state| {
+        activity_ui::detail_messages(state, Some(line), ctx.home, ctx.lang, ctx.palette)
+    })
 }
 
 /// The dialogs of the pages above, to be stacked over the window; the target
 /// dialog lies over the source dialog that asked for it.
 pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Message>> {
     let (window, lang, palette) = (ctx.window_size, ctx.lang, ctx.palette);
+    let focus = question::focus(hermes);
     [
         hermes.suggest.as_ref().map(|state| {
             let targets = &hermes.filing_config.targets;
@@ -453,29 +445,24 @@ pub fn dialogs<'a>(hermes: &'a Hermes, ctx: &ViewCtx<'a>) -> Vec<Element<'a, Mes
         hermes
             .target_removal
             .as_ref()
-            .map(|asked| target_dialog_ui::question(asked, window, lang, palette)),
+            .map(|asked| target_dialog_ui::question(asked, focus, window, lang, palette)),
         hermes.rules.as_ref().and_then(|state| {
-            rules_ui::dialog(state, &hermes.filing_config, window, lang, palette)
+            rules_ui::dialog(state, &hermes.filing_config, focus, window, lang, palette)
         }),
         hermes
             .saved_queries
             .as_ref()
-            .and_then(|state| saved_queries::dialog(state, ctx))
-            .map(|dialog| dialog.map(Message::SavedQueries)),
+            .and_then(|state| saved_queries::dialog(state, focus, ctx)),
         hermes
             .tags
             .as_ref()
-            .and_then(|state| tags_ui::dialog(state, window, lang, palette)),
-        hermes
-            .tags
-            .as_ref()
-            .and_then(|state| tags_ui::row_menu(state, window, lang, palette)),
+            .and_then(|state| tags_ui::dialog(state, focus, window, lang, palette)),
         hermes
             .automatic
             .current()
             .filter(|_| hermes.activity.is_none())
             .map(|ask| {
-                automatic_ask_ui::question(ask, hermes.rules.as_ref(), window, lang, palette)
+                automatic_ask_ui::dialog(ask, hermes.rules.as_ref(), focus, window, lang, palette)
             }),
         hermes
             .index_setup
@@ -501,6 +488,7 @@ pub fn confirm_again_dialog<'a>(
     Some(confirm_again_ui::dialog(
         pending.paths.len(),
         pending.kind,
+        question::focus(hermes),
         ctx.window_size,
         ctx.lang,
         ctx.palette,
@@ -570,7 +558,6 @@ pub fn hermes_line(hermes: &Hermes, cursor: Option<&Path>, lang: Language) -> Op
 /// The question before a file that stayed goes back over the one at its old place.
 fn put_back_dialog<'a>(state: &ActivityPage, ctx: &ViewCtx<'a>) -> Option<Element<'a, Message>> {
     use crate::activity_page::FileFacts;
-    use crate::message::ActivityMessage;
     use ncrs_filing::filing::{free_name_beside, PutBack};
     use ncrs_i18n::fill_template;
     use ncrs_ui_kit::activity_board::{put_back_chars, put_back_dialog as dialog, PutBackDialog};
@@ -610,7 +597,7 @@ fn put_back_dialog<'a>(state: &ActivityPage, ctx: &ViewCtx<'a>) -> Option<Elemen
             on_cancel: Message::Activity(ActivityMessage::CancelPutBack),
             on_beside: Message::Activity(ActivityMessage::PutBack(PutBack::NextTo)),
             on_replace: Message::Activity(ActivityMessage::PutBack(PutBack::ReplaceExisting)),
-            focused: 0,
+            focused: ask.focused,
         },
         lang,
         ctx.palette,

@@ -36,6 +36,12 @@ impl std::fmt::Debug for StartProgressJob {
 #[derive(Debug)]
 pub enum Action {
     CloseContextMenu,
+    /// The keyboard goes back to the list of the settings pages.
+    LeaveList,
+    /// The keyboard goes on to the area after the page, or before it.
+    NextArea {
+        back: bool,
+    },
     /// The settings show this page of the Hermes crate.
     ShowPage(HermesPage),
     /// Shows the file in the active panel.

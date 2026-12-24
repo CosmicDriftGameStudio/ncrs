@@ -14,9 +14,13 @@ use ncrs_index::{RuleMail, RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
 use ncrs_ui_kit::format::{shown_path, target_number};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{self, Check, Tone};
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::setting_rows::{Group, RowButton, RuleCells, RuleStageCell, SettingRow};
 
 use crate::message::{Message, RulesMessage, SuggestMessage};
+use crate::page_list::{
+    entry, heard, menu_with_removal, Board, BoardLine, Item, Line, PageList, ENTER_KEY,
+};
 use crate::rules_page::{conditions_short, hits_text, rule_title, RulesPage};
 use crate::source_dialog::MailAccountChoice;
 use crate::target_dialog::{target_name, TargetsMessage};
@@ -30,31 +34,32 @@ fn send_rule(message: RulesMessage) -> Message {
     Message::Rules(message)
 }
 
-pub fn group<'a>(
-    rules: Option<&RulesPage>,
+pub fn push<'a>(
+    board: &mut Board<'a>,
+    (rules, list): (Option<&RulesPage>, &PageList),
     (filing, accounts): (&Filing, &[MailAccountChoice]),
     home: &Path,
     lang: Language,
     palette: &Palette,
-) -> Group<'a, Message> {
-    let mut rows: Vec<SettingRow<'a, Message>> = Vec::new();
+) {
+    let mut items: Vec<Item<'a>> = Vec::new();
     for (index, setting) in filing.targets.iter().enumerate() {
-        rows.extend(target_rows(
+        items.extend(target_rows(
             index,
             setting,
-            rules,
+            (rules, list),
             (filing, accounts),
             home,
             lang,
             palette,
         ));
     }
-    if rows.is_empty() {
-        rows.push(SettingRow::text(
+    if items.is_empty() {
+        items.push(Item::plain(SettingRow::text(
             lang.text(Msg::SortingTargetsEmpty).to_owned(),
             None,
             container("").into(),
-        ));
+        )));
     }
     let mut head_buttons = vec![RowButton::new(
         lang.text(Msg::SortingAddTarget),
@@ -68,24 +73,26 @@ pub fn group<'a>(
             Tone::Secondary,
         ));
     }
-    Group::headed(
+    let line = BoardLine::of_buttons(Line::TargetsHead, &head_buttons);
+    let head = Group::headed(
         lang.text(Msg::SortingTargetsTitle),
         Some(lang.text(Msg::SortingTargetsNote)),
         head_buttons,
-        rows,
+        Vec::new(),
         palette,
-    )
+    );
+    board.push_headed(head, line, items);
 }
 
 fn target_rows<'a>(
     index: usize,
     setting: &TargetSetting,
-    rules: Option<&RulesPage>,
+    (rules, list): (Option<&RulesPage>, &PageList),
     (filing, accounts): (&Filing, &[MailAccountChoice]),
     home: &Path,
     lang: Language,
     palette: &Palette,
-) -> Vec<SettingRow<'a, Message>> {
+) -> Vec<Item<'a>> {
     let target = &setting.target;
     let in_target: Vec<(usize, &ListedRule)> = rules
         .map(|page| page.rows_of(&target.id).collect())
@@ -99,7 +106,8 @@ fn target_rows<'a>(
     if filtered && own.is_empty() {
         return Vec::new();
     }
-    let open = rules.is_some_and(|page| page.is_unfolded(&target.id));
+    let stop = Line::Target(target.id.clone());
+    let open = rules.is_some() && list.list().is_open(&stop, true);
     let loaded = rules.is_some_and(|page| !page.is_busy());
     let state = rules.and_then(|page| page.target_state(&target.id));
     let mut buttons = vec![
@@ -147,6 +155,7 @@ fn target_rows<'a>(
         Some(send(TargetsMessage::AskRemove(index))),
         Tone::Secondary,
     ));
+    let line = BoardLine::head(stop.clone(), 0, open).menu(menu_with_removal(&buttons));
     let mut head = SettingRow::folding_head(
         open,
         kit::tooltip(
@@ -166,16 +175,16 @@ fn target_rows<'a>(
             home,
             lang,
         )),
-        send(TargetsMessage::ToggleFold(target.id.clone())),
+        heard(PageMessage::Folded(stop)),
         buttons,
         palette,
     );
     if loaded && none_at_all {
         head.warning = Some(lang.text(Msg::SortingNoScheme).to_owned());
     }
-    let mut rows = vec![head];
+    let mut items = vec![Item::of(head, line)];
     if !open {
-        return rows;
+        return items;
     }
     let last = own.len().saturating_sub(1);
     let fed_by_mail = filing
@@ -187,7 +196,7 @@ fn target_rows<'a>(
         let mail = rules
             .map(|page| page.mail_of(listed.rule.id))
             .filter(|mail| fed_by_mail || mail.move_to_folder.is_some());
-        rows.push(rule_row(
+        items.push(rule_row(
             at,
             (place > 0 && !filtered, place < last && !filtered),
             listed,
@@ -197,7 +206,7 @@ fn target_rows<'a>(
             palette,
         ));
     }
-    rows
+    items
 }
 
 /// The line under a rule that works on mail: how far it is from running by
@@ -335,7 +344,7 @@ fn rule_row<'a>(
     portions: (u16, u16),
     lang: Language,
     palette: &Palette,
-) -> SettingRow<'a, Message> {
+) -> Item<'a> {
     let spec = &listed.rule.spec;
     let idle = rules.is_some_and(|page| !page.is_busy());
     let (stage, note) = match mail.map(|shown| mail_stage(shown, lang)) {
@@ -357,43 +366,40 @@ fn rule_row<'a>(
         },
         portions,
     };
-    SettingRow::listed_rule(
-        RowButton::check(
-            if spec.enabled { Check::On } else { Check::Off },
-            idle.then(|| send_rule(RulesMessage::ToggleAt(at))),
-        ),
+    let toggle = idle.then(|| send_rule(RulesMessage::ToggleAt(at)));
+    let edit = idle.then(|| send_rule(RulesMessage::Edit(at)));
+    let step = |can_step: bool, delta| {
+        (idle && can_step).then(|| send_rule(RulesMessage::ReorderAt { index: at, delta }))
+    };
+    let (up, down) = (step(can_up, -1), step(can_down, 1));
+    let switch = if spec.enabled {
+        Msg::RulesMenuOff
+    } else {
+        Msg::RulesMenuOn
+    };
+    // Enter presses the last button, not the tick in front.
+    let before_edit = [&toggle, &up, &down].into_iter().flatten().count();
+    let line = BoardLine::row(Line::Rule(listed.rule.id), 1)
+        .enter(edit.clone())
+        .button(before_edit)
+        .space(toggle.clone())
+        .menu(vec![vec![
+            entry(Msg::SortingChange, ENTER_KEY, edit.clone()),
+            entry(switch, lang.text(Msg::SpaceKeyNameSpace), toggle.clone()),
+            entry(Msg::RulesMoveUp, "", up.clone()),
+            entry(Msg::RulesMoveDown, "", down.clone()),
+        ]]);
+    let row = SettingRow::listed_rule(
+        RowButton::check(if spec.enabled { Check::On } else { Check::Off }, toggle),
         &cells,
         vec![
-            RowButton::new(
-                "↑",
-                (idle && can_up).then(|| {
-                    send_rule(RulesMessage::ReorderAt {
-                        index: at,
-                        delta: -1,
-                    })
-                }),
-                Tone::Secondary,
-            )
-            .with_tip(lang.text(Msg::RulesMoveUp)),
-            RowButton::new(
-                "↓",
-                (idle && can_down).then(|| {
-                    send_rule(RulesMessage::ReorderAt {
-                        index: at,
-                        delta: 1,
-                    })
-                }),
-                Tone::Secondary,
-            )
-            .with_tip(lang.text(Msg::RulesMoveDown)),
-            RowButton::new(
-                lang.text(Msg::SortingChange),
-                idle.then(|| send_rule(RulesMessage::Edit(at))),
-                Tone::Secondary,
-            ),
+            RowButton::new("↑", up, Tone::Secondary).with_tip(lang.text(Msg::RulesMoveUp)),
+            RowButton::new("↓", down, Tone::Secondary).with_tip(lang.text(Msg::RulesMoveDown)),
+            RowButton::new(lang.text(Msg::SortingChange), edit, Tone::Secondary),
         ],
         palette,
-    )
+    );
+    Item::of(row, line)
 }
 
 #[cfg(test)]
@@ -404,13 +410,12 @@ mod tests {
 
     use ncrs_index::TargetId;
     use ncrs_intake::SortTarget;
-    use ncrs_ui_kit::setting_rows::{keyed_rows, RowKey};
 
     use super::*;
-    use crate::rules_page::fixtures::page;
+    use crate::rules_page::fixtures::{page, rule_id};
 
     #[test]
-    fn a_rule_row_switches_moves_and_changes_the_rule_and_does_not_remove_it() {
+    fn enter_changes_a_rule_space_switches_it_and_the_menu_moves_it_and_does_not_remove_it() {
         let rules = page();
         let filing = Filing {
             targets: vec![TargetSetting {
@@ -424,40 +429,38 @@ mod tests {
             }],
             ..Filing::default()
         };
-        let keys = keyed_rows(
-            vec![group(
-                Some(&rules),
-                (&filing, &[]),
-                Path::new("/home/me"),
-                Language::English,
-                &Palette::default(),
-            )],
-            |_| true,
+        let mut board = Board::default();
+        push(
+            &mut board,
+            (Some(&rules), &PageList::default()),
+            (&filing, &[]),
+            Path::new("/home/me"),
+            Language::English,
+            &Palette::default(),
         );
 
-        let middle = keys
+        let middle = board
+            .lines
             .iter()
-            .find_map(|key| match key {
-                RowKey::Buttons(presses)
-                    if presses.contains(&send_rule(RulesMessage::ToggleAt(1))) =>
-                {
-                    Some(presses)
-                }
-                _ => None,
-            })
+            .find(|line| line.stop.key == Line::Rule(rule_id(2)))
             .expect("the second rule has a row");
+        let switch = send_rule(RulesMessage::ToggleAt(1));
+        let edit = send_rule(RulesMessage::Edit(1));
+        let up = send_rule(RulesMessage::ReorderAt {
+            index: 1,
+            delta: -1,
+        });
+        let down = send_rule(RulesMessage::ReorderAt { index: 1, delta: 1 });
 
-        assert_eq!(
-            middle,
-            &[
-                send_rule(RulesMessage::ToggleAt(1)),
-                send_rule(RulesMessage::ReorderAt {
-                    index: 1,
-                    delta: -1
-                }),
-                send_rule(RulesMessage::ReorderAt { index: 1, delta: 1 }),
-                send_rule(RulesMessage::Edit(1)),
-            ]
-        );
+        assert_eq!(middle.enter.as_ref(), Some(&edit));
+        assert_eq!(middle.space.as_ref(), Some(&switch));
+        assert_eq!(middle.button, 3);
+        let offered: Vec<_> = middle
+            .menu
+            .iter()
+            .flatten()
+            .map(|item| item.message.clone())
+            .collect();
+        assert_eq!(offered, [Some(edit), Some(switch), Some(up), Some(down)]);
     }
 }

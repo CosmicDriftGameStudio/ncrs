@@ -1,24 +1,25 @@
 //! The question "Ab jetzt automatisch?" over a rule of mail that was confirmed
 //! often enough without a change.
 
-use iced::widget::Column;
 use iced::{Element, Size};
 use ncrs_config::palette::Palette;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_index::UNCHANGED_OKS_FOR_AUTOMATIC;
 use ncrs_ui_kit::activity_rows::{inline_question, InlineQuestion, QuestionTone};
-use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
-use ncrs_ui_kit::kit::{self, Tone};
+use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::kit::Tone;
 
 use crate::automatic_ask::AutomaticAsk;
 use crate::message::{Message, RulesMessage};
 use crate::rules_page::{rule_title, RulesPage};
+use crate::ui::question;
 
 /// `rules` names the rule when its list is loaded; a rule that is not in it is
 /// called "the rule".
-pub fn question<'a>(
+pub fn dialog<'a>(
     ask: &AutomaticAsk,
     rules: Option<&RulesPage>,
+    focus: ConfirmFocus,
     window: Size,
     lang: Language,
     palette: &Palette,
@@ -41,25 +42,16 @@ pub fn question<'a>(
         lang.text(Msg::RulesAutomaticAskQuestion),
         &[("{rule}", &name), ("{times}", &times)],
     );
-    Frame::new(
-        lang.text(Msg::RulesAutomaticAskTitle),
-        Column::new().push(kit::paragraph(text, palette)),
-        DialogSize::Small,
-        window,
-        lang,
+    question::dialog(
+        question::confirm(
+            lang.text(Msg::RulesAutomaticAskTitle).to_owned(),
+            text,
+            (Msg::RulesAutomaticAskLater, answer(false)),
+            (Msg::RulesAutomaticAskYes, answer(true), Tone::Primary),
+            (focus, window, lang),
+        ),
         palette,
     )
-    .ask(
-        Msg::RulesAutomaticAskLater,
-        answer(false),
-        (
-            lang.text(Msg::RulesAutomaticAskYes),
-            Some(answer(true)),
-            Tone::Primary,
-        ),
-        EnterKey::None,
-    )
-    .into_element()
 }
 
 fn answer(yes: bool) -> Message {
@@ -72,6 +64,7 @@ pub fn inline<'a>(
     ask: &AutomaticAsk,
     rule_name: &str,
     earlier_mails: u64,
+    focus: ConfirmFocus,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
@@ -135,11 +128,18 @@ pub fn inline<'a>(
             head_link: None,
             note: None,
             buttons: vec![
-                kit::button(lang.text(yes), Some(answer(true)), Tone::Secondary, palette),
-                kit::enter_button(
+                question::answer(
+                    lang.text(yes),
+                    Some(answer(true)),
+                    Tone::Secondary,
+                    focus == ConfirmFocus::Confirm,
+                    palette,
+                ),
+                question::answer(
                     lang.text(later),
                     Some(answer(false)),
                     Tone::Primary,
+                    focus == ConfirmFocus::Cancel,
                     palette,
                 ),
             ],

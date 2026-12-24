@@ -3,22 +3,22 @@
 use super::buttons::DetailButtons;
 use super::*;
 
-/// Cancel is what Enter does: an undo is only made by pressing its own button. The keyboard
-/// reaches Cancel first, though it stands right of the other.
 fn undo_buttons<'a>(
     keys: &DetailButtons,
     lang: Language,
     palette: &Palette,
 ) -> Vec<Element<'a, Message>> {
-    let cancel = keys.enter_button(
+    let cancel = keys.answer(
+        ConfirmFocus::Cancel,
         lang.text(Msg::DialogCancel),
-        Some(send(ActivityMessage::CancelUndo)),
+        send(ActivityMessage::CancelUndo),
         Tone::Primary,
         palette,
     );
-    let undo = keys.button(
+    let undo = keys.answer(
+        ConfirmFocus::Confirm,
         lang.text(Msg::ActivityPageUndo),
-        Some(send(ActivityMessage::ConfirmUndo)),
+        send(ActivityMessage::ConfirmUndo),
         Tone::Secondary,
         palette,
     );

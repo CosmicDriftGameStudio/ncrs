@@ -500,8 +500,8 @@ fn update_rule_form(
                 return Task::none();
             }
             match result {
-                Ok(id) => {
-                    view.saved(id);
+                Ok(_) => {
+                    view.saved();
                     hermes.watching.mark_all();
                     actions.push(Action::RulesChanged);
                     if hermes.rules.as_ref().is_some_and(RulesPage::is_spent) {
