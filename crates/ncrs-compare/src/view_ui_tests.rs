@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
+use iced::keyboard::{Key, Modifiers};
 use iced::Size;
 use iced_test::Simulator;
 use ncrs_core::{CompareMark, CompareMarks, FileEntry};
@@ -178,11 +179,29 @@ fn the_bar_counts_what_there_is_and_what_is_the_same() {
         ..Compared::default()
     };
     let compare = with_run(three_left, None);
-    let bar = view::bar(&compare, Language::English, &palette()).unwrap();
+    let bar = view::bar(&compare, |_, _| false, Language::English, &palette()).unwrap();
     let mut simulator = simulator(bar, Size::new(test_support::WINDOW.width, 32.0));
     assert!(simulator.find("3 only left").is_ok());
     assert!(simulator.find("0 same").is_ok());
     assert!(simulator.find("0 only right").is_err());
+}
+
+#[test]
+fn a_key_the_user_bound_to_something_else_is_not_named_on_the_bar() {
+    let refresh = |key: &Key, held: Modifiers| {
+        held == Modifiers::COMMAND && *key == Key::Character("r".into())
+    };
+    let label = |message| crate::keys::bar_key_label(&message, refresh);
+    assert_eq!(label(Message::Again), None);
+    let kept = label(Message::ToggleOnlyDifferences).unwrap();
+
+    let compare = with_run(compared(), None);
+    let bar = view::bar(&compare, refresh, Language::English, &palette()).unwrap();
+    let mut simulator = simulator(bar, Size::new(test_support::WINDOW.width, 32.0));
+    assert!(simulator.find("Compare again").is_ok());
+    assert!(simulator.find(kept.as_str()).is_ok());
+    let hidden = crate::keys::bar_key_label(&Message::Again, |_, _| false).unwrap();
+    assert!(simulator.find(hidden.as_str()).is_err());
 }
 
 /// Named for CI, which compares pixels only on macOS.
@@ -237,7 +256,7 @@ mod ui_tests {
     #[test]
     fn the_compare_bar_matches_its_image() {
         let compare = with_run(compared(), None);
-        let bar = view::bar(&compare, Language::English, &palette()).unwrap();
+        let bar = view::bar(&compare, |_, _| false, Language::English, &palette()).unwrap();
         matches_image(
             bar,
             Size::new(test_support::WINDOW.width, 32.0),

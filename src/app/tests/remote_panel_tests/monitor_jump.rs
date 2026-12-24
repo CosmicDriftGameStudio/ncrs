@@ -6,6 +6,8 @@ use super::*;
 use ncrs_monitor::MonitorMessage;
 #[cfg(not(feature = "sandbox"))]
 use ncrs_monitor::{ListKind, Recording, RowKey, Snapshot, TaskRow};
+#[cfg(not(feature = "sandbox"))]
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 /// A panel on the server and the System page open with a measurement on it.
 async fn page_over_a_server_panel(fixture: &Fixture) -> App {
@@ -46,7 +48,7 @@ async fn cursor_on_own_process(app: &mut App) -> (RowKey, std::path::PathBuf) {
     };
     settle(
         app,
-        Message::Monitor(MonitorMessage::SelectRow(key.clone())),
+        Message::Monitor(MonitorMessage::Page(PageMessage::Pressed(key.clone()))),
     )
     .await;
     (key, folder)
@@ -72,10 +74,18 @@ async fn go_to_folder_by_mouse_leaves_the_server() {
     let mut app = page_over_a_server_panel(&fixture).await;
     let (own, folder) = cursor_on_own_process(&mut app).await;
 
-    settle(&mut app, Message::Monitor(MonitorMessage::OpenMenu(own))).await;
+    settle(
+        &mut app,
+        Message::Monitor(MonitorMessage::Page(PageMessage::MenuAt(own))),
+    )
+    .await;
     assert!(app.monitor_for_test().menu_is_open());
     // Kill, Copy command line, Go to folder.
-    settle(&mut app, Message::Monitor(MonitorMessage::MenuChoose(2))).await;
+    settle(
+        &mut app,
+        Message::Monitor(MonitorMessage::Page(PageMessage::MenuPressed(2))),
+    )
+    .await;
 
     assert_landed_locally(&app, &folder);
 }

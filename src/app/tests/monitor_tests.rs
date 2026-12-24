@@ -1,5 +1,7 @@
 use ncrs_config::system_monitor::{StatusValue, SystemSettings};
 use ncrs_monitor::MonitorMessage;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use ncrs_ops::transfer::pace::Pace;
 
@@ -31,7 +33,11 @@ fn the_key_opens_the_page_and_closes_it_again() {
 fn escape_closes_the_page() {
     let mut app = App::with_fixed_panels();
     drop(app.update(toggle()));
-    drop(app.update(Message::Monitor(MonitorMessage::Escape)));
+    drop(
+        app.update(Message::Monitor(MonitorMessage::Page(PageMessage::Key(
+            PageKey::Escape,
+        )))),
+    );
     assert!(!app.monitor.is_open());
 }
 
@@ -166,7 +172,7 @@ fn the_command_list_offers_the_keys_of_the_page() {
         .collect();
     assert_eq!(
         labels.len(),
-        ncrs_monitor::commands(app.lang).len(),
+        ncrs_monitor::commands(&app.monitor, app.lang).len(),
         "{labels:?}"
     );
 }

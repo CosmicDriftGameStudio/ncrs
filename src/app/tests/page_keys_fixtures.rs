@@ -2,31 +2,32 @@
 
 use std::time::{Duration, SystemTime};
 
-use ncrs_git::{
-    BranchInfo, ChangeKind, ChangedFile, CleanupBranch, CleanupList, CleanupReason, CommitDetail,
-    GraphRow, Log, LogCommit, RefsOverview, WorktreeInfo,
-};
-use ncrs_git_view::actions::{Dialog, LocalChanges, Question, TagDraft, WipFocus};
-use ncrs_git_view::cleanup::{CleanupDialog, Phase};
-use ncrs_git_view::state::{Area, DiffState, Subject};
-use ncrs_git_view::sync_menu::SyncKind;
-use ncrs_git_view::{Message as GitMessage, PickerKind};
 use ncrs_hermes_ui::activity_page::ActivityPage;
+use ncrs_hermes_ui::{Line, ListMessage};
 use ncrs_mail_view::{ComposeField, ComposeMessage, Job, Message as MailMessage, Mode, Scope};
 use ncrs_monitor::MonitorMessage;
 use ncrs_notes::store::{Kind, Note, Scan};
 use ncrs_notes::tree::RowKey;
-use ncrs_notes::{KeyMode, Message as NotesMessage};
+use ncrs_notes::Message as NotesMessage;
 use ncrs_repos::{CleanupMessage, Done, Message as ReposMessage, Origin, Reading, Ui};
 use ncrs_space_view::Message as SpaceMessage;
-use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
 use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::app::tests::support::acceptance_b::trouble_source;
 use crate::app::tests::support::acceptance_d::{confirm_app, decide_app, monitor_app, platz_app};
 use crate::app::tests::support::shots::feed;
+use crate::app::tests::support::{acceptance_c_after, acceptance_watch};
 use crate::app::*;
+use crate::file_list_tags::TagGroup;
 use crate::messages::{MenuMessage, SavedQueriesMessage, SettingsFeature};
+
+#[path = "page_keys_git_fixtures.rs"]
+mod git_fixtures;
+
+use git_fixtures::*;
+use ncrs_git_view::panes::Split;
+use ncrs_git_view::state::Area;
 
 type NamedPage = (&'static str, fn() -> App);
 
@@ -35,14 +36,31 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("panels, path field", path_field),
     ("panels, command line", command_line),
     ("search", search),
+    ("search, hits", search_hits),
     ("trash", trash),
     ("settings, look", || settings(SettingsFeature::Look)),
+    ("settings, search has the keys", settings_search),
+    ("settings, question", settings_question),
+    ("settings, mailbox dialog", settings_mailbox),
+    ("settings, sorting", settings_sorting),
     ("settings, index", || settings(SettingsFeature::Index)),
     ("settings, tags", tags),
     ("settings, tags, row menu", tags_menu),
+    ("settings, tags, keys in the rows", || in_the_rows(tags())),
+    ("settings, tags, filter", tags_filter),
     ("settings, activity", activity),
+    ("settings, activity, keys in the rows", || {
+        in_the_rows(activity())
+    }),
     ("settings, read errors", read_errors),
+    ("settings, read errors, keys in the rows", || {
+        in_the_rows(read_errors())
+    }),
     ("settings, reports", reports),
+    ("settings, reports, keys in the rows", || {
+        in_the_rows(reports())
+    }),
+    ("settings, reports, delete question", report_delete),
     ("settings, reports, a report is edited", report_edit),
     ("monitor, list", monitor),
     ("monitor, filter", monitor_filter),
@@ -54,37 +72,33 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("viewer, Markdown", || viewer(true)),
     ("notes, tree", notes),
     ("notes, editor", || {
-        notes_in(
-            NotesMessage::SetMode(ncrs_notes::Mode::Edit),
-            KeyMode::Editing,
-        )
+        notes_in(NotesMessage::SetMode(ncrs_notes::Mode::Edit), KeyMode::Text)
     }),
     ("notes, delete question", || {
         notes_in(NotesMessage::Delete, KeyMode::Question)
     }),
     ("notes, renaming", || {
-        notes_in(NotesMessage::Rename, KeyMode::Typing)
+        notes_in(NotesMessage::Rename, KeyMode::Text)
     }),
     ("notes, row menu", || {
-        notes_in(NotesMessage::OpenMenuKey, KeyMode::Menu)
+        notes_in(notes_key(PageKey::Menu), KeyMode::Menu)
     }),
     ("notes, search", notes_search),
-    ("notes, bar", || {
-        notes_in(
-            NotesMessage::NextStop,
-            KeyMode::Bar(ncrs_notes::Split::Sidebar),
-        )
+    ("notes, folder choice", || {
+        notes_in(NotesMessage::MoveTo, KeyMode::Menu)
     }),
+    ("notes, note", notes_note),
+    ("notes, bar", notes_bar),
     ("Git, commits", || git_area(Area::Commits)),
     ("Git, sidebar", || git_area(Area::Sidebar)),
-    ("Git, sidebar bar", || git_area(Area::SidebarSplit)),
-    ("Git, detail bar", || git_area(Area::DetailSplit)),
-    ("Git, detail", || git_area(Area::Detail)),
+    ("Git, sidebar bar", || git_bar(Split::Sidebar)),
+    ("Git, detail bar", || git_bar(Split::Detail)),
+    ("Git, detail", || git_area(Area::Files)),
     ("Git, bar between unstaged and staged", || {
-        git_area(Area::UnstagedSplit)
+        git_bar(Split::Unstaged)
     }),
     ("Git, bar above the commit box", || {
-        git_area(Area::CommitBoxSplit)
+        git_bar(Split::CommitBox)
     }),
     ("Git, commit title field", git_commit_title),
     ("Git, diff", git_diff),
@@ -109,6 +123,7 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("Space, delete question", space_confirm),
     ("Space, decide pane", space_decide),
     ("mail, list", mail),
+    ("mail, filter", mail_filter),
     ("mail, delete question", mail_delete),
     ("mail, folder choice", mail_folder),
     ("mail, row menu", mail_menu),
@@ -116,11 +131,20 @@ pub(in crate::app::tests::page_keys_tests) const PAGES: &[NamedPage] = &[
     ("mail, compose, draft question", mail_draft_question),
     ("mail, compose, address proposals", mail_proposals),
     ("mail, reading page", mail_reading),
+    ("mail, filing plan", mail_plan),
+    ("mail, target choice", mail_target),
     ("filing, list", filing),
+    ("filing, plan with rows", filing_plan),
+    ("filing, row menu", filing_menu),
+    ("filing, automatic question", filing_automatic),
     ("filing, open question", filing_question),
     ("filing, renaming", filing_renaming),
     ("filing, bar", filing_bar),
     ("filing, mails", filing_mails),
+    ("panels, comparison", comparison),
+    ("compare, start dialog", compare_start),
+    ("compare, sync dialog", || compare_sync(false)),
+    ("compare, sync dialog with deletions", || compare_sync(true)),
     ("command palette over the panels", || {
         palette_over(App::with_fixed_panels())
     }),
@@ -204,6 +228,14 @@ fn search() -> App {
     app
 }
 
+fn search_hits() -> App {
+    let mut app = App::with_fixed_search_hits();
+    let to_the_hits = SearchMessage::Key(PageKey::Enter);
+    drop(app.update(Message::Search(to_the_hits)));
+    assert_eq!(app.prompt_key_state().search, Some(KeyMode::List));
+    app
+}
+
 fn trash() -> App {
     let app = App::with_fixed_trash();
     assert!(app.trash_has_keys());
@@ -214,15 +246,65 @@ fn settings(feature: SettingsFeature) -> App {
     App::with_settings_open(feature, crate::config::Filing::default())
 }
 
+/// The keys in the first row of the page, not in the list of pages.
+fn in_the_rows(mut app: App) -> App {
+    let page = app.settings.page.as_mut().unwrap();
+    page.focus = ncrs_settings::focus::Focus::in_rows(0);
+    app
+}
+
+fn settings_search() -> App {
+    let mut app = settings(SettingsFeature::Look);
+    app.settings.page.as_mut().unwrap().focus = ncrs_settings::focus::Focus::SEARCH;
+    assert!(app.text_field_has_keys());
+    app
+}
+
+fn settings_question() -> App {
+    let mut app = settings(SettingsFeature::Look);
+    let page = app.settings.page.as_mut().unwrap();
+    page.ask(ncrs_settings::question::Asking::ResetColors);
+    assert!(app.page_dialog_is_open());
+    app
+}
+
+fn settings_mailbox() -> App {
+    let mut app = settings(SettingsFeature::Servers);
+    let imap = ncrs_settings::accounts::AccountsMessage::Add(ncrs_config::config::MailKind::Imap);
+    send(&mut app, Message::Settings(SettingsMessage::Accounts(imap)));
+    assert!(app.page_dialog_is_open());
+    app
+}
+
+fn settings_sorting() -> App {
+    let mut app = settings(SettingsFeature::Hermes);
+    app.hermes.sorting = Some(crate::app::tests::support::acceptance_learn::sorting_page(
+        1,
+        &[],
+    ));
+    in_the_rows(app)
+}
+
 fn tags() -> App {
     App::with_tags(crate::tags_page::fixtures::loaded_page())
 }
 
 fn tags_menu() -> App {
-    let mut app = tags();
-    let page = app.hermes.tags.as_mut().unwrap();
-    page.open_row_menu("steuer");
-    assert!(page.row_menu().is_some());
+    let steuer = Line::Tag(TagGroup::Own, "steuer".to_owned());
+    let mut app = in_the_rows(tags());
+    send(&mut app, hermes_list(PageMessage::MenuAt(steuer)));
+    assert!(app.tags_menu_is_open_for_test());
+    app
+}
+
+const fn hermes_list(message: PageMessage<Line>) -> Message {
+    Message::HermesList(ListMessage::Page(message))
+}
+
+fn tags_filter() -> App {
+    let mut app = in_the_rows(tags());
+    send(&mut app, hermes_list(PageMessage::Key(PageKey::Find)));
+    assert!(app.text_field_has_keys());
     app
 }
 
@@ -249,6 +331,16 @@ fn report_edit() -> App {
     app
 }
 
+fn report_delete() -> App {
+    let mut app = in_the_rows(reports());
+    send(
+        &mut app,
+        Message::SavedQueries(SavedQueriesMessage::AskDelete(0)),
+    );
+    assert!(app.page_dialog_is_open());
+    app
+}
+
 fn monitor_after(message: MonitorMessage) -> App {
     let mut app = monitor();
     send(&mut app, Message::Monitor(message));
@@ -262,7 +354,7 @@ fn monitor_stop(reached: fn(&ncrs_monitor::State) -> bool) -> App {
         if reached(&app.monitor) {
             return app;
         }
-        let tab = PageKey::NextStop { back: false };
+        let tab = PageMessage::Key(PageKey::NextStop { back: false });
         send(&mut app, Message::Monitor(MonitorMessage::Page(tab)));
     }
     panic!("no stop of the monitor is the wanted one");
@@ -281,13 +373,13 @@ fn monitor_bar() -> App {
 }
 
 fn monitor_filter() -> App {
-    let app = monitor_after(MonitorMessage::FocusFilter);
+    let app = monitor_after(MonitorMessage::Page(PageMessage::Key(PageKey::Find)));
     assert!(app.monitor.filter_has_focus());
     app
 }
 
 fn monitor_menu() -> App {
-    let app = monitor_after(MonitorMessage::OpenMenuAtCursor);
+    let app = monitor_after(MonitorMessage::Page(PageMessage::Key(PageKey::Menu)));
     assert!(app.monitor.menu_is_open());
     app
 }
@@ -333,13 +425,13 @@ fn notes() -> App {
             base: Some(1),
             unread: false,
         }],
-        folders: Vec::new(),
+        folders: vec![PathBuf::from("Plans")],
         epoch: 0,
     };
     drop(app.update_notes(NotesMessage::Loaded(Box::new(Ok(scan)))));
     drop(app.update_notes(NotesMessage::Pressed(RowKey::Note(path))));
     assert!(app.notes_shown());
-    assert_eq!(app.notes.key_mode(), KeyMode::Tree);
+    assert_eq!(app.notes.key_mode(), KeyMode::List);
     app
 }
 
@@ -350,226 +442,32 @@ fn notes_in(message: NotesMessage, mode: KeyMode) -> App {
     app
 }
 
+const fn notes_key(key: PageKey) -> NotesMessage {
+    NotesMessage::Page(PageMessage::Key(key))
+}
+
+fn notes_bar() -> App {
+    let app = notes_in(notes_key(PageKey::NextStop { back: false }), KeyMode::List);
+    let stops = ncrs_notes::panes::tab_stops(&app.notes, true);
+    assert!(app.notes.nav.focus.bar(&stops).is_some());
+    app
+}
+
+fn notes_note() -> App {
+    let mut app = notes();
+    let tab = || notes_key(PageKey::NextStop { back: false });
+    drop(app.update_notes(tab()));
+    drop(app.update_notes(tab()));
+    assert!(app.notes.has_keys(ncrs_notes::panes::Area::Note));
+    app
+}
+
 fn notes_search() -> App {
     let mut app = notes();
-    drop(app.update_notes(NotesMessage::SearchChanged("italy".to_owned())));
+    drop(app.update_notes(notes_key(PageKey::Find)));
+    let italy = PageMessage::Typed("italy".to_owned());
+    drop(app.update_notes(NotesMessage::Page(italy)));
     assert!(app.notes.searching());
-    app
-}
-
-const COMMIT: &str = "aaaaaaaaaaaa";
-
-fn changed_file(path: &str) -> ChangedFile {
-    ChangedFile {
-        path: path.to_owned(),
-        old_path: None,
-        kind: ChangeKind::Modified,
-        added: 1,
-        removed: 0,
-        binary: false,
-        untracked: false,
-    }
-}
-
-/// A repository with one commit, the cursor on it, and one local change on each side.
-fn git_state() -> ncrs_git_view::State {
-    let ctx = ncrs_git_view::Ctx::new(Language::English);
-    let mut state = ncrs_git_view::State {
-        root: Some(PathBuf::from("/repo")),
-        name: "repo".to_owned(),
-        ..Default::default()
-    };
-    let log = Log {
-        commits: vec![LogCommit {
-            id: COMMIT.to_owned(),
-            short: "aaaaaaa".to_owned(),
-            parents: Vec::new(),
-            author: "Test".to_owned(),
-            time: 0,
-            summary: "first".to_owned(),
-            refs: Vec::new(),
-            is_merge: false,
-            graph: GraphRow::default(),
-        }],
-        has_more: false,
-        lane_count: 1,
-        head: None,
-    };
-    let refs = RefsOverview {
-        local: vec![BranchInfo {
-            name: "main".to_owned(),
-            is_current: true,
-            ..Default::default()
-        }],
-        worktrees: vec![WorktreeInfo {
-            path: PathBuf::from("/repo"),
-            branch: Some("main".to_owned()),
-            wip: 2,
-            is_main: true,
-            is_current: true,
-            ..Default::default()
-        }],
-        ..Default::default()
-    };
-    let detail = CommitDetail {
-        id: COMMIT.to_owned(),
-        short: "aaaaaaa".to_owned(),
-        parents: Vec::new(),
-        author: "Test".to_owned(),
-        time: 0,
-        author_time: 0,
-        committer: String::new(),
-        committer_time: 0,
-        message: "first".to_owned(),
-        files: vec![changed_file("a.rs")],
-    };
-    let (log_generation, _) = state.loads.log.begin();
-    let logged = GitMessage::LogLoaded(log_generation, Box::new(Ok(log)));
-    drop(ncrs_git_view::update(&mut state, logged, &ctx));
-    let (refs_generation, _) = state.loads.refs.begin();
-    let referenced = GitMessage::RefsLoaded(refs_generation, Box::new(Ok(refs)));
-    drop(ncrs_git_view::update(&mut state, referenced, &ctx));
-    state.commit_cursor = 1;
-    let (detail_generation, _) = state.loads.detail.begin();
-    let detailed = GitMessage::DetailLoaded(detail_generation, Box::new(Ok(detail)));
-    drop(ncrs_git_view::update(&mut state, detailed, &ctx));
-    state.actions.local = Some(LocalChanges {
-        unstaged: vec![changed_file("a.rs")],
-        staged: vec![changed_file("b.rs")],
-        ..Default::default()
-    });
-    state
-}
-
-fn git_with(change: impl FnOnce(&mut ncrs_git_view::State)) -> App {
-    let mut state = git_state();
-    change(&mut state);
-    let app = App::with_fixed_panels().showing_git_for_test(state);
-    assert!(app.shown_git_tab().is_some());
-    app
-}
-
-fn git_area(area: Area) -> App {
-    let app = git_with(|state| {
-        state.area = area;
-        if matches!(area, Area::UnstagedSplit | Area::CommitBoxSplit) {
-            state.commit_cursor = 0;
-        }
-    });
-    assert_eq!(shown_git(&app).area, area);
-    app
-}
-
-fn shown_git(app: &App) -> &ncrs_git_view::State {
-    app.git_tabs.get(app.shown_git_tab().unwrap()).unwrap()
-}
-
-fn git_after(message: GitMessage) -> App {
-    let mut app = git_area(Area::Commits);
-    let id = app.shown_git_tab().unwrap();
-    send(&mut app, Message::GitView(id, message));
-    app
-}
-
-fn git_commit_title() -> App {
-    let app = git_with(|state| {
-        state.commit_cursor = 0;
-        state.area = Area::Detail;
-        state.actions.local.as_mut().unwrap().focus = WipFocus::Title;
-    });
-    assert!(shown_git(&app).changes_shown());
-    app
-}
-
-fn git_diff() -> App {
-    let app = git_with(|state| {
-        state.diff = Some(DiffState {
-            subject: Subject::Commit(COMMIT.to_owned()),
-            files: vec![changed_file("a.rs")],
-            file: 0,
-            diff: None,
-            unified: false,
-            ignore_whitespace: false,
-            hunk: 0,
-            preview: None,
-        });
-    });
-    assert!(shown_git(&app).key_context().in_diff);
-    app
-}
-
-fn git_filter() -> App {
-    let app = git_after(GitMessage::FocusFilter);
-    assert!(shown_git(&app).filter_focused);
-    app
-}
-
-fn git_picker() -> App {
-    let app = git_after(GitMessage::OpenPicker(PickerKind::Branch));
-    assert!(shown_git(&app).picker.is_some());
-    app
-}
-
-fn git_dialog() -> App {
-    git_with(|state| {
-        state.actions.dialog = Some(Dialog::Tag(TagDraft {
-            name: String::new(),
-            sha: COMMIT.to_owned(),
-            problem: None,
-        }));
-    })
-}
-
-fn git_question() -> App {
-    git_with(|state| {
-        state.actions.dialog = Some(Dialog::ask(Question::DropStash {
-            sha: COMMIT.to_owned(),
-            message: "half done".to_owned(),
-        }));
-    })
-}
-
-fn one_merged_branch() -> CleanupList {
-    CleanupList {
-        branches: vec![CleanupBranch {
-            name: "fix".to_owned(),
-            sha: COMMIT.to_owned(),
-            reason: CleanupReason::InDefault,
-            upstream: None,
-            tip_time: 0,
-            remote_tip: None,
-        }],
-        ..Default::default()
-    }
-}
-
-fn git_cleanup() -> App {
-    git_with(|state| {
-        let mut dialog = CleanupDialog {
-            phase: Phase::Ready,
-            list: one_merged_branch(),
-            ticked: std::collections::HashSet::new(),
-            cursor: 0,
-            delete_remote: false,
-            keep_open: false,
-            fetch_error: None,
-            report: None,
-            main: "main".to_owned(),
-        };
-        dialog.ticked = dialog.picks().into_iter().collect();
-        state.actions.dialog = Some(Dialog::Cleanup(Box::new(dialog)));
-    })
-}
-
-fn git_pull_menu() -> App {
-    let app = git_after(GitMessage::OpenSyncMenu(SyncKind::Pull));
-    assert!(shown_git(&app).actions.sync_menu.is_some());
-    app
-}
-
-fn git_commit_menu() -> App {
-    let app = git_after(GitMessage::OpenMenuKey);
-    assert!(shown_git(&app).actions.menu.is_some());
     app
 }
 
@@ -678,10 +576,7 @@ fn repos_cleanup_question() -> App {
     messages.extend(scanned);
     messages.push(ReposMessage::Ui(Ui::Cleanup(CleanupMessage::Ask)));
     let app = repos_after(messages);
-    assert_eq!(
-        repos_state(&app).key_mode(),
-        ncrs_ui_kit::page::keys::KeyMode::Question
-    );
+    assert_eq!(repos_state(&app).key_mode(), KeyMode::Question);
     app
 }
 
@@ -700,18 +595,22 @@ fn space_state(app: &App) -> &ncrs_space_view::State {
     app.space.as_ref().unwrap()
 }
 
+const fn space_key(key: PageKey) -> SpaceMessage {
+    SpaceMessage::Page(PageMessage::Key(key))
+}
+
 fn space_filter() -> App {
     let mut app = platz_app();
-    drop(app.update_space(SpaceMessage::FocusFilter));
-    assert!(space_state(&app).filter_focused());
+    drop(app.update_space(space_key(PageKey::Find)));
+    assert_eq!(space_state(&app).key_mode(), KeyMode::Field);
     app
 }
 
 fn space_menu() -> App {
     let mut app = platz_app();
-    drop(app.update_space(SpaceMessage::Down));
-    drop(app.update_space(SpaceMessage::OpenMenuKey));
-    assert!(space_state(&app).menu_open());
+    drop(app.update_space(space_key(PageKey::Move(Step::Down))));
+    drop(app.update_space(space_key(PageKey::Menu)));
+    assert_eq!(space_state(&app).key_mode(), KeyMode::Menu);
     app
 }
 
@@ -749,7 +648,7 @@ fn mail() -> App {
     feed(&mut app, Job::Boxes);
     let list = ncrs_mail_view::list_job(mail_state(&app));
     feed(&mut app, list);
-    drop(app.update_mail(MailMessage::Down));
+    drop(app.update_mail(MailMessage::key(PageKey::Move(Step::Down))));
     assert!(app.mail_shown());
     app
 }
@@ -766,6 +665,33 @@ fn mail_delete() -> App {
     app
 }
 
+fn mail_filter() -> App {
+    let app = mail_after(MailMessage::key(PageKey::Find));
+    assert_eq!(mail_state(&app).key_mode().page, KeyMode::Field);
+    app
+}
+
+/// The plan of "Einsortieren…" for a mail no rule fits.
+fn mail_plan() -> App {
+    let mut app = acceptance_c_after::inboxes_app(Vec::new());
+    acceptance_c_after::go_to(&mut app, 3);
+    acceptance_c_after::ask_for_the_plan(&mut app);
+    assert!(mail_state(&app).key_mode().plan);
+    app
+}
+
+fn mail_target() -> App {
+    let mut app = mail_plan();
+    app.hermes.filing_config.targets = vec![acceptance_c_after::target_in(
+        Path::new("/filed"),
+        "Invoices",
+    )];
+    drop(app.update_mail(MailMessage::MenuCursor(0)));
+    drop(app.update_mail(MailMessage::key(PageKey::Enter)));
+    assert!(mail_state(&app).target_pick().is_some());
+    app
+}
+
 fn mail_folder() -> App {
     let app = mail_after(MailMessage::Move);
     assert!(mail_state(&app).move_picker().is_some());
@@ -773,8 +699,8 @@ fn mail_folder() -> App {
 }
 
 fn mail_menu() -> App {
-    let app = mail_after(MailMessage::OpenMenuKey);
-    assert!(mail_state(&app).row_menu().is_some());
+    let app = mail_after(MailMessage::key(PageKey::Menu));
+    assert_eq!(mail_state(&app).key_mode().page, KeyMode::Menu);
     app
 }
 
@@ -796,7 +722,7 @@ fn compose_typed(text: &str) -> App {
 
 fn mail_draft_question() -> App {
     let mut app = compose_typed("someone@example.test");
-    drop(app.update_mail(MailMessage::Escape));
+    drop(app.update_mail(MailMessage::key(PageKey::Escape)));
     assert!(mail_state(&app).compose().unwrap().ask.is_some());
     app
 }
@@ -849,6 +775,7 @@ fn filing_question() -> App {
             relative: PathBuf::from("scan.pdf"),
             places: Vec::new(),
             marked: 0,
+            focus: 0,
         });
     })
 }
@@ -859,7 +786,96 @@ fn filing_renaming() -> App {
 
 fn filing_bar() -> App {
     let mut app = filing();
-    app.filing_view.bar_has_focus = true;
+    let tab = PageMessage::Key(PageKey::NextStop { back: false });
+    send(
+        &mut app,
+        Message::FilingView(ncrs_filing_view::Message::Page(tab)),
+    );
+    assert!(filing_facts(&app).bar);
+    app
+}
+
+fn filing_facts(app: &App) -> ncrs_filing_view::KeyFacts {
+    ncrs_filing_view::key_facts(&app.filing_view)
+}
+
+fn filing_plan() -> App {
+    let mut app = filing_with(|session| {
+        session.rows = ["one.pdf", "two.pdf"]
+            .map(|name| ncrs_filing_view::Row {
+                path: Path::new("/inbox").join(name),
+                relative: PathBuf::from(name),
+                hash: None,
+                document: None,
+                state: ncrs_filing::sorting::RowState::NotRead(
+                    ncrs_filing::sorting::ReadProblem::Unknown,
+                ),
+            })
+            .into();
+        session.planned = true;
+    });
+    let down = PageMessage::Key(PageKey::Move(Step::Down));
+    send(
+        &mut app,
+        Message::FilingView(ncrs_filing_view::Message::Page(down)),
+    );
+    app
+}
+
+fn filing_menu() -> App {
+    let mut app = filing_plan();
+    let menu = PageMessage::Key(PageKey::Menu);
+    send(
+        &mut app,
+        Message::FilingView(ncrs_filing_view::Message::Page(menu)),
+    );
+    assert_eq!(filing_facts(&app).mode, KeyMode::Menu);
+    app
+}
+
+/// The board of the plan with the question whether a source files on its own.
+fn filing_automatic() -> App {
+    let mut app = acceptance_watch::watch_app();
+    acceptance_watch::after_the_run(&mut app);
+    app
+}
+
+fn comparison() -> App {
+    use ncrs_core::{CompareMark, CompareMarks};
+    let row = |name: &str| {
+        let mut row = fs::FileEntry::parent(Path::new("/"));
+        row.name = name.into();
+        row.is_parent = false;
+        row.is_dir = false;
+        row
+    };
+    let marks = |name: &str| CompareMarks::from([(name.into(), CompareMark::OnlyHere)]);
+    let compared = ncrs_compare::Compared {
+        left: marks("new.pdf"),
+        right: marks("old.pdf"),
+        left_rows: vec![row("new.pdf")],
+        right_rows: vec![row("old.pdf")],
+        ..Default::default()
+    };
+    let app = App::with_fixed_panels().with_comparison_for_test(compared);
+    assert!(!app.compare.dialog_is_open());
+    app
+}
+
+fn compare_start() -> App {
+    let mut app = App::with_fixed_panels();
+    drop(app.update_compare(CompareMessage::Open));
+    assert!(app.compare.start.is_some());
+    app
+}
+
+fn compare_sync(delete: bool) -> App {
+    let mut app = comparison();
+    drop(app.update_compare(CompareMessage::OpenSync(ncrs_compare::Direction::ToRight)));
+    if delete {
+        drop(app.update_compare(CompareMessage::ToggleDelete));
+    }
+    assert_eq!(app.compare.sync.unwrap().delete, delete);
     app
 }
 

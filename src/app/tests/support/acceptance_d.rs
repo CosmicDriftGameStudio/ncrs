@@ -4,7 +4,9 @@
 use crate::app::*;
 use ncrs_space::decide::{DownloadGroups, DownloadItem, DuplicateSet, Matched};
 use ncrs_space::{Group, Holder, InstalledApp, LogRow, RunLog, Skip, UseCheck, VersionRelation};
-use ncrs_space_view::{DecideMessage, Message as SpaceMessage};
+use ncrs_space_view::{Done, Message as SpaceMessage, SpaceStop, Ui};
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 use std::time::{Duration, SystemTime};
 
 const GB: u64 = 1_000_000_000;
@@ -71,6 +73,14 @@ pub(in crate::app) fn board_scan() -> Arc<ncrs_space::Scan> {
     Arc::new(scan)
 }
 
+const fn on_page(key: PageKey) -> SpaceMessage {
+    SpaceMessage::Page(PageMessage::Key(key))
+}
+
+const fn pressed(path: PathBuf) -> SpaceMessage {
+    SpaceMessage::Page(PageMessage::Pressed(SpaceStop::Row(path)))
+}
+
 fn space(app: &mut App, message: SpaceMessage) {
     drop(app.update_space(message));
 }
@@ -82,10 +92,10 @@ pub(in crate::app) fn platz_app() -> App {
     let run = app.space.as_ref().expect("the tab is open").scan_run();
     space(
         &mut app,
-        SpaceMessage::Scanned {
+        SpaceMessage::Done(Done::Scanned {
             run,
             scan: Some(board_scan()),
-        },
+        }),
     );
     app
 }
@@ -93,7 +103,7 @@ pub(in crate::app) fn platz_app() -> App {
 /// "Alle sicheren löschen" pressed: the question before the run.
 pub(in crate::app) fn confirm_app() -> App {
     let mut app = platz_app();
-    space(&mut app, SpaceMessage::DeleteSafe);
+    space(&mut app, SpaceMessage::Ui(Ui::DeleteSafe));
     app
 }
 
@@ -166,7 +176,7 @@ fn log_lines(rows: &[LogRow]) -> Vec<String> {
 /// The run of the board is finished: Homebrew skipped because brew runs, the cursor on its row.
 pub(in crate::app) fn result_app() -> App {
     let mut app = confirm_app();
-    space(&mut app, SpaceMessage::ConfirmAccept);
+    space(&mut app, SpaceMessage::Ui(Ui::Answered(true)));
     let run = app
         .space
         .as_ref()
@@ -192,21 +202,21 @@ pub(in crate::app) fn result_app() -> App {
         free_after: Some(free_after),
         log_error: None,
     };
-    space(&mut app, SpaceMessage::RunFinished(finished));
-    space(&mut app, SpaceMessage::LogRead(lines));
+    space(&mut app, SpaceMessage::Done(Done::RunFinished(finished)));
+    space(&mut app, SpaceMessage::Done(Done::LogRead(lines)));
     let again = app.space.as_ref().expect("the tab is open").scan_run();
     let mut scan = (*board_scan()).clone();
     scan.volume.available = free_after;
     space(
         &mut app,
-        SpaceMessage::Scanned {
+        SpaceMessage::Done(Done::Scanned {
             run: again,
             scan: Some(Arc::new(scan)),
-        },
+        }),
     );
     space(
         &mut app,
-        SpaceMessage::RowPressed(PathBuf::from("/Users/marc/Library/Caches/Homebrew")),
+        pressed(PathBuf::from("/Users/marc/Library/Caches/Homebrew")),
     );
     app
 }
@@ -355,16 +365,16 @@ pub(in crate::app) fn decide_app() -> App {
     let mut app = platz_app();
     app.trash = Arc::new(PurgingTrash);
     let downloads = PathBuf::from(format!("{HOME}/Downloads"));
-    space(&mut app, SpaceMessage::RowPressed(downloads.clone()));
-    space(&mut app, SpaceMessage::Enter);
+    space(&mut app, pressed(downloads.clone()));
+    space(&mut app, on_page(PageKey::Enter));
     space(
         &mut app,
-        SpaceMessage::Decide(DecideMessage::Loaded {
+        SpaceMessage::Done(Done::DecideLoaded {
             folder: downloads,
             groups: Box::new(downloads_groups()),
         }),
     );
-    space(&mut app, SpaceMessage::Down);
+    space(&mut app, on_page(PageKey::Move(Step::Down)));
     app
 }
 
@@ -398,7 +408,7 @@ impl fs::Trash for PurgingTrash {
 /// "Was gilt als sicher": the rules page.
 pub(in crate::app) fn rules_app() -> App {
     let mut app = platz_app();
-    space(&mut app, SpaceMessage::ShowRules);
+    space(&mut app, SpaceMessage::Ui(Ui::ShowRules));
     app.refresh_space_facts();
     app
 }
@@ -641,7 +651,7 @@ pub(in crate::app) fn monitor_app() -> App {
     app.refresh_space_facts();
     drop(
         app.update(Message::Monitor(ncrs_monitor::MonitorMessage::Page(
-            ncrs_ui_kit::page::keys::PageKey::NextStop { back: false },
+            PageMessage::Key(PageKey::NextStop { back: false }),
         ))),
     );
     app.shown_tab = ShownTab::Monitor;

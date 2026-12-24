@@ -87,6 +87,11 @@ impl App {
     pub(in crate::app) fn apply_compare_filter(&mut self) {
         let rows = self.visible_rows;
         let filtering = self.compare.filters_rows();
+        let menu_file = self
+            .panels
+            .context_menu
+            .is_some()
+            .then(|| self.cursor_path());
         for side in [PanelSide::Left, PanelSide::Right] {
             let compare = &self.compare;
             let panel = self.panels.panel_mut(side);
@@ -102,5 +107,14 @@ impl App {
                 panel.restore_hidden_rows(rows);
             }
         }
+        // The menu acts on the row of the cursor, which is another file once its own is hidden.
+        if menu_file.is_some_and(|path| path != self.cursor_path()) {
+            self.close_context_menu();
+        }
+    }
+
+    pub(in crate::app) fn cursor_path(&self) -> Option<PathBuf> {
+        let entry = self.active_panel().selected_entry();
+        entry.map(|under_cursor| under_cursor.path.clone())
     }
 }

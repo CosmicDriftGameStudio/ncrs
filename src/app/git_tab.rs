@@ -24,6 +24,7 @@ impl App {
             repositories: self.git_known_repositories(),
             pull_default: self.git_pull_default(),
             modifiers: self.modifiers,
+            keys: Arc::clone(&self.git_keys),
         }
     }
 
@@ -103,10 +104,7 @@ impl App {
             }
             None => Space::new().into(),
         };
-        container(content)
-            .id(ncrs_ui_kit::row_scroll::PAGE_ID)
-            .width(Length::Fill)
-            .height(Length::Fill)
+        container(content).width(Length::Fill).height(Length::Fill)
     }
 
     /// "Open Git view": shows the tab for the repository the cursor or the

@@ -5,12 +5,13 @@ use std::path::{Path, PathBuf};
 
 use chrono::Utc;
 use ncrs_filing::sorting::{AttachmentRow, MailPlanRow, RowPlace, RowState, Taken};
-use ncrs_filing_view::{BlockedAccount, MailSession};
+use ncrs_filing_view::{BlockedAccount, MailSession, PlanStop};
 use ncrs_index::{
     ContentHash, DocumentFields, DocumentId, MailFacts, MailPlace, RuleId, RuleMail, RuleStage,
     TargetId,
 };
 use ncrs_intake::{MailSortSource, SortTarget};
+use ncrs_ui_kit::page::list_model::Stop;
 
 use super::acceptance_a::{self as board, BoardClock};
 use super::acceptance_c::local;
@@ -483,8 +484,11 @@ pub(in crate::app) fn watch_session() -> MailSession {
         since: local(11, 27, 13, 58).unwrap(),
     }];
     session.today = local(11, 27, 14, 20).unwrap();
-    session.selected = Some(board::id(1));
-    session.tagged.insert(board::id(3));
+    session.select(board::id(1));
+    session
+        .page
+        .list_mut()
+        .toggle_row(&Stop::row(PlanStop::Mail(board::id(3)), 0, Some(false)));
     session
 }
 
@@ -499,10 +503,8 @@ pub(in crate::app) fn watch_app() -> App {
     app.home = PathBuf::from(board::HOME);
     app.filing_explanation_hidden = true;
     app.filing_view = ncrs_filing_view::State {
-        split: Default::default(),
-        bar_has_focus: false,
-        session: None,
         mail: Some(watch_session()),
+        ..Default::default()
     };
     let mut mail_state = ncrs_mail_view::State::new(
         ncrs_mail_view::Scope::AllInboxes,
@@ -582,7 +584,7 @@ pub(in crate::app) fn after_the_run(app: &mut App) {
     // The test has no index to plan again with: the rows stay as before the run.
     let planned = app.filing_view.mail.as_mut().unwrap();
     planned.error = None;
-    planned.selected = Some(board::id(6));
+    planned.select(board::id(6));
     planned.last_run = Some(ncrs_index::BatchId::from_number(7));
 }
 
@@ -706,10 +708,8 @@ pub(in crate::app) fn tell_the_list_about_the_run(app: &mut App) {
     app.wall_clock = std::sync::Arc::new(MinuteLater);
     app.mail.as_mut().unwrap().synced_at = Some(board::at(0, 14, 21));
     app.filing_view = ncrs_filing_view::State {
-        split: Default::default(),
-        bar_has_focus: false,
-        session: None,
         mail: Some(watch_session()),
+        ..Default::default()
     };
     drop(app.run_filing_action(ncrs_filing_view::Action::Filed {
         source: PathBuf::new(),

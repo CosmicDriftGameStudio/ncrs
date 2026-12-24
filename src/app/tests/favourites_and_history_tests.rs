@@ -2,6 +2,7 @@ use crate::app::*;
 use crate::ui::panel_history::PanelHistory;
 use iced_test::futures::futures::StreamExt as _;
 use iced_test::runtime::{task, Action};
+use ncrs_ui_kit::page::keys::KeyMode;
 
 /// Delivers `message` and everything the tasks it starts report, until
 /// nothing is left. Only for apps without a state path: the debounce timer
@@ -365,7 +366,7 @@ fn alt_left_does_not_reach_the_panel_while_a_text_field_has_the_keyboard() {
             ..PromptKeyState::default()
         },
         PromptKeyState {
-            search: true,
+            search: Some(KeyMode::List),
             ..PromptKeyState::default()
         },
     ];

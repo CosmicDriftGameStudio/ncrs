@@ -3,59 +3,39 @@
 #![deny(clippy::wildcard_enum_match_arm)]
 
 use crate::app::*;
-use crate::messages::SettingsFeature;
+use ncrs_hermes_ui::{ListKeys, ListMessage};
 use ncrs_ui_kit::page::keys::{KeyMode as PageKeyMode, PageKey};
 use ncrs_ui_kit::page::list_page::PageMessage;
 
 /// The page that has the keys, each with what its keys depend on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum KeyPage {
-    Settings(SettingsKeyFacts),
-    Monitor(MonitorKeyFacts),
+    Settings {
+        mode: PageKeyMode,
+        /// The lists of the settings, while they have the keys.
+        list: Option<ListKeys>,
+    },
+    Monitor {
+        mode: PageKeyMode,
+        on_drives: bool,
+    },
     Viewer {
         /// Tab switches between rendered and source.
         markdown: bool,
     },
     Notes {
-        mode: ncrs_notes::KeyMode,
-        searching: bool,
+        mode: PageKeyMode,
+        /// The text has the keys, not a one-line field.
+        editing: bool,
     },
     Git {
         id: GitTabId,
         context: ncrs_git_view::KeyContext,
     },
     Repos(PageKeyMode),
-    Space(ncrs_space_view::KeyMode),
+    Space(PageKeyMode),
     Mail(ncrs_mail_view::KeyMode),
     Filing(ncrs_filing_view::KeyFacts),
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct SettingsKeyFacts {
-    /// The activity page is on show and something waits: Enter follows it.
-    pub activity_waits: bool,
-    /// The activity page is on show: "/" filters it and Tab switches its view.
-    pub activity_open: bool,
-    /// The read errors page is on show: R reads the file under the cursor again, ⌘C copies its
-    /// message and Shift+Right opens every group.
-    pub read_errors_open: bool,
-    /// The menu of the row of a tag is up: the arrows and Enter are its.
-    pub tags_menu: bool,
-    /// The Appearance or Index page is on show: Backspace takes the color row under the keyboard
-    /// back, or removes the folder row.
-    pub backspace_resets_row: bool,
-    /// The tags page is on show with no dialog or menu of its own: the menu key opens the menu of
-    /// the tag the keyboard is on.
-    pub tags_menu_key: bool,
-}
-
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
-pub struct MonitorKeyFacts {
-    /// The filter field has the focus: it types the letters.
-    pub filter: bool,
-    /// The question before a task is ended is up.
-    pub dialog: bool,
-    pub menu: bool,
 }
 
 impl App {
@@ -68,24 +48,20 @@ impl App {
                 .then(|| self.mail_key_page())
                 .flatten(),
             ShownTab::Mail => self.mail_key_page(),
-            ShownTab::Settings => self
-                .settings
-                .page
-                .as_ref()
-                .map(|page| KeyPage::Settings(self.settings_key_facts(page.feature))),
-            ShownTab::Monitor => self.monitor.is_open().then(|| {
-                KeyPage::Monitor(MonitorKeyFacts {
-                    filter: self.monitor.filter_has_focus(),
-                    dialog: self.monitor.dialog_is_open(),
-                    menu: self.monitor.menu_is_open(),
-                })
+            ShownTab::Settings => self.settings.page.as_ref().map(|page| KeyPage::Settings {
+                mode: page.key_mode(),
+                list: self.hermes_list_keys(),
+            }),
+            ShownTab::Monitor => self.monitor.is_open().then(|| KeyPage::Monitor {
+                mode: self.monitor.key_mode(),
+                on_drives: self.monitor.drive_list_has_focus(),
             }),
             ShownTab::Viewer => self.viewer.is_open().then(|| KeyPage::Viewer {
                 markdown: self.viewer.shows_markdown(),
             }),
             ShownTab::Notes => self.notes.is_open().then(|| KeyPage::Notes {
                 mode: self.notes.key_mode(),
-                searching: self.notes.searching(),
+                editing: self.notes.editing(),
             }),
             ShownTab::Git(id) => self.git_tabs.get(id).map(|state| KeyPage::Git {
                 id,
@@ -95,51 +71,72 @@ impl App {
                 .repos
                 .as_ref()
                 .map(|state| KeyPage::Repos(state.key_mode())),
-            ShownTab::Space => self.space.as_ref().map(|state| {
-                KeyPage::Space(ncrs_space_view::KeyMode {
-                    filter_focused: state.filter_focused(),
-                    menu_open: state.menu_open(),
-                    confirm_open: state.confirm().is_some(),
-                })
-            }),
+            ShownTab::Space => self
+                .space
+                .as_ref()
+                .map(|state| KeyPage::Space(state.key_mode())),
             ShownTab::Filing => ncrs_filing_view::is_open(&self.filing_view)
                 .then(|| KeyPage::Filing(ncrs_filing_view::key_facts(&self.filing_view))),
         }
     }
 
     fn mail_key_page(&self) -> Option<KeyPage> {
-        self.mail.as_ref().map(|state| {
-            let form = state.compose();
-            KeyPage::Mail(ncrs_mail_view::KeyMode {
-                confirm_open: state.confirm().is_some(),
-                move_open: state.move_picker().is_some() || state.filing().is_some(),
-                row_menu_open: state.row_menu().is_some(),
-                compose_open: form.is_some(),
-                draft_ask_open: form.is_some_and(|open| open.ask.is_some()),
-                suggestions_open: form.is_some_and(|open| !open.suggestions.is_empty()),
-            })
-        })
+        self.mail
+            .as_ref()
+            .map(|state| KeyPage::Mail(state.key_mode()))
     }
 
-    fn settings_key_facts(&self, feature: SettingsFeature) -> SettingsKeyFacts {
-        let hermes_page = self.hermes.open_page();
-        let on_activity = hermes_page == Some(HermesPage::Activity);
-        let tags = self.hermes.tags.as_ref();
-        SettingsKeyFacts {
-            activity_waits: on_activity && ncrs_hermes_ui::enter_has_work(&self.hermes),
-            activity_open: on_activity && self.hermes.activity.is_some(),
-            read_errors_open: hermes_page == Some(HermesPage::Inspection),
-            tags_menu: tags.is_some_and(|page| page.row_menu().is_some()),
-            backspace_resets_row: feature == SettingsFeature::Look
-                || feature == SettingsFeature::Index,
-            tags_menu_key: feature == SettingsFeature::Tags
-                && tags.is_some_and(|page| !page.dialog_is_open() && page.row_menu().is_none()),
-        }
+    /// The keys of the list the settings show, while the keyboard is in it.
+    pub(in crate::app) fn hermes_list_keys(&self) -> Option<ListKeys> {
+        let in_rows = self
+            .settings
+            .page
+            .as_ref()
+            .is_some_and(|page| page.focus.area == ncrs_settings::focus::Area::Rows);
+        ncrs_hermes_ui::list_keys(&self.hermes)
+            .filter(|keys| in_rows || keys.mode != PageKeyMode::List)
     }
+}
+
+pub(in crate::app) const fn hermes_list_message(key: PageKey) -> Message {
+    Message::HermesList(ListMessage::Page(PageMessage::Key(key)))
+}
+
+const fn settings_page_message(key: PageKey) -> Message {
+    Message::Settings(SettingsMessage::FocusKey(FocusKey::Page(key)))
+}
+
+const fn monitor_page_message(key: PageKey) -> Message {
+    Message::Monitor(MonitorMessage::Page(PageMessage::Key(key)))
+}
+
+const fn notes_page_message(key: PageKey) -> Message {
+    Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(key)))
+}
+
+const fn git_page_message(id: GitTabId, key: PageKey) -> Message {
+    Message::GitView(id, ncrs_git_view::Message::Key(key))
 }
 
 const fn repos_page_message(key: PageKey) -> Message {
     Message::Repos(ncrs_repos::Message::Page(PageMessage::Key(key)))
+}
+
+const fn space_page_message(key: PageKey) -> Message {
+    Message::Space(ncrs_space_view::Message::Page(PageMessage::Key(key)))
+}
+
+const fn mail_page_message(key: PageKey) -> Message {
+    Message::Mail(ncrs_mail_view::Message::key(key))
+}
+
+const fn filing_page_message(key: PageKey) -> Message {
+    Message::FilingView(ncrs_filing_view::Message::Page(PageMessage::Key(key)))
+}
+
+/// The key that opens the menu of a row also shuts it.
+fn opens_or_shuts_the_menu(mode: PageKeyMode) -> bool {
+    matches!(mode, PageKeyMode::List | PageKeyMode::Menu)
 }
 
 impl KeyPage {
@@ -153,10 +150,14 @@ impl KeyPage {
     ) -> Option<Message> {
         let bound = bound_message(&prompt.keymap, key, key_modifiers, scope);
         match *self {
-            Self::Settings(facts) => settings_key(facts, key, key_modifiers, bound),
-            Self::Monitor(facts) => monitor_page_key(facts, key, key_modifiers, bound),
+            Self::Settings { mode, list } => settings_key(mode, list, key, key_modifiers, bound),
+            Self::Monitor { mode, on_drives } => {
+                monitor_page_key(mode, on_drives, key, key_modifiers, bound)
+            }
             Self::Viewer { markdown } => viewer_page_key(markdown, key, key_modifiers, bound),
-            Self::Notes { mode, .. } => notes_page_key(mode, key, key_modifiers, bound),
+            Self::Notes { mode, editing } => {
+                notes_page_key(mode, editing, key, key_modifiers, bound)
+            }
             Self::Git { id, context } => {
                 git_page_key(id, context, &prompt.git_keys, key, key_modifiers, bound)
             }
@@ -175,8 +176,8 @@ impl KeyPage {
     /// a key of the page like any other.
     pub(in crate::app) fn tab_goes_through_the_widgets(&self) -> bool {
         match self {
-            Self::Settings(_) => true,
-            Self::Monitor(_)
+            Self::Settings { .. } => true,
+            Self::Monitor { .. }
             | Self::Repos(_)
             | Self::Viewer { .. }
             | Self::Notes { .. }
@@ -187,39 +188,27 @@ impl KeyPage {
         }
     }
 
-    /// What Escape does whatever field took it; `None` leaves it to [`Self::key`], which sees it
-    /// only when no field did.
-    pub fn escape(&self) -> Option<Message> {
+    /// What Escape does whatever field took it.
+    pub fn escape(&self) -> Message {
+        const KEY: PageKey = PageKey::Escape;
         match self {
-            Self::Settings(_) => Some(Message::Settings(SettingsMessage::FocusKey(
-                FocusKey::Escape,
-            ))),
-            Self::Monitor(facts) => facts
-                .filter
-                .then_some(Message::Monitor(MonitorMessage::Escape)),
-            Self::Viewer { .. } => None,
-            Self::Notes { .. } => Some(Message::Notes(ncrs_notes::Message::Escape)),
-            Self::Git { id, .. } => Some(Message::GitView(*id, ncrs_git_view::Message::Escape)),
-            Self::Repos(_) => Some(repos_page_message(PageKey::Escape)),
-            Self::Space(_) => Some(Message::Space(ncrs_space_view::Message::Escape)),
-            Self::Mail(_) => Some(Message::Mail(ncrs_mail_view::Message::Escape)),
-            Self::Filing(facts) => Some(if facts.renaming {
-                Message::FilingView(ncrs_filing_view::Message::RenameCancel)
-            } else if facts.question || facts.bar {
-                // The bar is left through the same message as a question.
-                Message::FilingView(ncrs_filing_view::Message::QuestionLeave)
-            } else {
-                // The plan stays; Escape only goes back to the panels.
-                Message::ShowTab(ShownTab::Panels)
-            }),
+            Self::Settings { .. } => settings_page_message(KEY),
+            Self::Monitor { .. } => monitor_page_message(KEY),
+            Self::Viewer { .. } => Message::Viewer(ncrs_viewer::Message::Close),
+            Self::Notes { .. } => notes_page_message(KEY),
+            Self::Git { id, .. } => git_page_message(*id, KEY),
+            Self::Repos(_) => repos_page_message(KEY),
+            Self::Space(_) => space_page_message(KEY),
+            Self::Mail(_) => mail_page_message(KEY),
+            Self::Filing(_) => filing_page_message(KEY),
         }
     }
 
     /// Whether [`Self::escape`] goes before the command line, which may still have the focus.
     pub fn escape_goes_before_the_command_line(&self) -> bool {
         match self {
-            Self::Monitor(_) => true,
-            Self::Settings(_)
+            Self::Monitor { .. } => true,
+            Self::Settings { .. }
             | Self::Viewer { .. }
             | Self::Notes { .. }
             | Self::Git { .. }
@@ -230,41 +219,42 @@ impl KeyPage {
         }
     }
 
-    /// What a tap of Option sends; `None` where it opens nothing.
+    /// What a tap of Option sends; `None` where there is no menu to open or shut.
     pub fn menu_key(&self) -> Option<Message> {
-        match self {
-            Self::Settings(facts) => facts.tags_menu_key.then_some(Message::OpenTagsRowMenu),
-            Self::Monitor(facts) => (!(facts.filter || facts.dialog))
-                .then_some(Message::Monitor(MonitorMessage::MenuKey)),
-            Self::Viewer { .. } | Self::Filing(_) => None,
-            Self::Notes { mode, searching } => (*mode == ncrs_notes::KeyMode::Tree && !searching)
-                .then_some(Message::Notes(ncrs_notes::Message::OpenMenuKey)),
-            Self::Git { id, context } => context
-                .takes_menu_key()
-                .then_some(Message::GitView(*id, ncrs_git_view::Message::OpenMenuKey)),
-            Self::Repos(mode) => {
-                (*mode == PageKeyMode::List).then(|| repos_page_message(PageKey::Menu))
+        const KEY: PageKey = PageKey::Menu;
+        let (takes_it, message) = match self {
+            Self::Settings { mode, list } => (
+                *mode == PageKeyMode::List
+                    && list.is_some_and(|keys| opens_or_shuts_the_menu(keys.mode)),
+                hermes_list_message(KEY),
+            ),
+            Self::Monitor { mode, .. } => {
+                (opens_or_shuts_the_menu(*mode), monitor_page_message(KEY))
             }
-            Self::Space(mode) => (!(mode.filter_focused || mode.menu_open || mode.confirm_open))
-                .then_some(Message::Space(ncrs_space_view::Message::OpenMenuKey)),
-            Self::Mail(mode) => {
-                (!(mode.confirm_open || mode.move_open || mode.compose_open || mode.row_menu_open))
-                    .then_some(Message::Mail(ncrs_mail_view::Message::OpenMenuKey))
-            }
-        }
+            Self::Viewer { .. } => return None,
+            Self::Notes { mode, .. } => (opens_or_shuts_the_menu(*mode), notes_page_message(KEY)),
+            Self::Git { id, context } => (context.takes_menu_key(), git_page_message(*id, KEY)),
+            Self::Repos(mode) => (opens_or_shuts_the_menu(*mode), repos_page_message(KEY)),
+            Self::Space(mode) => (opens_or_shuts_the_menu(*mode), space_page_message(KEY)),
+            Self::Mail(mode) => (opens_or_shuts_the_menu(mode.page), mail_page_message(KEY)),
+            Self::Filing(facts) => (
+                facts.session && opens_or_shuts_the_menu(facts.mode),
+                filing_page_message(KEY),
+            ),
+        };
+        takes_it.then_some(message)
     }
 
     /// A text field of the page may have the focus. Where this says no and a field took Escape
     /// all the same, the field has given up the keyboard and the page does not answer the key.
     pub fn takes_text(&self) -> bool {
         match self {
-            Self::Settings(_) | Self::Notes { .. } => true,
-            Self::Monitor(facts) => facts.filter,
-            Self::Repos(mode) => mode.takes_text(),
-            Self::Space(mode) => mode.filter_focused,
-            Self::Filing(facts) => facts.renaming,
+            Self::Settings { .. } => true,
+            Self::Monitor { mode, .. } | Self::Repos(mode) | Self::Space(mode) => mode.takes_text(),
+            Self::Notes { mode, .. } => mode.takes_text(),
+            Self::Mail(mode) => mode.page.takes_text(),
+            Self::Filing(facts) => facts.mode.takes_text(),
             Self::Git { context, .. } => context.takes_text(),
-            Self::Mail(mode) => mode.compose_open,
             Self::Viewer { .. } => false,
         }
     }
@@ -273,11 +263,11 @@ impl KeyPage {
     #[cfg(any(target_os = "macos", test))]
     pub(in crate::app) fn menu_availability(&self) -> Availability {
         match self {
-            Self::Mail(mode) if mode.compose_open => Availability::Form,
+            Self::Mail(mode) if mode.form => Availability::Form,
             Self::Mail(_)
-            | Self::Settings(_)
+            | Self::Settings { .. }
             | Self::Notes { .. }
-            | Self::Monitor(_)
+            | Self::Monitor { .. }
             | Self::Viewer { .. }
             | Self::Git { .. }
             | Self::Repos(_)

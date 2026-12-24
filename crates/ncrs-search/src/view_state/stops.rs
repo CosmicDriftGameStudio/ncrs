@@ -54,11 +54,14 @@ impl SearchView {
         }
     }
 
-    /// The stop after the focused one, or before it; `None` past either end.
-    pub fn next_stop(&self, back: bool) -> Option<SearchField> {
+    /// The stop after the focused one, or before it; `None` past either end. The folder of a
+    /// server is plain text: there is no field to type in.
+    pub fn next_stop(&self, back: bool, side_is_remote: bool) -> Option<SearchField> {
         let order = SearchField::IN_ORDER;
         let at = order.iter().position(|stop| *stop == self.focused)?;
-        let shown = |stop: &&SearchField| self.shows(**stop);
+        let shown = |stop: &&SearchField| {
+            self.shows(**stop) && !(side_is_remote && **stop == SearchField::Folder)
+        };
         if back {
             order.iter().take(at).rev().find(shown).copied()
         } else {

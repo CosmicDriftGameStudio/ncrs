@@ -65,13 +65,7 @@ pub(in crate::update) fn press(search: &mut Search, key: PageKey, ctx: &Ctx) -> 
             return (Task::none(), on_a_file.then_some(Action::OpenMenuAtCursor));
         }
         PageKey::NextStop { back } => {
-            let mut next = view.next_stop(back);
-            if ctx.side_is_remote && next == Some(SearchField::Folder) {
-                // The folder of a server is plain text, there is no field to type in.
-                view.focused = SearchField::Folder;
-                next = view.next_stop(back);
-            }
-            let Some(stop) = next else {
+            let Some(stop) = view.next_stop(back, ctx.side_is_remote) else {
                 view.focused = SearchField::List;
                 return (release_focus(), Some(Action::SwitchPanel));
             };

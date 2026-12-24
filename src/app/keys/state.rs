@@ -28,7 +28,9 @@ impl App {
         input.path_editing = state.path_editing;
         input.command_line = state.command_line;
         // An overlay answers Escape itself, and a page hides the search.
-        input.search_open = state.search && state.page.is_none() && !self.overlay_is_open();
+        input.search = state
+            .search
+            .filter(|_| state.page.is_none() && !self.overlay_is_open());
         input.trash_open = state.trash;
         input.job_running = state.job_running;
         input.quick_open = on_top(Modal::QuickOpen);
@@ -139,7 +141,7 @@ impl App {
         let path_editing =
             self.panels.path_field.is_some() || self.panels.renaming_side().is_some();
         let command_line = self.command_line.is_focused();
-        let search = self.search_has_keys();
+        let search = self.search_has_keys().then(|| self.search.key_mode());
         let trash = self.trash_has_keys();
         let hit_list = self.active_panel().is_hit_list();
         let quick_open = self.quick_open.is_some();
@@ -215,6 +217,7 @@ impl App {
             trial_dialog,
             connect_dialog,
             compare_dialog,
+            comparison: self.compare.run.is_some(),
             page: self.key_page(),
             // A conflict is asked while no prompt is open — the prompt is
             // gone by then, the transfer is what is running. Without this

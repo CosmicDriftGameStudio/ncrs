@@ -789,8 +789,8 @@ fn the_search_folder_is_changed_in_the_view_and_the_search_follows() {
         "{title}"
     );
 
-    // Around the circle of fields back to the folder, text selected again.
-    for _ in 0..3 {
+    // Around the circle of fields and hits back to the folder, text selected again.
+    for _ in 0..4 {
         session.press_with(Key::Named(Named::F7), Modifiers::ALT);
     }
     assert_eq!(

@@ -1,6 +1,7 @@
 //! The start dialog, the compare bar and the sync dialog. Pure views over
 //! [`Compare`]; what the buttons do is decided by `update`.
 
+use iced::keyboard::{Key, Modifiers};
 use iced::widget::{column, container, row};
 use iced::{alignment, Element, Padding, Size};
 use ncrs_core::CompareMark;
@@ -378,9 +379,11 @@ fn sync_dialog<'a>(
     ))
 }
 
-/// The bar under the favourites bar while a comparison is running or done.
+/// The bar under the favourites bar while a comparison is running or done. `is_taken`: the user
+/// bound that key to something else, which goes first, so the bar does not name it.
 pub fn bar<'a>(
     compare: &Compare,
+    is_taken: impl Fn(&Key, Modifiers) -> bool,
     lang: Language,
     palette: &Palette,
 ) -> Option<Element<'a, Message>> {
@@ -441,28 +444,28 @@ pub fn bar<'a>(
     };
     let is_ready = compare.is_ready();
     let control = |label: &str, message: Message, enabled: bool| {
-        kit::key_button(
-            label,
-            &bar_key_label(&message),
-            enabled.then_some(message),
-            Tone::Secondary,
-            palette,
-        )
+        let key = bar_key_label(&message, &is_taken);
+        let sent = enabled.then_some(message);
+        match key {
+            Some(key) => kit::key_button(label, &key, sent, Tone::Secondary, palette),
+            None => kit::button(label, sent, Tone::Secondary, palette),
+        }
     };
     let sync_button = |label: Msg, count: usize, direction: Direction| {
         let text = fill_template(lang.text(label), &[("{count}", &count.to_string())]);
         control(&text, Message::OpenSync(direction), is_ready && count > 0)
     };
     let controls = vec![
-        row![
-            tick(
-                lang.text(Msg::CompareOnlyDifferences),
-                run.only_differences,
-                Message::ToggleOnlyDifferences,
-                palette,
-            ),
-            kit::key_cap(&bar_key_label(&Message::ToggleOnlyDifferences), palette),
-        ]
+        row![tick(
+            lang.text(Msg::CompareOnlyDifferences),
+            run.only_differences,
+            Message::ToggleOnlyDifferences,
+            palette,
+        ),]
+        .push(
+            bar_key_label(&Message::ToggleOnlyDifferences, &is_taken)
+                .map(|key| kit::key_cap(&key, palette)),
+        )
         .spacing(spacing::XS)
         .align_y(alignment::Vertical::Center)
         .into(),

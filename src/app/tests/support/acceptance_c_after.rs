@@ -11,6 +11,7 @@ use ncrs_mail_view::{
     AddressHint, FilingFacts, FilingSuggestion, MailBody, MailEvent, MailItem, MailRef, MailSource,
     Mailbox, SourceError,
 };
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use super::acceptance_a::{self as board, BoardClock};
 use crate::app::*;
@@ -222,15 +223,8 @@ pub(in crate::app) fn inboxes_app(suggestions: Vec<FilingSuggestion>) -> App {
 pub(in crate::app) use super::shots::feed;
 
 pub(in crate::app) fn go_to(app: &mut App, number: i64) {
-    let place = app
-        .mail
-        .as_ref()
-        .unwrap()
-        .items()
-        .iter()
-        .position(|mail| mail.id == board::id(number))
-        .unwrap();
-    drop(app.update_mail(ncrs_mail_view::Message::RowPressed(place)));
+    let row = PageMessage::Pressed(board::id(number));
+    drop(app.update_mail(ncrs_mail_view::Message::Page(row)));
     feed(app, ncrs_mail_view::Job::Body(board::id(number)));
 }
 

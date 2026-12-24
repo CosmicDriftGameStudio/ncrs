@@ -102,12 +102,15 @@ impl App {
                 filed_today: Some(draft),
                 waiting: None,
                 sync: ncrs_mail_view::sync_text(state, ctx),
-                notice: None,
+                outcome: None,
             });
         }
         Some(statusbar::MailStatus {
             place: ncrs_mail_view::place_text(state, ctx),
-            notice: state.notice().map(str::to_owned),
+            outcome: state
+                .failure()
+                .map(|failure| Err(self.mail_failure_text(failure)))
+                .or_else(|| state.notice().map(|done| Ok(done.to_owned()))),
             activity: Some(self.lang.text(Msg::MailViewStatusActivity).to_owned()),
             on_activity: Message::HermesPage(HermesPage::Activity),
             filed_today: ncrs_mail_view::filed_today_text(state, ctx),
@@ -118,6 +121,18 @@ impl App {
                 .and_then(|_| ncrs_mail_view::waiting_text(state, ctx)),
             sync: ncrs_mail_view::sync_text(state, ctx),
         })
+    }
+
+    fn mail_failure_text(&self, failure: &ncrs_mail_view::Failure) -> String {
+        match failure {
+            ncrs_mail_view::Failure::Source(error) => {
+                ncrs_mail_view::source_error_text(error, self.lang)
+            }
+            ncrs_mail_view::Failure::Offline { account_label } => fill_template(
+                self.lang.text(Msg::MailViewFailureOffline),
+                &[("{account}", account_label)],
+            ),
+        }
     }
 
     /// The function key bar under file panels. On a file that came by mail the right end names
@@ -163,38 +178,13 @@ impl App {
         labels: &[Option<&'a str>; keymap::FUNCTION_KEY_COUNT],
         dimmed: &[bool; keymap::FUNCTION_KEY_COUNT],
     ) -> Element<'a, Message> {
-        let field_key = self
-            .keymap
-            .bindings_of(KeyAction::Search)
-            .filter_map(keymap::binding_label)
-            .last()
-            .unwrap_or_default();
-        let hints = [
-            (
-                "\u{23ce}".to_owned(),
-                self.lang.text(Msg::SearchHintShowInOther).to_owned(),
-            ),
-            (field_key, self.lang.text(Msg::DialogHintTab).to_owned()),
-            (
-                "Tab".to_owned(),
-                self.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
-            ),
-            (
-                self.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
-                self.lang.text(Msg::MailViewHintMark).to_owned(),
-            ),
-            (
-                ncrs_ui_kit::format::menu_key_label().to_owned(),
-                self.lang.text(Msg::MailViewHintMenu).to_owned(),
-            ),
-            (
-                "Esc".to_owned(),
-                self.lang.text(Msg::DialogHintEscape).to_owned(),
-            ),
-        ];
+        let hints = self.search.status_keys(self.lang);
         let side: Vec<ncrs_ui_kit::fkeys_hinted::SideHint<'_>> = hints
             .iter()
-            .map(|(key, label)| ncrs_ui_kit::fkeys_hinted::SideHint { key, label })
+            .map(|(key, does)| ncrs_ui_kit::fkeys_hinted::SideHint {
+                key,
+                label: self.lang.text(*does),
+            })
             .collect();
         let fitted =
             ncrs_ui_kit::fkeys_hinted::fit_side_hints(labels, &side, self.window_size.width);

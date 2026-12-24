@@ -51,13 +51,18 @@ pub fn bar_key(key: &Key, held: Modifiers) -> Option<Message> {
         .map(|(_, _, message)| message)
 }
 
-/// How the key that sends `message` over the panels is written.
-pub fn bar_key_label(message: &Message) -> String {
+/// How the key that sends `message` over the panels is written; `None` while the user's own keys
+/// have it.
+pub fn bar_key_label(
+    message: &Message,
+    is_taken: impl Fn(&Key, Modifiers) -> bool,
+) -> Option<String> {
     BAR_KEYS
         .iter()
         .find(|(_, _, sent)| sent == message)
-        .map(|(held, key, _)| chord_label(*held, &owned(key)))
-        .unwrap_or_default()
+        .map(|(held, key, _)| (owned(key), *held))
+        .filter(|(key, held)| !is_taken(key, *held))
+        .map(|(key, held)| chord_label(held, &key))
 }
 
 fn owned(key: &Key<&'static str>) -> Key {

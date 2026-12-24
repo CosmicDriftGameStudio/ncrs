@@ -637,13 +637,13 @@ fn the_tab_order_skips_folded_fields_and_ends_on_the_hits() {
     let shown = search.view.as_mut().unwrap();
     shown.filters = Some(crate::filters::SearchFilters::new(Arc::default()));
     shown.focused = SearchField::Origin;
-    assert_eq!(shown.next_stop(false), Some(SearchField::List));
+    assert_eq!(shown.next_stop(false, false), Some(SearchField::List));
 
     shown.more_requested = true;
-    assert_eq!(shown.next_stop(false), Some(SearchField::Exclude));
+    assert_eq!(shown.next_stop(false, false), Some(SearchField::Exclude));
 
     shown.focused = SearchField::List;
-    assert_eq!(shown.next_stop(false), None);
+    assert_eq!(shown.next_stop(false, false), None);
 }
 
 fn files_found_nothing(search: &mut Search) {

@@ -347,30 +347,21 @@ impl App {
             .rules
             .as_ref()
             .is_some_and(|page| page.dialog_is_open());
-        if self.hermes.index_setup.is_some() {
+        let report_form = self
+            .hermes
+            .saved_queries
+            .as_ref()
+            .is_some_and(|queries| queries.edit_is_open());
+        if ncrs_hermes_ui::question_is_open(&self.hermes) {
+            HermesDialogKeys::Question
+        } else if self.hermes.index_setup.is_some() {
             HermesDialogKeys::IndexSetup
         } else if rule_dialog && self.settings_shown() {
             HermesDialogKeys::Closed
         } else if rule_dialog {
             HermesDialogKeys::Rule
-        } else if self
-            .hermes
-            .activity
-            .as_ref()
-            .is_some_and(|page| page.dialog_is_open())
-        {
-            HermesDialogKeys::Activity
-        } else if let Some(queries) = self
-            .hermes
-            .saved_queries
-            .as_ref()
-            .filter(|queries| queries.dialog().is_some())
-        {
-            HermesDialogKeys::Report {
-                editing: queries.edit_is_open(),
-            }
-        } else if self.hermes.target_removal.is_some() {
-            HermesDialogKeys::TargetRemoval
+        } else if report_form {
+            HermesDialogKeys::Report
         } else if self.hermes.target_dialog.is_some() {
             HermesDialogKeys::Target
         } else if self.hermes.source_dialog.is_some() {

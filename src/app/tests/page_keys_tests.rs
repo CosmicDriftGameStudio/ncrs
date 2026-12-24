@@ -15,6 +15,8 @@ use crate::app::*;
 
 #[path = "page_keys_fixtures.rs"]
 mod page_keys_fixtures;
+#[path = "page_presses_tests.rs"]
+mod page_presses_tests;
 
 const TABLE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/app/tests/page_keys.txt");
 const WRITE_VARIABLE: &str = "NCRS_WRITE_KEY_TABLE";

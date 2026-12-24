@@ -463,7 +463,7 @@ fn the_keyboard_opens_the_menu_at_the_cursor_row_of_the_active_panel() {
 }
 
 #[test]
-fn the_keyboard_does_nothing_under_an_overlay_or_a_menu_that_is_already_up() {
+fn the_keyboard_does_nothing_under_an_overlay() {
     let mut prompt = App::with_prompt_open();
     drop(prompt.update(Message::Files(MenuMessage::ContextMenuKey)));
     assert!(!prompt.context_menu_is_open());
@@ -477,12 +477,15 @@ fn the_keyboard_does_nothing_under_an_overlay_or_a_menu_that_is_already_up() {
         index: FILE,
     })));
     assert!(!delete.context_menu_is_open());
+}
 
-    let mut open = App::with_fixed_panels();
-    open_at(&mut open, LEFT, FILE);
-    let before = open.context_menu_for_test().cloned();
-    drop(open.update(Message::Files(MenuMessage::ContextMenuKey)));
-    assert_eq!(open.context_menu_for_test().cloned(), before);
+#[test]
+fn the_menu_key_closes_the_open_menu() {
+    let mut app = App::with_fixed_panels();
+    open_at(&mut app, LEFT, FILE);
+    drop(app.update(Message::Files(MenuMessage::ContextMenuKey)));
+    assert!(!app.context_menu_is_open());
+    assert_eq!(app.panel(LEFT).selected, FILE);
 }
 
 #[test]

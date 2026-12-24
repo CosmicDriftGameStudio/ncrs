@@ -570,6 +570,28 @@ async fn escape_closes_the_dialog_and_the_panel_stops_waiting() {
 }
 
 #[tokio::test]
+async fn escape_at_the_password_of_a_server_from_a_hit_list_shows_the_old_folder_again() {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::write(folder.path().join("kept.txt"), "x").unwrap();
+    let fixture = Fixture::trusted();
+    let mut app = app_over(&fixture);
+    app.panels.left.path = folder.path().to_path_buf();
+    app.panels.left.entries.clear();
+    app.panels
+        .left
+        .begin_hit_list(ncrs_files::hit_list::HitList {
+            query: "kept".to_owned(),
+            scope: folder.path().to_path_buf(),
+            return_to: folder.path().to_path_buf(),
+        });
+    open(&mut app, PanelSide::Left, url("/home"), None).await;
+    settle(&mut app, Message::Remote(RemoteMessage::Cancel)).await;
+
+    assert!(!app.panels.left.loading);
+    assert_eq!(names(&app, PanelSide::Left), ["..", "kept.txt"]);
+}
+
+#[tokio::test]
 async fn enter_in_the_dialog_connects_and_tab_walks_the_fields() {
     let fixture = Fixture::trusted();
     let mut app = app_over(&fixture);

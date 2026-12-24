@@ -91,22 +91,3 @@ pub fn settings_page_key(mode: KeyMode, key: &Key, held: Modifiers) -> Option<Se
         SettingsMessage::FocusKey(FocusKey::Page(found))
     })
 }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsKey {
-    /// Escape: closes the tab, or the filing setup that stands in its place.
-    Close,
-    /// The press is bound to one of the few commands that reach through.
-    Bound,
-}
-
-/// The tab shows no panel, so the panel keys do nothing. Of the bindings the
-/// command list, the key that closes the tab and quitting reach through.
-/// `passes` says whether the press is bound to one of them and is no key a
-/// text field types.
-pub fn settings_key(key: &Key, passes: impl FnOnce() -> bool) -> Option<SettingsKey> {
-    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
-        return Some(SettingsKey::Close);
-    }
-    passes().then_some(SettingsKey::Bound)
-}

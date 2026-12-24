@@ -7,6 +7,7 @@ use super::support::acceptance_c::matches_board_snapshot;
 use super::support::acceptance_c_after::*;
 use crate::app::*;
 use ncrs_mail_view::{Job, Message as MailMessage, TargetPickMessage};
+use ncrs_ui_kit::page::keys::PageKey;
 
 #[tokio::test]
 async fn after_action_a_deleted_mail_leaves_the_list_with_the_way_back() {
@@ -14,7 +15,7 @@ async fn after_action_a_deleted_mail_leaves_the_list_with_the_way_back() {
     go_to(&mut app, 21);
     drop(app.update_mail(MailMessage::Delete));
     if app.mail.as_ref().unwrap().confirm().is_some() {
-        drop(app.update_mail(MailMessage::ConfirmSwitchFocus));
+        drop(app.update_mail(MailMessage::key(PageKey::NextStop { back: false })));
         drop(app.update_mail(MailMessage::ConfirmAccept));
     }
     let gone = app.mail.as_ref().unwrap().current().unwrap().reference();
@@ -63,7 +64,7 @@ async fn after_action_no_rule_fits_and_the_user_chooses_a_target() {
     go_to(&mut app, 3);
     ask_for_the_plan(&mut app);
     drop(app.update_mail(MailMessage::MenuCursor(0)));
-    drop(app.update_mail(MailMessage::MenuEnter));
+    drop(app.update_mail(MailMessage::key(PageKey::Enter)));
     assert!(app.mail.as_ref().unwrap().target_pick().is_some());
     for folder in ["Wohnung/Nebenkosten", "Wohnung/Miete", "Rechnungen/Handy"] {
         std::fs::create_dir_all(home.path().join("Documents").join(folder)).expect("a folder");
@@ -123,7 +124,7 @@ async fn after_action_the_plan_for_three_marked_mails() {
     // Booking has no rule: "keine Regel passt" with its way out.
     for number in [9, 14, 4] {
         go_to(&mut app, number);
-        drop(app.update_mail(MailMessage::ToggleMark));
+        drop(app.update_mail(MailMessage::key(PageKey::Space)));
     }
     ask_for_the_plan(&mut app);
     matches_board_snapshot(&app, "acceptance_c_after_action_plan_three");

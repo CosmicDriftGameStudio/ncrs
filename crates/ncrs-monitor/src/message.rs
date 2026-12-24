@@ -71,3 +71,21 @@ pub enum MonitorMessage {
     /// The disk warning in the status bar was pressed.
     AskWhyDiskFull,
 }
+
+impl MonitorMessage {
+    /// Acts on the list of programs or on the row its cursor stands on.
+    pub const fn acts_on_programs(&self) -> bool {
+        matches!(
+            self,
+            Self::SortBy(_)
+                | Self::NextMemorySort
+                | Self::NextDiskSort
+                | Self::NextKind
+                | Self::ToggleGroup(_)
+                | Self::ToggleDetail
+                | Self::GoToSelectedFolder
+                | Self::CopySelectedCommand
+                | Self::AskEnd
+        )
+    }
+}

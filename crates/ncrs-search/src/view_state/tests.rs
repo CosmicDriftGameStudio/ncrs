@@ -41,7 +41,7 @@ fn stops(view: &mut SearchView, back: bool) -> Vec<SearchField> {
         SearchField::Names
     };
     let mut walked = vec![view.focused];
-    while let Some(next) = view.next_stop(back) {
+    while let Some(next) = view.next_stop(back, false) {
         view.focused = next;
         walked.push(next);
     }

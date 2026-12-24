@@ -9,6 +9,7 @@ use crate::fs::FileEntry;
 use iced_test::futures::futures::StreamExt as _;
 use iced_test::runtime::{task, Action};
 use ncrs_mail_view::{Job, Message as MailMessage};
+use ncrs_ui_kit::page::keys::{PageKey, Step};
 use std::ffi::OsString;
 
 fn entry(folder: &Path, name: &str, is_dir: bool) -> FileEntry {
@@ -96,7 +97,8 @@ async fn the_other_panel_works_as_a_file_panel_while_mail_is_open_on_either_side
         );
 
         let tab = key(&app, Named::Tab);
-        assert!(matches!(tab, Some(Message::Mail(MailMessage::SwitchPane))));
+        let next = MailMessage::key(PageKey::NextStop { back: false });
+        assert_eq!(tab, Some(Message::Mail(next)));
         drop(app.update(tab.unwrap()));
         assert_eq!(app.panels.active, files);
         assert!(!app.mail_shown());
@@ -141,7 +143,7 @@ async fn enter_opens_the_mail_in_the_other_panel_and_escape_gives_the_folder_bac
         );
         assert_ne!(app.mail_tab_title(files), app.mail_tab_title(mail_side));
 
-        drop(app.update(Message::Mail(MailMessage::Escape)));
+        drop(app.update(Message::Mail(MailMessage::key(PageKey::Escape))));
         assert!(app.mail.is_some(), "the list stays");
         assert!(!app.mail.as_ref().unwrap().preview_open());
         assert!(!app.mail_owns_side(files));
@@ -208,7 +210,7 @@ async fn f5_on_one_attachment_in_the_preview_copies_only_that_one() {
     let folder = temp_in_other_panel(&mut app);
     let enter = key(&app, Named::Enter).expect("Enter on the mail");
     drop(app.update(enter));
-    drop(app.update(Message::Mail(MailMessage::Down)));
+    drop(app.update(Message::Mail(MailMessage::key(PageKey::Move(Step::Down)))));
     assert_eq!(app.mail.as_ref().unwrap().attachment_cursor(), 1);
 
     let f5 = key(&app, Named::F5).expect("F5 in the preview");
@@ -393,12 +395,12 @@ mod with_settings_open {
     async fn the_question_about_a_draft_leaves_the_settings_tab_open() {
         let mut app = app_with_settings_tab();
         drop(app.send_files_by_mail(Vec::new()));
-        drop(app.update_mail(MailMessage::Escape));
+        drop(app.update_mail(MailMessage::key(PageKey::Escape)));
         settings_stay(&app, "draft: asked");
         press(&mut app, Named::Escape).await;
         settings_stay(&app, "draft: esc");
-        drop(app.update_mail(MailMessage::Escape));
-        drop(app.update_mail(MailMessage::ComposeEnterAsk));
+        drop(app.update_mail(MailMessage::key(PageKey::Escape)));
+        drop(app.update_mail(MailMessage::key(PageKey::Enter)));
         settings_stay(&app, "draft: enter");
     }
 }
@@ -466,12 +468,8 @@ mod settings_dialogs {
                     );
                 }
                 1 => {
-                    let cancel = ncrs_settings::accounts::AccountsMessage::CancelRemove;
-                    settle_message(
-                        &mut app,
-                        Message::Settings(SettingsMessage::Accounts(cancel)),
-                    )
-                    .await;
+                    let cancel = Message::Settings(SettingsMessage::Answer(false));
+                    settle_message(&mut app, cancel).await;
                 }
                 _ => press(&mut app, Named::Enter).await,
             }
@@ -485,10 +483,8 @@ mod settings_dialogs {
                 app.settings.page.is_some(),
                 "{name}: the Settings tab closed"
             );
-            assert!(
-                !app.page_dialog_is_open() || answer == 2,
-                "{name}: the question stays"
-            );
+            assert!(!app.page_dialog_is_open(), "{name}: the question stays");
+            assert_eq!(app.mail_accounts.len(), 1, "{name}: the account went");
         }
     }
 }

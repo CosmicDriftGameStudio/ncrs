@@ -574,7 +574,13 @@ fn the_home_folder_belongs_to_the_deepest_mount_that_holds_it_and_space_can_be_a
 }
 
 fn press(state: &mut State, named: Named, modifiers: Modifiers) -> Option<Action> {
-    let message = monitor_key(state.key_mode(), &Key::Named(named), modifiers, false)?;
+    let message = monitor_key(
+        state.key_mode(),
+        state.drive_list_has_focus(),
+        &Key::Named(named),
+        modifiers,
+        false,
+    )?;
     send(state, message)
 }
 
@@ -699,7 +705,8 @@ fn rig() -> Keys {
         ctx: ctx(),
         key: |state, _, key, held| {
             let is_menu = *key == Key::Named(Named::ContextMenu);
-            monitor_key(state.key_mode(), key, held, is_menu)
+            let on_drives = state.drive_list_has_focus();
+            monitor_key(state.key_mode(), on_drives, key, held, is_menu)
         },
         update: |state, message, ctx| update(state, message, ctx).1.into_iter().collect(),
         answers: |_| None,
@@ -852,4 +859,38 @@ fn keys_on_the_drives_change_nothing_in_the_list() {
     on.press("home");
     assert_eq!(on.state.drive_focus(), Some(0));
     assert_eq!(list(&on.state), before);
+}
+
+#[cfg(not(feature = "sandbox"))]
+#[test]
+fn a_key_for_a_program_does_nothing_on_the_drives_and_is_not_offered_there() {
+    let offered = |state: &State| -> Vec<String> {
+        crate::commands(state, ncrs_i18n::Language::English)
+            .into_iter()
+            .map(|(_, key)| key)
+            .collect()
+    };
+    let mut on = rig();
+    assert!(offered(&on.state).contains(&"K".to_owned()));
+
+    on.press("tab");
+    assert!(on.state.drive_list_has_focus());
+    for (letter, held) in [
+        ("k", Modifiers::empty()),
+        ("o", Modifiers::empty()),
+        ("m", Modifiers::empty()),
+        ("c", Modifiers::COMMAND),
+    ] {
+        let key = Key::Character(letter.into());
+        let pressed = monitor_key(on.state.key_mode(), true, &key, held, false);
+        assert_eq!(pressed, None, "{letter}");
+        assert!(!offered(&on.state)
+            .iter()
+            .any(|shown| shown.eq_ignore_ascii_case(letter)));
+    }
+    let places = offered(&on.state).len();
+    assert!(crate::message_of_command(&on.state, places).is_none());
+    assert!((0..places)
+        .filter_map(|place| crate::message_of_command(&on.state, place))
+        .all(|message| !message.acts_on_programs()));
 }

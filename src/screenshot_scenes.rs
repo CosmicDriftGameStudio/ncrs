@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use ncrs_filing::sorting::{ReadProblem, RowState};
 use ncrs_filing_view::{Change, Row, Session, State as FilingState};
-use ncrs_git_view::{Message as GitMessage, State as GitState};
+use ncrs_git_view::{CommitRow, Message as GitMessage, State as GitState};
 use ncrs_i18n::Language;
 use ncrs_index::{
     Condition, ConditionKind, ContentHash, DocumentFields, DocumentId, Index, RuleConditions,
@@ -28,6 +28,7 @@ use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, Place, SortSourc
 use ncrs_monitor::sample_day;
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::screenshot_words::{
     filing_existing_name, filing_folders, filing_source_name, filing_target_file,
@@ -97,21 +98,21 @@ impl Scenes {
         );
         let log = ncrs_git::log(root, state.limit, "", &stop).expect("the log");
         let generation = state.loads.log.begin().0;
-        let position = log
+        let sha = log
             .commits
             .iter()
-            .position(|commit| {
-                commit.summary == crate::e2e_tests::acceptance_v160_git::STORE_COMMIT
-            })
+            .find(|commit| commit.summary == crate::e2e_tests::acceptance_v160_git::STORE_COMMIT)
+            .map(|commit| commit.id.clone())
             .expect("the commit with two hunks");
-        let row = usize::from(state.has_working_row()) + position;
-        let sha = log.commits[position].id.clone();
         feed(
             &mut state,
             GitMessage::LogLoaded(generation, Box::new(Ok(log))),
         );
 
-        feed(&mut state, GitMessage::CommitPressed(row));
+        feed(
+            &mut state,
+            GitMessage::Commits(PageMessage::Pressed(CommitRow::Commit(sha.clone()))),
+        );
         let detail = ncrs_git::commit_detail(root, &sha, &stop).expect("the commit");
         let first_file = detail.files.first().cloned();
         let generation = state.loads.detail.begin().0;
@@ -120,7 +121,10 @@ impl Scenes {
             GitMessage::DetailLoaded(generation, Box::new(Ok(detail))),
         );
         if let (true, Some(file)) = (open_diff, first_file) {
-            feed(&mut state, GitMessage::FilePressed(0));
+            feed(
+                &mut state,
+                GitMessage::Files(PageMessage::Pressed(file.path.clone())),
+            );
             let target = ncrs_git::DiffTarget {
                 commit: Some(sha),
                 path: file.path,
@@ -158,12 +162,12 @@ impl Scenes {
             &ctx,
         ));
         for folder in words.folders {
-            state.expanded.insert(folder.into());
+            state.open_folder(Path::new(folder));
         }
         let note = self.notes.join(format!("{}.md", words.opened));
         drop(ncrs_notes::update(
             &mut state,
-            ncrs_notes::Message::Pressed(RowKey::Note(note)),
+            ncrs_notes::Message::Page(PageMessage::Pressed(RowKey::Note(note))),
             &ctx,
         ));
         state
@@ -340,7 +344,7 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
             .insert((filing_target(), PathBuf::from(folder)), there);
     }
     let selected = PathBuf::from(filing_source_name(language, 4));
-    session.selected = Some(selected.clone());
+    session.select(selected.clone());
     if done {
         session.changes.insert(
             selected,
@@ -366,7 +370,6 @@ pub fn filing_tab(read: usize, done: bool, language: Language) -> FilingState {
 pub fn monitor(window: iced::Size, language: Language) -> ncrs_monitor::State {
     let ctx = ncrs_monitor::Ctx {
         window_size: window,
-        pointer: iced::Point::ORIGIN,
         now: std::time::Instant::now(),
         panes: ncrs_monitor::SavedPanes::default(),
         unix_now: sample_day::NOW,
@@ -583,12 +586,12 @@ pub fn space_tab(language: Language) -> ncrs_space_view::State {
     let run = state.scan_run();
     drop(ncrs_space_view::update(
         &mut state,
-        ncrs_space_view::Message::Scanned {
+        ncrs_space_view::Message::Done(ncrs_space_view::Done::Scanned {
             run,
             scan: Some(Arc::new(invented_names(
                 ncrs_space::test_support::board_scan(ctx.now, true),
             ))),
-        },
+        }),
         &ctx,
     ));
     state
@@ -632,12 +635,12 @@ pub fn store_space_tab(language: Language) -> ncrs_space_view::State {
     let run = state.scan_run();
     drop(ncrs_space_view::update(
         &mut state,
-        ncrs_space_view::Message::Scanned {
+        ncrs_space_view::Message::Done(ncrs_space_view::Done::Scanned {
             run,
             scan: Some(Arc::new(store_build_scan(invented_names(
                 ncrs_space::test_support::board_scan(ctx.now, true),
             )))),
-        },
+        }),
         &ctx,
     ));
     state

@@ -10,6 +10,8 @@ use iced::keyboard::{Key, Modifiers};
 use iced::widget::text_editor::{Action, Edit};
 use ncrs_notes::store::Kind;
 use ncrs_notes::tree::RowKey;
+use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use super::{cursor_to, write, Session};
 use crate::app::App;
@@ -149,8 +151,12 @@ pub(in crate::e2e_tests) fn boot_with_a_note_on_an_indexed_file(
     session.send(Message::Notes(ncrs_notes::Message::Edited(Action::Edit(
         Edit::Paste(NOTE_TEXT.to_owned().into()),
     ))));
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
     assert!(!session.app.notes_are_shown_for_test());
     let after = root.join("Sub").join("offer.txt");
     (
@@ -200,7 +206,9 @@ pub(in crate::e2e_tests) fn move_the_file_and_let_the_note_follow(
         "the note did not follow the file; it still points at {:?}",
         session.app.noted_for_test()
     );
-    session.send(Message::Notes(ncrs_notes::Message::Escape));
+    session.send(Message::Notes(ncrs_notes::Message::Page(PageMessage::Key(
+        PageKey::Escape,
+    ))));
     assert!(!session.app.notes_are_shown_for_test());
 }
 

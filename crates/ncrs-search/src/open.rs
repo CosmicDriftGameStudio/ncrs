@@ -21,9 +21,11 @@ impl Search {
 
     /// The next field takes the focus: the key that opened the search was
     /// pressed again.
-    pub fn focus_next_field(&mut self) {
+    pub fn focus_next_field(&mut self, side_is_remote: bool) {
         if let Some(view) = self.view.as_mut() {
-            view.focused = view.next_stop(false).unwrap_or(SearchField::Names);
+            view.focused = view
+                .next_stop(false, side_is_remote)
+                .unwrap_or(SearchField::Names);
         }
     }
 
@@ -183,6 +185,20 @@ mod tests {
             SearchField::Names,
             "with filters the field is folded away"
         );
+    }
+
+    #[test]
+    fn the_search_key_pressed_again_goes_round_and_leaves_out_the_folder_of_a_server() {
+        let round = |side_is_remote| {
+            let mut search = search_with_view();
+            [(); 4].map(|()| {
+                search.focus_next_field(side_is_remote);
+                search.view.as_ref().unwrap().focused
+            })
+        };
+        use SearchField as F;
+        assert_eq!(round(false), [F::Folder, F::Exclude, F::List, F::Names]);
+        assert_eq!(round(true), [F::Exclude, F::List, F::Names, F::Exclude]);
     }
 
     #[test]

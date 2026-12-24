@@ -8,11 +8,6 @@ impl App {
             whole_word: label(SearchMessage::ToggleWholeWord),
             regex: label(SearchMessage::ToggleRegex),
             more_filters: label(SearchMessage::ToggleMore),
-            next_field: self
-                .keymap
-                .bindings_of(KeyAction::Search)
-                .filter_map(keymap::binding_label)
-                .last(),
         }
     }
 
@@ -97,7 +92,8 @@ impl App {
         }
         if self.search.open {
             if self.search_has_keys() {
-                self.search.focus_next_field();
+                let is_remote = self.panel(self.search.side).remote().is_some();
+                self.search.focus_next_field(is_remote);
             } else {
                 self.panels.active = self.search.side;
             }
@@ -312,8 +308,26 @@ impl App {
             ncrs_search::Action::PickFolder(start) => (self.pick_folder)(&start)
                 .map(|folder| Message::Search(SearchMessage::FolderPicked(folder))),
             ncrs_search::Action::OpenContextMenu => {
-                self.open_search_context_menu();
+                let pointer = self.input.lock().pointer;
+                self.open_search_context_menu(pointer);
                 Task::none()
+            }
+            ncrs_search::Action::OpenMenuAtCursor => {
+                let ctx = self.menu_open_ctx();
+                let panel_left = match self.search.side {
+                    PanelSide::Left => 0.0,
+                    PanelSide::Right => ctx.right_panel_left,
+                };
+                if let Some(anchor) = self
+                    .search
+                    .cursor_row_anchor(panel_left, ctx.favourites_bar_height)
+                {
+                    self.open_search_context_menu(anchor);
+                }
+                Task::none()
+            }
+            ncrs_search::Action::SwitchPanel => {
+                self.update(Message::Panel(PanelMessage::SwitchPanel))
             }
             ncrs_search::Action::OpenAccounts => {
                 self.show_setting(crate::messages::SettingsFeature::Servers, None)

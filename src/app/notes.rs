@@ -22,11 +22,6 @@ impl App {
     }
 
     pub(in crate::app) fn notes_area(&self) -> Container<'_, Message> {
-        let new_note_key = ncrs_config::keymap::binding_label(&ncrs_config::keymap::Binding {
-            key: iced::keyboard::Key::Character("n".into()),
-            modifiers: iced::keyboard::Modifiers::COMMAND,
-        })
-        .unwrap_or_default();
         let ctx = ncrs_notes::ViewCtx {
             disk_warning: self.disk_warning_percent(),
             space_key: self.monitor.space.key.as_str(),
@@ -34,10 +29,10 @@ impl App {
             palette: &self.palette,
             home: &self.home,
             date_format: self.columns.date_format,
-            window: self.window_size,
+            window: self.page_size(),
             panes: self.notes_panes(),
         };
-        container(ncrs_notes::view(&self.notes, ctx, &new_note_key).map(Message::Notes))
+        container(ncrs_notes::view(&self.notes, ctx).map(Message::Notes))
             .width(Length::Fill)
             .height(Length::Fill)
     }
@@ -89,9 +84,6 @@ impl App {
 
     pub(in crate::app) fn update_notes(&mut self, message: ncrs_notes::Message) -> Task<Message> {
         let was_open = self.open_pages();
-        if matches!(message, ncrs_notes::Message::OpenMenu(_)) {
-            self.notes.menu_pointer = self.input.lock().pointer;
-        }
         self.notes.trash = ncrs_notes::TrashSlot::new(Arc::clone(&self.trash));
         let ctx = self.notes_ctx();
         let (task, asked) = ncrs_notes::update(&mut self.notes, message, &ctx);
@@ -142,6 +134,7 @@ impl App {
 
     fn run_notes_action(&mut self, action: Ask) -> Task<Message> {
         match action {
+            Ask::Picked(message) => self.update(Message::Notes(*message)),
             Ask::PaneResized(resized) => {
                 let key = match resized.id {
                     ncrs_notes::Split::Sidebar => PaneKey::NotesSidebar,

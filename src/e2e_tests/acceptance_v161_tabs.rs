@@ -67,17 +67,17 @@ fn the_arrow_keys_move_the_cursor_of_the_notes_tab() {
     assert!(rows.len() >= 2, "{rows:?}");
     session.press(Key::Named(Named::ArrowDown));
     assert_eq!(
-        session.app.notes_for_test().cursor,
+        session.app.notes_for_test().cursor(),
         Some(rows[0].key.clone())
     );
     session.press(Key::Named(Named::ArrowDown));
     assert_eq!(
-        session.app.notes_for_test().cursor,
+        session.app.notes_for_test().cursor(),
         Some(rows[1].key.clone())
     );
     session.press(Key::Named(Named::ArrowUp));
     assert_eq!(
-        session.app.notes_for_test().cursor,
+        session.app.notes_for_test().cursor(),
         Some(rows[0].key.clone())
     );
 

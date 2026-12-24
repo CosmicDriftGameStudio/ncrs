@@ -17,8 +17,8 @@ pub use ncrs_files::MenuMessage;
 pub use ncrs_hermes_ui::message::RuleFormMessage;
 pub use ncrs_hermes_ui::message::{
     ActivityMessage, FilingStatusMessage, HermesColumnMessage, HermesFileMessage,
-    HermesOverviewMessage, HermesPage, RulesMessage, SavedQueriesMessage, SortingMessage,
-    SuggestMessage, TagsMessage, TargetsMessage,
+    HermesOverviewMessage, HermesPage, ListMessage, RulesMessage, SavedQueriesMessage,
+    SortingMessage, SuggestMessage, TagsMessage, TargetsMessage,
 };
 pub use ncrs_ops::{
     BatchRenameMessage, OpsMessage, PermissionsMessage, TransferDialogMessage, TrashMessage,
@@ -98,8 +98,8 @@ pub enum Message {
     /// A click on a row of a page the app fills, or on its control: the
     /// keyboard focus moves to the row and the control's message is handled.
     FocusPageThen(usize, Option<Box<Message>>),
-    /// Option tapped on the tags page: the menu of the tag the keyboard is on.
-    OpenTagsRowMenu,
+    /// The lists of the settings: rules, reports, tags, read errors and the activity.
+    HermesList(ListMessage),
     /// The answer: a field keeps Tab for moving between fields, else Tab moves
     /// between the stops of the page.
     TabInPageAnswered {
@@ -498,6 +498,7 @@ impl From<ncrs_hermes_ui::Message> for Message {
     fn from(message: ncrs_hermes_ui::Message) -> Self {
         use ncrs_hermes_ui::Message as Hermes;
         match message {
+            Hermes::List(inner) => Self::HermesList(inner),
             Hermes::Filing(inner) => Self::Filing(inner),
             Hermes::FilingStatus(inner) => Self::FilingStatus(inner),
             Hermes::HermesOverview(inner) => Self::HermesOverview(inner),

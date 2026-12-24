@@ -143,7 +143,8 @@ impl App {
 
     /// Every group of the read errors page folded open.
     pub fn with_every_read_error_group_open(mut self) -> Self {
-        self.hermes.filing_status.read_errors_mut().open_all();
+        let open_all = crate::messages::Message::HermesList(ncrs_hermes_ui::ListMessage::OpenAll);
+        drop(self.update(open_all));
         self
     }
 
@@ -230,6 +231,16 @@ impl App {
         let mut app = Self::with_fixed_panels();
         app.hermes.tags = Some(page);
         app.showing_setting(crate::messages::SettingsFeature::Tags)
+    }
+
+    pub fn tags_menu_is_open_for_test(&self) -> bool {
+        self.hermes.tags.is_some() && self.hermes.list.menu().is_some()
+    }
+
+    pub fn with_tag_group_open(mut self, group: crate::file_list_tags::TagGroup) -> Self {
+        let head = ncrs_hermes_ui::Line::TagGroup(group);
+        self.hermes.list.list_mut().set_open(head, false, true);
+        self
     }
 
     pub fn saved_queries_for_test(&self) -> Option<&SavedQueries> {
@@ -490,7 +501,7 @@ impl App {
     }
 
     /// A finished comparison of the two panels' folders, as if it had been scanned.
-    #[cfg(feature = "media-tools")]
+    #[cfg(any(test, feature = "media-tools"))]
     pub fn with_comparison_for_test(mut self, compared: ncrs_compare::Compared) -> Self {
         self.compare.run = Some(ncrs_compare::state::Run {
             folders: ncrs_compare::state::Folders {

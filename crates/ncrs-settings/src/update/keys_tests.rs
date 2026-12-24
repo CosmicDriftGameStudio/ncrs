@@ -15,13 +15,13 @@ use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 
 use super::panes_tests::World;
-use crate::accounts::AccountCard;
+use crate::accounts::{saved_accounts, AccountCard};
 use crate::action::Action;
 use crate::facts::{DocumentsFacts, FavouritesFacts, ModelKind, ReposScanFacts};
 use crate::focus::{step, Area, Focus, FocusKey, Shown};
 use crate::keys::settings_page_key;
 use crate::look::{LookEdit, LookSection};
-use crate::message::{Message, SettingsMessage};
+use crate::message::{Message, SettingChange, SettingsMessage};
 use crate::question::Asking;
 use crate::settings::view::{focus_facts, SettingsView};
 use crate::settings::{FolderLeave, SettingsState};
@@ -260,6 +260,23 @@ fn only_the_red_button_does_what_a_question_asks_about() {
             assert!(page(&rig.state).question.is_none(), "{asking:?} stays");
             assert_eq!(focus(&rig), Focus::in_rows(2), "{asking:?} after {keys}");
         }
+    }
+}
+
+#[test]
+fn written_mailboxes_close_only_a_question_about_a_mailbox_that_is_gone() {
+    for asking in every_question() {
+        let mut rig = asked(&asking);
+        let state = rig.state.settings.page.as_mut().unwrap();
+        let config = state.file.as_ref().unwrap().clone();
+        let with_it = saved_accounts(state);
+        assert_eq!(with_it.len(), 1);
+        state.written(&SettingChange::MailAccounts(with_it), &config);
+        assert!(state.question.is_some(), "{asking:?} vanished");
+
+        state.written(&SettingChange::MailAccounts(Vec::new()), &config);
+        let is_about_it = matches!(asking, Asking::RemoveAccount(_) | Asking::LeaveFolders(_));
+        assert_eq!(state.question.is_none(), is_about_it, "{asking:?}");
     }
 }
 

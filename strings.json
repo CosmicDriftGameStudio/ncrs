@@ -3799,12 +3799,6 @@
       "de": "Alles steht in der Konfigurationsdatei (config.toml). Jede Änderung hier schreibt dorthin."
     },
     {
-      "key": "settings.nothing_found",
-      "context": "Shown on the settings tab when the search matches no feature and no setting.",
-      "en": "Nothing found",
-      "de": "Nichts gefunden"
-    },
-    {
       "key": "settings.feature_look",
       "context": "Entry of the feature list on the settings tab: the look of the program, its color scheme. One word, noun.",
       "en": "Appearance",
@@ -4028,9 +4022,9 @@
     },
     {
       "key": "activity_page.wait_rule_question_extra",
-      "context": "Dim text after the question about a rule on the activity page. {date} is the day the user undid a run of the rule.",
-      "en": "you undid a run on {date}",
-      "de": "du hast am {date} einen Lauf zurückgenommen"
+      "context": "Dim text after the question about a rule on the activity page. {date} is the day the user undid a run of the rule: a date, or the word for today or yesterday with a capital letter.",
+      "en": "run undone: {date}",
+      "de": "Lauf zurückgenommen: {date}"
     },
     {
       "key": "activity_page.wait_question_button",
@@ -7315,12 +7309,6 @@
       "de": "im Laufwerksmenü unter „Server“"
     },
     {
-      "key": "settings.accounts.key_space",
-      "context": "Key cap label for the space bar in the status bar of the Accounts page of the settings tab; followed by 'toggle' (ticks a folder or switch).",
-      "en": "Space",
-      "de": "Leertaste"
-    },
-    {
       "key": "settings.accounts.status_summary",
       "context": "Part of the status summary at the right end of the status bar on the Accounts page of the settings tab: the whole line; {mailboxes} and {servers} are the two counted parts that follow, each with its noun.",
       "en": "Accounts · {mailboxes} · {servers}",
@@ -8681,12 +8669,6 @@
       "context": "Button in the IMAP mailbox dialog that opens the web site of the mail provider in the browser, where the person changes the settings of the mailbox. Takes the provider name, like GMX.",
       "en": "Open {provider} site",
       "de": "Seite bei {provider} öffnen"
-    },
-    {
-      "key": "settings.accounts.key_toggle_dialog",
-      "context": "Verb after the Space key cap in the status bar while the mailbox dialog is open: the key opens and closes the fold-out and ticks a box. Only the phrase, the key cap is drawn separately.",
-      "en": "opens and closes, ticks the box",
-      "de": "klappt auf und zu, setzt Haken"
     },
     {
       "key": "settings.accounts.card_note_outlook",
@@ -10139,36 +10121,6 @@
       "context": "Word before the sentence of a rule as it will be, in the dialog that takes a tag out of rules. A colon follows.",
       "en": "After",
       "de": "Nachher"
-    },
-    {
-      "key": "tags.key_row",
-      "context": "Status bar of the tags page, after the up and down arrows: moves from row to row.",
-      "en": "row",
-      "de": "Zeile"
-    },
-    {
-      "key": "tags.key_columns",
-      "context": "Status bar of the tags page, after the left and right arrows: they move over the tick and the buttons of a row.",
-      "en": "tick, rename, remove",
-      "de": "Haken, Umbenennen, Entfernen"
-    },
-    {
-      "key": "tags.key_press",
-      "context": "Status bar of the tags page, after the Enter key: what Enter and the space bar do.",
-      "en": "or Space press, on a group: fold and unfold",
-      "de": "oder Leertaste drücken, auf einer Gruppe: auf- und zuklappen"
-    },
-    {
-      "key": "tags.key_back",
-      "context": "Status bar of the tags page, after Escape: goes back to the list of pages.",
-      "en": "back",
-      "de": "zurück"
-    },
-    {
-      "key": "tags.key_in_use_choose",
-      "context": "Status bar of the tags page while the box about a tag in use is up, after the left and right arrows.",
-      "en": "rule or button",
-      "de": "Regel oder Knopf"
     },
     {
       "key": "tags.key_in_use_open",
@@ -12841,12 +12793,6 @@
       "de": "alte Farbe"
     },
     {
-      "key": "settings.look_key_close",
-      "context": "After the Escape key in the status bar of the Appearance page: closes the tab.",
-      "en": "closes",
-      "de": "schließt"
-    },
-    {
       "key": "permissions.title_one",
       "context": "Title of the permissions dialog for one file or folder. {name} is its name.",
       "en": "Permissions – {name}",
@@ -14137,18 +14083,6 @@
       "de": "Bearbeiten"
     },
     {
-      "key": "viewer.status_markdown",
-      "context": "Status line of the viewer tab while a Markdown file is shown. The keys are written as they are on the keyboard.",
-      "en": "Esc closes · ↑ ↓ PgUp PgDn scroll · Tab switches between rendered and source",
-      "de": "Esc schließt · ↑ ↓ Bild↑ Bild↓ blättern · Tab wechselt zwischen Ansicht und Quelltext"
-    },
-    {
-      "key": "viewer.status_text",
-      "context": "Status line of the viewer tab while a file other than Markdown is shown. The keys are written as they are on the keyboard.",
-      "en": "Esc closes · ↑ ↓ PgUp PgDn scroll",
-      "de": "Esc schließt · ↑ ↓ Bild↑ Bild↓ blättern"
-    },
-    {
       "key": "viewer.too_large",
       "context": "Notice when F3 meets a file too big for the viewer tab; it is opened with the system instead. {name} is the file name, {limit} the limit with its unit.",
       "en": "{name} is larger than {limit}: opened with the system program instead.",
@@ -14243,24 +14177,6 @@
       "context": "Notes tab: what the list says when the search finds no note. {filter} is the text typed in the search field.",
       "en": "No note contains \"{filter}\". Without the search text you see all of them again.",
       "de": "Keine Notiz enthält „{filter}“. Ohne Suchtext siehst du wieder alle."
-    },
-    {
-      "key": "notes.status_view",
-      "context": "Status line of the notes tab while a note is shown. Takes {key}, the key that starts a new note, spelled for the platform (e.g. ⌘N or Ctrl+N); keep {key} as is. The other keys are written as they are on the keyboard.",
-      "en": "{key} new note · F7 new folder · Shift+F6 rename · F6 move · F8 delete · Enter edits · Tab to the handles · Esc closes",
-      "de": "{key} neue Notiz · F7 neuer Ordner · Umschalt+F6 umbenennen · F6 verschieben · F8 löschen · Enter bearbeitet · Tab zu den Griffen · Esc schließt"
-    },
-    {
-      "key": "notes.status_edit",
-      "context": "Status line of the notes tab while a note is edited.",
-      "en": "Saves while you type · ⇧Tab to the handles · Esc back to the view",
-      "de": "Speichert beim Tippen · ⇧Tab zu den Griffen · Esc zurück zur Ansicht"
-    },
-    {
-      "key": "notes.status_search",
-      "context": "Status line of the notes tab while the search shows hits.",
-      "en": "Full text over all notes · Enter opens the hit",
-      "de": "Volltext über alle Notizen · Enter öffnet den Treffer"
     },
     {
       "key": "notes.problem",
@@ -16393,36 +16309,6 @@
       "de": "{count} Commits gelesen"
     },
     {
-      "key": "git_view.status_sidebar",
-      "context": "Git tab: status line while the left list has the keys. Keep the key names as they are on the keyboard; Tab changes the area, the slash starts the filter.",
-      "en": "↑↓ choose · ←→ fold · Enter shows the worktree · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · ←→ falten · Enter zeigt den Worktree · Tab nächster Bereich · / Filter · Esc schließt"
-    },
-    {
-      "key": "git_view.status_commits",
-      "context": "Git tab: status line while the commit list has the keys. Keep the key names as they are on the keyboard.",
-      "en": "↑↓ choose · ⇧↑↓ select range · Enter to the files · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · ⇧↑↓ Bereich markieren · Enter zu den Dateien · Tab nächster Bereich · / Filter · Esc schließt"
-    },
-    {
-      "key": "git_view.status_detail",
-      "context": "Git tab: status line while the file list of a commit has the keys. Keep the key names as they are on the keyboard.",
-      "en": "↑↓ choose · Enter opens the diff · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · Enter öffnet den Diff · Tab nächster Bereich · / Filter · Esc schließt"
-    },
-    {
-      "key": "git_view.status_filter",
-      "context": "Git tab: status line while the filter field has the keyboard. Keep the key names as they are on the keyboard.",
-      "en": "Type to filter · Enter or Esc back to the list",
-      "de": "Tippen zum Filtern · Enter oder Esc zurück zur Liste"
-    },
-    {
-      "key": "git_view.status_diff",
-      "context": "Git tab: status line while a diff is shown. The placeholders are keys as the platform spells them. Keep the arrows, the keys n, p and F3 and the key name Esc.",
-      "en": "↑↓ scroll · n/p next/previous change · {previous_file}/{next_file} other file · F3 view file · Esc back",
-      "de": "↑↓ scrollen · n/p nächste/vorige Änderung · {previous_file}/{next_file} andere Datei · F3 Datei ansehen · Esc zurück"
-    },
-    {
       "key": "git_view.changes_unstaged",
       "context": "Git tab, local changes: heading of the list of changed files that are not staged yet. The number follows in brackets.",
       "en": "Not staged",
@@ -16847,18 +16733,6 @@
       "context": "Git tab: button of a notice that shows the message git printed. Short.",
       "en": "Details",
       "de": "Details"
-    },
-    {
-      "key": "git_view.status_sidebar_actions",
-      "context": "Git tab: status line while the left list has the keys and the actions are on. {menu} opens the menu of the row, {new_branch} starts a new branch; both are keys as the platform spells them. Keep the other key names as they are on the keyboard.",
-      "en": "↑↓ choose · ←→ fold · Enter shows the worktree · Space mark branch · {menu} actions · {new_branch} new branch · Tab next area · Esc closes",
-      "de": "↑↓ wählen · ←→ falten · Enter zeigt den Worktree · Leertaste markiert Branch · {menu} Aktionen · {new_branch} Neuer Branch · Tab nächster Bereich · Esc schließt"
-    },
-    {
-      "key": "git_view.status_merge",
-      "context": "Git tab: status line while a merge with conflicts is shown. The placeholders are keys as the platform spells them. Keep the other key names.",
-      "en": "↑↓ choose file · {mine} mine · {theirs} theirs · {both} both · {editor} editor · {resolved} resolved · {menu} actions",
-      "de": "↑↓ Datei wählen · {mine} meine · {theirs} ihre · {both} beide · {editor} Editor · {resolved} gelöst · {menu} Aktionen"
     },
     {
       "key": "git_view.hint_git_missing",
@@ -17701,34 +17575,10 @@
       "de": "Ziehen ändert die Größe · Doppelklick setzt zurück"
     },
     {
-      "key": "splitter.status",
-      "context": "Status line while a handle between two panes has the keyboard (Git tab, Notes). Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_closes and splitter.escape_back.",
-      "en": "←→ move the handle by 16 px · ⇧←→ by 64 px · Home standard size · Tab next area · Esc {escape}",
-      "de": "←→ Griff um 16 px · ⇧←→ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
-    },
-    {
-      "key": "splitter.status_rows",
-      "context": "Status line while a handle that lies between two panes above each other (the log under a list) has the keyboard. Keep the key names as they are on the keyboard. {escape} is what Esc does there: see splitter.escape_back.",
-      "en": "↑↓ move the handle by 16 px · ⇧↑↓ by 64 px · Home standard size · Tab next area · Esc {escape}",
-      "de": "↑↓ Griff um 16 px · ⇧↑↓ um 64 px · Pos1 Standardgröße · Tab nächster Bereich · Esc {escape}"
-    },
-    {
       "key": "splitter.escape_closes",
       "context": "Ends the sentence of splitter.status: Esc closes the tab. Lower case, no full stop.",
       "en": "closes",
       "de": "schließt"
-    },
-    {
-      "key": "splitter.escape_text",
-      "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the text of the note being edited. Lower case, no full stop.",
-      "en": "back to the text",
-      "de": "zurück zum Text"
-    },
-    {
-      "key": "splitter.escape_back",
-      "context": "Ends the sentence of splitter.status: Esc goes back from the handle to the list of the tab. Lower case, no full stop.",
-      "en": "back to the list",
-      "de": "zurück zur Liste"
     },
     {
       "key": "splitter.key_height",
@@ -18001,12 +17851,6 @@
       "de": "{count} Commits und die lokalen Änderungen ausgewählt"
     },
     {
-      "key": "git_view.status_diff_files",
-      "context": "Git tab: status line while a diff is shown and the file list on the right has the keys. Keep the arrows, the keys n, p and F3 and the key name Esc.",
-      "en": "↑↓ other file · n/p next/previous change · F3 view file · Tab next area · Esc back",
-      "de": "↑↓ andere Datei · n/p nächste/vorige Änderung · F3 Datei ansehen · Tab nächster Bereich · Esc zurück"
-    },
-    {
       "key": "git_view.image_before",
       "context": "Git tab, diff of an image file: small title over the picture as it was before the change. One word.",
       "en": "Before",
@@ -18155,18 +17999,6 @@
       "context": "Git tab, right end of the status line after the key that copies the id of the commit. {sha} is the short id.",
       "en": "Copied {sha}",
       "de": "{sha} kopiert"
-    },
-    {
-      "key": "git_view.status_picker",
-      "context": "Git tab: status line while a picker list in the header is open. Keep the key names as they are on the keyboard.",
-      "en": "Type to search · ↑↓ choose · Enter confirms · Esc closes the list",
-      "de": "Tippen sucht · ↑↓ wählen · Enter bestätigt · Esc schließt die Liste"
-    },
-    {
-      "key": "git_view.status_commits_keys",
-      "context": "Git tab: status line while the commit list has the keys. {head} jumps to the checked-out commit, {wip} to the local changes, {parent} to the parent commit, {copy} copies the SHA; each is the key as written on the keyboard.",
-      "en": "↑↓ choose · Enter to the files · {head} HEAD · {wip} local changes · {parent} parent · {copy} copy SHA · Space mark for compare · ⇧↑↓ select range · Tab next area · / filter · Esc closes",
-      "de": "↑↓ wählen · Enter zu den Dateien · {head} HEAD · {wip} lokale Änderungen · {parent} Eltern · {copy} SHA kopieren · Leertaste markiert zum Vergleich · ⇧↑↓ Bereich markieren · Tab nächster Bereich · / Filter · Esc schließt"
     },
     {
       "key": "git_view.command_repo_picker",
@@ -19495,18 +19327,6 @@
       "de": "Verbinden"
     },
     {
-      "key": "git_view.status_sync_menu",
-      "context": "Git tab, hint line while the menu behind Pull or Push is open.",
-      "en": "↑↓ choose · Enter run · Esc close",
-      "de": "↑↓ wählen · Enter ausführen · Esc schließt"
-    },
-    {
-      "key": "git_view.status_credentials",
-      "context": "Git tab, hint line while the login dialog is open.",
-      "en": "Enter send · Esc cancel",
-      "de": "Enter senden · Esc abbrechen"
-    },
-    {
       "key": "git_view.command_focus_title",
       "context": "Git tab, command list (F1): moves the keyboard to the title field of the commit box.",
       "en": "Go to the commit title",
@@ -19577,24 +19397,6 @@
       "context": "Git tab, button in the diff of a change: opens the file in the editor the user has set.",
       "en": "Open in editor",
       "de": "Im Editor öffnen"
-    },
-    {
-      "key": "git_view.status_wip_files",
-      "context": "Git tab: status line while the file lists of the local changes have the keyboard. The placeholders are keys as the platform spells them; keep the other key names as they are on the keyboard.",
-      "en": "↑↓ choose · Space stage or unstage · Enter diff · {stage_all} stage all · {unstage_all} unstage all · {commit} commit · Tab next area",
-      "de": "↑↓ wählen · Leertaste vormerken/zurücknehmen · Enter Diff · {stage_all} alle vormerken · {unstage_all} alle zurücknehmen · {commit} Commit · Tab nächster Bereich"
-    },
-    {
-      "key": "git_view.status_wip_commit_box",
-      "context": "Git tab: status line while the commit box has the keyboard. {commit} and {commit_push} are keys as the platform spells them. Keep the key name Esc.",
-      "en": "{commit} commit · {commit_push} commit and push · Tab next field · Esc leave the field",
-      "de": "{commit} Commit · {commit_push} Commit und Push · Tab nächstes Feld · Esc Feld verlassen"
-    },
-    {
-      "key": "git_view.status_wip_diff",
-      "context": "Git tab: status line while the diff of a local change is open. {other_file} is a key as the platform spells it. Keep the other key names.",
-      "en": "{other_file} other file · Space stage or unstage · F4 editor · Esc back",
-      "de": "{other_file} andere Datei · Leertaste vormerken/zurücknehmen · F4 Editor · Esc zurück"
     },
     {
       "key": "git_view.changes_all",
@@ -19687,12 +19489,6 @@
       "de": "Revert-Commit anlegen"
     },
     {
-      "key": "git_view.commit_menu_reset",
-      "context": "Git tab, context menu of a commit: opens the submenu that moves the checked-out branch to this commit. {branch} is that branch's name, or the word for a detached HEAD.",
-      "en": "Reset {branch} to here",
-      "de": "{branch} hierher zurücksetzen"
-    },
-    {
       "key": "git_view.commit_menu_reset_soft",
       "context": "Git tab, entry of the menu of a commit: moves the current branch to this commit (git reset --soft); all changes stay and are staged. At most 32 characters, the menu is narrow.",
       "en": "Reset here, keep staged",
@@ -19769,12 +19565,6 @@
       "context": "Git tab, tag dialog: confirm button.",
       "en": "Create tag",
       "de": "Tag anlegen"
-    },
-    {
-      "key": "git_view.status_commit_menu",
-      "context": "Git tab, status bar while the commit menu is open. Keep the arrows and the key names.",
-      "en": "↑↓ choose · Enter run · → submenu · ← back · Esc closes",
-      "de": "↑↓ wählen · Enter ausführen · → Untermenü · ← zurück · Esc schließt"
     },
     {
       "key": "git_view.commit_marked",
@@ -19871,18 +19661,6 @@
       "context": "Git tab, second line of the diff toolbar: what is compared with what. {old} and {new} are paths, {old_side} and {new_side} say which state of the file: a short commit id, HEAD or the words for the working copy. Keep a/ and b/ as they are in a Git diff.",
       "en": "a/{old} ({old_side}) → b/{new} ({new_side})",
       "de": "a/{old} ({old_side}) → b/{new} ({new_side})"
-    },
-    {
-      "key": "git_view.status_history",
-      "context": "Git tab: status line while the history of a file is shown. Keep the arrows and the key names.",
-      "en": "↑↓ choose · Enter show diff · Esc back",
-      "de": "↑↓ wählen · Enter Diff zeigen · Esc zurück"
-    },
-    {
-      "key": "git_view.status_blame",
-      "context": "Git tab: status line while the blame of a file is shown. {history} is a key as the platform spells it. Keep the arrows and the other key names.",
-      "en": "↑↓ line · Enter commit of the line · {history} history · Esc back",
-      "de": "↑↓ Zeile · Enter Commit der Zeile · {history} Historie · Esc zurück"
     },
     {
       "key": "git_view.status_diff_right",
@@ -20021,12 +19799,6 @@
       "context": "Git tab, clean-up dialog, button that closes it after the deletion.",
       "en": "Close",
       "de": "Schließen"
-    },
-    {
-      "key": "git_view.status_cleanup",
-      "context": "Git tab, hint line while the clean-up dialog is open.",
-      "en": "↑↓ choose · Space tick · ←→ shut/open what stays · Tab remote branches · Enter asks first · Esc close",
-      "de": "↑↓ wählen · Leertaste Haken · ←→ Bleibt zu/auf · Tab Remote-Branches · Enter fragt nach · Esc schließt"
     },
     {
       "key": "git_view.branch_merged",
@@ -24529,12 +24301,6 @@
       "de": "Regel vorschlagen lassen"
     },
     {
-      "key": "mail.view.images_blocked",
-      "context": "Notice under a mail that would load images from the internet: they are not loaded until the user says so.",
-      "en": "Remote images are blocked.",
-      "de": "Externe Bilder sind blockiert."
-    },
-    {
       "key": "mail.view.images_once",
       "context": "Button in the notice about blocked remote images: loads them for this mail only.",
       "en": "Load images once",
@@ -26173,12 +25939,6 @@
       "de": "wählt für die Mail am Balken"
     },
     {
-      "key": "filing_view.mail_hint_next_mail",
-      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap of the arrows up and down.",
-      "en": "next mail",
-      "de": "nächste Mail"
-    },
-    {
       "key": "filing_view.mail_open_accounts",
       "context": "Filing tab for a mailbox: button in the red bar over the list when an account cannot be reached; opens the settings of the accounts.",
       "en": "Open accounts",
@@ -26227,12 +25987,6 @@
       "de": "Regel {rule} → {path}"
     },
     {
-      "key": "filing_view.mail_hint_sides",
-      "context": "Right end of the function key line of the filing tab for a mailbox, after the key cap Tab: the key gives the keyboard to the handle between the list of mails and the targets, so the arrows change the width.",
-      "en": "Handle",
-      "de": "Griff"
-    },
-    {
       "key": "filing_view.mail_undo_run",
       "context": "Filing tab for a mailbox: button in the result line after a run that takes the whole run back (files and mails).",
       "en": "Undo run",
@@ -26267,12 +26021,6 @@
       "context": "Filing tab for a mailbox: count in the bar of mails that fit the rules of several targets. {count} is the number, {targets} the short names of the targets (T6 and T7).",
       "en": "{count} fit {targets}",
       "de": "{count} passend für {targets}"
-    },
-    {
-      "key": "filing_view.mail_targets_list",
-      "context": "Filing tab for a mailbox: two or more short target names in a sentence. {head} is the list before the last one (T1, T3), {last} the last (T6).",
-      "en": "{head} and {last}",
-      "de": "{head} und {last}"
     },
     {
       "key": "filing_view.mail_figure_tagged",
@@ -28651,12 +28399,6 @@
       "de": "Kopieren"
     },
     {
-      "key": "read_errors.key_select",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "select",
-      "de": "wählen"
-    },
-    {
       "key": "read_errors.key_mark",
       "context": "Status bar while the read errors page is open: what the key in front of it does.",
       "en": "mark",
@@ -28675,18 +28417,6 @@
       "de": "erneut verarbeiten"
     },
     {
-      "key": "read_errors.key_menu",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "menu",
-      "de": "Menü"
-    },
-    {
-      "key": "read_errors.key_group",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "close / open group",
-      "de": "Gruppe zu / auf"
-    },
-    {
       "key": "read_errors.key_all",
       "context": "Status bar while the read errors page is open: what the key in front of it does.",
       "en": "open all",
@@ -28697,12 +28427,6 @@
       "context": "Status bar while the read errors page is open: what the key in front of it does.",
       "en": "copy message",
       "de": "Meldung kopieren"
-    },
-    {
-      "key": "read_errors.key_close",
-      "context": "Status bar while the read errors page is open: what the key in front of it does.",
-      "en": "closes",
-      "de": "schließt"
     },
     {
       "key": "read_errors.status_index",

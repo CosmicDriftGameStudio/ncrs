@@ -6,7 +6,7 @@ use crate::accounts::AccountCard;
 use crate::facts::LoadedFacts;
 use crate::focus::Area;
 use crate::message::{DriveRow, SettingChange, SettingField, TerminalChoice};
-use crate::question::OpenQuestion;
+use crate::question::{Asking, OpenQuestion};
 use ncrs_ai::{ConsentPurpose, ConsentedOrigins};
 use ncrs_config::config::{
     check_ai_endpoint, AiEndpointProblem, AiProviderChoice, AiProviderName, AiSection, Config,
@@ -290,6 +290,10 @@ impl SettingsState {
 
     pub fn close_dialog(&mut self) {
         self.question = None;
+        self.close_account();
+    }
+
+    fn close_account(&mut self) {
         if let Some(card) = self.account.as_mut() {
             card.cancel_wait();
         }
@@ -692,15 +696,20 @@ impl SettingsState {
         ) {
             self.terminal_own = false;
         }
-        if matches!(change, SettingChange::MailAccounts(_)) {
+        if let SettingChange::MailAccounts(kept) = change {
             self.mail_facts_requested = false;
-            self.question = None;
+            let is_gone = |id: &str| !kept.iter().any(|account| account.id == id);
+            self.question.take_if(|open| match &open.asking {
+                Asking::RemoveAccount(id) => is_gone(id),
+                Asking::LeaveFolders(leave) => is_gone(&leave.account),
+                Asking::RemoveModel { .. } | Asking::ResetColors => false,
+            });
             match self.account.as_mut() {
                 Some(card) if card.announce.is_some() => {
                     card.connected = true;
                     card.write_note = None;
                 }
-                _ => self.close_dialog(),
+                _ => self.close_account(),
             }
         }
         if matches!(change, SettingChange::Locations(_)) {

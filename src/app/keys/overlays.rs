@@ -1,7 +1,7 @@
 use crate::app::*;
 use crate::messages::{MenuMessage, StoreMessage};
 use ncrs_ops::QueueMessage;
-use ncrs_ui_kit::page::keys::KeyMode as PageKeyMode;
+use ncrs_ui_kit::page::keys::{KeyMode as PageKeyMode, PageKey};
 
 /// Which keys the open delete dialog answers to.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -179,32 +179,40 @@ pub(in crate::app) fn queue_mask_key(
         )
 }
 
-pub(in crate::app) fn context_menu_key(prompt: &PromptKeyState, key: &Key) -> Option<Message> {
-    ncrs_files::keys::context_menu_key(prompt.context_submenu, key).map(|pressed| match pressed {
-        ContextMenuKey::CloseSub => Message::Files(MenuMessage::ContextMenuCloseSub),
-        ContextMenuKey::Close => Message::Files(MenuMessage::ContextMenuClose),
-        ContextMenuKey::OpenSub => Message::Files(MenuMessage::ContextMenuOpenSub),
-        ContextMenuKey::Activate => Message::Files(MenuMessage::ContextMenuActivate),
-        ContextMenuKey::Move(delta) => Message::Files(MenuMessage::ContextMenuMove(delta)),
-        ContextMenuKey::First => Message::Files(MenuMessage::ContextMenuFirst),
-        ContextMenuKey::Last => Message::Files(MenuMessage::ContextMenuLast),
-    })
+/// The press is the one that opens the menu of a row.
+fn opens_the_menu(bound: Option<&Message>) -> bool {
+    bound == Some(&KeyAction::ContextMenu.message())
 }
 
-/// The keys of the dialogs of the folder comparison: Enter does what the
-/// button does, Escape closes. Of the bindings only quitting reaches past them.
+pub(in crate::app) fn context_menu_key(
+    prompt: &PromptKeyState,
+    key: &Key,
+    key_modifiers: Modifiers,
+) -> Option<Message> {
+    let bound = bound_message(&prompt.keymap, key, key_modifiers, KeyScope::Panel);
+    ncrs_files::keys::context_menu_key(
+        prompt.context_submenu,
+        key,
+        key_modifiers,
+        opens_the_menu(bound.as_ref()),
+    )
+    .map(Message::Files)
+}
+
+/// The keys of the dialogs of the folder comparison. Of the bindings only quitting reaches past
+/// them.
 pub(in crate::app) fn compare_dialog_key(
     prompt: &PromptKeyState,
     key: &Key,
     key_modifiers: Modifiers,
     scope: KeyScope,
 ) -> Option<Message> {
-    match key.as_ref() {
-        Key::Named(Named::Escape) => Some(Message::Compare(CompareMessage::Cancel)),
-        Key::Named(Named::Enter) => Some(Message::Compare(CompareMessage::Confirm)),
-        _ => bound_message(&prompt.keymap, key, key_modifiers, scope)
-            .filter(|message| *message == Message::Quit),
-    }
+    ncrs_compare::dialog_key(key, key_modifiers)
+        .map(Message::Compare)
+        .or_else(|| {
+            bound_message(&prompt.keymap, key, key_modifiers, scope)
+                .filter(|message| *message == Message::Quit)
+        })
 }
 
 /// The keys of the connect dialog: its fields take the typing and Enter, Tab
@@ -299,44 +307,6 @@ pub(in crate::app) fn key_bindings_key(
         .map(Message::KeyBindings)
 }
 
-/// The keys the rows of the tab take; Escape is `InputState`'s, which sees it
-/// also when a text field has captured it.
-fn settings_focus_key(key: &Key, modifiers: Modifiers) -> Option<FocusKey> {
-    if modifiers == Modifiers::SHIFT {
-        return match key.as_ref() {
-            Key::Named(Named::ArrowLeft) => Some(FocusKey::CoarseLeft),
-            Key::Named(Named::ArrowRight) => Some(FocusKey::CoarseRight),
-            _ => None,
-        };
-    }
-    if !modifiers.is_empty() {
-        return None;
-    }
-    match key.as_ref() {
-        Key::Named(Named::ArrowUp) => Some(FocusKey::Up),
-        Key::Named(Named::ArrowDown) => Some(FocusKey::Down),
-        Key::Named(Named::ArrowLeft) => Some(FocusKey::Left),
-        Key::Named(Named::ArrowRight) => Some(FocusKey::Right),
-        Key::Named(Named::Enter) => Some(FocusKey::Press),
-        Key::Named(Named::Space) => Some(FocusKey::Space),
-        Key::Named(Named::Home) => Some(FocusKey::Home),
-        _ => None,
-    }
-}
-
-/// ⌘N and ⌫ on the lists of the Platz page; the page ignores them anywhere else.
-fn settings_list_key(
-    key: &Key,
-    modifiers: Modifiers,
-) -> Option<ncrs_settings::message::SpaceListKey> {
-    use ncrs_settings::message::SpaceListKey;
-    match key.as_ref() {
-        Key::Character("n") if modifiers == Modifiers::COMMAND => Some(SpaceListKey::Add),
-        Key::Named(Named::Backspace) if modifiers.is_empty() => Some(SpaceListKey::Remove),
-        _ => None,
-    }
-}
-
 /// The bindings that reach past a page (Settings, System, viewer, notes,
 /// filing, chat): quitting, the command list and every key that opens another
 /// page or a card that stands over pages.
@@ -348,98 +318,55 @@ pub(in crate::app) fn is_page_spanning(message: &Message) -> bool {
 }
 
 /// The tab shows no panel, so the panel keys do nothing. Of the bindings the
-/// command list, the keys of the other pages and quitting reach through. A
-/// card opened from the tab has the Escape first.
+/// command list, the keys of the other pages and quitting reach through.
 pub(in crate::app) fn settings_key(
-    facts: SettingsKeyFacts,
+    mode: PageKeyMode,
+    list: Option<ncrs_hermes_ui::ListKeys>,
     key: &Key,
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
-    let reaches_through = bound
-        .filter(is_page_spanning)
-        .filter(|_| is_not_typed_by_text_field(key, key_modifiers));
-    if matches!(key.as_ref(), Key::Named(Named::Escape)) {
-        return None;
-    }
-    if facts.tags_menu && key_modifiers.is_empty() {
-        if let Some(message) = ncrs_hermes_ui::keys::tags_row_menu_key(key) {
-            return Some(Message::from(message));
+    let page = ncrs_settings::keys::settings_page_key(mode, key, key_modifiers);
+    let own = match list.filter(|_| mode == PageKeyMode::List) {
+        Some(keys) => {
+            let menu_pressed = opens_the_menu(bound.as_ref());
+            ncrs_hermes_ui::keys::list_key(keys, key, key_modifiers, menu_pressed)
+                .map(Message::from)
+                // On a page without a filter the settings search takes the key that asks for one.
+                .or_else(|| {
+                    page.filter(|message| {
+                        keys.mode == PageKeyMode::List
+                            && *message == SettingsMessage::FocusKey(FocusKey::Page(PageKey::Find))
+                    })
+                    .map(Message::Settings)
+                })
         }
-    }
-    if facts.activity_waits && key_modifiers.is_empty() {
-        if let Some(message) = ncrs_hermes_ui::keys::activity_dialog_key(key) {
-            return Some(Message::from(message));
-        }
-    }
-    if facts.activity_open {
-        if let Some(message) = ncrs_hermes_ui::keys::activity_page_key(key, key_modifiers) {
-            return Some(Message::from(message));
-        }
-    }
-    if facts.read_errors_open {
-        if let Some(message) = read_errors_key(key, key_modifiers) {
-            return Some(message);
-        }
-    }
-    let backspace =
-        matches!(key.as_ref(), Key::Named(Named::Backspace)) && key_modifiers.is_empty();
-    if backspace && facts.backspace_resets_row {
-        return Some(Message::Settings(SettingsMessage::FocusKey(FocusKey::Back)));
-    }
-    if let Some(focus_key) = settings_focus_key(key, key_modifiers) {
-        return Some(Message::Settings(SettingsMessage::FocusKey(focus_key)));
-    }
-    if let Some(list_key) = settings_list_key(key, key_modifiers) {
-        return Some(Message::Settings(SettingsMessage::SpaceListKey(list_key)));
-    }
-    match ncrs_settings::keys::settings_key(key, || reaches_through.is_some())? {
-        SettingsKey::Close => Some(Message::Settings(SettingsMessage::Close)),
-        SettingsKey::Bound => reaches_through,
-    }
-}
-
-/// The read errors page: R reads the file under the cursor again, ⌘C copies its technical
-/// message and Shift+Right opens every group.
-fn read_errors_key(key: &Key, key_modifiers: Modifiers) -> Option<Message> {
-    use ncrs_hermes_ui::ReadErrorCursorKey;
-    let status = |message| Some(Message::FilingStatus(message));
-    match key.as_ref() {
-        Key::Character(typed) if key_modifiers.is_empty() && typed.eq_ignore_ascii_case("r") => {
-            status(FilingStatusMessage::CursorKey(
-                ReadErrorCursorKey::ProcessAgain,
-            ))
-        }
-        Key::Character(typed) if key_modifiers == Modifiers::COMMAND && typed == "c" => status(
-            FilingStatusMessage::CursorKey(ReadErrorCursorKey::CopyReason),
-        ),
-        Key::Named(Named::ArrowRight) if key_modifiers == Modifiers::SHIFT => {
-            status(FilingStatusMessage::OpenAllGroups)
-        }
-        _ => None,
-    }
+        None => page.map(Message::Settings),
+    };
+    own.or_else(|| {
+        bound
+            .filter(is_page_spanning)
+            .filter(|_| is_not_typed_by_text_field(key, key_modifiers))
+    })
 }
 
 /// The System page owns the keyboard. Of the bindings the command list, the
 /// key that closes the page and quitting reach through.
 pub(in crate::app) fn monitor_page_key(
-    page: MonitorKeyFacts,
+    mode: PageKeyMode,
+    on_drives: bool,
     key: &Key,
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
-    let facts = ncrs_monitor::KeyFacts {
-        filter_focused: page.filter,
-        dialog_open: page.dialog,
-        menu_open: page.menu,
-        context_menu_pressed: bound == Some(KeyAction::ContextMenu.message()),
-        bound_untyped: bound.as_ref().is_some_and(is_page_spanning)
-            && is_not_typed_by_text_field(key, key_modifiers),
-    };
-    match ncrs_monitor::monitor_key(key, key_modifiers, facts)? {
-        ncrs_monitor::MonitorKey::Message(message) => Some(Message::Monitor(message)),
-        ncrs_monitor::MonitorKey::Bound => bound.filter(is_page_spanning),
-    }
+    let menu_pressed = opens_the_menu(bound.as_ref());
+    ncrs_monitor::monitor_key(mode, on_drives, key, key_modifiers, menu_pressed)
+        .map(Message::Monitor)
+        .or_else(|| {
+            bound
+                .filter(is_page_spanning)
+                .filter(|_| !mode.takes_text() || is_not_typed_by_text_field(key, key_modifiers))
+        })
 }
 
 // A visible card whose footer promises "Esc: close" goes before the job
@@ -456,6 +383,8 @@ pub(in crate::app) fn escape_message(prompt: &PromptKeyState) -> Option<Message>
         Some(Message::DismissConfigError)
     } else if prompt.hit_list {
         Some(Message::HitList(HitListMessage::BackToSearch))
+    } else if prompt.comparison {
+        Some(Message::Compare(CompareMessage::Done))
     } else {
         None
     }
@@ -464,10 +393,14 @@ pub(in crate::app) fn escape_message(prompt: &PromptKeyState) -> Option<Message>
 /// Keys while the search view is up: see `ncrs_search::search_key`.
 pub(in crate::app) fn search_key(
     prompt: &PromptKeyState,
+    mode: PageKeyMode,
     key: &Key,
     key_modifiers: Modifiers,
 ) -> Option<Message> {
     let bound = bound_message(&prompt.keymap, key, key_modifiers, KeyScope::Search);
+    if opens_the_menu(bound.as_ref()) {
+        return bound.filter(|_| !mode.takes_text());
+    }
     let facts = SearchKeyFacts {
         tag_or_toggle: bound.as_ref().and_then(tag_or_toggle),
         bound_untyped: bound.is_some() && is_not_typed_by_text_field(key, key_modifiers),
@@ -476,7 +409,7 @@ pub(in crate::app) fn search_key(
             _ => None,
         },
     };
-    match ncrs_search::search_key(key, key_modifiers, facts)? {
+    match ncrs_search::search_key(mode, key, key_modifiers, facts)? {
         SearchKey::Message(message) => Some(Message::Search(message)),
         SearchKey::Bound => bound,
     }
@@ -575,12 +508,14 @@ pub(in crate::app) fn viewer_page_key(
 /// The notes tab is up: it takes its own keys; of the bindings only the ones
 /// that switch pages or quit pass.
 pub(in crate::app) fn notes_page_key(
-    mode: ncrs_notes::KeyMode,
+    mode: PageKeyMode,
+    editing: bool,
     key: &Key,
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
-    if let Some(message) = ncrs_notes::notes_key(key, key_modifiers, mode) {
+    let menu_pressed = opens_the_menu(bound.as_ref());
+    if let Some(message) = ncrs_notes::notes_key(mode, editing, key, key_modifiers, menu_pressed) {
         return Some(Message::Notes(message));
     }
     bound.filter(is_page_spanning)
@@ -594,7 +529,8 @@ pub(in crate::app) fn filing_page_key(
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
-    if let Some(message) = ncrs_filing_view::filing_key(key, key_modifiers, facts) {
+    let menu_pressed = opens_the_menu(bound.as_ref());
+    if let Some(message) = ncrs_filing_view::filing_key(key, key_modifiers, facts, menu_pressed) {
         return Some(Message::FilingView(message));
     }
     bound.filter(is_page_spanning)
@@ -625,24 +561,13 @@ pub fn hermes_dialog_key(
             page_tab_message(key_modifiers)
         }
         HermesDialogKeys::Target => ncrs_hermes_ui::keys::target_dialog_key(key).map(Message::from),
-        HermesDialogKeys::TargetRemoval => {
-            ncrs_hermes_ui::keys::target_removal_key(key).map(Message::from)
+        HermesDialogKeys::Question => {
+            ncrs_hermes_ui::keys::question_key(key, key_modifiers).map(Message::from)
         }
-        HermesDialogKeys::Activity if key_modifiers.is_empty() => {
-            if is_escape {
-                Some(Message::Settings(SettingsMessage::Close))
-            } else {
-                ncrs_hermes_ui::keys::activity_dialog_key(key).map(Message::from)
-            }
-        }
-        HermesDialogKeys::Activity => None,
-        HermesDialogKeys::Report { .. } if is_escape => {
-            Some(Message::Settings(SettingsMessage::Close))
-        }
-        HermesDialogKeys::Report { editing: true } => {
+        HermesDialogKeys::Report if is_escape => Some(Message::Settings(SettingsMessage::Close)),
+        HermesDialogKeys::Report => {
             ncrs_hermes_ui::keys::saved_query_edit_key(key, key_modifiers).map(Message::from)
         }
-        HermesDialogKeys::Report { editing: false } => None,
         // Closes the dialog on top, and keeps one that holds typed input.
         HermesDialogKeys::Rule => is_escape.then_some(Message::Settings(SettingsMessage::Close)),
     }
@@ -658,7 +583,7 @@ pub(in crate::app) fn git_page_key(
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
-    let menu_pressed = bound.as_ref() == Some(&KeyAction::ContextMenu.message());
+    let menu_pressed = opens_the_menu(bound.as_ref());
     if let Some(message) =
         ncrs_git_view::git_view_key(git_keys, key, key_modifiers, context, menu_pressed)
     {
@@ -677,9 +602,7 @@ pub(in crate::app) fn repos_page_key(
     bound: Option<Message>,
 ) -> Option<Message> {
     let app_key = match bound.as_ref() {
-        Some(message) if *message == KeyAction::ContextMenu.message() => {
-            Some(ncrs_repos::AppKey::ContextMenu)
-        }
+        menu if opens_the_menu(menu) => Some(ncrs_repos::AppKey::ContextMenu),
         Some(Message::OpenTerminal) => Some(ncrs_repos::AppKey::OpenTerminal),
         Some(Message::CopyToClipboard(ClipboardKind::Path)) => Some(ncrs_repos::AppKey::CopyPath),
         _ => None,
@@ -692,17 +615,14 @@ pub(in crate::app) fn repos_page_key(
 /// The Platz tab is up: it takes its own keys; of the bindings only the ones
 /// that switch pages or quit pass.
 pub(in crate::app) fn space_page_key(
-    mode: ncrs_space_view::KeyMode,
+    mode: PageKeyMode,
     space_keys: &ncrs_space_view::SpaceKeys,
     key: &Key,
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
-    let app_key = bound
-        .as_ref()
-        .filter(|message| **message == KeyAction::ContextMenu.message())
-        .map(|_| ncrs_space_view::AppKey::ContextMenu);
-    if let Some(message) = ncrs_space_view::space_key(space_keys, key, key_modifiers, mode, app_key)
+    let app_key = opens_the_menu(bound.as_ref()).then_some(ncrs_space_view::AppKey::ContextMenu);
+    if let Some(message) = ncrs_space_view::space_key(space_keys, mode, key, key_modifiers, app_key)
     {
         return Some(Message::Space(message));
     }
@@ -722,7 +642,10 @@ pub(in crate::app) fn mail_page_key(
     if let Some(Message::Files(MenuMessage::VolumeMenu(_))) = &bound {
         return bound;
     }
-    if let Some(message) = ncrs_mail_view::mail_key(mail_keys, key, key_modifiers, mode) {
+    let menu_pressed = opens_the_menu(bound.as_ref());
+    if let Some(message) =
+        ncrs_mail_view::mail_key(mail_keys, key, key_modifiers, mode, menu_pressed)
+    {
         return Some(Message::Mail(message));
     }
     bound.filter(is_page_spanning)

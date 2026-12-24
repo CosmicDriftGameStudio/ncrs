@@ -31,7 +31,7 @@ impl App {
     /// The Git actions, while a Git tab is shown that offers them.
     pub(in crate::app) fn command_palette_git_commands(&self) -> Vec<GitCommandEntry> {
         let commands = if self.monitor_shown() {
-            ncrs_monitor::commands(self.lang)
+            ncrs_monitor::commands(&self.monitor, self.lang)
         } else if self.mail_shown() {
             ncrs_mail_view::commands(self.lang, &self.mail_keys)
         } else if self.space_shown() {
@@ -169,7 +169,7 @@ impl App {
             Some(CommandPaletteAction::Run(command)) => task.chain(self.run_command(command)),
             Some(CommandPaletteAction::RunGit(place)) => {
                 if self.monitor_shown() {
-                    return match ncrs_monitor::message_of_command(place) {
+                    return match ncrs_monitor::message_of_command(&self.monitor, place) {
                         Some(monitor_message) => task.chain(self.update_monitor(monitor_message)),
                         None => task,
                     };
@@ -227,9 +227,7 @@ impl App {
     pub(in crate::app) fn run_command(&mut self, action: KeyAction) -> Task<Message> {
         self.remember_command(action);
         if action == KeyAction::RestoreLastDeletion && self.space_decide_open() {
-            return self.update_space(ncrs_space_view::Message::Decide(
-                ncrs_space_view::DecideMessage::Undo,
-            ));
+            return self.update_space(ncrs_space_view::Message::Ui(ncrs_space_view::Ui::UndoTrash));
         }
         self.update(action.message())
     }

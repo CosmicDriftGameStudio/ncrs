@@ -14,6 +14,7 @@ use ncrs_mail_view::{
     ComposeMessage, ComposePhase, Job, Message as MailMessage, Mode, Scope, SendFailureKind,
     SendResult,
 };
+use ncrs_ui_kit::page::keys::{PageKey, Step};
 
 const PETERSEN: i64 = 2;
 const ATTACHMENT: &str = "2026-11-24 Auftragsbestätigung Wartungsvertrag Petersen.pdf";
@@ -79,7 +80,7 @@ fn reply_app(folder: &std::path::Path) -> App {
     feed(&mut app, Job::Boxes);
     let list = ncrs_mail_view::list_job(app.mail.as_ref().unwrap());
     feed(&mut app, list);
-    drop(app.update_mail(MailMessage::Down));
+    drop(app.update_mail(MailMessage::key(PageKey::Move(Step::Down))));
     feed(
         &mut app,
         Job::Body(ncrs_index::DocumentId::from_number(PETERSEN)),
