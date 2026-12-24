@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use iced::mouse::ScrollDelta;
-use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::splitter::SplitMessage;
 
 use crate::ending::{EndFailure, EndForce, Ended};
@@ -16,10 +16,6 @@ pub enum MonitorMessage {
     Close,
     Tick,
 
-    Move(isize),
-    PageMove(isize),
-    First,
-    Last,
     Scroll(ScrollDelta),
 
     /// Steps back in time; positive steps go towards now.
@@ -46,26 +42,13 @@ pub enum MonitorMessage {
     ToggleGroup(Option<ProgramKey>),
     /// Shows or folds the processes of a group beyond the first ones.
     ToggleRest(ProgramKey),
-    SelectRow(RowKey),
 
-    FilterChanged(String),
-    FocusFilter,
-    /// A click landed somewhere: the filter field may have lost the focus.
+    /// A click landed on nothing.
     ClickedAway,
-    /// What the toolkit says about the filter field: the only truth about
-    /// whether it has the focus.
-    FilterFocusChecked(bool),
-    /// Enter in the filter field: the list has the keys again, the filter stays.
-    FilterDone,
-    Escape,
 
     AskEnd,
     ConfirmEnd(EndForce),
     CancelEnd,
-    /// Enter in the dialog: presses the button that has the focus.
-    DialogEnter,
-    /// Tab or an arrow in the dialog; `true` goes forwards.
-    DialogFocus(bool),
     Ended {
         name: String,
         /// See `Notice::Ended`.
@@ -78,24 +61,11 @@ pub enum MonitorMessage {
     /// App Store: the system's own monitor shows the programs.
     OpenActivityMonitor,
 
-    OpenMenu(RowKey),
-    OpenMenuAtCursor,
-    /// An Option tap: closes the menu when it is open, else opens it on the cursor row.
-    MenuKey,
-    MenuHover(usize),
-    MenuMove(isize),
-    MenuChoose(usize),
-    MenuActivate,
-    MenuClose,
-
     OpenDrive(PathBuf),
-    /// A key that means the same on every page: what it does depends on what has the keys.
-    Page(PageKey),
+    /// The list, its filter and its menu, and every key that means the same on every page.
+    Page(PageMessage<RowKey>),
     /// A handle was pressed, dragged, double clicked or moved with a key.
     Split(SplitMessage<Split>),
-    DriveMove(isize),
-    /// Enter on the drive under the cursor.
-    DriveOpen,
     /// "Free up space…" on the drive of the home folder.
     OpenSpace,
     /// The disk warning in the status bar was pressed.

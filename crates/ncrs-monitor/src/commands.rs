@@ -7,10 +7,12 @@ use crate::layout::SANDBOXED;
 use crate::message::MonitorMessage;
 use crate::page::SortKey;
 use ncrs_ui_kit::page::keys::PageKey;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 /// The App Store build shows no programs: only the keys for time are left to it.
 fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorMessage)> {
     use MonitorMessage as M;
+    let page = |key| M::Page(PageMessage::Key(key));
     let time = [
         (Msg::MonitorCommandBack, "\u{2190}", M::LookBack(-1)),
         (Msg::MonitorCommandForward, "\u{2192}", M::LookBack(1)),
@@ -30,11 +32,11 @@ fn offered(sandboxed: bool) -> impl Iterator<Item = (Msg, &'static str, MonitorM
         (Msg::MonitorCommandFolder, "O", M::GoToSelectedFolder),
         (Msg::MonitorCommandCopy, COPY_KEY, M::CopySelectedCommand),
         (Msg::MonitorCommandEnd, "K", M::AskEnd),
-        (Msg::MonitorCommandFilter, FIND_KEY, M::FocusFilter),
+        (Msg::MonitorCommandFilter, FIND_KEY, page(PageKey::Find)),
         (
             Msg::MonitorCommandNextArea,
             "Tab",
-            M::Page(PageKey::NextStop { back: false }),
+            page(PageKey::NextStop { back: false }),
         ),
     ];
     time.into_iter()

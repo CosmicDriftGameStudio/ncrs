@@ -1,6 +1,6 @@
 //! The regions of the page in pixels. The view gives them exactly these sizes;
-//! the row count, the menu position and the data fetched for drawing are worked
-//! out from the same numbers.
+//! the row count and the data fetched for drawing are worked out from the same
+//! numbers.
 
 use iced::Size;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
@@ -111,17 +111,5 @@ impl Areas {
 
     pub fn visible_rows(self) -> usize {
         list::visible_rows(self.list().height)
-    }
-
-    /// From the top of the window to the first row of the list.
-    pub fn rows_top(self) -> f32 {
-        size::TITLE_BAR
-            + VERDICT_HEIGHT
-            + self.head
-            + size::SPLITTER
-            + spacing::PAGE_INSET
-            + LIST_HEAD_HEIGHT
-            + spacing::HEAD_GAP
-            + ROW_HEIGHT
     }
 }

@@ -2,25 +2,24 @@
 //! the list, the list with its detail, the status bar and the context menu.
 
 use iced::widget::{column, container, row};
-use iced::{alignment, Element, Length};
+use iced::{alignment, Element, Length, Size};
 
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::format::estimated_width;
 use ncrs_ui_kit::format::shown_name;
 use ncrs_ui_kit::page::status_keys::keys_over_the_list;
+use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
-use ncrs_ui_kit::popup_menu::{popup_layer, popup_menu, PopupEntry, RightPress};
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis};
-use ncrs_ui_kit::theme::{font_size, spacing};
+use ncrs_ui_kit::theme::{font_size, size, spacing};
 
 use crate::ctx::ViewCtx;
 use crate::ending::{EndFailure, Ended};
-use crate::keys::COPY_KEY;
 use crate::layout::{Areas, DETAIL_LINE, SANDBOXED, VERDICT_HEIGHT};
 use crate::list_data::Endable;
 use crate::message::MonitorMessage;
 use crate::panes::Split;
-use crate::state::{Failure, MenuEntry, Notice, State};
+use crate::state::{Failure, Notice, State};
 
 pub mod cpu_band;
 pub mod detail;
@@ -30,7 +29,6 @@ pub mod side_band;
 pub mod verdict_line;
 
 pub use dialog::dialog_view;
-pub use list::FILTER_ID;
 
 type Page<'a> = Element<'a, MonitorMessage>;
 
@@ -67,14 +65,25 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, MonitorMessag
     ]
     .width(Length::Fill)
     .height(Length::Fill);
-    with_split_layer(
+    let layered = with_split_layer(
         page,
         &state.split,
         MonitorMessage::Split,
         None,
         ctx.lang,
         ctx.palette,
+    );
+    // The row of the menu is measured inside the page, which begins under the title bar.
+    let window = ctx.window_size;
+    with_row_menu(
+        layered,
+        &state.page,
+        MonitorMessage::Page,
+        Size::new(window.width, window.height - size::TITLE_BAR),
+        ctx.lang,
+        ctx.palette,
     )
+    .into()
 }
 
 fn list_column<'a>(state: &'a State, ctx: ViewCtx<'a>, areas: Areas) -> Page<'a> {
@@ -143,12 +152,15 @@ fn hints(state: &State, lang: Language) -> Vec<(&str, &'static str)> {
         if !SANDBOXED {
             keys.push(("D", lang.text(Msg::MonitorHintKeyDisk)));
             keys.push(("G", lang.text(Msg::MonitorHintKeyKind)));
-            if state.looking.is_tree() {
+            if state.groups_fold() {
                 keys.push((
                     lang.text(Msg::MonitorKeySpaceBar),
                     lang.text(Msg::MonitorHintKeyFold),
                 ));
             }
+        }
+        if state.looking.at.is_none() && !state.filter_text().is_empty() {
+            keys.push(("Esc", lang.text(Msg::SpaceKeyBack)));
         }
     }
     keys.push(("F1", lang.text(Msg::ShortcutCommands)));
@@ -285,49 +297,36 @@ fn status_bar<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Page<'a> {
     )
 }
 
-fn entry_label(entry: MenuEntry, lang: Language) -> (&'static str, &'static str) {
-    match entry {
-        MenuEntry::Kill => (lang.text(Msg::MonitorEndProgram), "K"),
-        MenuEntry::CopyCommandLine => (lang.text(Msg::MonitorCopyCommand), COPY_KEY),
-        MenuEntry::GoToFolder => (lang.text(Msg::MonitorToFolder), "O"),
-    }
-}
-
-/// The context menu with the click catcher under it, over the whole window.
-pub fn menu_view<'a>(state: &State, ctx: ViewCtx<'a>) -> Option<Element<'a, MonitorMessage>> {
-    let menu = state.menu.as_ref()?;
-    let entries = state
-        .menu_entries()
-        .into_iter()
-        .enumerate()
-        .map(|(index, entry)| {
-            let (label, key) = entry_label(entry, ctx.lang);
-            let enabled = state.entry_is_enabled(entry, &menu.key);
-            PopupEntry {
-                label: label.to_owned(),
-                key: Some(key.to_owned()),
-                is_selected: menu.selected == index,
-                on_press: enabled.then_some(MonitorMessage::MenuChoose(index)),
-                on_hover: Some(MonitorMessage::MenuHover(index)),
-            }
-        })
-        .collect();
-    Some(popup_layer(
-        popup_menu(entries, menu.origin, ctx.palette),
-        Some(MonitorMessage::MenuClose),
-        RightPress::Dismiss,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
+    #[cfg(not(feature = "sandbox"))]
+    use ncrs_ui_kit::page::list_page::PageMessage;
+
     use super::*;
+    #[cfg(not(feature = "sandbox"))]
+    use crate::page::ListKind;
 
     #[test]
     fn hints_that_do_not_fit_go_from_the_end_but_the_command_list_stays() {
         let keys = vec![("P", "peak"), ("K", "end"), ("F1", "commands")];
         assert_eq!(fitting(keys.clone(), 2000.0), keys);
         assert_eq!(fitting(keys, 10.0), vec![("F1", "commands")]);
+    }
+
+    #[cfg(not(feature = "sandbox"))]
+    #[test]
+    fn the_space_bar_is_offered_only_while_it_folds() {
+        let mut state = State::default();
+        state.looking.kind = ListKind::Tree;
+        let offered = |on: &State| {
+            let fold = Language::English.text(Msg::MonitorHintKeyFold);
+            hints(on, Language::English)
+                .iter()
+                .any(|(_, does)| *does == fold)
+        };
+        assert!(offered(&state));
+        drop(state.page.update(PageMessage::Typed("o".to_owned()), &[]));
+        assert!(!offered(&state), "a filter keeps every group open");
     }
 
     #[test]

@@ -141,20 +141,7 @@ pub const fn takes_the_keys_back(message: &MonitorMessage) -> bool {
     use MonitorMessage as M;
     !matches!(
         message,
-        M::Move(_)
-            | M::PageMove(_)
-            | M::First
-            | M::Last
-            | M::LookBack(_)
-            | M::Scroll(_)
-            | M::Escape
-            | M::Page(_)
-            | M::Split(_)
-            | M::DriveMove(_)
-            | M::DriveOpen
-            | M::Tick
-            | M::Ended { .. }
-            | M::FilterFocusChecked(_)
+        M::Page(_) | M::Split(_) | M::Scroll(_) | M::LookBack(_) | M::Tick | M::Ended { .. }
     )
 }
 

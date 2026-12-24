@@ -15,6 +15,7 @@ use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
 use ncrs_ui_kit::mini_history;
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
 use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
@@ -28,11 +29,10 @@ use crate::list_data::{Depth, ListData, ListRow};
 use crate::message::MonitorMessage;
 use crate::page::{ListKind, Looking, RowKey, SortKey, Span};
 use crate::program_history::Growth;
-use crate::state::State;
+use crate::state::{Failure, State};
 use crate::units::DASH;
 use crate::wording;
 
-pub const FILTER_ID: &str = "monitor-filter";
 /// Below this the names get less room and the head drops its hint.
 const NARROW: f32 = 700.0;
 const NAME_WIDTH: f32 = 190.0;
@@ -273,9 +273,10 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
         });
     let visible = visible_rows(room.height);
     let first = state.window.offset(list.rows.len(), visible);
-    let filtered = !state.filter.trim().is_empty();
-    let in_view = list.rows.iter().skip(first).take(visible);
-    let row_of = |item: &ListRow| TableRow {
+    let filtered = !state.filter_text().trim().is_empty();
+    let in_view = list.rows.iter().enumerate().skip(first).take(visible);
+    let cursor = (!state.drive_list_has_focus()).then(|| state.cursor_index());
+    let row_of = |(index, item): (usize, &ListRow)| TableRow {
         cells: shown
             .iter()
             .map(|&(field, _)| match field {
@@ -283,17 +284,17 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
                 _ => cell(item, field, looking, note_room, list.now, lang, palette),
             })
             .collect(),
-        is_cursor: !state.drive_list_has_focus() && state.selected.as_ref() == Some(&item.key),
+        is_cursor: cursor == Some(index),
         // The row for the rest of a group has nothing to select it for.
         on_press: Some(match &item.key {
             RowKey::More(key) => MonitorMessage::ToggleRest(key.clone()),
-            key => MonitorMessage::SelectRow(key.clone()),
+            key => MonitorMessage::Page(PageMessage::Pressed(key.clone())),
         }),
-        on_right_press: Some(MonitorMessage::OpenMenu(item.key.clone())),
+        on_right_press: Some(MonitorMessage::Page(PageMessage::MenuAt(item.key.clone()))),
     };
     let rows = if looking.is_tree() {
         let folding = in_view
-            .map(|item| {
+            .map(|(index, item)| {
                 let fold = item.open.map(|open| Fold {
                     open,
                     on_press: match &item.key {
@@ -304,7 +305,7 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
                         _ => None,
                     },
                 });
-                (row_of(item), fold)
+                (row_of((index, item)), fold)
             })
             .collect();
         data_table_folding(&columns, folding, palette)
@@ -319,15 +320,33 @@ pub fn list_block<'a>(state: &'a State, ctx: ViewCtx<'a>, room: Size) -> Page<'a
     .spacing(spacing::HEAD_GAP)
     .width(Length::Fill)
     .push(table);
-    let filter = state.filter.trim();
-    if list.rows.is_empty() && !filter.is_empty() {
-        block = block.push(page_line(
-            fill_template(lang.text(Msg::MonitorNoMatch), &[("{filter}", filter)]),
-            font_size::BODY,
-            palette.dim_text,
-        ));
+    if let Some(text) = empty_text(state, lang) {
+        block = block.push(page_line(text, font_size::BODY, palette.dim_text));
     }
     block.into()
+}
+
+/// Why the list has no rows, as far as the page knows.
+fn empty_text(state: &State, lang: Language) -> Option<String> {
+    if !state.list.rows.is_empty() {
+        return None;
+    }
+    let filter = state.filter_text().trim();
+    if !filter.is_empty() {
+        let text = lang.text(Msg::MonitorNoMatch);
+        return Some(fill_template(text, &[("{filter}", filter)]));
+    }
+    if let Some(failure @ Failure::Measure(_)) = &state.failure {
+        return Some(super::failure_text(failure, lang));
+    }
+    let known = if state.looking.at.is_some() {
+        Msg::MonitorVerdictNotRecorded
+    } else if state.awaiting_since.is_some() {
+        Msg::MonitorListReading
+    } else {
+        return None;
+    };
+    Some(lang.text(known).to_owned())
 }
 
 fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> Page<'a> {
@@ -346,10 +365,10 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
     let narrow = width < NARROW;
     let filter = container(kit::text_field(
         &placeholder,
-        &state.filter,
+        state.filter_text(),
         FILTER_ID,
-        Some(MonitorMessage::FilterChanged),
-        MonitorMessage::FilterDone,
+        Some(|text| MonitorMessage::Page(PageMessage::Typed(text))),
+        MonitorMessage::Page(PageMessage::Submitted),
         palette,
     ))
     .width(
@@ -748,8 +767,7 @@ fn cell(
 
 #[cfg(test)]
 mod tests {
-    use super::{note_width, plan, Field, NOTE_LEAST};
-    use crate::page::{Looking, SortKey};
+    use super::*;
 
     fn fields(width: f32, sort: SortKey) -> Vec<Field> {
         let looking = Looking {
@@ -760,6 +778,28 @@ mod tests {
             .into_iter()
             .map(|(field, _)| field)
             .collect()
+    }
+
+    #[test]
+    fn an_empty_list_says_why_it_is_empty() {
+        let lang = Language::English;
+        let text = |state: &State| empty_text(state, lang);
+        let said = |known: Msg| Some(lang.text(known).to_owned());
+        let mut state = State::default();
+        assert_eq!(text(&state), None);
+        state.awaiting_since = Some(0);
+        assert_eq!(text(&state), said(Msg::MonitorListReading));
+        state.looking.at = Some(1);
+        assert_eq!(text(&state), said(Msg::MonitorVerdictNotRecorded));
+        state.failure = Some(Failure::Measure("no access".to_owned()));
+        assert!(text(&state).is_some_and(|line| line.contains("no access")));
+        drop(
+            state
+                .page
+                .update(PageMessage::Typed(" zzz ".to_owned()), &[]),
+        );
+        let line = text(&state).expect("a line");
+        assert!(line.contains("zzz") && !line.contains("{filter}"));
     }
 
     #[test]

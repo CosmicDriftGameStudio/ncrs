@@ -34,7 +34,7 @@ pub fn group_key(name: &str) -> &str {
 
 /// What tells programs apart: a part of the system and a program of the user
 /// may carry the same name, and must never be ended or counted as one.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProgramKey {
     pub name: String,
     pub is_system: bool,
