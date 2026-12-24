@@ -163,7 +163,7 @@ export const slides: Slide[] = [
   {
     shot: "10-monitor",
     crop: [0, 0, 0.62],
-    cutout: [0, 0.04, 0.55, 0.283],
+    cutout: [0, 0.655, 0.49, 0.285],
     text: {
       de: {
         title: "ncrs — Monitor",
