@@ -229,7 +229,12 @@ async fn the_keys_of_the_comparison_bar_work_over_the_panels() {
 async fn a_key_of_the_user_goes_before_the_comparison_bar() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("config.toml");
-    std::fs::write(&path, "[keys]\ncopy = \"cmd+r\"\n").unwrap();
+    let modifier = if cfg!(target_os = "macos") {
+        "cmd"
+    } else {
+        "ctrl"
+    };
+    std::fs::write(&path, format!("[keys]\ncopy = \"{modifier}+r\"\n")).unwrap();
     let mut app = page("panels, comparison").with_config(Ok(config::load(&path).unwrap()));
     assert_eq!(
         command(&mut app, Key::Character("r".into())),
