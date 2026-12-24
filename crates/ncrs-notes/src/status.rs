@@ -81,12 +81,17 @@ pub fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
         Msg::SplitterEscapeCloses
     });
     let enter = |does| (ENTER.to_owned(), does);
+    let edit_or_unlock = if state.shown_is_locked() {
+        Msg::NotesKeyUnlock
+    } else {
+        Msg::PageKeyEdit
+    };
     let mut hints = Vec::new();
     if state.has_keys(Area::Note) {
         if !state.shown_is_locked() {
             hints.push((UP_DOWN.to_owned(), Msg::SpaceKeyScroll));
         }
-        hints.push(enter(Msg::PageKeyEdit));
+        hints.push(enter(edit_or_unlock));
         hints.extend(making);
         hints.extend([tab, leaves]);
         return hints;
@@ -100,7 +105,7 @@ pub fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
             hints.push((LEFT_RIGHT.to_owned(), Msg::MonitorHintKeyFold));
         }
         hints.push(enter(if is_shown {
-            Msg::PageKeyEdit
+            edit_or_unlock
         } else {
             Msg::MonitorHintKeyOpen
         }));

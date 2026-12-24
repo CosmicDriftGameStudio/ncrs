@@ -244,7 +244,7 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
     /// Has to run after every change of the list, so that the cursor stands on a row that is there.
     /// The menu of a row that is gone goes with it.
     pub fn settle(&mut self, stops: &[Stop<K>]) {
-        if self.list.settle(stops) {
+        if self.list.settle(stops) || stops.is_empty() {
             self.menu = None;
         }
     }
@@ -777,6 +777,9 @@ mod tests {
         stops.remove(0);
         page.settle(&stops);
         assert_eq!(page.mode(), KeyMode::List);
+        open_menu(&mut page, MENU);
+        page.settle(&[]);
+        assert_eq!(page.mode(), KeyMode::List, "an empty list has no menu");
     }
 
     #[test]

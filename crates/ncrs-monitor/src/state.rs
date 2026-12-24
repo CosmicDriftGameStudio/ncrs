@@ -284,10 +284,6 @@ impl State {
     /// The cursor finds its row again in the list as it is now, and the window follows it.
     pub fn settle_list(&mut self, visible: usize) {
         self.page.settle(&self.list.stops);
-        // An empty list settles nothing, but the row of the menu is gone all the same.
-        if self.list.rows.is_empty() {
-            drop(self.page.show_menu(Vec::new()));
-        }
         let at = self.cursor_index();
         self.window
             .ensure_visible(at, self.list.rows.len(), visible);

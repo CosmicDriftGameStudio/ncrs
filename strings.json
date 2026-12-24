@@ -14527,6 +14527,12 @@
       "de": "Notiz: {line}"
     },
     {
+      "key": "notes.key_unlock",
+      "context": "Verb after the Enter key cap in the status bar of the Notes tab, on a locked note: unlocks it. Lower case.",
+      "en": "unlock",
+      "de": "entsperren"
+    },
+    {
       "key": "notes.key_move",
       "context": "Verb after a key cap in the status bar of the Notes tab: moves the note or folder under the cursor to another folder.",
       "en": "move",
