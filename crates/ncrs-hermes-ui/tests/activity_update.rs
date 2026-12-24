@@ -274,9 +274,9 @@ fn the_arrows_reach_the_undo_of_the_second_mail_of_a_run() {
     let shown = page.state.activity.as_mut().unwrap();
     shown.loaded(pages::runs_with_mail());
     page.state.go_to(pages::run(5));
-    let asked = |page: &pages::Page| {
-        let shown = page.state.activity.as_ref().unwrap();
-        shown.asked_mail().map(|(_, mail)| mail.mail)
+    let asked = |open: &pages::Page| {
+        let journal = open.state.activity.as_ref().unwrap();
+        journal.asked_mail().map(|(_, mail)| mail.mail)
     };
 
     // Undo run, then show mail, show file and undo mail of each mail.

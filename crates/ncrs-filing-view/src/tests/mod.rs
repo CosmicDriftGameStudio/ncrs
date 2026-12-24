@@ -910,11 +910,13 @@ fn rig(state: State, ctx: Ctx) -> FilingRig {
     Rig {
         state,
         ctx,
-        key: |state, _, key, held| {
+        key: |shown, _, key, held| {
             let menu_pressed = *key == Key::Named(Named::ContextMenu);
-            filing_key(key, held, key_facts(state), menu_pressed)
+            filing_key(key, held, key_facts(shown), menu_pressed)
         },
-        update: |state, message, ctx| send(state, message, ctx).into_iter().collect(),
+        update: |current, message, current_ctx| {
+            send(current, message, current_ctx).into_iter().collect()
+        },
         answers: |_| None,
     }
 }

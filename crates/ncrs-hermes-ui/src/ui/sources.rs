@@ -184,32 +184,33 @@ fn mail_row<'a>(
         account: source.account.clone(),
         folder: source.folder.clone(),
     };
-    let line = source_line(line, &buttons);
+    let board_line = source_line(line, &buttons);
     let row = SettingRow::listed_columns(
         mail_source_label(source, &page.accounts),
         None,
         move |colors| {
-            let mut line = Row::new()
+            let mut columns = Row::new()
                 .spacing(GAP_S)
                 .align_y(alignment::Vertical::Center)
                 .push(state_chip(account_name, ChipTone::Plain, colors));
             if let Some(shown) = &counts {
-                line = line.push(kit::dim(shown.clone(), colors));
+                columns = columns.push(kit::dim(shown.clone(), colors));
             }
-            line.push(route(
-                &source.include,
-                &source.targets,
-                filing,
-                lang,
-                colors,
-            ))
-            .into()
+            columns
+                .push(route(
+                    &source.include,
+                    &source.targets,
+                    filing,
+                    lang,
+                    colors,
+                ))
+                .into()
         },
         Some(status),
         buttons,
         palette,
     );
-    Item::of(row, line)
+    Item::of(row, board_line)
 }
 
 /// "2.876 Mails · ab 27.11.2024 · 14 neu".

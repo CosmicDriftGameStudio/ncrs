@@ -107,8 +107,8 @@ fn candidate_texts(
             let note = session
                 .move_folder_of(row, &place.target)
                 .map(|folder| {
-                    let place = folder_place(session, row, &folder, ctx.lang);
-                    let words = say(ctx.lang, Msg::FilingViewMailMailTo, &[("place", &place)]);
+                    let moved_to = folder_place(session, row, &folder, ctx.lang);
+                    let words = say(ctx.lang, Msg::FilingViewMailMailTo, &[("place", &moved_to)]);
                     format!("\u{b7} {words}")
                 })
                 .unwrap_or_default();
@@ -421,12 +421,12 @@ impl Heads<'_> {
     fn rest<'e>(&self, group: Group, hidden: usize, words: Msg) -> Option<Element<'e, Message>> {
         let stop = PlanStop::Rest(group);
         let has_focus = self.cursor.as_ref() == Some(&stop);
-        let line = |stop| {
+        let line = |folded| {
             folded_row(
                 &count(self.ctx.lang, words, hidden),
                 ENTER_KEY,
                 self.ctx.lang.text(Msg::FilingViewMailMoreWord),
-                Message::Page(PageMessage::Folded(stop)),
+                Message::Page(PageMessage::Folded(folded)),
                 has_focus,
                 self.ctx.palette,
             )
@@ -502,7 +502,9 @@ pub fn left<'a>(state: &'a State, ctx: ViewCtx<'_>, left_width: f32) -> Element<
         if session.is_open(group) {
             let shown = session.shown(group, done.len());
             let lines = done.iter().take(shown);
-            rows.extend(lines.map(|done| filed_line(session, done, is_cursor(done.row.mail), ctx)));
+            rows.extend(
+                lines.map(|filed| filed_line(session, filed, is_cursor(filed.row.mail), ctx)),
+            );
             rows.extend(heads.rest(group, done.len() - shown, Msg::FilingViewMailMoreDone));
         }
     }

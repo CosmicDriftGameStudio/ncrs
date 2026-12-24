@@ -485,13 +485,13 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     tasks.push(follow_cursor(state, ctx));
     crate::texts::refresh(state, ctx);
     compose::refresh(state, ctx.lang);
-    let task = Task::batch(tasks);
+    let batched = Task::batch(tasks);
     if holds_hidden_keys(state) {
         // Before the rest: a form that opened focuses its own field.
         let shut = state.page.shut().map(Message::Page);
-        return (shut.chain(task), actions);
+        return (shut.chain(batched), actions);
     }
-    (task, actions)
+    (batched, actions)
 }
 
 /// The text of the mail under the cursor. While the filter is typed the cursor only passes by:
@@ -584,7 +584,7 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     }
     match message {
         Message::Saved(result) => saved(state, result, ctx),
-        Message::Page(message) => page::page_message(state, message, ctx),
+        Message::Page(paged) => page::page_message(state, paged, ctx),
         Message::OnRow(entry, id) => page::on_row(state, entry, id, ctx),
         Message::WhichMail(mails) => show_which_mail(state, mails),
         Message::NextMail => next_mail(state, 1),

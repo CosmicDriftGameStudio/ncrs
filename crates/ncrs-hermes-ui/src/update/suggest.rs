@@ -345,7 +345,9 @@ fn decide_dismissed(
     };
     let work = move |access: &SortingAccess| match state {
         None => sorting::suggest_mail_again(access, &sender.key),
-        Some(state) => sorting::decide_mail_suggestion(access, &sender.key, &sender.name, state),
+        Some(verdict) => {
+            sorting::decide_mail_suggestion(access, &sender.key, &sender.name, verdict)
+        }
     };
     in_index(hermes, ctx, work, decided).unwrap_or_else(Task::none)
 }

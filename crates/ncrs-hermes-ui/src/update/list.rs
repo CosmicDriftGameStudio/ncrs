@@ -39,28 +39,25 @@ pub fn update(
         super::sorting::cancel_undo(hermes);
     }
     match message {
-        ListMessage::Page(message) => {
+        ListMessage::Page(paged) => {
             // Whoever moves the cursor no longer waits for a row that was asked for before.
-            if !matches!(
-                message,
-                PageMessage::MenuMeasured(_) | PageMessage::Sized(_)
-            ) {
+            if !matches!(paged, PageMessage::MenuMeasured(_) | PageMessage::Sized(_)) {
                 hermes.reveal = None;
             }
-            page(hermes, message, ctx, actions)
+            page(hermes, paged, ctx, actions)
         }
-        ListMessage::Control(line, message) => {
+        ListMessage::Control(line, pressed) => {
             let shut = hermes.list.shut().map(heard);
             hermes.go_to(line);
-            Task::batch([shut, send(hermes, *message, ctx, actions)])
+            Task::batch([shut, send(hermes, *pressed, ctx, actions)])
         }
         ListMessage::Question(key) => answer(hermes, key, ctx, actions),
         ListMessage::ReadAgain => {
             let files = file_at_cursor(hermes, ctx)
                 .filter(|listed| listed.group.retry_helps())
                 .map(|listed| targets_of(&hermes.filing_status, &hermes.list, &listed.file));
-            files.map_or_else(Task::none, |files| {
-                let again = FilingStatusMessage::ProcessFilesAgain(files);
+            files.map_or_else(Task::none, |targets| {
+                let again = FilingStatusMessage::ProcessFilesAgain(targets);
                 send(hermes, Message::FilingStatus(again), ctx, actions)
             })
         }
@@ -134,7 +131,7 @@ fn page(
         Asked::Open(line) => {
             let enter = line_of(&line).and_then(|found| view::enter_of(hermes, found, &ctx.view));
             match enter.cloned() {
-                Some(enter) => send(hermes, enter, ctx, actions),
+                Some(pressed) => send(hermes, pressed, ctx, actions),
                 None => Task::none(),
             }
         }
@@ -157,11 +154,11 @@ fn page(
         }
         Asked::MarkGroup(_) => Task::none(),
         // Many entries name their row by its number: one the row no longer has is not sent.
-        Asked::Send(message) => {
+        Asked::Send(sent) => {
             let here = hermes.list.list().cursor(&stops);
-            let line = here.and_then(|stop| line_of(&stop.key));
-            if line.is_some_and(|line| line.offers(&message)) {
-                send(hermes, message, ctx, actions)
+            let found = here.and_then(|stop| line_of(&stop.key));
+            if found.is_some_and(|line| line.offers(&sent)) {
+                send(hermes, sent, ctx, actions)
             } else {
                 Task::none()
             }
@@ -199,20 +196,20 @@ fn own_key(
         let shut = hermes.list.shut().map(heard);
         return Some(Task::batch([shut, next_stop(hermes, back, ctx, actions)]));
     }
-    let line = line.filter(|_| mode == KeyMode::List)?;
-    let is_outer = line.stop.level == 0;
-    let message = match (key, &line.stop.key) {
-        (PageKey::Space, _) => line.space.clone()?,
+    let focused = line.filter(|_| mode == KeyMode::List)?;
+    let is_outer = focused.stop.level == 0;
+    let message = match (key, &focused.stop.key) {
+        (PageKey::Space, _) => focused.space.clone()?,
         (PageKey::Side { right: true, .. }, Line::Older | Line::MoreTags(_)) => {
-            line.enter.clone()?
+            focused.enter.clone()?
         }
-        (PageKey::Side { right: false, .. }, _) if is_outer && !line.is_open_head() => {
+        (PageKey::Side { right: false, .. }, _) if is_outer && !focused.is_open_head() => {
             actions.push(Action::LeaveList);
             return Some(Task::none());
         }
         _ => return None,
     };
-    hermes.go_to(line.stop.key.clone());
+    hermes.go_to(focused.stop.key.clone());
     Some(send(hermes, message, ctx, actions))
 }
 
@@ -229,19 +226,21 @@ fn detail_key(
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Option<Task<Message>> {
-    let buttons = line.map_or_else(Vec::new, |line| {
-        view::detail_messages(hermes, &line.stop.key, &ctx.view)
+    let buttons = line.map_or_else(Vec::new, |shown| {
+        view::detail_messages(hermes, &shown.stop.key, &ctx.view)
     });
     let last = buttons.len().saturating_sub(1);
-    let at = at.min(last);
+    let index = at.min(last);
     let (focus, pressed) = match key {
-        PageKey::Move(Step::Up) | PageKey::Side { right: false, .. } => (at.checked_sub(1), None),
+        PageKey::Move(Step::Up) | PageKey::Side { right: false, .. } => {
+            (index.checked_sub(1), None)
+        }
         PageKey::Move(Step::Down) | PageKey::Side { right: true, .. } => {
-            (Some((at + 1).min(last)), None)
+            (Some((index + 1).min(last)), None)
         }
         PageKey::Move(Step::First) => (Some(0), None),
         PageKey::Move(Step::Last) => (Some(last), None),
-        PageKey::Enter | PageKey::Space => (None, buttons.into_iter().nth(at)),
+        PageKey::Enter | PageKey::Space => (None, buttons.into_iter().nth(index)),
         PageKey::Escape | PageKey::NextStop { .. } => (None, None),
         PageKey::Move(Step::PageUp | Step::PageDown)
         | PageKey::Extend(_)
@@ -309,8 +308,8 @@ fn answer(
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
     let Some(asked) = question::asking(hermes) else {
-        let key = Message::Activity(ActivityMessage::PutBackKey(key));
-        return send(hermes, key, ctx, actions);
+        let put_back = Message::Activity(ActivityMessage::PutBackKey(key));
+        return send(hermes, put_back, ctx, actions);
     };
     let mut open = match hermes.question.take() {
         Some(open) if open.asking == asked => open,
@@ -321,11 +320,11 @@ fn answer(
         Answer::Yes => open.asking.answer(true, hermes),
         Answer::No => open.asking.answer(false, hermes),
     };
-    let Some(message) = message else {
+    let Some(answered) = message else {
         hermes.question = Some(open);
         return Task::none();
     };
-    send(hermes, message, ctx, actions)
+    send(hermes, answered, ctx, actions)
 }
 
 /// Runs after every message, also after the answer of a job: the rows may be others now.
@@ -419,8 +418,8 @@ fn reveal(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Task<Message>
     if let Some((head, starts_open)) = head_of(hermes, &line) {
         hermes.list.list_mut().set_open(head, starts_open, true);
     }
-    let is_shown = |hermes: &Hermes| {
-        let lines = lines_of(hermes, ctx);
+    let is_shown = |current: &Hermes| {
+        let lines = lines_of(current, ctx);
         lines.iter().any(|shown| shown.stop.key == line)
     };
     if !is_shown(hermes) {
@@ -431,7 +430,7 @@ fn reveal(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Task<Message>
             hermes.automatic.take_current();
         }
         // The files Hermes leaves alone are read after the page opens.
-        hermes.reveal = Some(line).filter(|_| page == HermesPage::Inspection);
+        hermes.reveal = (page == HermesPage::Inspection).then_some(line);
         return Task::none();
     }
     hermes.go_to(line);

@@ -59,7 +59,7 @@ pub fn filing_page<'a>(
 ) -> Stack<'a, Message> {
     let split = &state.split;
     let left_width = panes::left_width(split, ctx.window.width, ctx.saved_left);
-    let halves = row![
+    let side_by_side = row![
         container(left).width(left_width),
         handle(
             split,
@@ -73,7 +73,14 @@ pub fn filing_page<'a>(
         container(right).width(Length::Fill),
     ]
     .height(Length::Fill);
-    let halves = with_split_layer(halves, split, Message::Split, None, ctx.lang, ctx.palette);
+    let halves = with_split_layer(
+        side_by_side,
+        split,
+        Message::Split,
+        None,
+        ctx.lang,
+        ctx.palette,
+    );
     let whole = column![halves]
         .extend(
             trouble
@@ -108,6 +115,6 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     ];
     let question = session.question.as_ref();
     filing_page(state, &session.page, parts, trouble(session, ctx), ctx)
-        .push(question.map(|question| question_dialog(question, ctx)))
+        .push(question.map(|open| question_dialog(open, ctx)))
         .into()
 }

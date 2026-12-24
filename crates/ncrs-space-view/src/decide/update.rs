@@ -54,8 +54,8 @@ pub fn list(pane: &mut DecideState, message: PageMessage<DecideKey>) -> Outcome 
         .iter()
         .filter_map(|group| {
             let first = group.items.get(pane.shown_len(group))?;
-            let first = DecideKey::Item(first.item.path.clone());
-            Some((DecideKey::More(group.kind), first))
+            let first_key = DecideKey::Item(first.item.path.clone());
+            Some((DecideKey::More(group.kind), first_key))
         })
         .collect();
     let (mut task, asked) = pane.page.update(message, &stops);

@@ -146,7 +146,7 @@ pub struct SearchView {
     pub cursor_moved_by_user: bool,
     /// The item and the row number the cursor comes back to while the same
     /// question is asked again.
-    place_kept: Option<(RowKey, usize)>,
+    pub place_kept: Option<(RowKey, usize)>,
     pub scroll_offset: usize,
     pub scroll_remainder: f32,
     /// Answers the running search's events; one from an older search is stale.

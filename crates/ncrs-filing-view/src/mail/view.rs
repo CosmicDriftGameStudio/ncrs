@@ -134,7 +134,7 @@ fn automatic_ask<'a>(
     let says_yes = Some(Message::Mail(MailMessage::Automatic(true)));
     let on_yes = focus == ConfirmFocus::Confirm;
     // The cap of Enter is on the button it presses.
-    let (not_now, yes) = if on_yes {
+    let (not_now_button, yes_button) = if on_yes {
         (
             button(not_now, says_no, Tone::Primary, palette),
             enter_button(yes, says_yes, Tone::Secondary, palette),
@@ -162,8 +162,8 @@ fn automatic_ask<'a>(
             )),
             note: None,
             buttons: vec![
-                focus_ring(not_now, !on_yes, palette),
-                focus_ring(yes, on_yes, palette),
+                focus_ring(not_now_button, !on_yes, palette),
+                focus_ring(yes_button, on_yes, palette),
             ],
         },
         ctx.palette,

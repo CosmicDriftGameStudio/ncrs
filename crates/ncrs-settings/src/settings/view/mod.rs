@@ -552,7 +552,7 @@ fn laid_out<'a, M: Clone + 'a>(
     .id(SETTINGS_SCROLL_ID)
     .width(Length::Fill)
     .height(Length::Fill);
-    let scrolled = if shown == Some(SettingsFeature::Look) {
+    let watched = if shown == Some(SettingsFeature::Look) {
         page_scroll.on_scroll(move |viewport| {
             wrap(Message::Look(crate::look::LookEdit::FrontRowsHidden(
                 viewport.absolute_offset().y > FRONT_ROWS_HEIGHT,
@@ -561,7 +561,7 @@ fn laid_out<'a, M: Clone + 'a>(
     } else {
         page_scroll
     };
-    let scrolled = sensed(scrolled.into());
+    let scrolled = sensed(watched.into());
     let content: Element<'a, M> = match pinned_look {
         Some(top) => iced::widget::column![
             container(top.map(wrap))

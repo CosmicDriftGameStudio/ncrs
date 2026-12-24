@@ -121,8 +121,8 @@ fn the_merged_row_stays_unticked_when_a_new_measure_finds_other_builds_first() {
         let folder = format!("{BUILDS}/{name}");
         catalog_entry(&folder, CatalogId::CargoTargetHome, bytes)
     };
-    let found = Box::new(newer("ncrs-d", 9 * GB));
-    let found = Done::ScanFound { run, entry: found };
+    let entry = Box::new(newer("ncrs-d", 9 * GB));
+    let found = Done::ScanFound { run, entry };
     send(&mut state, Message::Done(found), &ctx);
     assert_eq!(state.chosen_count(), 0, "while it is measured");
 

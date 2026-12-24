@@ -36,13 +36,13 @@ fn services() -> Services {
 }
 
 pub(in crate::update) struct World {
-    keymap: Arc<Keymap>,
-    tags: FileListTags,
-    pub(in crate::update) settings: Settings,
+    pub keymap: Arc<Keymap>,
+    pub tags: FileListTags,
+    pub settings: Settings,
     /// How much work was started since a test last set it to 0.
-    pub(in crate::update) started: usize,
-    window_width: f32,
-    nav_width: Option<u16>,
+    pub started: usize,
+    pub window_width: f32,
+    pub nav_width: Option<u16>,
 }
 
 impl World {

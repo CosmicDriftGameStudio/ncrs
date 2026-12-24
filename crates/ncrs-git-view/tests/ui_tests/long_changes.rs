@@ -130,8 +130,8 @@ async fn the_list_follows_the_file_the_arrows_choose() {
         let mut screen = UserInterface::build(shown(&state), SMALL, cache, &mut renderer);
         let mut actions = task::into_stream(asked).unwrap();
         while let Some(action) = actions.next().await {
-            if let Action::Widget(step) = action {
-                run(&mut screen, &renderer, step);
+            if let Action::Widget(widget) = action {
+                run(&mut screen, &renderer, widget);
             }
         }
         let name = path(chosen);

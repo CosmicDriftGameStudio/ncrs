@@ -627,7 +627,7 @@ pub fn over<'a>(
         Some(Dialog::Credential(login)) => ask(super::credentials::credential_dialog(login, ctx)),
         None if state.actions.new_branch.is_some() => {
             let draft = state.actions.new_branch.as_ref();
-            draft.and_then(|draft| ask(new_branch_dialog(draft, ctx)))
+            draft.and_then(|named| ask(new_branch_dialog(named, ctx)))
         }
         None if state.actions.sync_menu.is_some() => {
             // The header stays live: its buttons close the menu themselves.
@@ -642,8 +642,8 @@ pub fn over<'a>(
         None => None,
     };
     let question = match &state.actions.dialog {
-        Some(Dialog::Cleanup(dialog)) => match &dialog.phase {
-            Phase::Asking(buttons) => ask(super::cleanup::question(dialog, buttons.focus(), ctx)),
+        Some(Dialog::Cleanup(tidy)) => match &tidy.phase {
+            Phase::Asking(buttons) => ask(super::cleanup::question(tidy, buttons.focus(), ctx)),
             _ => None,
         },
         _ => None,

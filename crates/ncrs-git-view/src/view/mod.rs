@@ -192,7 +192,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         palette,
     );
     let with_menu = with_row_menu(
-        layered.into(),
+        layered,
         &state.commits,
         Message::Commits,
         ctx.window,
@@ -390,8 +390,8 @@ mod tests {
     #[test]
     fn an_empty_list_says_why_it_is_empty() {
         let mut state = State::default();
-        let why = |state: &State, is_read| {
-            why_empty(state, is_read, Msg::GitViewNoCommits, Language::English)
+        let why = |page: &State, is_read| {
+            why_empty(page, is_read, Msg::GitViewNoCommits, Language::English)
         };
         let text = |text: Msg| Language::English.text(text).to_owned();
         assert_eq!(why(&state, false), text(Msg::GitViewLoading));

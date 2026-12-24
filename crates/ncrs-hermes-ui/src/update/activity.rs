@@ -279,8 +279,12 @@ fn confirm_undo(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>) -
     };
     blocking(
         move || {
-            let server = server.as_deref().filter(|_| is_mail_run);
-            undo_activity_run(&access, server.map(|found| found as &dyn MailServer), run)
+            let mail_server = server.as_deref().filter(|_| is_mail_run);
+            undo_activity_run(
+                &access,
+                mail_server.map(|found| found as &dyn MailServer),
+                run,
+            )
         },
         done,
     )

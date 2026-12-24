@@ -127,8 +127,8 @@ fn settle(state: &mut State) {
     state.commits.settle(&state.commit_stops);
     let stops = state.sidebar_stops();
     state.sidebar.settle(&stops);
-    let stops = state.file_stops();
-    state.files.settle(&stops);
+    let file_stops = state.file_stops();
+    state.files.settle(&file_stops);
     if state.commits.menu().is_none() {
         state.actions.menu = None;
     }
@@ -370,10 +370,10 @@ fn refs_loaded(
     result: Result<RefsOverview, String>,
 ) -> Outcome {
     let is_current = state.loads.refs.is_current(generation);
-    answered(is_current, state, ctx, result, |state, overview| {
-        state.overview = Some(overview);
-        handlers::refresh_sync(state, ctx);
-        state.close_menu_if_stale();
+    answered(is_current, state, ctx, result, |page, overview| {
+        page.overview = Some(overview);
+        handlers::refresh_sync(page, ctx);
+        page.close_menu_if_stale();
         Task::none()
     })
 }
@@ -385,12 +385,12 @@ fn log_loaded(
     result: Result<Log, String>,
 ) -> Outcome {
     let is_current = state.loads.log.is_current(generation);
-    answered(is_current, state, ctx, result, |state, log| {
-        state.log = Some(log);
-        state.commit_stops.clear();
-        state.close_menu_if_stale();
-        match state.pending_jump.take() {
-            Some(sha) => navigate::jump_to(state, sha),
+    answered(is_current, state, ctx, result, |page, log| {
+        page.log = Some(log);
+        page.commit_stops.clear();
+        page.close_menu_if_stale();
+        match page.pending_jump.take() {
+            Some(sha) => navigate::jump_to(page, sha),
             None => Task::none(),
         }
     })
@@ -401,7 +401,7 @@ pub fn show_detail(state: &mut State, detail: Detail) {
     state.files.start_over();
     state.detail = Some(detail);
     let shown = state.diff.as_ref();
-    if let Some(file) = shown.and_then(|shown| shown.files.get(shown.file)) {
+    if let Some(file) = shown.and_then(|diff| diff.files.get(diff.file)) {
         state.files.list_mut().move_to(file.path.clone());
     }
     state.close_menu_if_stale();
@@ -414,15 +414,15 @@ fn detail_loaded(
     result: Result<CommitDetail, String>,
 ) -> Outcome {
     let is_current = state.loads.detail.is_current(generation);
-    answered(is_current, state, ctx, result, |state, info| {
+    answered(is_current, state, ctx, result, |page, info| {
         let sha = info.id.clone();
         let detail = Detail {
             subject: Subject::Commit(info.id.clone()),
             files: info.files.clone(),
             info: Some(info),
         };
-        show_detail(state, detail);
-        load::containing(state, sha)
+        show_detail(page, detail);
+        load::containing(page, sha)
     })
 }
 
@@ -433,8 +433,8 @@ fn diff_loaded(
     result: Result<LoadedDiff, String>,
 ) -> Outcome {
     let is_current = state.loads.diff.is_current(generation);
-    answered(is_current, state, ctx, result, |state, loaded| {
-        if let Some(shown) = state.diff.as_mut() {
+    answered(is_current, state, ctx, result, |page, loaded| {
+        if let Some(shown) = page.diff.as_mut() {
             shown.diff = Some(loaded.diff);
             shown.preview = loaded.preview;
             shown.hunk = 0;
@@ -457,14 +457,19 @@ fn open_menu(state: &mut State, target: MenuTarget, ctx: &Ctx) -> Outcome {
         MenuTarget::File { path, at } => {
             state.focus.go_to(Area::Files);
             state.files.list_mut().move_to(path.clone());
-            let target = MenuTarget::File { path, at };
-            return quiet(menu::show_menu(state, DETAIL_ID, target, ctx));
+            return quiet(menu::show_menu(
+                state,
+                DETAIL_ID,
+                MenuTarget::File { path, at },
+                ctx,
+            ));
         }
         MenuTarget::Conflict(path) => {
             state.focus.go_to(Area::Files);
             let merge = state.actions.merge.as_ref();
-            let place = merge.and_then(|it| it.conflicts.iter().position(|one| one.path == path));
-            let Some(place) = place else {
+            let Some(place) =
+                merge.and_then(|it| it.conflicts.iter().position(|one| one.path == path))
+            else {
                 return quiet(Task::none());
             };
             let (read, action) = handlers::act(state, Message::SelectConflict(place), ctx);

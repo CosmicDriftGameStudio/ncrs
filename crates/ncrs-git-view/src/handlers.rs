@@ -48,15 +48,17 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }),
         Message::DiscardFile(index) => {
             let local = state.actions.local.as_ref();
-            let file = local.and_then(|local| local.unstaged.get(index));
-            let file = file.map(|file| file.path.clone());
-            ask(state, file.map(|path| Question::DiscardFile { path }))
+            let file = local.and_then(|lists| lists.unstaged.get(index));
+            let question = file.map(|chosen| Question::DiscardFile {
+                path: chosen.path.clone(),
+            });
+            ask(state, question)
         }
         Message::StageAll => start(state, Job::StageAll),
         Message::UnstageAll => start(state, Job::UnstageAll),
         Message::DiscardAll => {
             let local = state.actions.local.as_ref();
-            let count = local.map_or(0, |local| local.unstaged.len());
+            let count = local.map_or(0, |lists| lists.unstaged.len());
             ask(state, (count > 0).then_some(Question::DiscardAll { count }))
         }
         Message::StageHunk(index) => hunk_job(state, ChangeSide::Unstaged, index, |path, hunk| {
@@ -126,8 +128,8 @@ pub fn act(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::PullWith(strategy) => start(state, Job::Pull(Some(strategy))),
         Message::Push => start(state, Job::Push),
         Message::Stash => {
-            let message = stash_message(state, ctx);
-            start(state, Job::StashPush { message })
+            let note = stash_message(state, ctx);
+            start(state, Job::StashPush { message: note })
         }
         Message::Undo => {
             let undo = state.actions.undo.clone();
@@ -276,8 +278,8 @@ fn file_job(
     make: impl FnOnce(String) -> Job,
 ) -> Outcome {
     let local = state.actions.local.as_ref();
-    let file = local.and_then(|local| local.files(side).get(index));
-    let job = file.map(|file| make(file.path.clone()));
+    let file = local.and_then(|lists| lists.files(side).get(index));
+    let job = file.map(|chosen| make(chosen.path.clone()));
     start_any(state, job)
 }
 

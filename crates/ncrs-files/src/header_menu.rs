@@ -247,7 +247,7 @@ mod tests {
         );
         let mut selected_after = |message| {
             let _ = update(&mut panels, message, &ctx);
-            panels.header_menu.and_then(|menu| menu.selected)
+            panels.header_menu?.selected
         };
         let entries = entry_messages(&Column::DEFAULT, true);
         let first = entries.iter().position(Option::is_some);

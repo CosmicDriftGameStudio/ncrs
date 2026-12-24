@@ -110,9 +110,9 @@ fn list_hints(state: &State, facts: KeyFacts, lang: Language) -> Vec<KeyHint> {
 fn has_box(state: &State) -> bool {
     let stops = state.stops();
     let list = state.page().map(|page| page.list());
-    list.is_some_and(|list| {
-        let stop = list.cursor(&stops);
-        stop.is_some_and(|stop| list.is_on(stop).is_some())
+    list.is_some_and(|shown| {
+        let stop = shown.cursor(&stops);
+        stop.is_some_and(|at| shown.is_on(at).is_some())
     })
 }
 

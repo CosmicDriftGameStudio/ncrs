@@ -181,12 +181,12 @@ fn tab_walks_the_areas_of_the_decide_pane_and_the_bars_between_them() {
     let app = ctx();
     let mut state = decide_tab(&app);
     // The pane opens in its list; the stops lie on the page from left to right.
-    let here = |state: &State| {
-        let stops = tab_stops(state);
+    let here = |shown: &State| {
+        let stops = tab_stops(shown);
         let area = [DecideArea::Side, DecideArea::List]
             .into_iter()
-            .find(|area| state.focus.has_keys(*area, &stops));
-        (area, bar_in_focus(state))
+            .find(|area| shown.focus.has_keys(*area, &stops));
+        (area, bar_in_focus(shown))
     };
     let list = (Some(DecideArea::List), None);
     let side = (Some(DecideArea::Side), None);

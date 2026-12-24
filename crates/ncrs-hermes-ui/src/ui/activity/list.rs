@@ -13,8 +13,8 @@ use crate::page_list::heard;
 
 /// A line of what waits: Enter presses its one button.
 fn waiting<'a>(line: Line, row: WaitRow<Message>, palette: &Palette) -> Item<'a> {
-    let line = BoardLine::row(line, 0).enter(row.button.message.clone());
-    Item::of(wait_row(row, palette), line)
+    let board_line = BoardLine::row(line, 0).enter(row.button.message.clone());
+    Item::of(wait_row(row, palette), board_line)
 }
 
 /// The summary of what was filed, and the calm line of what Hermes does now and the mailboxes.

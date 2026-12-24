@@ -57,10 +57,10 @@ impl StepBetween {
             .map(|field| Id::new(field))
             .filter(|field| self.present.contains(field))
             .collect();
-        let at = on_page
+        let focused_at = on_page
             .iter()
             .position(|field| Some(field) == self.focused.as_ref());
-        let next = match at {
+        let next = match focused_at {
             None => 0,
             Some(0) if self.back => on_page.len().saturating_sub(1),
             Some(at) if self.back => at - 1,

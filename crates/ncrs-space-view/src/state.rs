@@ -422,9 +422,9 @@ impl State {
             }
             if !rows.small.is_empty() {
                 let line = SpaceStop::Small(group);
-                let open = self.is_open(&line);
-                stops.push(Stop::head(line, 1, open));
-                if open {
+                let small_is_open = self.is_open(&line);
+                stops.push(Stop::head(line, 1, small_is_open));
+                if small_is_open {
                     stops.extend(rows.small.iter().map(|row| self.stop_of(row, 2)));
                 }
             }

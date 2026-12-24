@@ -171,8 +171,8 @@ pub fn dialog<'a>(
         Dialog::Export(folder) => {
             let export = page.can_export().then_some(Message::Export);
             let answer = |label, message, tone, side| {
-                let label = ui.lang.text(label);
-                question::answer(label, message, tone, focus == side, ui.palette)
+                let caption = ui.lang.text(label);
+                question::answer(caption, message, tone, focus == side, ui.palette)
             };
             (
                 Msg::SavedQueriesExportTitle,

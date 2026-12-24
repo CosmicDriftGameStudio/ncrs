@@ -69,9 +69,9 @@ fn buttons_row<'a>(
     buttons: Vec<RowButton<Message>>,
     palette: &Palette,
 ) -> Item<'a> {
-    let line = BoardLine::of_buttons(line, &buttons);
+    let board_line = BoardLine::of_buttons(line, &buttons);
     let row = SettingRow::adding_buttons(note, None, buttons, palette);
-    Item::of(row, line)
+    Item::of(row, board_line)
 }
 
 /// The page was opened for one tag: only its rules are listed, and the button shows all again.

@@ -47,16 +47,15 @@ pub fn nav<'a>(
         .state
         .split
         .size_of(Split::Nav, nav_pane(view.window_width, view.nav_width));
-    let search = kit::text_field(
-        lang.text(Msg::SettingsSearchPlaceholder),
-        &view.state.query,
-        SEARCH_FIELD_ID,
-        Some(SettingsMessage::SearchChanged),
-        SettingsMessage::SearchDone,
-        palette,
-    );
     let search = key_intercept_pressed(
-        search,
+        kit::text_field(
+            lang.text(Msg::SettingsSearchPlaceholder),
+            &view.state.query,
+            SEARCH_FIELD_ID,
+            Some(SettingsMessage::SearchChanged),
+            SettingsMessage::SearchDone,
+            palette,
+        ),
         |_, _, _| None,
         || SettingsMessage::SetFocus(Focus::SEARCH),
     );

@@ -160,8 +160,8 @@ fn group_view<'a>(
         }
         let (hidden, bytes) = pane.hidden_of(group);
         if hidden > 0 {
-            let line = DecideKey::More(group.kind);
-            let at_more = list.cursor.as_ref() == Some(&line);
+            let more_key = DecideKey::More(group.kind);
+            let at_more = list.cursor.as_ref() == Some(&more_key);
             body = body.push(list_row(
                 more_row(
                     fill_template(
@@ -171,7 +171,7 @@ fn group_view<'a>(
                     size_compact_gb(bytes, ctx.lang),
                     at_more,
                     at_more && list.has_keys,
-                    Message::Pane(PageMessage::Folded(line)),
+                    Message::Pane(PageMessage::Folded(more_key)),
                     ctx.palette,
                 ),
                 at_more && list.has_keys,
@@ -184,12 +184,11 @@ fn group_view<'a>(
 fn groups<'a>(list: &List<'a>) -> Element<'a, Message> {
     let (pane, ctx) = (list.pane, list.ctx);
     if pane.groups().is_empty() {
-        let note = if pane.is_loaded() {
+        let note = ctx.lang.text(if pane.is_loaded() {
             Msg::SpaceDecideEmpty
         } else {
             Msg::SpaceDecideEmptyReading
-        };
-        let note = ctx.lang.text(note);
+        });
         return container(page_line(note, font_size::BODY, ctx.palette.dim_text))
             .padding(spacing::PAGE_INSET)
             .into();

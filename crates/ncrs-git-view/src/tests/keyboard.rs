@@ -93,8 +93,8 @@ fn end_goes_to_the_oldest_commit_and_reads_more_and_home_goes_back() {
 
 #[test]
 fn ten_thousand_commits_are_walked_row_by_row_also_after_a_reload_of_the_same_length() {
-    let ids: Vec<String> = (0..10_000).map(|n| format!("c{n:04}")).collect();
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let numbered: Vec<String> = (0..10_000).map(|n| format!("c{n:04}")).collect();
+    let ids: Vec<&str> = numbered.iter().map(String::as_str).collect();
     let mut state = opened(&ids, 0);
     press(&mut state, "end");
     assert_eq!(chosen(&state), Some("c9999"));

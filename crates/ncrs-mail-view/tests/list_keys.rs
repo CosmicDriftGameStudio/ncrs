@@ -37,10 +37,10 @@ fn privat_inbox() -> Scope {
     }
 }
 
-fn rig((state, ctx): (State, Ctx)) -> MailRig {
+fn rig((opened, surroundings): (State, Ctx)) -> MailRig {
     Rig {
-        state,
-        ctx,
+        state: opened,
+        ctx: surroundings,
         key: |state, ctx, key, held| {
             let menu_pressed = *key == Key::Named(Named::ContextMenu);
             mail_key(&ctx.keys, key, held, state.key_mode(), menu_pressed)
@@ -218,13 +218,16 @@ fn typing_in_the_filter_takes_the_keys_from_the_mail_beside_it() {
 #[test]
 fn the_arrows_move_the_target_and_not_the_list() {
     let (mut tab, fake) = inbox();
-    let target = |name: &str, mail_folder: Option<&str>| FilingTarget {
+    let filing_target = |name: &str, mail_folder: Option<&str>| FilingTarget {
         id: TargetId::new(name).unwrap(),
         name: name.to_owned(),
         path: format!("/Users/marc/Documents/{name}").into(),
         mail_folder: mail_folder.map(str::to_owned),
     };
-    tab.ctx.filing_targets = vec![target("rechnungen", Some(INVOICES)), target("reisen", None)];
+    tab.ctx.filing_targets = vec![
+        filing_target("rechnungen", Some(INVOICES)),
+        filing_target("reisen", None),
+    ];
     tab.send(Message::File);
     let asked = tab.state.filing().unwrap();
     let job = Job::Filing {
@@ -270,6 +273,7 @@ fn a_mail_read_big_scrolls_shows_its_source_and_offers_no_reading_in_its_menu() 
 
     tab.press("menu");
     let groups = tab.state.page().menu().unwrap().groups();
+    assert!(groups.len() > 1);
     assert_eq!(groups[0][0].message, None);
     assert!(groups[1][0].message.is_some());
 }

@@ -100,7 +100,7 @@ fn question_dialog<'a>(
             title,
             body,
             note: None,
-            list: note.map(|note| kit::dim(note, palette)),
+            list: note.map(|remark| kit::dim(remark, palette)),
             cancel: ConfirmButton::new(
                 lang.text(Msg::DialogCancel),
                 Some(lang.text(Msg::SpaceKeyNameEscape)),

@@ -149,8 +149,8 @@ fn escape_leaves_a_bar_for_the_pane() {
 #[test]
 fn the_hint_of_a_bar_names_only_the_arrows_that_move_it() {
     let text = |split: Split| {
-        let hints = keys_over_the_list(KeyMode::List, Some(split.axis()), Language::English);
-        let hints = hints.expect("a bar has its own hints");
+        let hints = keys_over_the_list(KeyMode::List, Some(split.axis()), Language::English)
+            .expect("a bar has its own hints");
         hints.into_iter().map(|(keys, _)| keys).collect::<String>()
     };
     for split in [Split::Unstaged, Split::CommitBox] {

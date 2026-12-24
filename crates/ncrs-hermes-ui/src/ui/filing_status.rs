@@ -290,8 +290,8 @@ pub fn board<'a>(
             continue;
         }
         for listed in members {
-            let line = BoardLine::markable(Line::ErrorFile(listed.file.clone()), 1);
-            let row = SettingRow::file_line(
+            let file_line = BoardLine::markable(Line::ErrorFile(listed.file.clone()), 1);
+            let file_row = SettingRow::file_line(
                 FileLine {
                     name: ellipsize_end(&file_name_of(&listed.file), NAME_CHARS),
                     folder: ellipsize_middle(
@@ -304,18 +304,18 @@ pub fn board<'a>(
                     } else {
                         String::new()
                     },
-                    marked: list.list().is_on(&line.stop) == Some(true),
+                    marked: list.list().is_on(&file_line.stop) == Some(true),
                 },
-                heard(PageMessage::Pressed(line.stop.key.clone())),
-                heard(PageMessage::Ticked(line.stop.key.clone())),
+                heard(PageMessage::Pressed(file_line.stop.key.clone())),
+                heard(PageMessage::Ticked(file_line.stop.key.clone())),
                 palette,
             );
             let actions = file_actions(status, list, listed, lang);
             let shown = actions.iter().find(|action| action.shows);
-            let line = line
+            let reachable = file_line
                 .enter(shown.map(|action| action.message.clone()))
                 .menu(file_menu(&actions, listed));
-            items.push(Item::of(row, line));
+            items.push(Item::of(file_row, reachable));
         }
     }
     board.push(None, String::new(), items);

@@ -130,9 +130,9 @@ fn the_german_page_uses_the_plain_words() {
 fn a_search_that_finds_nothing_says_so() {
     let mut app = App::with_tags(loaded_page());
     let _ = app.update(on_page(PageMessage::Typed("nothing like it".to_owned())));
-    assert!(simulator(&app)
+    simulator(&app)
         .find("No tag matches \"nothing like it\". Without the filter you see all of them again.")
-        .is_ok());
+        .unwrap();
 }
 
 #[test]
@@ -283,8 +283,8 @@ fn app_matches_snapshot(app: App, name: &str) {
     } else {
         Language::English
     };
-    let app = app.in_language(language);
-    let matches = simulator(&app)
+    let translated = app.in_language(language);
+    let matches = simulator(&translated)
         .snapshot(&iced::Theme::Dark)
         .unwrap()
         .matches_reference_image(format!("tests/snapshots/{name}.png"))
@@ -313,10 +313,10 @@ fn the_open_menu_shows_its_entries_in_full() {
         let found = simulator(&app).find(Id::new(id));
         found.expect("the page and the row of the menu").bounds()
     };
-    let (page, row) = (bounds(PAGE_ID), bounds(FOCUSED_ROW_ID));
+    let (page, in_window) = (bounds(PAGE_ID), bounds(FOCUSED_ROW_ID));
     let row = iced::Rectangle {
-        y: row.y - page.y,
-        ..row
+        y: in_window.y - page.y,
+        ..in_window
     };
     let _ = app.update(on_page(PageMessage::MenuMeasured(Some(row))));
     app_matches_snapshot(app, "menu_open_tags_de");

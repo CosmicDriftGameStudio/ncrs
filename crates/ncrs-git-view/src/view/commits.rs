@@ -28,8 +28,7 @@ use crate::state::{Area, CommitRow as Row, State};
 
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let log = state.log.as_ref().filter(|_| state.row_count() > 0);
-    let Some(log) = log else {
+    let Some(log) = state.log.as_ref().filter(|_| state.row_count() > 0) else {
         let why = why_empty(state, state.log.is_some(), Msg::GitViewNoCommits, ctx.lang);
         return line_for_a_list(&why, ctx);
     };

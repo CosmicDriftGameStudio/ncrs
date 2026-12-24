@@ -66,14 +66,14 @@ fn test_server(settings: &mut Settings, ctx: &Ctx<'_>) -> Task<Message> {
         return Task::none();
     };
     let endpoint = state.typed_endpoint();
-    let problem = if endpoint.is_empty() {
+    let endpoint_problem = if endpoint.is_empty() {
         Some(FieldProblem::Needed)
     } else {
         check_ai_endpoint(&endpoint)
             .err()
             .map(FieldProblem::Endpoint)
     };
-    if let Some(problem) = problem {
+    if let Some(problem) = endpoint_problem {
         state.problems.insert(SettingField::AiEndpoint, problem);
         return Task::none();
     }

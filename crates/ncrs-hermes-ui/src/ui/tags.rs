@@ -111,9 +111,16 @@ pub fn board<'a>(
                 Vec::new(),
             )));
         }
-        let is_open = |group| !list.filter().trim().is_empty() || is_open(group);
+        let is_unfolded = |group| !list.filter().trim().is_empty() || is_open(group);
         for tag_row in &tag_rows {
-            items.extend(items_of(state, setting, tag_row, is_open, lang, palette));
+            items.extend(items_of(
+                state,
+                setting,
+                tag_row,
+                is_unfolded,
+                lang,
+                palette,
+            ));
         }
     }
     let mut board = Board::default();

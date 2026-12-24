@@ -122,8 +122,11 @@ fn ocr_downloaded(
     result: Result<(), DownloadError>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
-    let card = settings.ocr_models.as_mut();
-    if generation != settings.ocr_models_generation || !card.is_some_and(|card| card.finish(result))
+    if generation != settings.ocr_models_generation
+        || !settings
+            .ocr_models
+            .as_mut()
+            .is_some_and(|card| card.finish(result))
     {
         return Task::none();
     }
@@ -258,8 +261,12 @@ fn ai_downloaded(
     ctx: &Ctx<'_>,
     actions: &mut Vec<Action>,
 ) -> Task<Message> {
-    let card = settings.ai_model.as_mut();
-    if generation != settings.ai_model_generation || !card.is_some_and(|card| card.finish(result)) {
+    if generation != settings.ai_model_generation
+        || !settings
+            .ai_model
+            .as_mut()
+            .is_some_and(|card| card.finish(result))
+    {
         return Task::none();
     }
     on_open(&mut settings.page, |page| page.ai_model_present = true);

@@ -45,8 +45,8 @@ pub fn tab_stops(state: &State) -> Vec<TabStop<Area, Split>> {
         TabStop::Area(Area::Commits),
         bar(Split::Detail),
     ];
-    let local = state.actions.local.as_ref();
-    let Some(local) = local.filter(|_| right_pane_of(state) == RightPane::Changes) else {
+    let changes_shown = right_pane_of(state) == RightPane::Changes;
+    let Some(local) = state.actions.local.as_ref().filter(|_| changes_shown) else {
         stops.push(TabStop::Area(Area::Files));
         return stops;
     };
@@ -339,8 +339,8 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
         state.focus.go_to(Area::Commits);
     }
     state.refresh_commit_stops();
-    let (task, asked) = state.commits.update(message, &state.commit_stops);
-    let mut task = task.map(Message::Commits);
+    let (heard, asked) = state.commits.update(message, &state.commit_stops);
+    let mut task = heard.map(Message::Commits);
     if is_typed {
         state.limit = PAGE;
         task = Task::batch([task, load::log(state)]);
@@ -352,7 +352,7 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
     if goes_down && state.commit_place() + 1 >= state.row_count() {
         task = Task::batch([task, load_more(state)]);
     }
-    let (asked, action) = match asked {
+    let (answer, action) = match asked {
         Asked::Open(_) => to_the_right(state),
         Asked::MenuFor(CommitRow::Commit(sha)) => quiet(menu::show_menu(
             state,
@@ -367,7 +367,7 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
         | Asked::MenuFor(CommitRow::Working)
         | Asked::Escape => quiet(Task::none()),
     };
-    (Task::batch([task, asked]), action)
+    (Task::batch([task, answer]), action)
 }
 
 pub fn sidebar(state: &mut State, message: PageMessage<SideRow>, ctx: &Ctx) -> Outcome {
@@ -377,16 +377,19 @@ pub fn sidebar(state: &mut State, message: PageMessage<SideRow>, ctx: &Ctx) -> O
     let remotes = SideRow::Section(Section::Remotes);
     let (folded, remotes_open) = (state.folded_keys(), state.is_head_open(&remotes));
     let stops = state.sidebar_stops();
-    let (task, asked) = state.sidebar.update(message, &stops);
-    let task = task.map(Message::Sidebar);
+    let (heard, asked) = state.sidebar.update(message, &stops);
+    let task = heard.map(Message::Sidebar);
     state.remotes_chosen |= state.is_head_open(&remotes) != remotes_open;
     let now = state.folded_keys();
     if now != folded {
         let root = state.root.clone();
-        let changed = root.map(|root| Action::FoldsChanged { root, folded: now });
+        let changed = root.map(|folder| Action::FoldsChanged {
+            root: folder,
+            folded: now,
+        });
         return (task, changed);
     }
-    let (asked, action) = match asked {
+    let (answer, action) = match asked {
         Asked::Open(SideRow::Worktree(path)) => (Task::none(), Some(Action::OpenWorktreeTab(path))),
         Asked::Open(SideRow::Stash(sha)) => {
             state.close_layers();
@@ -405,7 +408,7 @@ pub fn sidebar(state: &mut State, message: PageMessage<SideRow>, ctx: &Ctx) -> O
             quiet(Task::none())
         }
     };
-    (Task::batch([task, asked]), action)
+    (Task::batch([task, answer]), action)
 }
 
 pub fn files(state: &mut State, message: PageMessage<String>, ctx: &Ctx) -> Outcome {
@@ -415,14 +418,14 @@ pub fn files(state: &mut State, message: PageMessage<String>, ctx: &Ctx) -> Outc
     let moves = matches!(message, PageMessage::Key(PageKey::Move(_)));
     let stops = state.file_stops();
     let (task, asked) = state.files.update(message, &stops);
-    let asked = match asked {
+    let answer = match asked {
         Asked::Open(path) => open_file(state, &path),
         Asked::MenuFor(_) => menu_of_file(state, DETAIL_ID, ctx),
         // The diff follows the cursor of the list.
         _ if moves && state.diff.is_some() => show_file_of_diff(state, state.file_place()),
         _ => Task::none(),
     };
-    quiet(Task::batch([task.map(Message::Files), asked]))
+    quiet(Task::batch([task.map(Message::Files), answer]))
 }
 
 /// The diff of a file of the list; the diff that lists its files itself goes to that file.

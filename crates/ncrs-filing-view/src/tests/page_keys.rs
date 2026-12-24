@@ -475,9 +475,9 @@ fn the_key_line_names_only_what_works_at_that_moment() {
     let setup = setup();
     one_of_each(&setup);
     let mut rig = rig(setup.planned(), setup.ctx());
-    let does = |rig: &FilingRig, key: &str| {
-        let mut named = key_hints(&rig.state, LANG).into_iter();
-        let of_key = named.find(|(named, _)| named == key);
+    let does = |now: &FilingRig, key: &str| {
+        let mut hints = key_hints(&now.state, LANG).into_iter();
+        let of_key = hints.find(|(named, _)| named == key);
         of_key.map(|(_, does)| does)
     };
     let escape = LANG.text(Msg::SpaceKeyNameEscape);
@@ -631,9 +631,9 @@ fn enter_on_leave_sends_what_the_button_sends() {
     let mut rig = watched(&setup);
     rig.send(Message::Select(PathBuf::from("both.txt")));
     rig.press("enter enter");
-    let pressed = |rig: &FilingRig| {
+    let pressed = |now: &FilingRig| {
         let enter = Key::Named(Named::Enter);
-        filing_key(&enter, Modifiers::empty(), key_facts(&rig.state), false)
+        filing_key(&enter, Modifiers::empty(), key_facts(&now.state), false)
     };
     assert_eq!(pressed(&rig), Some(Message::QuestionConfirm));
     rig.press("shift+tab");

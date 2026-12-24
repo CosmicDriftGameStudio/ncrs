@@ -27,14 +27,14 @@ pub fn notes_key(
         held,
         menu_pressed,
         || own_key(key, held),
-        |key| Message::Page(PageMessage::Key(key)),
+        |pressed| Message::Page(PageMessage::Key(pressed)),
     )
 }
 
 /// The keys of a note being edited; every other one is the text's. Tab too: it does nothing
 /// there, Shift+Tab leaves the text.
 fn text_key(key: &Key, held: Modifiers) -> Option<Message> {
-    let page = |key| Some(Message::Page(PageMessage::Key(key)));
+    let page = |command| Some(Message::Page(PageMessage::Key(command)));
     match (key.as_ref(), held) {
         (Key::Character("f"), Modifiers::COMMAND) => page(PageKey::Find),
         (Key::Named(Named::Tab), Modifiers::SHIFT) => page(PageKey::NextStop { back: true }),
@@ -47,7 +47,7 @@ fn key_everywhere(key: &Key, held: Modifiers) -> Option<Message> {
     match (key.as_ref(), held) {
         (Key::Character("n"), Modifiers::COMMAND) => Some(Message::NewNote),
         (Key::Character("l"), Modifiers::COMMAND) => Some(Message::ToggleLock),
-        (Key::Named(Named::F7), held) if held.is_empty() => Some(Message::NewFolder),
+        (Key::Named(Named::F7), _) if held.is_empty() => Some(Message::NewFolder),
         _ => None,
     }
 }
@@ -55,7 +55,7 @@ fn key_everywhere(key: &Key, held: Modifiers) -> Option<Message> {
 fn own_key(key: &Key, held: Modifiers) -> Option<Message> {
     match (key.as_ref(), held) {
         (Key::Named(Named::F6), Modifiers::SHIFT) => Some(Message::Rename),
-        (Key::Named(named), held) if held.is_empty() => match named {
+        (Key::Named(named), _) if held.is_empty() => match named {
             Named::F4 => Some(Message::SetMode(Mode::Edit)),
             Named::F6 => Some(Message::MoveTo),
             Named::F8 | Named::Delete | Named::Backspace => Some(Message::Delete),

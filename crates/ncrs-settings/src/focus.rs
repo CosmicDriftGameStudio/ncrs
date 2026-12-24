@@ -159,15 +159,15 @@ pub fn step<M: Clone>(
             Some(RowKey::Tones { .. }) => true,
             _ => false,
         };
-    if let (FocusKey::Page(key), false) = (key, row_takes_every_key) {
-        if let Some(step) = walked(focus, key, shown, rows) {
+    if let (FocusKey::Page(page_key), false) = (key, row_takes_every_key) {
+        if let Some(step) = walked(focus, page_key, shown, rows) {
             return Some(step);
         }
     }
     match (focus.area, key) {
-        (Area::Pages, FocusKey::Page(key)) => step_in_pages(focus, key, shown, rows),
+        (Area::Pages, FocusKey::Page(page_key)) => step_in_pages(focus, page_key, shown, rows),
         (Area::Pages | Area::Bar, _) => None,
-        (Area::Rows, key) => current.map_or_else(
+        (Area::Rows, _) => current.map_or_else(
             || Some(Step::to(Focus::default())),
             |_| step_in_rows(focus, key, rows),
         ),
@@ -331,7 +331,7 @@ fn step_in_rows<M: Clone>(focus: Focus, key: FocusKey, rows: &[RowKey<M>]) -> Op
     if let (Some(highlighted), RowKey::Dropdown { choices, .. }) = (focus.open, current) {
         return Some(step_in_open_list(here, highlighted, key, choices));
     }
-    let FocusKey::Page(key) = key else {
+    let FocusKey::Page(page_key) = key else {
         return Some(step_back(focus, row, rows));
     };
     if let RowKey::Tones {
@@ -343,14 +343,14 @@ fn step_in_rows<M: Clone>(focus: Focus, key: FocusKey, rows: &[RowKey<M>]) -> Op
     {
         return Some(step_in_tones(
             focus,
-            key,
+            page_key,
             row,
             rows.len(),
             (cells, *columns),
             (apply, cancel),
         ));
     }
-    let key = match (key, current) {
+    let pressed = match (page_key, current) {
         (PageKey::Space, RowKey::Marking { mark, .. }) => return Some(pressing(mark)),
         (PageKey::Space, RowKey::Grid { cells, .. }) => {
             return Some(Step {
@@ -359,9 +359,9 @@ fn step_in_rows<M: Clone>(focus: Focus, key: FocusKey, rows: &[RowKey<M>]) -> Op
             })
         }
         (PageKey::Space, _) => PageKey::Enter,
-        (key, _) => key,
+        (other, _) => other,
     };
-    Some(match (key, current) {
+    Some(match (pressed, current) {
         (PageKey::Move(step), _) => {
             Step::letting_go_of_the_field(Focus::in_rows(moved(row, rows.len(), step)))
         }

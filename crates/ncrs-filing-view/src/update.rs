@@ -486,8 +486,7 @@ fn submit_rename(session: &mut Session, ctx: &Ctx) -> Task<Message> {
 }
 
 fn pick_folder(session: &mut Session) -> Step {
-    let row = session.selected_row().filter(|_| session.can_pick_folder());
-    let Some(row) = row else {
+    let Some(row) = session.selected_row().filter(|_| session.can_pick_folder()) else {
         return nothing();
     };
     let current = session.one_place(row).and_then(|(id, relative)| {

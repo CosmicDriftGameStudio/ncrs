@@ -39,8 +39,8 @@ pub fn update(state: &mut State, message: PageMessage<PathBuf>, ctx: &Ctx) -> Ou
         PageMessage::Pressed(path) => Some(path.clone()),
         _ => None,
     };
-    let (task, asked) = pane.side.update(message, &stops);
-    let task = task.map(Message::Side);
+    let (list_task, asked) = pane.side.update(message, &stops);
+    let task = list_task.map(Message::Side);
     let wanted = match asked {
         Asked::Open(path) => Some(path),
         _ => clicked,

@@ -359,8 +359,8 @@ async fn an_arrow_in_the_settings_search_shows_the_next_page_and_keeps_the_field
     let mut app = page("settings, look");
     let typed = SettingsMessage::SearchChanged("e".to_owned());
     drop(app.update(Message::Settings(typed)));
-    let state = |app: &App| {
-        let page = app.settings.page.as_ref().unwrap();
+    let state = |current: &App| {
+        let page = current.settings.page.as_ref().unwrap();
         (page.feature, page.focus)
     };
     let (first, _) = state(&app);

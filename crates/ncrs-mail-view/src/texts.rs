@@ -27,7 +27,7 @@ pub struct RowText {
 
 /// What the words of the rows are made of; they are built again only when it changed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct RowsKey {
+pub struct RowsKey {
     items_revision: u64,
     lang: Language,
     day: chrono::NaiveDate,
@@ -38,7 +38,7 @@ struct RowsKey {
 #[derive(Debug, Clone, Default)]
 pub struct Shown {
     pub rows: Vec<RowText>,
-    rows_key: Option<RowsKey>,
+    pub rows_key: Option<RowsKey>,
     /// Date and clock time of the mail under the cursor.
     pub date: String,
     /// Account and folder of the mail under the cursor.

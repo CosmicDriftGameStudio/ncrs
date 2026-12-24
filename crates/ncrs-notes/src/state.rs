@@ -213,7 +213,7 @@ impl State {
         let place = |title: &str| note_path(&self.root, folder, title, sealed);
         let title = unique_title(wanted, |candidate| {
             let path = place(candidate);
-            own.is_none_or(|own| path != own && !is_same_file(&path, own))
+            own.is_none_or(|own_file| path != own_file && !is_same_file(&path, own_file))
                 && (is_taken(&path) || self.note(&path).is_some())
         });
         let path = place(&title);

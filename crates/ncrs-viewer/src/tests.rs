@@ -34,8 +34,8 @@ fn pressed(state: State) -> Rig<State, Ctx, Message, Action> {
     Rig {
         state,
         ctx: CTX,
-        key: |state, _ctx, key, held| viewer_key(key, held, state.shows_markdown()),
-        update: |state, message, ctx| update(state, message, ctx).1.into_iter().collect(),
+        key: |shown, _ctx, key, held| viewer_key(key, held, shown.shows_markdown()),
+        update: |open, message, ctx| update(open, message, ctx).1.into_iter().collect(),
         answers: |_| None,
     }
 }

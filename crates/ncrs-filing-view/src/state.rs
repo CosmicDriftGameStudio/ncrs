@@ -95,11 +95,7 @@ impl State {
     /// The answer of the cursor row the keyboard is on.
     pub fn marked_link(&self) -> Option<usize> {
         let mail = self.mail.as_ref().and_then(|mail| mail.marked_link);
-        mail.or_else(|| {
-            self.session
-                .as_ref()
-                .and_then(|session| session.marked_link)
-        })
+        mail.or_else(|| self.session.as_ref()?.marked_link)
     }
 
     pub fn mark_link(&mut self, marked: Option<usize>) {

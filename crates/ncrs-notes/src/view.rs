@@ -52,11 +52,18 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         container(note_pane(state, ctx)).width(Length::Fill),
     ]
     .height(Length::Fill);
-    let page: Element<'a, Message> = column![body, status_bar(state, ctx)]
+    let layout: Element<'a, Message> = column![body, status_bar(state, ctx)]
         .width(Length::Fill)
         .height(Length::Fill)
         .into();
-    let page = with_split_layer(page, &state.split, Message::Split, None, ctx.lang, palette);
+    let page = with_split_layer(
+        layout,
+        &state.split,
+        Message::Split,
+        None,
+        ctx.lang,
+        palette,
+    );
     with_row_menu(
         page,
         &state.nav.page,

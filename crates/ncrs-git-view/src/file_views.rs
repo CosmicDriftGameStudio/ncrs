@@ -207,8 +207,8 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::HistoryDiffLoaded(generation, result) => {
             let is_current = state.loads.history_diff.is_current(generation);
-            answered(is_current, state, ctx, *result, |state, loaded| {
-                if let Some(history) = state.history.as_mut() {
+            answered(is_current, state, ctx, *result, |page, loaded| {
+                if let Some(history) = page.history.as_mut() {
                     history.diff = Some(loaded.diff);
                     history.preview = loaded.preview;
                 }
@@ -217,8 +217,8 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::BlameLoaded(generation, result) => {
             let is_current = state.loads.blame.is_current(generation);
-            answered(is_current, state, ctx, *result, |state, found| {
-                if let Some(blame) = state.blame.as_mut() {
+            answered(is_current, state, ctx, *result, |page, found| {
+                if let Some(blame) = page.blame.as_mut() {
                     blame.cursor = step(blame.cursor, 0, found.lines.len());
                     blame.blame = Some(found);
                 }
@@ -459,8 +459,12 @@ pub fn menu_of_current(state: &State) -> Option<MenuTarget> {
     if state.blame.is_some() || (state.diff.is_none() && state.history.is_some()) {
         return None;
     }
-    let merge = state.actions.merge.as_ref();
-    if let Some(merge) = merge.filter(|_| state.diff.is_none()) {
+    if let Some(merge) = state
+        .actions
+        .merge
+        .as_ref()
+        .filter(|_| state.diff.is_none())
+    {
         let conflict = merge.chosen()?;
         return Some(MenuTarget::Conflict(conflict.path.clone()));
     }

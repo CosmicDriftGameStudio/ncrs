@@ -18,7 +18,7 @@ pub fn menu_groups(
     let on_server = item.gone_since.is_none();
     let entry = |entry: RowEntry, label: Msg, key: Option<Shortcut>, enabled: bool| MenuItem {
         label: MenuLabel::from(label),
-        key: key.map(|key| keys.label(key)).unwrap_or_default(),
+        key: key.map(|shortcut| keys.label(shortcut)).unwrap_or_default(),
         message: enabled.then_some(Message::OnRow(entry, item.id)),
         is_danger: entry == RowEntry::Delete,
     };

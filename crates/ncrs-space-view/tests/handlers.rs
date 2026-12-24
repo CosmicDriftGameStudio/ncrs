@@ -458,8 +458,8 @@ fn the_merged_worktrees_fold_after_the_first_ones_until_expanded() {
     assert!(folded > 0);
     let more = SpaceStop::More(Group::Worktrees);
     send(&mut state, Message::Page(PageMessage::Folded(more)), &ctx);
-    let parts = state.group_parts(Group::Worktrees);
-    assert_eq!((parts.shown.len(), parts.more.len()), (4 + folded, 0));
+    let unfolded = state.group_parts(Group::Worktrees);
+    assert_eq!((unfolded.shown.len(), unfolded.more.len()), (4 + folded, 0));
     assert!(state.group_parts(Group::Safe).more.is_empty());
 }
 

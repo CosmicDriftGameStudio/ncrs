@@ -80,18 +80,18 @@ pub fn start_measure(state: &mut State, ctx: &Ctx, before: Option<Arc<Scan>>) ->
 pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     let outcome = match message {
         Message::Page(PageMessage::Key(pressed)) => key(state, pressed, ctx),
-        Message::Page(message) => list(state, message, ctx),
-        Message::Pane(message) => {
-            if message.goes_to_the_list() {
+        Message::Page(page_message) => list(state, page_message, ctx),
+        Message::Pane(pane_message) => {
+            if pane_message.goes_to_the_list() {
                 state.focus.go_to(DecideArea::List);
             }
-            pane_list(state, message)
+            pane_list(state, pane_message)
         }
-        Message::Side(message) => {
-            if message.goes_to_the_list() {
+        Message::Side(side_message) => {
+            if side_message.goes_to_the_list() {
                 state.focus.go_to(DecideArea::Side);
             }
-            decide::side_update(state, message, ctx)
+            decide::side_update(state, side_message, ctx)
         }
         Message::Split(bar) => panes::split(state, bar, ctx.window, ctx.panes),
         Message::Ui(asked) => ui(state, asked, ctx),
@@ -236,19 +236,19 @@ fn list(state: &mut State, message: PageMessage<SpaceStop>, ctx: &Ctx) -> Outcom
     if message.goes_to_the_list() || message.goes_to_the_filter() {
         state.focus.go_to(DecideArea::List);
     }
-    let message = if state.running.is_some() {
+    let offered = if state.running.is_some() {
         while_a_run_goes(message)
     } else {
         Some(message)
     };
-    let Some(message) = message else {
+    let Some(accepted) = offered else {
         return nothing();
     };
     let hidden = state.group_parts(Group::Worktrees).more;
     let first_hidden = hidden.first().map(|row| row.stop());
     let stops = state.stops();
-    let (heard, asked) = state.page.update(message, &stops);
-    let path_at = |state: &State, stop: &SpaceStop| state.row_at(stop).map(|row| row.path.clone());
+    let (heard, asked) = state.page.update(accepted, &stops);
+    let path_at = |shown: &State, stop: &SpaceStop| shown.row_at(stop).map(|row| row.path.clone());
     let (then, actions) = match asked {
         Asked::Open(stop) => match path_at(state, &stop) {
             Some(path) => open_row(state, &path, ctx),

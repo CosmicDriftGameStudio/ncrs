@@ -74,7 +74,7 @@ fn result_of_one_deleted(app: &Ctx) -> State {
     send(&mut state, click(GRADLE), app);
     press(&mut state, "cmd+enter cmd+enter", app);
     finish(&mut state, vec![done(CARGO, 40 * GB)], 80 * GB);
-    assert!(state.result().is_some());
+    assert!(state.result().is_some(), "the run shows no result");
     state
 }
 
@@ -101,10 +101,10 @@ fn mark_all_leaves_what_a_program_holds_and_the_users_own_files() {
     assert!(is_ticked(&state, CARGO));
     assert!(!is_ticked(&state, GRADLE));
 
-    let mut state = result_of_one_deleted(&app);
-    press(&mut state, "cmd+a", &app);
-    assert!(state.can_tick(&row_of(&state, MOVIES)));
-    assert!(!is_ticked(&state, MOVIES) && !is_ticked(&state, GRADLE));
+    let mut after_run = result_of_one_deleted(&app);
+    press(&mut after_run, "cmd+a", &app);
+    assert!(after_run.can_tick(&row_of(&after_run, MOVIES)));
+    assert!(!is_ticked(&after_run, MOVIES) && !is_ticked(&after_run, GRADLE));
 }
 
 #[test]
@@ -117,16 +117,24 @@ fn an_unticked_row_is_still_unticked_after_a_new_measure() {
     let scan = small_scan();
     // The other rows come first: the row is away for a while.
     for entry in scan.entries.iter().filter(|e| e.path != path(YARN)) {
-        let entry = Box::new(entry.clone());
         send(
             &mut state,
-            Message::Done(Done::ScanFound { run, entry }),
+            Message::Done(Done::ScanFound {
+                run,
+                entry: Box::new(entry.clone()),
+            }),
             &app,
         );
     }
     assert!(state.row_by_path(&path(YARN)).is_none());
-    let scan = Some(scan);
-    send(&mut state, Message::Done(Done::Scanned { run, scan }), &app);
+    send(
+        &mut state,
+        Message::Done(Done::Scanned {
+            run,
+            scan: Some(scan),
+        }),
+        &app,
+    );
     assert!(!is_ticked(&state, YARN));
     assert!(is_ticked(&state, CARGO));
 }
@@ -145,11 +153,11 @@ fn the_cursor_keeps_its_place_after_a_trash_a_reload_and_a_closed_result() {
     load_downloads(&mut state, three_downloads(), &app);
     assert_eq!(pane_cursor(&state), pane_item("c.pdf"));
 
-    let mut state = result_of_one_deleted(&app);
-    assert_eq!(cursor(&state), row(GRADLE));
-    press(&mut state, "esc", &app);
-    assert!(state.result().is_none());
-    assert_eq!(cursor(&state), row(GRADLE));
+    let mut after_run = result_of_one_deleted(&app);
+    assert_eq!(cursor(&after_run), row(GRADLE));
+    press(&mut after_run, "esc", &app);
+    assert!(after_run.result().is_none());
+    assert_eq!(cursor(&after_run), row(GRADLE));
 }
 
 #[test]
@@ -285,10 +293,10 @@ fn the_merged_worktrees_are_one_stop_beside_the_decide_pane() {
 fn tab_and_shift_tab_run_through_every_stop_of_a_result_both_ways() {
     let app = ctx();
     let mut state = result_of_one_deleted(&app);
-    let here = |state: &State| {
-        let stops = tab_stops(state);
-        let bar = state.focus.bar(&stops).map(|(split, ..)| split);
-        (state.focus.has_keys(DecideArea::List, &stops), bar)
+    let here = |shown: &State| {
+        let stops = tab_stops(shown);
+        let bar = shown.focus.bar(&stops).map(|(split, ..)| split);
+        (shown.focus.has_keys(DecideArea::List, &stops), bar)
     };
     let list = (true, None);
     let detail = (false, Some(Split::Detail));
@@ -311,7 +319,7 @@ fn tab_and_shift_tab_run_through_every_stop_of_a_result_both_ways() {
 fn a_question_starts_on_cancel_and_is_answered_by_key() {
     let app = ctx();
     let mut state = small_tab(&app);
-    let focus = |state: &State| state.confirm().unwrap().focus.focus();
+    let focus = |shown: &State| shown.confirm().unwrap().focus.focus();
     press(&mut state, "cmd+enter", &app);
     assert_eq!(focus(&state), ConfirmFocus::Cancel);
     press(&mut state, "enter", &app);
@@ -371,19 +379,23 @@ fn a_folder_asked_for_during_the_measure_does_not_open_over_what_the_user_does_n
         ("menu", KeyMode::Menu),
     ];
     for (key, mode) in begun {
-        let app = Ctx {
+        let measured = Ctx {
             last_scan: Some(small_scan()),
             ..app.clone()
         };
-        let (mut state, _task) = ncrs_space_view::open(&app);
+        let (mut state, _task) = ncrs_space_view::open(&measured);
         let downloads = Ui::OpenDecide(DecideTarget::Downloads);
-        send(&mut state, Message::Ui(downloads), &app);
-        send(&mut state, click(CARGO), &app);
-        press(&mut state, key, &app);
+        send(&mut state, Message::Ui(downloads), &measured);
+        send(&mut state, click(CARGO), &measured);
+        press(&mut state, key, &measured);
         assert_eq!(state.key_mode(), mode, "{key}");
         let run = state.scan_run();
         let scan = Some(small_scan());
-        send(&mut state, Message::Done(Done::Scanned { run, scan }), &app);
+        send(
+            &mut state,
+            Message::Done(Done::Scanned { run, scan }),
+            &measured,
+        );
         assert!(state.decide().is_none(), "{key}");
         assert_eq!(state.key_mode(), mode, "{key}");
     }

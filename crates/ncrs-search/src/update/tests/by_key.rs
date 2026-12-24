@@ -30,7 +30,7 @@ fn rig_of(search: Search) -> SearchRig {
         state: search,
         ctx: ctx(false),
         key: message_of,
-        update: |search, message, ctx| send(search, message, ctx).into_iter().collect(),
+        update: |open, message, ctx| send(open, message, ctx).into_iter().collect(),
         answers: |_| None,
     }
 }
@@ -265,10 +265,10 @@ fn the_menu_key_opens_the_file_menu_on_a_file_only() {
 
 #[test]
 fn the_menu_opens_below_the_cursor_row() {
-    let names: Vec<String> = (0..200).map(|number| format!("{number:03}")).collect();
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let numbered: Vec<String> = (0..200).map(|number| format!("{number:03}")).collect();
+    let names: Vec<&str> = numbered.iter().map(String::as_str).collect();
     let mut rig = with_files(&names);
-    let anchor = |rig: &SearchRig| rig.state.cursor_row_anchor(300.0, 20.0).unwrap();
+    let anchor = |current: &SearchRig| current.state.cursor_row_anchor(300.0, 20.0).unwrap();
     let height = shown(&rig).row_height();
     rig.press("enter home");
     let first = anchor(&rig);

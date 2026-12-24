@@ -96,7 +96,7 @@ fn asked<'a>(
         lang.text(Msg::DialogCancel),
         Some(lang.text(Msg::SpaceKeyNameEscape)),
     );
-    let confirm = ConfirmButton::new(confirm, on_confirm.then_some(kit::ENTER_KEY));
+    let confirm_button = ConfirmButton::new(confirm, on_confirm.then_some(kit::ENTER_KEY));
     frame
         .buttons(vec![
             focus_ring(
@@ -105,7 +105,7 @@ fn asked<'a>(
                 palette,
             ),
             focus_ring(
-                dialog_button(confirm, Message::Confirm, tone, palette),
+                dialog_button(confirm_button, Message::Confirm, tone, palette),
                 on_confirm,
                 palette,
             ),
@@ -229,12 +229,12 @@ fn sync_list<'a>(
     );
     let shown_rows = list.rows.iter().enumerate().skip(offset).take(list.visible);
     let rows = shown_rows.map(|(at, shown)| {
-        let name = shown.name.to_string_lossy();
+        let file_name = shown.name.to_string_lossy();
         let (name, size, name_color) = if shown.is_dir {
-            (format!("/{name}"), String::new(), palette.directory)
+            (format!("/{file_name}"), String::new(), palette.directory)
         } else {
             let size = format::size_shown(shown.size, lang);
-            (name.into_owned(), size, palette.text)
+            (file_name.into_owned(), size, palette.text)
         };
         let (mark, line) = if deletions {
             ("", Line::Deletion(at))
@@ -447,7 +447,7 @@ pub fn bar<'a>(
         let key = bar_key_label(&message, &is_taken);
         let sent = enabled.then_some(message);
         match key {
-            Some(key) => kit::key_button(label, &key, sent, Tone::Secondary, palette),
+            Some(shortcut) => kit::key_button(label, &shortcut, sent, Tone::Secondary, palette),
             None => kit::button(label, sent, Tone::Secondary, palette),
         }
     };

@@ -185,8 +185,10 @@ pub fn figure_bar<'a>(
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, Message> {
-    let figures = figures.into_iter();
-    let tallies = figures.map(|(text, color)| Tally { text, color }).collect();
+    let tallies = figures
+        .into_iter()
+        .map(|(text, color)| Tally { text, color })
+        .collect();
     mode_tally_bar(lang.text(Msg::FilingViewMode), tallies, controls, palette)
 }
 

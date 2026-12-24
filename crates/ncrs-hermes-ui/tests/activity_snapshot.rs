@@ -267,7 +267,7 @@ mod ui_tests {
     /// `on` is the row of the list the cursor stands on; its detail is on the picture.
     fn picture(mut hermes: Hermes, name: &str, on: Line) {
         hermes.go_to(on);
-        let hermes = &hermes;
+        let viewed = &hermes;
         let palette = ThemePreset::Cosmic.palette();
         let tags = FileListTags::default();
         let ctx = ViewCtx {
@@ -281,10 +281,10 @@ mod ui_tests {
             ocr_models_present: false,
             system_reads_scans: false,
         };
-        let shown: Element<'_, Message> = match dialogs(hermes, &ctx).pop() {
+        let shown: Element<'_, Message> = match dialogs(viewed, &ctx).pop() {
             Some(dialog) => container(dialog).center(Length::Fill).into(),
             None => container(
-                container(page_content(hermes, HermesPage::Activity, &ctx, true))
+                container(page_content(viewed, HermesPage::Activity, &ctx, true))
                     .max_width(SETTINGS_WIDE_PAGE_MAX_WIDTH),
             )
             .center_x(Length::Fill)

@@ -952,15 +952,16 @@ fn format_error(
 /// The mail place line with its link, and the sync text: the open mail list's own, else the
 /// one the file panels remember.
 type MailLine<M> = (String, Option<String>, Option<String>, Option<String>, M);
+type MailBarParts<M> = (
+    Option<MailLine<M>>,
+    Option<String>,
+    Option<Result<String, String>>,
+);
 
 fn mail_line_and_sync<M>(
     mail: Option<MailStatus<M>>,
     file_panels_sync: Option<String>,
-) -> (
-    Option<MailLine<M>>,
-    Option<String>,
-    Option<Result<String, String>>,
-) {
+) -> MailBarParts<M> {
     match mail {
         Some(status) => (
             Some((

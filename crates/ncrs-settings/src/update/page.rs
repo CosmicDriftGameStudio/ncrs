@@ -157,8 +157,8 @@ pub fn update(
         SettingsMessage::FocusKey(key) => {
             let page = settings.page.as_mut();
             let question = page.and_then(|state| state.question.as_mut());
-            if let (Some(open), FocusKey::Page(key)) = (question, key) {
-                match open.buttons.key(key) {
+            if let (Some(open), FocusKey::Page(page_key)) = (question, key) {
+                match open.buttons.key(page_key) {
                     Answer::Yes => return answered(settings, true, ctx, actions),
                     Answer::No => return answered(settings, false, ctx, actions),
                     Answer::Open => {}

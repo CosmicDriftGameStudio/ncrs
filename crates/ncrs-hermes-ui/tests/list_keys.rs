@@ -189,7 +189,7 @@ fn an_entry_picked_for_a_row_that_went_does_nothing() {
 
 fn type_filter(page: &mut Page, text: &str) {
     drop(page.press("/"));
-    assert_eq!(mode(page), KeyMode::Field);
+    assert_eq!(mode(page), KeyMode::Field, "\"/\" opens the filter");
     let typed = PageMessage::Typed(text.to_owned());
     drop(page.send(Message::List(ListMessage::Page(typed))));
 }
@@ -248,10 +248,10 @@ fn enter_changes_the_rule_under_the_cursor_and_space_switches_it() {
     drop(page.press("enter"));
     assert_eq!(page.state.rules.as_ref().unwrap().edited_index(), Some(1));
 
-    let mut page = sorting();
-    page.state.go_to(rule(2));
-    drop(page.press("space"));
-    let rules = page.state.rules.as_ref().unwrap();
+    let mut switched = sorting();
+    switched.state.go_to(rule(2));
+    drop(switched.press("space"));
+    let rules = switched.state.rules.as_ref().unwrap();
     assert!(rules.form().is_none());
     assert!(rules.problem().is_some(), "the rule is not switched");
 }
@@ -300,11 +300,11 @@ fn enter_alone_takes_nothing_away_and_tab_reaches_the_other_button() {
         assert_eq!(acted(&at_once, &actions), is_harmless, "{asked:?}");
         assert_eq!(asking(&at_once.state), None);
 
-        let actions = after_tab.press("tab enter");
-        assert_eq!(acted(&after_tab, &actions), !is_harmless, "{asked:?}");
+        let tabbed = after_tab.press("tab enter");
+        assert_eq!(acted(&after_tab, &tabbed), !is_harmless, "{asked:?}");
 
-        let actions = escaped.press("tab esc");
-        assert!(!acted(&escaped, &actions), "{asked:?}");
+        let cancelled = escaped.press("tab esc");
+        assert!(!acted(&escaped, &cancelled), "{asked:?}");
         assert_eq!(asking(&escaped.state), None);
     }
 }
@@ -358,7 +358,8 @@ fn undoing_a_run_of_the_history_asks_first_from_every_way_in() {
     let line = Line::FiledRun(BatchId::from_number(FILED));
     let ask = Message::Sorting(SortingMessage::AskUndo(FILED));
     let by_click = Message::List(ListMessage::Control(line.clone(), Box::new(ask)));
-    let ways: [&dyn Fn(&mut Page) -> Vec<Action>; 3] = [
+    type Way<'a> = &'a dyn Fn(&mut Page) -> Vec<Action>;
+    let ways: [Way<'_>; 3] = [
         &|page| page.press("enter"),
         &|page| page.press("menu enter"),
         &|page| page.send(by_click.clone()),
@@ -435,7 +436,7 @@ fn the_status_bar_names_the_first_button_of_a_source() {
 #[test]
 fn the_status_bar_names_each_step_of_escape() {
     let mut page = tags();
-    let says = |page: &mut Page| hint(page, tag("offen"), "Esc");
+    let says = |open: &mut Page| hint(open, tag("offen"), "Esc");
     assert_eq!(says(&mut page), Some(Msg::SettingsKeyHandleBack));
     let result = Err(TagsFailure::Other("the index is locked".to_owned()));
     let generation = page.state.tags_generation;
@@ -458,10 +459,10 @@ fn tab_walks_the_views_of_the_activity_and_then_leaves() {
     );
     assert!(page.press("shift+tab").is_empty());
     assert_eq!(view(&page), ActivityView::Journal);
-    let left = page.press("shift+tab");
+    let left_back = page.press("shift+tab");
     assert!(
-        matches!(left.as_slice(), [Action::NextArea { back: true }]),
-        "{left:?}"
+        matches!(left_back.as_slice(), [Action::NextArea { back: true }]),
+        "{left_back:?}"
     );
 }
 
@@ -538,12 +539,12 @@ fn a_file_at_the_old_place_is_replaced_only_from_the_last_button() {
     assert!(page.press("enter").is_empty());
     assert_eq!(ask(&page), None);
 
-    let mut page = put_back_question();
-    assert!(page.press("right right").is_empty());
-    assert_eq!(ask(&page), Some(2));
-    let replaced = page.press("enter");
+    let mut replacing = put_back_question();
+    assert!(replacing.press("right right").is_empty());
+    assert_eq!(ask(&replacing), Some(2));
+    let replaced = replacing.press("enter");
     assert!(matches!(replaced.as_slice(), [Action::ShowError(_)]));
-    assert_eq!(ask(&page), None);
+    assert_eq!(ask(&replacing), None);
 }
 
 /// The menus, the ring of a question and the lists without a hit.

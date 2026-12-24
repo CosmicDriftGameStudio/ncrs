@@ -372,18 +372,18 @@ pub fn draw<'a>(
         |at| Some(Drawn::Menu(at)),
         palette,
     );
-    let sent = move |drawn, lines: &[Line]| {
+    let sent = move |drawn, keys: &[Line]| {
         let nothing = Message::Activity(ActivityMessage::Pick);
         match drawn {
             Drawn::Plain(message) => message,
-            Drawn::Control(at, message) => match lines.get(at) {
+            Drawn::Control(at, message) => match keys.get(at) {
                 Some(line) => Message::List(ListMessage::Control(line.clone(), Box::new(message))),
                 None => message,
             },
-            Drawn::Pressed(at) => lines
+            Drawn::Pressed(at) => keys
                 .get(at)
                 .map_or(nothing, |line| heard(PageMessage::Pressed(line.clone()))),
-            Drawn::Menu(at) => lines
+            Drawn::Menu(at) => keys
                 .get(at)
                 .map_or(nothing, |line| heard(PageMessage::MenuAt(line.clone()))),
         }
@@ -391,8 +391,8 @@ pub fn draw<'a>(
     sections
         .into_iter()
         .map(|section| {
-            let lines = Rc::clone(&lines);
-            section.map(move |drawn| sent(drawn, &lines))
+            let shared = Rc::clone(&lines);
+            section.map(move |drawn| sent(drawn, &shared))
         })
         .collect()
 }

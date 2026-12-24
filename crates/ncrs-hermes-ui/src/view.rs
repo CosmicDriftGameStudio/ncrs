@@ -173,7 +173,7 @@ fn board_of<'a>(hermes: &'a Hermes, page: HermesPage, ctx: &ViewCtx<'a>) -> Opti
                 state,
                 list,
                 hermes_status(hermes),
-                ask.map(|ask| (ask, question::focus(hermes))),
+                ask.map(|pending| (pending, question::focus(hermes))),
                 &hermes.filing_config,
                 ctx,
             )
@@ -230,13 +230,13 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
         ]);
     }
     let board = board(hermes, ctx).unwrap_or_default();
-    let line = board.lines.get(hermes.list.list().index(&board.stops()));
-    let key = line.map(|line| &line.stop.key);
+    let under_cursor = board.lines.get(hermes.list.list().index(&board.stops()));
+    let line_key = under_cursor.map(|line| &line.stop.key);
     let mut hints = Vec::new();
     if board.lines.len() > 1 {
         hints.push(("\u{2191}\u{2193}", Msg::SpaceKeyChoose));
     }
-    let toggles = line.is_some_and(|line| {
+    let toggles = under_cursor.is_some_and(|line| {
         let has_box = matches!(
             line.stop.kind,
             StopKind::Row {
@@ -253,26 +253,29 @@ pub fn status_keys(hermes: &Hermes, ctx: &ViewCtx<'_>) -> Vec<KeyHint> {
     if board.lines.iter().any(|line| !line.stop.is_row()) {
         hints.push(("\u{2190}/\u{2192}", Msg::SpaceKeyFold));
     }
-    let enter = line.and_then(|line| Some((&line.stop.key, enter_of(hermes, line, ctx)?)));
+    let enter = under_cursor.and_then(|line| Some((&line.stop.key, enter_of(hermes, line, ctx)?)));
     if let Some((key, message)) = enter {
         hints.push(("\u{21b5}", enter_does(key, message)));
     }
     if keys.page == HermesPage::Inspection {
-        let file = key.and_then(|key| error_file_at(hermes, key));
-        if file.as_ref().is_some_and(|file| file.group.retry_helps()) {
+        let read_error = line_key.and_then(|key| error_file_at(hermes, key));
+        if read_error
+            .as_ref()
+            .is_some_and(|file| file.group.retry_helps())
+        {
             hints.push(("R", Msg::ReadErrorsKeyAgain));
         }
         if board.lines.iter().any(|line| !line.stop.is_row()) {
             hints.push(("\u{21e7}\u{2192}", Msg::ReadErrorsKeyAll));
         }
-        if file.is_some_and(|file| file.message.is_some()) {
+        if read_error.is_some_and(|file| file.message.is_some()) {
             hints.push((copy_key_label(), Msg::ReadErrorsKeyCopy));
         }
     }
     if matches!(keys.page, HermesPage::Activity | HermesPage::Tags) {
         hints.push(("/", Msg::SpaceKeySearch));
     }
-    if line.is_some_and(|line| !line.menu.is_empty()) {
+    if under_cursor.is_some_and(|line| !line.menu.is_empty()) {
         hints.push((menu_key_label(), Msg::ReposKeyMenu));
     }
     let tags = hermes.tags.as_ref();
@@ -355,7 +358,7 @@ fn inspection_content<'a>(
     }
     let detail = filing_status_ui::detail(
         (&hermes.filing_status, &hermes.list),
-        line.and_then(|line| error_file_at(hermes, line)).as_ref(),
+        line.and_then(|shown| error_file_at(hermes, shown)).as_ref(),
         &inspection_facts(hermes, ctx),
         ctx.home,
         ctx.palette,

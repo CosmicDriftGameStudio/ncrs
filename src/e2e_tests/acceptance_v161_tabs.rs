@@ -65,7 +65,7 @@ fn the_arrow_keys_move_the_cursor_of_the_notes_tab() {
 
     let rows = session.app.notes_for_test().rows();
     assert!(rows.len() >= 2, "{rows:?}");
-    let cursor = |session: &Session<_>| session.app.notes_for_test().cursor();
+    let cursor = |open: &Session<_>| open.app.notes_for_test().cursor();
     // The cursor starts on the first note, below the closed folder.
     assert_eq!(cursor(&session), Some(rows[1].key.clone()));
     session.press(Key::Named(Named::ArrowUp));

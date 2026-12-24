@@ -131,13 +131,13 @@ pub fn loaded(
     result: Result<Vec<ChangedFile>, String>,
 ) -> Outcome {
     let is_current = state.loads.detail.is_current(generation);
-    answered(is_current, state, ctx, result, |state, files| {
+    answered(is_current, state, ctx, result, |page, files| {
         let detail = Detail {
             subject,
             info: None,
             files,
         };
-        show_detail(state, detail);
+        show_detail(page, detail);
         Task::none()
     })
 }

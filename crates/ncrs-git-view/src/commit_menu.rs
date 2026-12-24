@@ -144,10 +144,10 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         },
         Message::CompareLoaded(generation, subject, files) => {
             let is_current = state.loads.diff.is_current(generation);
-            answered(is_current, state, ctx, *files, |state, differing| {
-                state.files.start_over();
-                state.diff = Some(DiffState::new(subject, differing, 0));
-                reload_diff(state)
+            answered(is_current, state, ctx, *files, |page, differing| {
+                page.files.start_over();
+                page.diff = Some(DiffState::new(subject, differing, 0));
+                reload_diff(page)
             })
         }
         _ => quiet(Task::none()),

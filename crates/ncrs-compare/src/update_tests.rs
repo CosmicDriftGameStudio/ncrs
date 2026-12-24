@@ -42,14 +42,14 @@ fn press(compare: &mut Compare, chords: &str) -> Vec<Action> {
     let mut rig = Rig {
         state: std::mem::take(compare),
         ctx: (),
-        key: |compare: &Compare, _ctx, key, held| {
-            if compare.dialog_is_open() {
+        key: |shown: &Compare, _ctx, key, held| {
+            if shown.dialog_is_open() {
                 dialog_key(key, held)
             } else {
                 bar_key(key, held)
             }
         },
-        update: |compare, message, _ctx| run(compare, message, Path::new(LEFT), Path::new(RIGHT)),
+        update: |current, message, _ctx| run(current, message, Path::new(LEFT), Path::new(RIGHT)),
         answers: |_| None,
     };
     let actions = rig.press(chords);
@@ -506,10 +506,10 @@ fn enter_starts_the_comparison_and_cancel_starts_none() {
     press(&mut compare, "enter");
     assert!(compare.run.is_some() && !compare.dialog_is_open());
     for chords in ["tab enter", "esc"] {
-        let mut compare = start_dialog();
-        press(&mut compare, chords);
-        assert!(!compare.dialog_is_open(), "{chords}");
-        assert!(compare.run.is_none(), "{chords}");
+        let mut cancelled = start_dialog();
+        press(&mut cancelled, chords);
+        assert!(!cancelled.dialog_is_open(), "{chords}");
+        assert!(cancelled.run.is_none(), "{chords}");
     }
 }
 
@@ -529,13 +529,13 @@ fn enter_alone_deletes_nothing() {
     assert_eq!(press(&mut compare, "space enter"), []);
     assert!(!compare.dialog_is_open() && !compare.waits_for_ops());
 
-    let mut compare = sync_dialog(compared());
-    let actions = press(&mut compare, "space tab enter");
+    let mut ticked = sync_dialog(compared());
+    let actions = press(&mut ticked, "space tab enter");
     assert!(
         matches!(actions.as_slice(), [Action::Copy { .. }]),
         "{actions:?}"
     );
-    let after_copies = send(&mut compare, Message::OpsIdle { completed: true });
+    let after_copies = send(&mut ticked, Message::OpsIdle { completed: true });
     assert!(
         matches!(after_copies.as_slice(), [Action::Delete { .. }]),
         "{after_copies:?}"
@@ -546,7 +546,7 @@ fn enter_alone_deletes_nothing() {
 fn unticking_the_delete_box_goes_back_to_copy() {
     let mut compare = sync_dialog(compared());
     press(&mut compare, "space");
-    let focus = |compare: &Compare| compare.sync.unwrap().question.focus();
+    let focus = |shown: &Compare| shown.sync.unwrap().question.focus();
     assert_eq!(focus(&compare), ConfirmFocus::Cancel);
     press(&mut compare, "space");
     assert_eq!(focus(&compare), ConfirmFocus::Confirm);
@@ -557,8 +557,8 @@ fn unticking_the_delete_box_goes_back_to_copy() {
 fn the_lists_follow_the_cursor() {
     let (copies, deletions) = (30, 10);
     let mut compare = sync_dialog(compared_with(copies, deletions));
-    let offsets = |compare: &Compare| {
-        let sync = compare.sync.unwrap();
+    let offsets = |shown: &Compare| {
+        let sync = shown.sync.unwrap();
         (
             sync.copy_window.offset(copies, COPY_ROWS),
             sync.delete_window.offset(deletions, DELETE_ROWS),

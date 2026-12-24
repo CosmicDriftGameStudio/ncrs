@@ -205,12 +205,12 @@ fn list_message(state: &mut State, message: PageMessage<DocumentId>, ctx: &Ctx) 
     let (more, actions) = match asked {
         Asked::Open(_) => open_preview(state),
         Asked::MenuFor(id) => {
-            let groups = item_of(state, id).map(|item| row_menu(state, item, ctx));
-            groups.map_or_else(nothing, |groups| {
+            let menu = item_of(state, id).map(|item| row_menu(state, item, ctx));
+            menu.map_or_else(nothing, |groups| {
                 quiet(state.page.show_menu(groups).map(Message::Page))
             })
         }
-        Asked::Send(message) => apply(state, message, ctx),
+        Asked::Send(sent) => apply(state, sent, ctx),
         Asked::Escape => leave(state),
         Asked::Nothing | Asked::MarkGroup(_) => nothing(),
     };

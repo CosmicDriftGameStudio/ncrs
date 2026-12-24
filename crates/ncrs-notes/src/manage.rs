@@ -153,9 +153,9 @@ fn subject(state: &State) -> Option<RowKey> {
 
 /// The menu of a row; none for the group of the notes on files.
 pub fn menu_groups(state: &State, key: &RowKey) -> Vec<Vec<MenuItem<Message>>> {
-    let item = |label: Msg, key: String, message| MenuItem {
+    let item = |label: Msg, shortcut: String, message| MenuItem {
         label: label.into(),
-        key,
+        key: shortcut,
         message: Some(message),
         is_danger: false,
     };
@@ -235,8 +235,8 @@ fn leave_editor(state: &mut State, target: RowKey, ctx: &Ctx) -> (Task<Message>,
         Task::none()
     };
     // By its name: a search may not find it by its new title, and the cursor is elsewhere then.
-    let target = state.nav.page.list().key().cloned().unwrap_or(target);
-    (left, target)
+    let listed = state.nav.page.list().key().cloned().unwrap_or(target);
+    (left, listed)
 }
 
 pub fn ask_rename(state: &mut State, ctx: &Ctx) -> Outcome {
@@ -246,8 +246,8 @@ pub fn ask_rename(state: &mut State, ctx: &Ctx) -> Outcome {
     if matches!(&target, RowKey::Note(path) if !is_topic(state, path)) {
         return notice(ctx, Msg::NotesFileNoteFixed);
     }
-    let (left, target) = leave_editor(state, target, ctx);
-    let draft = match &target {
+    let (left, asked) = leave_editor(state, target, ctx);
+    let draft = match &asked {
         RowKey::Folder(folder) => name_of(folder),
         RowKey::Note(path) => state
             .note(path)
@@ -256,7 +256,7 @@ pub fn ask_rename(state: &mut State, ctx: &Ctx) -> Outcome {
         RowKey::Files => String::new(),
     };
     state.dialog = Some(Dialog::Rename(RenameAsk {
-        target,
+        target: asked,
         draft,
         error: None,
     }));
@@ -475,9 +475,9 @@ pub fn ask_move(state: &mut State, ctx: &Ctx) -> Outcome {
     if folders.is_empty() {
         return notice(ctx, Msg::NotesMoveNone);
     }
-    let (left, target) = leave_editor(state, target, ctx);
+    let (left, asked) = leave_editor(state, target, ctx);
     state.dialog = Some(Dialog::Move(MoveAsk {
-        target,
+        target: asked,
         folders,
         cursor: 0,
     }));
@@ -528,9 +528,9 @@ pub fn ask_delete(state: &mut State, ctx: &Ctx) -> Outcome {
     let Some(target) = subject(state) else {
         return nothing();
     };
-    let (left, target) = leave_editor(state, target, ctx);
+    let (left, asked) = leave_editor(state, target, ctx);
     state.dialog = Some(Dialog::Delete(DeleteAsk {
-        target,
+        target: asked,
         question: Question::new(Tone::Danger),
     }));
     (left, None)
@@ -567,8 +567,8 @@ pub fn delete_confirm(state: &mut State, ctx: &Ctx) -> Outcome {
             .into_iter()
             .partition(|other| other.starts_with(folder));
         state.folders = left;
-        for folder in gone {
-            state.unfold(RowKey::Folder(folder), false);
+        for lost in gone {
+            state.unfold(RowKey::Folder(lost), false);
         }
     }
     if state

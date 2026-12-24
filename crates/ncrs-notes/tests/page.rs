@@ -80,11 +80,11 @@ fn tab() -> Tab {
             window_width: WINDOW.width,
             panes: SavedPanes::default(),
         },
-        key: |state, _, key, held| {
+        key: |notes, _, key, held| {
             let menu_pressed = *key == Key::Named(Named::ContextMenu);
-            notes_key(state.key_mode(), state.editing(), key, held, menu_pressed)
+            notes_key(notes.key_mode(), notes.editing(), key, held, menu_pressed)
         },
-        update: |state, message, ctx| update(state, message, ctx).1.into_iter().collect(),
+        update: |notes, message, ctx| update(notes, message, ctx).1.into_iter().collect(),
         answers: |action| match action {
             Action::Picked(message) => Some(vec![(**message).clone()]),
             _ => None,
@@ -175,7 +175,10 @@ impl Tab {
     fn unlock(&mut self, at: Instant) {
         let key = NoteKey::generate().unwrap();
         self.rig.send(Message::Unlocked(Ok(Some(key)), at));
-        assert!(self.rig.state.vault.is_unlocked());
+        assert!(
+            self.rig.state.vault.is_unlocked(),
+            "the key opens the vault"
+        );
     }
 }
 
@@ -370,9 +373,9 @@ fn the_menu_opens_at_folders_and_notes_and_runs_what_it_offers() {
     assert_eq!(tab.rig.state.key_mode(), KeyMode::List);
 
     let on_a_file = tab.file_note();
-    let entries = |tab: &mut Tab| {
-        tab.page(PageMessage::MenuAt(on_a_file.clone()));
-        let menu = tab.rig.state.nav.page.menu().unwrap();
+    let entries = |open: &mut Tab| {
+        open.page(PageMessage::MenuAt(on_a_file.clone()));
+        let menu = open.rig.state.nav.page.menu().unwrap();
         menu.groups().iter().flatten().count()
     };
     tab.unlock(Instant::now());
@@ -558,7 +561,7 @@ fn named_keys(tab: &Tab) -> Vec<Msg> {
         panes: SavedPanes::default(),
     };
     let hints = key_hints(&tab.rig.state, ctx);
-    assert!(!hints.is_empty());
+    assert!(!hints.is_empty(), "the status bar names keys");
     for (cap, does) in &hints {
         for (key, held) in presses(cap) {
             assert!(
@@ -579,8 +582,8 @@ async fn the_status_bar_names_only_keys_that_work() {
         Msg::SpaceKeyTrash,
         Msg::ReposKeyMenu,
     ];
-    let row_keys = |tab: &Tab| {
-        let named = named_keys(tab);
+    let row_keys = |shown: &Tab| {
+        let named = named_keys(shown);
         on_a_row.map(|does| named.contains(&does))
     };
     tab.put_cursor(folder("Car"));

@@ -181,9 +181,9 @@ fn the_bar_counts_what_there_is_and_what_is_the_same() {
     let compare = with_run(three_left, None);
     let bar = view::bar(&compare, |_, _| false, Language::English, &palette()).unwrap();
     let mut simulator = simulator(bar, Size::new(test_support::WINDOW.width, 32.0));
-    assert!(simulator.find("3 only left").is_ok());
-    assert!(simulator.find("0 same").is_ok());
-    assert!(simulator.find("0 only right").is_err());
+    simulator.find("3 only left").unwrap();
+    simulator.find("0 same").unwrap();
+    simulator.find("0 only right").unwrap_err();
 }
 
 #[test]
@@ -198,10 +198,10 @@ fn a_key_the_user_bound_to_something_else_is_not_named_on_the_bar() {
     let compare = with_run(compared(), None);
     let bar = view::bar(&compare, refresh, Language::English, &palette()).unwrap();
     let mut simulator = simulator(bar, Size::new(test_support::WINDOW.width, 32.0));
-    assert!(simulator.find("Compare again").is_ok());
-    assert!(simulator.find(kept.as_str()).is_ok());
+    simulator.find("Compare again").unwrap();
+    simulator.find(kept.as_str()).unwrap();
     let hidden = crate::keys::bar_key_label(&Message::Again, |_, _| false).unwrap();
-    assert!(simulator.find(hidden.as_str()).is_err());
+    simulator.find(hidden.as_str()).unwrap_err();
 }
 
 /// Named for CI, which compares pixels only on macOS.

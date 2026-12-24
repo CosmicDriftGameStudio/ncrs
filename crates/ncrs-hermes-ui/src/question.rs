@@ -195,6 +195,6 @@ pub fn question_is_open(hermes: &Hermes) -> bool {
 pub fn focus(hermes: &Hermes) -> ConfirmFocus {
     match (&hermes.question, asking(hermes)) {
         (Some(open), Some(asked)) if open.asking == asked => open.buttons.focus(),
-        (_, asked) => asked.map_or(ConfirmFocus::Cancel, |asked| asked.starts_on()),
+        (_, asked) => asked.map_or(ConfirmFocus::Cancel, |pending| pending.starts_on()),
     }
 }

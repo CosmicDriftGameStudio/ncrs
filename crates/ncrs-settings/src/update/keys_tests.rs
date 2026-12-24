@@ -69,7 +69,7 @@ fn pressed(world: &mut World, message: Message) -> Vec<Action> {
     };
     sent.into_iter()
         .flatten()
-        .flat_map(|message| world.send_message(Message::Settings(message)))
+        .flat_map(|sent_on| world.send_message(Message::Settings(sent_on)))
         .collect()
 }
 
@@ -293,7 +293,7 @@ fn a_question_keeps_the_keys_and_starts_on_cancel_every_time() {
         assert!(settings_page_key(mode, &down, Modifiers::empty()).is_none());
         rig.press("space tab");
         let button =
-            |rig: &SettingsRig| page(&rig.state).question.as_ref().unwrap().buttons.focus();
+            |now: &SettingsRig| page(&now.state).question.as_ref().unwrap().buttons.focus();
         assert_eq!(button(&rig), ConfirmFocus::Confirm);
         rig.press("esc");
         rig.state
@@ -309,9 +309,9 @@ fn a_question_keeps_the_keys_and_starts_on_cancel_every_time() {
 #[test]
 fn tab_walks_the_list_the_handle_and_the_rows_and_skips_a_page_without_rows() {
     let mut rig = rig("");
-    let walk = |rig: &mut SettingsRig, key: &str| {
-        rig.press(key);
-        focus(rig).area
+    let walk = |walked: &mut SettingsRig, key: &str| {
+        walked.press(key);
+        focus(walked).area
     };
     send(&mut rig, SettingsMessage::SetFocus(Focus::default()));
     let there = [(); 3].map(|()| walk(&mut rig, "tab"));

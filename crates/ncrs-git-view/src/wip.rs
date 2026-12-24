@@ -123,7 +123,7 @@ pub fn move_selection(state: &mut State, step: Step) -> Task<Message> {
         .selected
         .and_then(|chosen| all.iter().position(|place| *place == chosen));
     let next = match at {
-        Some(at) => at.saturating_add_signed(step.rows(PAGE_ROWS)).min(last),
+        Some(from) => from.saturating_add_signed(step.rows(PAGE_ROWS)).min(last),
         // The chosen file is in a list that is shut.
         None if step == Step::Last => last,
         None => 0,
@@ -266,7 +266,7 @@ pub fn escape_step(state: &mut State) -> Option<Task<Message>> {
 /// Whether the diff of the chosen file was open.
 fn close_diff(state: &mut State) -> bool {
     let local = state.actions.local.as_mut();
-    local.is_some_and(|local| std::mem::take(&mut local.diff_open))
+    local.is_some_and(|lists| std::mem::take(&mut lists.diff_open))
 }
 
 fn ignore_question(file: &ChangedFile) -> Option<Question> {

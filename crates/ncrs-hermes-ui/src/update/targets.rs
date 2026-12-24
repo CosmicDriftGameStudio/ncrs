@@ -411,8 +411,8 @@ fn confirm_remove(hermes: &mut Hermes, ctx: &Ctx<'_>, actions: &mut Vec<Action>)
     let access = hermes.filing.as_ref().and_then(FilingModule::rules_access);
     writing(
         move || {
-            for source in &sources {
-                upsert_sort_source(&config_path, source, None)?;
+            for changed in &sources {
+                upsert_sort_source(&config_path, changed, None)?;
             }
             let filing = remove_sort_target(&config_path, &id)?.filing;
             let rules_failure = match access {

@@ -182,12 +182,12 @@ pub fn after(state: &mut State, before: Before) -> Task<Message> {
 
 /// A note has another path now: the cursor stays on it, and the hits name it.
 pub fn renamed(state: &mut State, old: &Path, new: PathBuf) {
-    let (old, new) = (RowKey::Note(old.to_owned()), RowKey::Note(new));
-    if state.nav.before_search.as_ref() == Some(&old) {
-        state.nav.before_search = Some(new.clone());
+    let (old_row, new_row) = (RowKey::Note(old.to_owned()), RowKey::Note(new));
+    if state.nav.before_search.as_ref() == Some(&old_row) {
+        state.nav.before_search = Some(new_row.clone());
     }
-    if state.nav.page.list().key() == Some(&old) {
-        state.put_cursor(new);
+    if state.nav.page.list().key() == Some(&old_row) {
+        state.put_cursor(new_row);
     }
     state.refresh_hits();
 }
@@ -246,16 +246,16 @@ fn show(state: &mut State, path: PathBuf) -> Task<Message> {
     state.put_cursor(RowKey::Note(path));
     let saved = flush(state);
     // The write may have given this very note its title and another path.
-    let Some(RowKey::Note(path)) = state.nav.page.list().key().cloned() else {
+    let Some(RowKey::Note(written)) = state.nav.page.list().key().cloned() else {
         return saved;
     };
     state.auto_title = false;
     state.mode = Mode::View;
-    state.current = Some(path.clone());
+    state.current = Some(written.clone());
     state.refresh_shown();
     if state.searching() {
-        reveal_in_tree(state, &path);
-        state.nav.before_search = Some(RowKey::Note(path));
+        reveal_in_tree(state, &written);
+        state.nav.before_search = Some(RowKey::Note(written));
     }
     saved
 }
@@ -294,8 +294,8 @@ fn to_list(state: &mut State, message: PageMessage<RowKey>, ctx: &Ctx) -> Outcom
         Asked::MenuFor(key) => {
             // Its entries name the row, and a write may give a new note its title and another path.
             let saved = flush(state);
-            let key = state.nav.page.list().key().cloned().unwrap_or(key);
-            let groups = manage::menu_groups(state, &key);
+            let row = state.nav.page.list().key().cloned().unwrap_or(key);
+            let groups = manage::menu_groups(state, &row);
             let shown = state.nav.page.show_menu(groups).map(Message::Page);
             (Task::batch([saved, shown]), None)
         }

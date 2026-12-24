@@ -28,9 +28,10 @@ impl Want {
             .and_then(wip::selected)
             .map(|(side, index, file)| (side, index, file.path.clone()));
         let merge = state.actions.merge.as_ref();
-        let conflict = merge.and_then(MergeInProgress::chosen);
-        let conflict = conflict.map(|chosen| chosen.path.clone());
-        let ignore_whitespace = local.is_some_and(|local| local.ignore_whitespace);
+        let conflict = merge
+            .and_then(MergeInProgress::chosen)
+            .map(|chosen| chosen.path.clone());
+        let ignore_whitespace = local.is_some_and(|lists| lists.ignore_whitespace);
         Self {
             change,
             conflict,
@@ -87,7 +88,7 @@ pub fn resolve_selection(
             ChangeSide::Staged => ChangeSide::Unstaged,
         };
         position(*side)
-            .or_else(|| last.map(|last| (*side, last.min(*place))))
+            .or_else(|| last.map(|end| (*side, end.min(*place))))
             .or_else(|| position(other))
     });
     wanted

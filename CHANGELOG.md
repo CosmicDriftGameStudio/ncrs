@@ -29,6 +29,20 @@ All notable changes to this project are documented here. The format follows
 ### Changed
 
 - Monitor: ending a program names everything that ends with it and starts on "Cancel".
+- Every page answers the same keys: `↑` and `↓` walk the list, `Space` marks, `←` and
+  `→` fold, `/` goes to the filter, a tap on `⌥` opens the menu of the row, `Tab` reaches
+  every area and every divider, and `Esc` goes back one step at a time. This now holds for
+  Git, Space, Mail, Notes, Monitor, filing, search, the trash, the comparison, the viewer
+  and the settings.
+- Every page names in the status bar the keys that work right now, and an empty list
+  says why it is empty.
+- Every question starts on "Cancel" when undo cannot bring something back, and `Tab`,
+  `←` and `→` change the button.
+- Mail: the list has a filter (`/`). `Space` marks without stepping on.
+- Filing: `⌘Enter` files the plan, `⇧⌘Enter` copies instead of moving or the other way
+  round. `Enter` only acts on the row under the cursor.
+- Sources and targets, activity: undoing a whole run asks first.
+- Git tab: `Esc` in the files goes back to the commits before it closes the tab.
 - Repos tab: the status bar names the keys that work right now, marked
   repositories are purple as in the file panes, and an empty list says why it is
   empty. `Esc` closes the tab, `Tab` reaches every area, `←` and `→` fold a
@@ -37,8 +51,18 @@ All notable changes to this project are documented here. The format follows
   in the Repos tab. It names what undo does not bring back.
 - Git tab: a question about something undo cannot bring back starts on "Cancel".
 
+### Removed
+
+- Settings: the switch that let Hermes read and write notes. It did nothing since the chat
+  is gone.
+
 ### Fixed
 
+- Buttons, ticks and choices on the row under the cursor can be read in every theme.
+- Mail: without targets, the folder you pick now takes all marked mails, not only the
+  one under the cursor.
+- A mailbox that cannot be read says so in the list, with "Try again".
+- Notes: `⌘V` no longer pastes files into the pane behind the notes.
 - "Go to path", the other name and pattern prompts and the connect dialog close
   with one `Esc`, also while you are typing in them.
 - A shortcut with `⌘` (`Ctrl` on Windows and Linux) no longer types its letter

@@ -89,7 +89,8 @@ fn blame(at: Option<String>) -> BlameState {
 
 fn on_second_file(state: &mut State) {
     state.focus.go_to(Area::Files);
-    let second = state.shown_files()[1].path.clone();
+    let files = state.shown_files();
+    let second = files.get(1).expect("a second file").path.clone();
     state.files.list_mut().move_to(second);
 }
 

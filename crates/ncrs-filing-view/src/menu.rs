@@ -85,7 +85,7 @@ pub fn can_rename(state: &State) -> bool {
         let row = session.selected_row();
         session.once
             && session.running.is_none()
-            && row.is_some_and(|row| session.one_place(row).is_some())
+            && row.is_some_and(|selected| session.one_place(selected).is_some())
     };
     state.session.as_ref().filter(has_name).is_some()
 }

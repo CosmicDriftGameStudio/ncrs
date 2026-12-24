@@ -392,6 +392,24 @@ pub fn popup_menu_rows_in<'a, M: Clone + 'a>(
     stack(layers).into()
 }
 
+/// Where a menu of `menu_height` opens at `x` for the row whose top is `row_top` in the window:
+/// under the row, above it where it would run past the bottom of the window.
+pub fn popup_at_row(
+    row_top: f32,
+    row_height: f32,
+    window_height: f32,
+    x: f32,
+    menu_height: f32,
+) -> Point {
+    let below = row_top + row_height;
+    let y = if below + menu_height > window_height {
+        (row_top - menu_height).max(0.0)
+    } else {
+        below
+    };
+    Point::new(x, y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,22 +465,4 @@ mod tests {
             popup_menu_height(2) + MENU_SEPARATOR_HEIGHT
         );
     }
-}
-
-/// Where a menu of `menu_height` opens at `x` for the row whose top is `row_top` in the window:
-/// under the row, above it where it would run past the bottom of the window.
-pub fn popup_at_row(
-    row_top: f32,
-    row_height: f32,
-    window_height: f32,
-    x: f32,
-    menu_height: f32,
-) -> Point {
-    let below = row_top + row_height;
-    let y = if below + menu_height > window_height {
-        (row_top - menu_height).max(0.0)
-    } else {
-        below
-    };
-    Point::new(x, y)
 }

@@ -418,8 +418,8 @@ fn group_view<'a>(group: Group, list: &List<'a>) -> Option<Element<'a, Message>>
         body = body.push(one_row(row, list));
     }
     if !parts.more.is_empty() {
-        let line = SpaceStop::More(group);
-        let is_cursor = list.is_on(&line);
+        let more_stop = SpaceStop::More(group);
+        let at_more = list.is_on(&more_stop);
         let more = folded_row(
             &fill_count_size(
                 Msg::SpaceGroupMoreWorktrees,
@@ -429,11 +429,11 @@ fn group_view<'a>(group: Group, list: &List<'a>) -> Option<Element<'a, Message>>
             ),
             "\u{2192}",
             ctx.lang.text(Msg::SpaceGroupExpand),
-            Message::Page(PageMessage::Folded(line)),
-            is_cursor,
+            Message::Page(PageMessage::Folded(more_stop)),
+            at_more,
             ctx.palette,
         );
-        body = body.push(list_row(more, is_cursor));
+        body = body.push(list_row(more, at_more));
     }
     if !parts.small.is_empty() {
         body = body.push(small_row(group, &parts.small, list));

@@ -144,7 +144,7 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
                 .answers()
                 .and_then(|(row, links)| Some(link_message(links.get(at)?.clone(), row.mail)));
             match pressed {
-                Some(pressed) => mail_update(session, pressed, ctx),
+                Some(link_press) => mail_update(session, link_press, ctx),
                 None => nothing(),
             }
         }
@@ -276,11 +276,11 @@ fn stay(session: &mut MailSession) -> Step {
 
 fn pick_folder(session: &mut MailSession) -> Step {
     let asked_for = session.selected_row().map(|row| row.mail);
-    let start = session
+    let first_path = session
         .source_targets()
         .next()
         .map(|(_, target)| target.path.clone());
-    let (Some(mail), Some(start), true) = (asked_for, start, session.can_pick_folder()) else {
+    let (Some(mail), Some(start), true) = (asked_for, first_path, session.can_pick_folder()) else {
         return nothing();
     };
     session.asked_for = Some(mail);
@@ -307,8 +307,8 @@ fn read_existing(session: &mut MailSession, target: &TargetId, below: &std::path
 fn folder_picked(session: &mut MailSession, folder: Option<std::path::PathBuf>, ctx: &Ctx) -> Step {
     // The dialog of the system leaves time for the cursor to move.
     let asked_for = session.asked_for.take().or_else(|| session.selected());
-    let mail = asked_for.filter(|mail| session.planned_row(*mail).is_some());
-    let (Some(picked), Some(mail)) = (folder, mail) else {
+    let still_planned = asked_for.filter(|mail| session.planned_row(*mail).is_some());
+    let (Some(picked), Some(mail)) = (folder, still_planned) else {
         return nothing();
     };
     let real_folder = canonical_path(&picked).unwrap_or(picked);
@@ -346,13 +346,13 @@ fn outcome_of(session: &MailSession, report: &MailRunReport, lang: Language) -> 
     let mut outcome = Outcome::default();
     for (mail, result) in &report.entries {
         let row = session.row(*mail);
-        let subject = row.map_or("", |row| row.facts.subject.as_str());
+        let subject = row.map_or("", |found| found.facts.subject.as_str());
         let problem =
             |msg: Msg, reason: &str| say(lang, msg, &[("mail", subject), ("reason", reason)]);
         let mut hold = |cause| {
             outcome.changed += 1;
-            outcome.not_filed.extend(row.map(|row| NotFiled {
-                row: row.clone(),
+            outcome.not_filed.extend(row.map(|missed| NotFiled {
+                row: missed.clone(),
                 cause,
                 reread: Reread::Idle,
             }));
@@ -363,16 +363,16 @@ fn outcome_of(session: &MailSession, report: &MailRunReport, lang: Language) -> 
             MailOutcome::AttachmentChanged => hold(NotFiledCause::AttachmentChanged),
             MailOutcome::Filed { .. } => {
                 outcome.filed += 1;
-                if let Some(row) = row {
+                if let Some(planned) = row {
                     let answer = match session.changes.get(mail) {
                         Some(Change::OnTaken(answer)) => Some(*answer),
                         _ => None,
                     };
                     let suffixed = (answer == Some(NameAnswer::Suffix))
-                        .then(|| session.free_name(row))
+                        .then(|| session.free_name(planned))
                         .flatten();
                     outcome.done.push(FiledMail {
-                        row: row.clone(),
+                        row: planned.clone(),
                         answer,
                         suffixed,
                     });
@@ -518,8 +518,8 @@ fn answer(session: &mut MailSession, mail: DocumentId, given: Change) -> Step {
     if is_at_a_taken_name {
         let waits = session.listed().1.into_iter().map(|row| row.mail);
         let next = waits.into_iter().find(|next| *next != mail);
-        if let Some(next) = next {
-            session.select(next);
+        if let Some(following) = next {
+            session.select(following);
         }
     }
     step
@@ -549,8 +549,8 @@ fn reread(session: &mut MailSession, mail: DocumentId, ctx: &Ctx) -> Task<Messag
     };
     session.error = None;
     session.marked_link = None;
-    let mut held = session.outcome.iter_mut().flat_map(|it| &mut it.not_filed);
-    if let Some(held) = held.find(|held| held.row.mail == mail) {
+    let mut not_filed = session.outcome.iter_mut().flat_map(|it| &mut it.not_filed);
+    if let Some(held) = not_filed.find(|held| held.row.mail == mail) {
         held.reread = Reread::Reading;
     }
     // The new plan replaces the old rows; what the user chose for the mail was about those.
@@ -569,8 +569,8 @@ fn reread_done(
     }
     session.rereading = false;
     let task = plan_again(session, ctx);
-    let mut held = session.outcome.iter_mut().flat_map(|it| &mut it.not_filed);
-    if let Some(held) = held.find(|held| held.reread == Reread::Reading) {
+    let mut not_filed = session.outcome.iter_mut().flat_map(|it| &mut it.not_filed);
+    if let Some(held) = not_filed.find(|held| held.reread == Reread::Reading) {
         held.reread = Reread::Done(result);
     } else if let Err(reason) = result {
         session.error = Some(reason);

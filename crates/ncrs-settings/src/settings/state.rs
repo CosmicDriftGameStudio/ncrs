@@ -317,7 +317,7 @@ impl SettingsState {
     }
 
     /// What the file says, or the default while it does not load.
-    fn from_file<T: Default>(&self, read: impl FnOnce(&Config) -> T) -> T {
+    fn file_value<T: Default>(&self, read: impl FnOnce(&Config) -> T) -> T {
         self.config().map(read).unwrap_or_default()
     }
 
@@ -417,7 +417,7 @@ impl SettingsState {
             SettingField::AiEndpoint => ai_text(ai.and_then(|section| section.endpoint.as_ref())),
             SettingField::AiModel => ai_text(ai.and_then(|section| section.model.as_ref())),
             SettingField::SpaceWarnFrom => {
-                self.from_file(|config| config.space.warn_from_percent.to_string())
+                self.file_value(|config| config.space.warn_from_percent.to_string())
             }
             SettingField::Own(_) => String::new(),
         }
@@ -425,21 +425,21 @@ impl SettingsState {
 
     /// The tags of the file lists as the file says.
     pub fn file_list_tags(&self) -> FileListTags {
-        self.from_file(|config| config.file_list_tags.clone())
+        self.file_value(|config| config.file_list_tags.clone())
     }
 
     pub fn system_settings(&self) -> SystemSettings {
-        self.from_file(|config| config.system.clone())
+        self.file_value(|config| config.system.clone())
     }
 
     /// The `[columns]` section as the file says.
     pub fn panel_columns(&self) -> PanelColumns {
-        self.from_file(|config| config.columns.clone())
+        self.file_value(|config| config.columns.clone())
     }
 
     /// The `[appearance]` section as the file says.
     pub fn appearance(&self) -> Appearance {
-        self.from_file(|config| config.appearance.clone())
+        self.file_value(|config| config.appearance.clone())
     }
 
     /// The list of the Columns page that is edited: the left one while both
@@ -454,7 +454,7 @@ impl SettingsState {
 
     /// What the file lists for `detail`.
     pub fn own_entries(&self, detail: OwnDetail) -> Vec<String> {
-        self.from_file(|config| detail.entries_in(&config.modules.filing))
+        self.file_value(|config| detail.entries_in(&config.modules.filing))
     }
 
     /// What the field shows: the draft, else the value in the file.
@@ -553,7 +553,7 @@ impl SettingsState {
             .ok()
             .filter(|percent| ncrs_config::space::WARN_FROM_RANGE.contains(percent))
             .ok_or((SettingField::SpaceWarnFrom, FieldProblem::WarnFromRange))?;
-        let mut next = self.from_file(|config| config.space.clone());
+        let mut next = self.file_value(|config| config.space.clone());
         next.warn_from_percent = percent;
         Ok(SettingChange::Space(next))
     }

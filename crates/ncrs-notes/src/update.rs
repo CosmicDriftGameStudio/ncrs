@@ -95,7 +95,7 @@ fn update_inner(state: &mut State, message: Message, ctx: &Ctx) -> (Task<Message
     match message {
         Message::Reload => (reload(state), None),
         Message::Loaded(scan) => loaded(state, *scan, ctx),
-        Message::Page(message) => list::page(state, message, ctx),
+        Message::Page(page_message) => list::page(state, page_message, ctx),
         Message::Pressed(key) => list::pressed(state, key, ctx),
         Message::Rename => manage::ask_rename(state, ctx),
         Message::RenameInput(text) => {

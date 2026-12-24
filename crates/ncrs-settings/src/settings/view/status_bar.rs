@@ -19,12 +19,12 @@ pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
         .failure
         .map(PageStatusLine::Failure)
         .or_else(|| bar.notice.map(PageStatusLine::Notice));
-    let (place, keys) = if said.is_some() {
+    let (place, key_texts) = if said.is_some() {
         Default::default()
     } else {
         key_line(bar)
     };
-    let keys: Vec<(&str, &str)> = keys
+    let keys: Vec<(&str, &str)> = key_texts
         .iter()
         .map(|(key, does)| (key.as_str(), does.as_str()))
         .collect();

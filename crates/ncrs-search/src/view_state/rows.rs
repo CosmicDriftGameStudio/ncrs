@@ -22,7 +22,7 @@ pub enum RowRef {
 /// What a row is, independent of where it sits, so the cursor can follow it
 /// when the list is rebuilt.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::view_state) enum RowKey {
+pub enum RowKey {
     File(PathBuf),
     Mail(DocumentId),
 }

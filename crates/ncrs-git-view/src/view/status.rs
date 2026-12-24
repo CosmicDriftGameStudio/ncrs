@@ -152,7 +152,7 @@ fn sidebar_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<Hint> {
         Some(SideRow::Local(_) | SideRow::Section(crate::state::Section::Local))
     );
     let opens = matches!(row, Some(SideRow::Worktree(_) | SideRow::Stash(_)));
-    let has_menu = row.is_some_and(|row| crate::menu::target_of(row).is_some());
+    let has_menu = row.is_some_and(|key| crate::menu::target_of(key).is_some());
     let mut hints = vec![
         fixed(CHOOSE, Msg::SpaceKeyChoose).filter(|_| cursor.is_some()),
         space(ctx, Msg::SpaceKeyToggle).filter(|_| ticks),
@@ -215,7 +215,7 @@ fn diff_keys(state: &State, arrows: Msg, ctx: ViewCtx<'_>) -> Vec<Hint> {
 
 fn conflict_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<Hint> {
     let merge = state.actions.merge.as_ref();
-    let chosen = merge.and_then(|merge| merge.conflicts.get(merge.selected));
+    let chosen = merge.and_then(|running| running.conflicts.get(running.selected));
     let is_open = state.actions.sync.is_some() && chosen.is_some_and(|conflict| !conflict.resolved);
     let act = |shortcut, does| own(ctx, shortcut, does).filter(|_| is_open);
     let back = if state.has_keys(Area::Files) {

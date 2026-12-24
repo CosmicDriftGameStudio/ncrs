@@ -270,6 +270,39 @@ pub fn switch<'a, M: Clone + 'a>(
     switch_on_row(on, on_press, lang, false, palette)
 }
 
+fn with_open_list<'a, M: Clone + 'a>(
+    control: Element<'a, M>,
+    key: Option<&RowKey<M>>,
+    focus: Option<RowFocus>,
+    width: Option<f32>,
+    palette: &Palette,
+) -> Element<'a, M> {
+    match (key, focus) {
+        (
+            Some(RowKey::Dropdown {
+                labels,
+                choices,
+                selected,
+            }),
+            Some(RowFocus {
+                open: Some(highlighted),
+                ..
+            }),
+        ) => crate::list_below::list_below(
+            control,
+            crate::open_list::open_list(
+                labels,
+                choices,
+                highlighted,
+                *selected,
+                width.unwrap_or(size::CONTROL_WIDTH),
+                palette,
+            ),
+        ),
+        _ => control,
+    }
+}
+
 /// The sections of a page: each titled group as a heading over its rows, an
 /// untitled group as plain rows. `shown` leaves out the rows a search does
 /// not find; `marked` is the label of the row the command list asked for.
@@ -375,30 +408,13 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                     Some((lead, below)) if has_focus => (Some(lead), Some(below)),
                     _ => (setting.leading, setting.below),
                 };
-                let opened_control = match (&setting.key, focus) {
-                    (
-                        Some(RowKey::Dropdown {
-                            labels,
-                            choices,
-                            selected,
-                        }),
-                        Some(RowFocus {
-                            open: Some(highlighted),
-                            ..
-                        }),
-                    ) if has_focus => crate::list_below::list_below(
-                        marked_control,
-                        crate::open_list::open_list(
-                            labels,
-                            choices,
-                            highlighted,
-                            *selected,
-                            setting.control_width.unwrap_or(size::CONTROL_WIDTH),
-                            palette,
-                        ),
-                    ),
-                    _ => marked_control,
-                };
+                let opened_control = with_open_list(
+                    marked_control,
+                    setting.key.as_ref(),
+                    focus.filter(|_| has_focus),
+                    setting.control_width,
+                    palette,
+                );
                 let row_control = match number {
                     Some(at) => opened_control
                         .map(move |message| on_focus(at, Some(message.clone())).unwrap_or(message)),

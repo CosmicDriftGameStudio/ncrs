@@ -65,10 +65,10 @@ fn typing_finds_the_lines_enter_shows_the_file_and_escape_keeps_the_search() {
         Some(1)
     );
     session.press(Key::Named(Named::Enter));
-    let view = session.app.search_for_test().unwrap();
-    assert_eq!(view.focused, ncrs_search::view_state::SearchField::List);
+    let entered = session.app.search_for_test().unwrap();
+    assert_eq!(entered.focused, ncrs_search::view_state::SearchField::List);
     assert_eq!(
-        view.cursor,
+        entered.cursor,
         Some(1),
         "Enter in the field only goes to the hits"
     );

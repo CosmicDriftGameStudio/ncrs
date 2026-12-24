@@ -98,7 +98,7 @@ fn folder_line(state: &State, ctx: ViewCtx<'_>) -> String {
     let line = fill(ctx.lang, Msg::MailViewReadFolder, &[("{path}", place)]);
     let stamp = state
         .current_place()
-        .and_then(|place| state.shown.rows.get(place))
+        .and_then(|index| state.shown.rows.get(index))
         .map(|row| row.stand.as_str())
         .filter(|text| !text.is_empty());
     match stamp {

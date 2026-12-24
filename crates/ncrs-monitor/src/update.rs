@@ -434,7 +434,7 @@ fn drive_key(state: &mut State, key: PageKey) -> Outcome {
         }
         PageKey::Enter => {
             let drive = state.head.drives.get(at);
-            if let Some(mount) = drive.map(|drive| drive.mount.clone()) {
+            if let Some(mount) = drive.map(|found| found.mount.clone()) {
                 return open_drive(state, mount);
             }
         }
@@ -458,8 +458,8 @@ fn listed(state: &mut State, heard: PageMessage<RowKey>, ctx: &Ctx) -> Outcome {
     // Nothing on the page measures the room, and PageUp and PageDown count with it.
     let room = Size::new(0.0, visible as f32 * ROW_HEIGHT);
     drop(state.page.update(PageMessage::Sized(room), &[]));
-    let (task, asked) = state.page.update(heard, &state.list.stops);
-    let task = task.map(MonitorMessage::Page);
+    let (paged, asked) = state.page.update(heard, &state.list.stops);
+    let task = paged.map(MonitorMessage::Page);
     if walks {
         state.last_navigation = Some(ctx.now);
     }

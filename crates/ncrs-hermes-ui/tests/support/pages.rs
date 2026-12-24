@@ -73,10 +73,10 @@ pub fn opened(hermes: Hermes) -> Page {
     let mut page = Rig {
         state: hermes,
         ctx: (),
-        key: |hermes, (), key, held| key_message(hermes, key, held),
-        update: |hermes, message, ()| {
+        key: |open, (), key, held| key_message(open, key, held),
+        update: |open, message, ()| {
             let _guard = runtime().enter();
-            with_ctx(|ctx| update(hermes, message, ctx).unwrap().1)
+            with_ctx(|ctx| update(open, message, ctx).unwrap().1)
         },
         answers: |_| None,
     };
@@ -127,7 +127,7 @@ pub fn acted(page: &Page, actions: &[Action]) -> bool {
 pub fn read_again(actions: &[Action]) -> Vec<&Path> {
     match actions {
         [Action::ReadPathsAgain(files)] => files.iter().map(PathBuf::as_path).collect(),
-        other => panic!("nothing is read again: {other:?}"),
+        other => panic!("nothing is read again: {} actions", other.len()),
     }
 }
 
@@ -200,12 +200,12 @@ pub fn tag(name: &str) -> Line {
 pub fn reports() -> Page {
     let mut reports = SavedQueries::new(2026);
     let rows = [(1, "Company A 2024"), (2, "Taxes 2023")];
-    let rows = rows.map(|(number, name)| SavedQuery {
+    let queries = rows.map(|(number, name)| SavedQuery {
         id: SavedQueryId::from_number(number),
         name: name.to_owned(),
         spec: QuerySpec::default(),
     });
-    reports.loaded(rows.into());
+    reports.loaded(queries.into());
     reports.select(0);
     let (serial, _) = reports.begin_run().unwrap();
     let hit = QueryHit {

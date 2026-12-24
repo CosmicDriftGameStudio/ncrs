@@ -211,8 +211,8 @@ fn toggle_delete(compare: &mut Compare) {
     let tone = compare
         .plan()
         .map_or(Tone::Primary, |(_, plan)| sync_tone(&plan));
-    if let Some(dialog) = compare.sync.as_mut() {
-        dialog.question = Question::new(tone);
+    if let Some(retoned) = compare.sync.as_mut() {
+        retoned.question = Question::new(tone);
     }
 }
 

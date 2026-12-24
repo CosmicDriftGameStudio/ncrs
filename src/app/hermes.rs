@@ -123,7 +123,6 @@ impl App {
 
     fn hermes_ctx(&self, hermes: &ncrs_hermes_ui::Hermes) -> ncrs_hermes_ui::Ctx<'_> {
         let side = self.panels.active;
-        let panel = self.panel(side);
         ncrs_hermes_ui::Ctx {
             lang: self.lang,
             kinds: &self.kinds,

@@ -640,16 +640,16 @@ pub(in crate::app) fn mail_page_key(
 ) -> Option<Message> {
     // Another page would leave the draft where nobody answers for it.
     let is_draft_question = mode.form && mode.page == PageKeyMode::Question;
-    let bound = bound.filter(|message| !is_draft_question || *message == Message::Quit);
+    let answerable = bound.filter(|message| !is_draft_question || *message == Message::Quit);
     // Alt+F1 and Alt+F2 open the drive menu of their side, whose Mailboxes group picks the list.
-    if let Some(Message::Files(MenuMessage::VolumeMenu(_))) = &bound {
-        return bound;
+    if let Some(Message::Files(MenuMessage::VolumeMenu(_))) = &answerable {
+        return answerable;
     }
-    let menu_pressed = opens_the_menu(bound.as_ref());
+    let menu_pressed = opens_the_menu(answerable.as_ref());
     if let Some(message) =
         ncrs_mail_view::mail_key(mail_keys, key, key_modifiers, mode, menu_pressed)
     {
         return Some(Message::Mail(message));
     }
-    bound.filter(is_page_spanning)
+    answerable.filter(is_page_spanning)
 }

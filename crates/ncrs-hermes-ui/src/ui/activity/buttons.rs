@@ -16,10 +16,10 @@ pub const IN_VIEW_ID: &str = "activity-detail-focus";
 /// Collects the message of every button that can be pressed while the detail pane is built, and
 /// frames the one the keyboard is on.
 pub struct DetailButtons {
-    focus: Option<usize>,
+    pub focus: Option<usize>,
     /// The answer the keyboard is on while a question is up.
-    pub(in crate::ui::activity) answer: Option<ConfirmFocus>,
-    messages: RefCell<Vec<Message>>,
+    pub answer: Option<ConfirmFocus>,
+    pub messages: RefCell<Vec<Message>>,
 }
 
 impl DetailButtons {
