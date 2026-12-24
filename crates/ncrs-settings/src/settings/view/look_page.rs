@@ -468,43 +468,44 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
         },
         reset: own.then(|| back_to_base.clone()),
     };
-    let mut control = row![status_text(origin_text(role, view), palette.dim_text)]
-        .spacing(spacing::M)
-        .align_y(alignment::Vertical::Center);
-    if own {
-        let back_label = fill_template(
-            lang.text(Msg::SettingsLookBackTo),
-            &[("{name}", &fallback_name(role, view))],
-        );
-        control = control.push(if contrast.is_some() {
+    let control = |on_cursor_row: bool| -> Element<'a, SettingsMessage> {
+        let mut parts = row![status_text(origin_text(role, view), palette.dim_text)]
+            .spacing(spacing::M)
+            .align_y(alignment::Vertical::Center);
+        if own {
+            let back_label = fill_template(
+                lang.text(Msg::SettingsLookBackTo),
+                &[("{name}", &fallback_name(role, view))],
+            );
+            let back = Some(back_to_base.clone());
             // The rescue must stay readable whatever the faulty palette is: it takes the built-in one.
-            kit::key_button(
-                &back_label,
-                kit::ENTER_KEY,
-                Some(back_to_base),
-                Tone::Focused,
-                &ThemePreset::Cosmic.palette(),
-            )
-        } else {
-            kit::button(&back_label, Some(back_to_base), Tone::Secondary, palette)
-        });
-    }
-    control = control
-        .push(swatch_button(
-            shown,
-            SettingsMessage::Look(LookEdit::OpenPicker(role)),
-            palette,
-        ))
-        .push(
-            container(setting_field(
-                field,
-                role.field_id(),
-                &hex(shown),
-                true,
-                view,
+            let readable = ThemePreset::Cosmic.palette();
+            parts = parts.push(match (enter_resets, on_cursor_row) {
+                (true, true) => {
+                    kit::key_button(&back_label, kit::ENTER_KEY, back, Tone::Focused, &readable)
+                }
+                (true, false) => kit::button(&back_label, back, Tone::Secondary, &readable),
+                (false, _) => kit::button(&back_label, back, Tone::Secondary, palette),
+            });
+        }
+        parts
+            .push(swatch_button(
+                shown,
+                SettingsMessage::Look(LookEdit::OpenPicker(role)),
+                palette,
             ))
-            .width(size::HEX_FIELD_WIDTH),
-        );
+            .push(
+                container(setting_field(
+                    field,
+                    role.field_id(),
+                    &hex(shown),
+                    true,
+                    view,
+                ))
+                .width(size::HEX_FIELD_WIDTH),
+            )
+            .into()
+    };
     let query = query_of(view);
     let by_key_only = !query.is_empty()
         && contains_query(role.name(), &query)
@@ -514,11 +515,12 @@ fn color_rows<'a>(role: ColorRole, view: &SettingsView<'a>) -> Vec<SettingRow<'a
         config_key: by_key_only.then(|| role.name().to_owned()),
         search_key: Some(role.name().to_owned()),
         problem: field_problem(field, view).or(contrast),
+        marked_controls: vec![control(true)],
         in_command_list: true,
         ..SettingRow::line(
             lang.text(color_label(role)).to_owned(),
             lang.text(color_description(role)).to_owned(),
-            control.into(),
+            control(false),
         )
     };
     let mut rows = vec![color_row];

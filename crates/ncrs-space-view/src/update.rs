@@ -233,7 +233,7 @@ fn while_a_run_goes(message: PageMessage<SpaceStop>) -> Option<PageMessage<Space
 }
 
 fn list(state: &mut State, message: PageMessage<SpaceStop>, ctx: &Ctx) -> Outcome {
-    if message.goes_to_the_list() || matches!(message, PageMessage::Typed(_)) {
+    if message.goes_to_the_list() || message.goes_to_the_filter() {
         state.focus.go_to(DecideArea::List);
     }
     let message = if state.running.is_some() {

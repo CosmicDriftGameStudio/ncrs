@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use iced::widget::{container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::kit::{self, text_field, Check, GitAction, Tone};
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::kit::{self, Check, GitAction, Tone};
+use ncrs_ui_kit::page::view::filter_field;
 use ncrs_ui_kit::page_text::{page_heading, page_line};
 use ncrs_ui_kit::repo_row::result_banner;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
@@ -35,12 +35,10 @@ pub fn title<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     } else {
         Msg::ReposScan
     };
-    let filter = text_field(
+    let filter = filter_field(
         ctx.lang.text(Msg::ReposSearchPlaceholder),
         state.filter(),
-        FILTER_ID,
-        Some(|typed| Message::Page(PageMessage::Typed(typed))),
-        Message::Page(PageMessage::Submitted),
+        Message::Page,
         palette,
     );
     container(

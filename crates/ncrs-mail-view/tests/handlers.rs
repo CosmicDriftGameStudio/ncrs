@@ -421,6 +421,51 @@ fn a_mail_the_server_lost_cannot_be_deleted_but_stays_readable() {
 }
 
 #[test]
+fn what_went_wrong_with_a_mail_is_gone_once_the_user_moves_to_another() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    go_to(&mut state, 5, &fake, &ctx);
+    send(
+        &mut state,
+        Message::BodyLoaded {
+            id: id(5),
+            result: Err(SourceError::NotFound),
+        },
+        &ctx,
+    );
+    assert!(state.failure().is_some());
+    key(&mut state, DOWN, &ctx);
+    assert_eq!(state.failure(), None);
+}
+
+#[test]
+fn a_mail_that_was_not_deleted_is_named_after_the_others_left_the_list() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let mails: Vec<_> = state
+        .items()
+        .iter()
+        .take(2)
+        .map(|item| item.reference())
+        .collect();
+    let failure = SourceError::Failed("the server said no".to_owned());
+    let results = vec![
+        (mails[0].clone(), Ok(())),
+        (mails[1].clone(), Err(failure.clone())),
+    ];
+    send(
+        &mut state,
+        Message::FinishedMany {
+            what: Done::Deleted,
+            results,
+        },
+        &ctx,
+    );
+    assert_eq!(state.current().unwrap().id, mails[1].id);
+    assert_eq!(state.failure(), Some(&Failure::Source(failure)));
+}
+
+#[test]
 fn an_account_that_cannot_be_reached_says_so_instead_of_queueing() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(

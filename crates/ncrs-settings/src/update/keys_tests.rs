@@ -23,8 +23,8 @@ use crate::keys::settings_page_key;
 use crate::look::{LookEdit, LookSection};
 use crate::message::{Message, SettingChange, SettingsMessage};
 use crate::question::Asking;
-use crate::settings::view::{focus_facts, SettingsView};
-use crate::settings::{FolderLeave, SettingsState};
+use crate::settings::view::{focus_facts, view, SettingsView};
+use crate::settings::{FolderLeave, SettingsState, SEARCH_FIELD_ID};
 
 type SettingsRig = Rig<World, (), Message, Action>;
 
@@ -78,9 +78,13 @@ fn page(world: &World) -> &SettingsState {
 }
 
 fn facts(world: &World) -> (Shown, Vec<RowKey<SettingsMessage>>) {
+    drawn(world, focus_facts)
+}
+
+fn drawn<T>(world: &World, take: impl FnOnce(&SettingsView<'_>) -> T) -> T {
     let filing = Filing::default();
     let palette = Palette::default();
-    focus_facts(&SettingsView {
+    take(&SettingsView {
         state: page(world),
         preset: ThemePreset::DEFAULT,
         vscode_theme: None,
@@ -355,4 +359,40 @@ fn a_key_the_open_picker_does_not_know_keeps_the_tone() {
     send(&mut rig, SettingsMessage::SetFocus(on_a_tone));
     rig.press("end");
     assert_eq!(focus(&rig), on_a_tone);
+}
+
+#[test]
+fn a_click_into_the_search_is_as_good_as_its_key() {
+    let after = |open: fn(&mut SettingsRig)| {
+        let mut rig = rig("");
+        send(&mut rig, SettingsMessage::SetFocus(Focus::in_rows(1)));
+        open(&mut rig);
+        let mut seen = vec![(page(&rig.state).key_mode(), page(&rig.state).focus)];
+        for keys in ["down", "esc", "down"] {
+            assert!(rig.press(keys).is_empty());
+            seen.push((page(&rig.state).key_mode(), page(&rig.state).focus));
+        }
+        (seen, page(&rig.state).feature)
+    };
+    let by_click = after(|rig| {
+        let sent: Vec<_> = drawn(&rig.state, |shown| {
+            let size = iced::Size::new(1740.0, 1000.0);
+            let mut screen =
+                iced_test::Simulator::with_size(iced::Settings::default(), size, view(shown));
+            screen
+                .click(iced::widget::Id::new(SEARCH_FIELD_ID))
+                .unwrap();
+            screen.into_messages().collect()
+        });
+        for message in sent {
+            send(rig, message);
+        }
+    });
+    assert_eq!(by_click.0[0], (KeyMode::Field, Focus::SEARCH));
+    assert_eq!(
+        by_click,
+        after(|rig| {
+            rig.press("cmd+f");
+        })
+    );
 }

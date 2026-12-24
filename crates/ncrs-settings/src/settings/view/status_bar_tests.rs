@@ -5,6 +5,7 @@ use ncrs_ui_kit::palette::Palette;
 
 use super::tests::{ai_view, state_of};
 use super::*;
+use crate::focus::Area;
 
 #[test]
 fn only_the_hermes_pages_name_their_place_in_the_status_bar() {
@@ -50,6 +51,36 @@ fn plain_bar<'a>(state: &'a SettingsState, palette: &'a Palette) -> StatusBar<'a
         lang: Language::German,
         palette,
     }
+}
+
+/// `None` for a page that says its changes count at once.
+fn assert_place(feature: SettingsFeature, named: Option<&str>) {
+    let (filing, palette) = (Filing::default(), Palette::default());
+    let applies = Language::German.text(Msg::SettingsStatusHint);
+    for area in [Area::Pages, Area::Rows] {
+        let mut state = state_of("");
+        state.feature = feature;
+        state.focus.area = area;
+        let look_keys = look_keys(&ai_view(&state, &filing, &palette, Language::German));
+        let bar = StatusBar {
+            look_keys,
+            ..plain_bar(&state, &palette)
+        };
+        let (place, _) = status_bar::key_line(&bar);
+        assert_eq!(place, named.unwrap_or(applies), "{feature:?} {area:?}");
+    }
+}
+
+#[test]
+fn a_hermes_page_says_where_the_user_is_wherever_the_keys_are() {
+    for (feature, place) in [
+        (SettingsFeature::Activity, "Hermes \u{203a} Aktivität"),
+        (SettingsFeature::Ai, "Hermes \u{203a} KI"),
+        (SettingsFeature::ReadErrors, "Dokumente \u{203a} Lesefehler"),
+    ] {
+        assert_place(feature, Some(place));
+    }
+    assert_place(SettingsFeature::Look, None);
 }
 
 #[test]

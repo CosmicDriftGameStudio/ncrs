@@ -5,7 +5,8 @@ use ncrs_ui_kit::activity_board::{
     compact_run_row, day_head_row, wait_row, CompactRun, DayHead, WaitMark, WaitRow,
 };
 
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::filter_field;
 
 use super::*;
 use crate::page_list::heard;
@@ -694,15 +695,8 @@ pub fn header<'a>(
         kit::key_cap("Tab", palette),
         kit::dim(lang.text(Msg::ActivityPageViewSwitch), palette),
         iced::widget::Space::new().width(iced::Length::Fill),
-        iced::widget::container(kit::text_field(
-            placeholder,
-            filter,
-            FILTER_ID,
-            Some(|typed| heard(PageMessage::Typed(typed))),
-            heard(PageMessage::Submitted),
-            palette,
-        ))
-        .width(iced::Length::Fixed(ncrs_ui_kit::theme::size::FIELD_WIDE)),
+        iced::widget::container(filter_field(placeholder, filter, heard, palette))
+            .width(iced::Length::Fixed(ncrs_ui_kit::theme::size::FIELD_WIDE)),
     ]
     .spacing(ncrs_ui_kit::theme::spacing::M)
     .align_y(iced::alignment::Vertical::Center)

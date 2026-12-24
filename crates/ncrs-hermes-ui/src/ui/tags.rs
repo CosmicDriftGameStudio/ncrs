@@ -15,7 +15,8 @@ use ncrs_ui_kit::format;
 use ncrs_ui_kit::frame::{DialogSize, EnterKey, Frame};
 use ncrs_ui_kit::hermes_kit as page_kit;
 use ncrs_ui_kit::kit::{self, Tone};
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::filter_field;
 use ncrs_ui_kit::setting_rows::{BoxLink, RowButton, SettingRow, TableCells};
 use ncrs_ui_kit::theme::spacing;
 
@@ -64,14 +65,7 @@ pub fn board<'a>(
     let search = SettingRow::text(
         lang.text(Msg::TagsSearchPlaceholder).to_owned(),
         None,
-        page_kit::text_field(
-            "",
-            list.filter(),
-            FILTER_ID,
-            Some(|typed| heard(PageMessage::Typed(typed))),
-            heard(PageMessage::Submitted),
-            palette,
-        ),
+        filter_field("", list.filter(), heard, palette),
     );
     let switch_line = BoardLine::row(Line::TagSwitch, 0)
         .enter(Some(Message::ToggleFileListTags))

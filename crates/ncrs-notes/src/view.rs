@@ -6,10 +6,10 @@ use iced::widget::{column, container, mouse_area, row};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::format;
-use ncrs_ui_kit::kit::{button, segmented, text_area, text_field, Tone};
+use ncrs_ui_kit::kit::{button, segmented, text_area, Tone};
 use ncrs_ui_kit::markdown_view::markdown_view;
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
-use ncrs_ui_kit::page::view::{list_row, scrolling_list, with_row_menu};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{filter_field, list_row, scrolling_list, with_row_menu};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::{page_heading, page_line, page_wrapped};
 use ncrs_ui_kit::palette::Palette;
@@ -85,12 +85,10 @@ fn bar_between<'a>(split: Split, state: &State, ctx: ViewCtx<'a>) -> Element<'a,
 
 fn sidebar<'a>(state: &'a State, ctx: ViewCtx<'a>, width: f32) -> Element<'a, Message> {
     let palette = ctx.palette;
-    let search = text_field(
+    let search = filter_field(
         ctx.lang.text(Msg::NotesSearchPlaceholder),
         state.query(),
-        FILTER_ID,
-        Some(|text| Message::Page(PageMessage::Typed(text))),
-        Message::Page(PageMessage::Submitted),
+        Message::Page,
         palette,
     );
     let buttons = row![

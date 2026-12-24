@@ -128,6 +128,10 @@ fn update_view(
             view.focused = SearchField::Names;
             only(search.schedule())
         }
+        SearchMessage::FieldPressed(field) => {
+            view.focused = field;
+            only(Task::none())
+        }
         SearchMessage::ToggleInFiles => {
             view.in_files = !view.in_files;
             view.focused = view.content_field();

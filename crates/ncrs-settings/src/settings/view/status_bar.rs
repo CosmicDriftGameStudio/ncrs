@@ -88,20 +88,22 @@ pub(in crate::settings::view) fn key_line(bar: &StatusBar<'_>) -> (String, Keys)
     if let Some(hints) = keys_over_the_list(mode, handle, lang) {
         return (String::new(), in_words(hints, lang));
     }
-    let applies = lang.text(Msg::SettingsStatusHint).to_owned();
+    let hermes = hermes_place(state.feature, lang);
+    let place = hermes
+        .clone()
+        .unwrap_or_else(|| lang.text(Msg::SettingsStatusHint).to_owned());
     if let (Some(LookKeys::NoRows { pages_found }), false) = (&bar.look_keys, bar.config_broken) {
-        return (applies, page_list_keys(state, *pages_found, false, lang));
+        return (place, page_list_keys(state, *pages_found, false, lang));
     }
     if let Some(hints) = &bar.page_hints {
-        let place = hermes_place(state.feature, lang).unwrap_or_default();
-        return (place, in_words(hints.clone(), lang));
+        return (hermes.unwrap_or_default(), in_words(hints.clone(), lang));
     }
     if let Some(keys) = bar
         .look_keys
         .as_ref()
         .and_then(|row| appearance_keys(row, lang))
     {
-        return (applies, keys);
+        return (place, keys);
     }
     if bar.config_broken {
         return (String::new(), broken_config_keys(state, lang));
@@ -115,8 +117,8 @@ pub(in crate::settings::view) fn key_line(bar: &StatusBar<'_>) -> (String, Keys)
     match bar.page_keys {
         Some(PageKeys::ReportDialog) => (place_of(state.feature, lang), report_dialog_keys(lang)),
         Some(PageKeys::IndexSetup) => (place_of(state.feature, lang), index_setup_keys(lang)),
-        None if state.focus.area == Area::Rows => (applies, row_keys(bar.look_keys.as_ref(), lang)),
-        None => (applies, page_list_keys(state, true, true, lang)),
+        None if state.focus.area == Area::Rows => (place, row_keys(bar.look_keys.as_ref(), lang)),
+        None => (place, page_list_keys(state, true, true, lang)),
     }
 }
 

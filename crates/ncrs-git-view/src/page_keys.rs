@@ -91,11 +91,10 @@ pub fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
         match key {
             PageKey::Move(step) => return sync_handlers::step_menu(state, step),
             PageKey::Enter | PageKey::Space => return sync_handlers::run_cursor(state),
-            _ => sync_handlers::close_menu(state),
+            PageKey::Escape => sync_handlers::close_menu(state),
+            _ => {}
         }
-        if key == PageKey::Escape {
-            return quiet(Task::none());
-        }
+        return quiet(Task::none());
     }
     let mut shut = Task::none();
     if state.commits.mode() == KeyMode::Field {
@@ -336,7 +335,7 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
         let place = state.place_of(row);
         range_select::keep_if_inside(state, place);
     }
-    if is_typed || message.goes_to_the_list() {
+    if message.goes_to_the_filter() || message.goes_to_the_list() {
         state.focus.go_to(Area::Commits);
     }
     state.refresh_commit_stops();

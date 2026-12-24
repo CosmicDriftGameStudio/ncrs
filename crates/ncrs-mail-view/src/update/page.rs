@@ -51,7 +51,7 @@ pub(in crate::update) fn page_message(
     if let PageMessage::Key(key) = message {
         return key_pressed(state, key, ctx);
     }
-    if message.goes_to_the_list() || matches!(message, PageMessage::Typed(_)) {
+    if message.goes_to_the_list() || message.goes_to_the_filter() {
         state.focus = Pane::List;
     }
     list_message(state, message, ctx)

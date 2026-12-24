@@ -638,6 +638,9 @@ pub(in crate::app) fn mail_page_key(
     key_modifiers: Modifiers,
     bound: Option<Message>,
 ) -> Option<Message> {
+    // Another page would leave the draft where nobody answers for it.
+    let is_draft_question = mode.form && mode.page == PageKeyMode::Question;
+    let bound = bound.filter(|message| !is_draft_question || *message == Message::Quit);
     // Alt+F1 and Alt+F2 open the drive menu of their side, whose Mailboxes group picks the list.
     if let Some(Message::Files(MenuMessage::VolumeMenu(_))) = &bound {
         return bound;

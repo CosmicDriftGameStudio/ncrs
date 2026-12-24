@@ -308,13 +308,16 @@ fn a_click_on_a_column_title_gives_the_keys_back() {
 
 #[cfg(not(feature = "sandbox"))]
 #[test]
-fn escape_with_the_filter_in_use_clears_it_then_closes() {
+fn escape_leaves_the_filter_field_then_clears_it_then_closes() {
     let (_dir, mut session) = open_page("monitor-escape-order");
     focus_filter_and_type(&mut session, "x");
     session.press_in_widgets(Key::Named(Named::Escape), Modifiers::default());
     assert!(session.app.monitor_for_test().is_open());
-    assert_eq!(session.app.monitor_for_test().filter_text(), "");
+    assert_eq!(session.app.monitor_for_test().filter_text(), "x");
     assert!(!session.app.monitor_for_test().filter_has_focus());
+    session.press(Key::Named(Named::Escape));
+    assert!(session.app.monitor_for_test().is_open());
+    assert_eq!(session.app.monitor_for_test().filter_text(), "");
     session.press(Key::Named(Named::Escape));
     assert!(!session.app.monitor_for_test().is_open());
 }

@@ -15,7 +15,8 @@ use ncrs_ui_kit::format::{home_relative, shown_name};
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::layout::ROW_HEIGHT;
 use ncrs_ui_kit::mini_history;
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::filter_field;
 use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
@@ -363,12 +364,10 @@ fn head<'a>(state: &'a State, list: &ListData, ctx: ViewCtx<'a>, width: f32) -> 
         &[("{key}", FIND_KEY)],
     );
     let narrow = width < NARROW;
-    let filter = container(kit::text_field(
+    let filter = container(filter_field(
         &placeholder,
         state.filter_text(),
-        FILTER_ID,
-        Some(|text| MonitorMessage::Page(PageMessage::Typed(text))),
-        MonitorMessage::Page(PageMessage::Submitted),
+        MonitorMessage::Page,
         palette,
     ))
     .width(

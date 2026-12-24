@@ -321,9 +321,7 @@ impl ListMessage {
     /// Whether the message brings the keyboard into the list.
     pub const fn takes_the_keys(&self) -> bool {
         match self {
-            Self::Page(message) => {
-                message.goes_to_the_list() || matches!(message, PageMessage::Typed(_))
-            }
+            Self::Page(message) => message.goes_to_the_list() || message.goes_to_the_filter(),
             Self::Control(..) => true,
             Self::Question(_) | Self::ReadAgain | Self::CopyReason | Self::OpenAll => false,
         }

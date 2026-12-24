@@ -12,7 +12,7 @@ use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::folded_row::{fold_bar, FoldBar};
 use ncrs_ui_kit::format;
 use ncrs_ui_kit::hermes_kit;
-use ncrs_ui_kit::key_intercept::key_intercept;
+use ncrs_ui_kit::key_intercept::key_intercept_pressed;
 use ncrs_ui_kit::kit::{self, Check, Tone};
 use ncrs_ui_kit::layout;
 use ncrs_ui_kit::palette::Palette;
@@ -21,10 +21,10 @@ use ncrs_ui_kit::theme::{self, font_size, spacing};
 use super::filters::{filter_row, more_filter_controls, FilterControl};
 use super::mail::{mails_to_filter, origin_row};
 use super::summary::{report_button, summary_row};
-use super::{folder_shown, EXCLUDE_ID, FIELD_ROW_HEIGHT, FOLDER_ID, NAMES_ID, QUERY_ID};
+use super::{field_id, folder_shown, FIELD_ROW_HEIGHT};
 use crate::ctx::{MailReading, TogglePress, ToggleShortcuts, ViewCtx};
 use crate::message::SearchMessage;
-use crate::view_state::SearchView;
+use crate::view_state::{SearchField, SearchView};
 
 const TOGGLE_WIDTH: f32 = 28.0;
 
@@ -80,13 +80,13 @@ impl<'a> Form<'a, '_> {
         &self,
         placeholder: &'a str,
         value: &str,
-        id: &'static str,
+        field: SearchField,
         changed: fn(String) -> SearchMessage,
     ) -> Element<'a, SearchMessage> {
         let press = Rc::clone(self.toggle_for_press);
-        key_intercept(
+        key_intercept_pressed(
             text_input(placeholder, value)
-                .id(id)
+                .id(field_id(field))
                 .on_input(changed)
                 .on_submit(SearchMessage::ToList)
                 .size(font_size::ROW)
@@ -94,6 +94,7 @@ impl<'a> Form<'a, '_> {
                 .style(theme::search_input(self.palette))
                 .width(Length::Fill),
             move |key, physical_key, modifiers| press(key.clone(), physical_key, modifiers),
+            move || SearchMessage::FieldPressed(field),
         )
     }
 
@@ -168,7 +169,7 @@ impl<'a> Form<'a, '_> {
             self.field(
                 self.lang.text(Msg::SearchNamesPlaceholder),
                 &self.search.names,
-                NAMES_ID,
+                SearchField::Names,
                 SearchMessage::NamesChanged,
             ),
         ))
@@ -188,7 +189,7 @@ impl<'a> Form<'a, '_> {
                 self.field(
                     "",
                     &folder_shown(search, home),
-                    FOLDER_ID,
+                    SearchField::Folder,
                     SearchMessage::FolderChanged,
                 ),
                 kit::button(
@@ -228,7 +229,7 @@ impl<'a> Form<'a, '_> {
                     self.field(
                         self.lang.text(Msg::SearchQueryPlaceholder),
                         &search.query,
-                        QUERY_ID,
+                        SearchField::Query,
                         SearchMessage::QueryChanged,
                     ),
                 ),
@@ -266,7 +267,7 @@ impl<'a> Form<'a, '_> {
             self.field(
                 self.lang.text(Msg::SearchExcludePlaceholder),
                 &self.search.exclude,
-                EXCLUDE_ID,
+                SearchField::Exclude,
                 SearchMessage::ExcludeChanged,
             ),
         ))

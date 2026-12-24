@@ -43,7 +43,7 @@ ncrs_config::tab_shortcut_tests!(Shortcut, OpenBig, SaveAttachments);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct KeyMode {
     pub page: PageKeyMode,
-    /// The form that writes a mail, with no question over it.
+    /// The form that writes a mail, also under the question about its draft.
     pub form: bool,
     /// The form offers addresses, which the arrows walk.
     pub proposals: bool,
@@ -102,7 +102,7 @@ pub fn mail_key(
     mode: KeyMode,
     menu_pressed: bool,
 ) -> Option<Message> {
-    let own = if mode.form {
+    let own = if mode.form && mode.page != PageKeyMode::Question {
         form_key(key, held, mode.proposals).map(Message::Compose)
     } else if mode.plan {
         plan_key(key, held)

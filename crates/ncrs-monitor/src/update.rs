@@ -152,7 +152,7 @@ fn act(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
         M::OpenDrive(folder) => open_drive(state, folder),
         M::AskWhyDiskFull | M::OpenSpace => (Task::none(), Some(Action::AskWhyDiskFull)),
         M::Page(heard) => {
-            if heard.goes_to_the_list() || matches!(heard, PageMessage::Typed(_)) {
+            if heard.goes_to_the_list() || heard.goes_to_the_filter() {
                 state.focus.go_to(Area::List);
             }
             match heard {

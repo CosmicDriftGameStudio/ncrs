@@ -6,6 +6,7 @@ use ncrs_ui_kit::page::keys::PageKey;
 
 use crate::engine::SearchEvent;
 use crate::filters::{Facet, FacetValue, MailFacet, MailFacetValue};
+use crate::view_state::SearchField;
 
 /// Everything the search view sends. Its own enum so the panel messages stay
 /// the panels': the same key means "move the cursor" in both.
@@ -17,6 +18,8 @@ pub enum SearchMessage {
     ExcludeChanged(String),
     /// The folder field was typed in.
     FolderChanged(String),
+    /// A click into a text field, which gives it the keys on its own.
+    FieldPressed(SearchField),
     /// The button next to the folder field: the system dialog asks for one.
     ChooseFolder,
     /// The dialog's answer; `None` when it was cancelled.

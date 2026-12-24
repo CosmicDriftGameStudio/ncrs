@@ -107,6 +107,8 @@ pub enum PageMessage<K> {
     /// A click beside the menu.
     MenuClosed,
     MenuMeasured(Option<Rectangle>),
+    /// A click into the filter field, which gives it the keys on its own.
+    FilterPressed,
     /// The new text of the filter.
     Typed(String),
     /// Enter, where the filter field itself took it.
@@ -140,6 +142,11 @@ impl<K> PageMessage<K> {
                 | Self::MenuAt(_)
                 | Self::Submitted
         )
+    }
+
+    /// Whether the message gives the keys to the filter, away from another area of the page.
+    pub const fn goes_to_the_filter(&self) -> bool {
+        matches!(self, Self::FilterPressed | Self::Typed(_))
     }
 }
 
@@ -340,6 +347,11 @@ impl<K: Ord + Clone + Send + 'static, M: Clone> ListPage<K, M> {
                     // A row that is not on the page still gets its menu, at the top.
                     menu.row = Some(row.unwrap_or_default());
                 }
+                Asked::Nothing
+            }
+            PageMessage::FilterPressed => {
+                self.menu = None;
+                self.filter_focused = true;
                 Asked::Nothing
             }
             PageMessage::Typed(text) => {

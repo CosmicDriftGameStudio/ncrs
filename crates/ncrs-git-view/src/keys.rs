@@ -65,9 +65,7 @@ pub fn git_view_key(
             return picker_key(keys, key, modifiers);
         }
         if context.sync_menu_open {
-            if let Some(message) = sync_menu_key(key, modifiers) {
-                return Some(message);
-            }
+            return sync_menu_key(key, modifiers);
         }
     }
     page_key(
@@ -125,8 +123,8 @@ fn short_list_key(key: &Key, modifiers: Modifiers) -> Option<PageKey> {
     })
 }
 
-/// The open Pull or Push menu: its list and the letter of an entry. Other keys, the chords of
-/// the menus themselves among them, go on to the shortcuts.
+/// The open Pull or Push menu: its list and the letter of an entry. The shortcuts of the tab wait
+/// until it is shut.
 fn sync_menu_key(key: &Key, modifiers: Modifiers) -> Option<Message> {
     if let Key::Character(typed) = key.as_ref() {
         let mut letters = typed.chars();

@@ -369,14 +369,15 @@ impl State {
             ..KeyMode::LIST
         };
         if let Some(form) = &self.compose {
-            return if form.ask.is_some() {
-                over(PageKeyMode::Question)
+            let page = if form.ask.is_some() {
+                PageKeyMode::Question
             } else {
-                KeyMode {
-                    form: true,
-                    proposals: !form.suggestions.is_empty(),
-                    ..over(PageKeyMode::Text)
-                }
+                PageKeyMode::Text
+            };
+            return KeyMode {
+                form: true,
+                proposals: !form.suggestions.is_empty(),
+                ..over(page)
             };
         }
         if self.confirm.is_some() {

@@ -9,14 +9,14 @@ use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::{clock_minutes, day_in, ellipsize_end, MONOSPACE_EM};
 use ncrs_ui_kit::hermes_state::HermesFileState;
-use ncrs_ui_kit::kit::{self, text_field, Tone};
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{
     mail_column_titles, mail_hint_row, mail_list_footer, mail_list_head, mail_row_fitted,
     MailColumnTitles, MailHintRow, MailListFooter, MailListHead, MailMarks, MailRow, MailRowState,
 };
 use ncrs_ui_kit::page::keys::KeyMode;
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
-use ncrs_ui_kit::page::view::{list_row, with_room};
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{filter_field, list_row, with_room};
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
 use ncrs_ui_kit::theme::{font_size, spacing};
 
@@ -333,12 +333,10 @@ pub(in crate::view) fn filter_shown(state: &State) -> bool {
 
 fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
     filter_shown(state).then(|| {
-        container(text_field(
+        container(filter_field(
             ctx.lang.text(Msg::MailViewFilterPlaceholder),
             state.page().filter(),
-            FILTER_ID,
-            Some(|typed| Message::Page(PageMessage::Typed(typed))),
-            Message::Page(PageMessage::Submitted),
+            Message::Page,
             ctx.palette,
         ))
         .padding([spacing::XS, spacing::PANE_INSET])

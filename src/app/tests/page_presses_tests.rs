@@ -314,6 +314,38 @@ async fn a_click_into_the_preview_lets_the_mail_filter_go() {
 }
 
 #[tokio::test]
+async fn no_key_leaves_the_question_about_a_draft_unanswered() {
+    let mut app = page("mail, compose, draft question");
+    assert_eq!(
+        app.menu_state().availability,
+        crate::menu::Availability::Form
+    );
+    for named in [Named::F1, Named::F12] {
+        let key = Key::Named(named);
+        assert_eq!(pressed(&mut app, key, Modifiers::empty()), []);
+    }
+    for letter in ["k", ","] {
+        assert_eq!(command(&mut app, Key::Character(letter.into())), []);
+    }
+    assert_eq!(
+        command(&mut app, Key::Character("q".into())),
+        [Message::Quit]
+    );
+    press(&mut app, Named::Escape);
+    let form = app.mail.as_ref().unwrap().compose().unwrap();
+    assert!(form.ask.is_none());
+}
+
+#[tokio::test]
+async fn a_click_into_the_settings_search_takes_the_keys_from_the_filter_of_the_tags() {
+    let mut app = page("settings, tags, filter");
+    let click = SettingsMessage::SetFocus(ncrs_settings::focus::Focus::SEARCH);
+    drop(app.update(Message::Settings(click)));
+    let mode = ncrs_hermes_ui::list_keys(&app.hermes).unwrap().mode;
+    assert_eq!(mode, KeyMode::List);
+}
+
+#[tokio::test]
 async fn a_right_click_on_a_hit_opens_its_menu_and_lets_go_of_the_field() {
     let mut app = App::with_fixed_search_hits();
     let task = app.update(Message::Search(SearchMessage::ContextAt(1)));

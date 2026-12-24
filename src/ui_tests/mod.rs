@@ -28,6 +28,8 @@
 mod own_server;
 
 use iced_test::Simulator;
+use ncrs_hermes_ui::ListMessage;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
 use crate::app::App;
@@ -36,21 +38,23 @@ use crate::i18n::Language;
 use crate::messages::Message;
 use crate::messages::PanelMessage;
 
-/// Which panel the pointer is over is bookkeeping, not something the user did.
+/// Which panel the pointer is over and which row has the cursor is bookkeeping, not an action.
 fn is_action(message: &Message) -> bool {
     !matches!(
         message,
         Message::Panel(PanelMessage::PanelEntered(_))
             | Message::Panel(PanelMessage::PanelExited(_))
             | Message::FocusPageThen(_, None)
+            | Message::HermesList(ListMessage::Page(PageMessage::Pressed(_)))
     )
 }
 
-/// A click on a control of a page the app fills first moves the keyboard
-/// focus to its row; this is what the control itself sends.
+/// A click on a control of a page the app fills first moves the cursor
+/// to its row; this is what the control itself sends.
 fn without_focus(message: Message) -> Message {
     match message {
         Message::FocusPageThen(_, Some(inner)) => *inner,
+        Message::HermesList(ListMessage::Control(_, inner)) => (*inner).into(),
         other => other,
     }
 }

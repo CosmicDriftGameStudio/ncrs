@@ -1919,59 +1919,21 @@ text field has the keys <- false
 == Git, Pull menu
 CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
 FilingStatus(OpenQuestion) <- Cmd+Shift+d
-GitView(GitTabId(0), BlameKey) <- Cmd+i
-GitView(GitTabId(0), Commit) <- Cmd+Enter
-GitView(GitTabId(0), ConflictShortcut(MarkResolved)) <- Cmd+Shift+j
-GitView(GitTabId(0), ConflictShortcut(OpenEditor)) <- F4
-GitView(GitTabId(0), ConflictShortcut(Reset)) <- Cmd+Shift+z
-GitView(GitTabId(0), CopySha) <- Cmd+c
-GitView(GitTabId(0), Fetch) <- Cmd+Shift+e
-GitView(GitTabId(0), FocusCommitTitle) <- Cmd+l
-GitView(GitTabId(0), GoToParent) <- Backspace
-GitView(GitTabId(0), HistoryKey) <- Cmd+y
 GitView(GitTabId(0), Key(Enter)) <- Enter
 GitView(GitTabId(0), Key(Escape)) <- Escape, Shift+Escape
-GitView(GitTabId(0), Key(Extend(Down))) <- Shift+Down
-GitView(GitTabId(0), Key(Extend(First))) <- Shift+Home
-GitView(GitTabId(0), Key(Extend(Last))) <- Shift+End
-GitView(GitTabId(0), Key(Extend(PageDown))) <- Shift+PageDown
-GitView(GitTabId(0), Key(Extend(PageUp))) <- Shift+PageUp
-GitView(GitTabId(0), Key(Extend(Up))) <- Shift+Up
-GitView(GitTabId(0), Key(Find)) <- Cmd+f
-GitView(GitTabId(0), Key(MarkAll)) <- Cmd+a
-GitView(GitTabId(0), Key(Menu)) <- ContextMenu, Shift+ContextMenu, Shift+F10
 GitView(GitTabId(0), Key(Move(Down))) <- Down
 GitView(GitTabId(0), Key(Move(First))) <- Home
 GitView(GitTabId(0), Key(Move(Last))) <- End
 GitView(GitTabId(0), Key(Move(PageDown))) <- PageDown
 GitView(GitTabId(0), Key(Move(PageUp))) <- PageUp
 GitView(GitTabId(0), Key(Move(Up))) <- Up
-GitView(GitTabId(0), Key(NextStop { back: false })) <- Tab
-GitView(GitTabId(0), Key(NextStop { back: true })) <- Shift+Tab
-GitView(GitTabId(0), Key(Side { right: false, coarse: false })) <- Left
-GitView(GitTabId(0), Key(Side { right: false, coarse: true })) <- Shift+Left
-GitView(GitTabId(0), Key(Side { right: true, coarse: false })) <- Right
-GitView(GitTabId(0), Key(Side { right: true, coarse: true })) <- Shift+Right
 GitView(GitTabId(0), Key(Space)) <- Space
-GitView(GitTabId(0), MenuPressed(Checkout)) <- Cmd+Shift+o
-GitView(GitTabId(0), MenuPressed(NewBranchFrom)) <- Cmd+Shift+t
-GitView(GitTabId(0), MenuPressed(RebaseOnto)) <- Cmd+Shift+x
-GitView(GitTabId(0), MenuPressed(Rename)) <- Shift+F6
-GitView(GitTabId(0), MenuPressed(StashApplyAndDrop)) <- Cmd+Shift+w
-GitView(GitTabId(0), OpenPicker(Branch)) <- Cmd+b
-GitView(GitTabId(0), OpenPicker(Repository)) <- Cmd+o
-GitView(GitTabId(0), Pull) <- Cmd+Shift+l
-GitView(GitTabId(0), Push) <- Cmd+Shift+u
-GitView(GitTabId(0), StageAll) <- Cmd+Shift+i
-GitView(GitTabId(0), Stash) <- Cmd+Shift+s
 GitView(GitTabId(0), SyncMenuLetter('*')) <- *
 GitView(GitTabId(0), SyncMenuLetter('/')) <- /
 GitView(GitTabId(0), SyncMenuLetter('1')) <- 1
 GitView(GitTabId(0), SyncMenuLetter('a')) <- a
 GitView(GitTabId(0), SyncMenuLetter('r')) <- r
 GitView(GitTabId(0), SyncMenuLetter('x')) <- x
-GitView(GitTabId(0), Undo) <- Cmd+Shift+y
-GitView(GitTabId(0), UnstageAll) <- Cmd+Shift+r
 HermesPage(SavedQueries) <- Cmd+Shift+a
 HermesPage(Sorting) <- Cmd+Shift+b
 KeyBindings(Open) <- Cmd+k
@@ -1979,7 +1941,7 @@ Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status
 Monitor(Toggle) <- F12, Shift+F12
 OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Option tap, Shift+Enter, Shift+Space, Shift+Backspace, Delete, Shift+Delete, F2, Shift+F2, F3, Shift+F3, Shift+F4, F5, Shift+F5, F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Alt+Enter, Cmd+Tab, Alt+Tab, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+j, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+p, Cmd+r, Cmd+s, Cmd+t, Cmd+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+x, Cmd+z
+nothing <- Option tap, Shift+Up, Shift+Down, Left, Shift+Left, Right, Shift+Right, Shift+PageUp, Shift+PageDown, Shift+Home, Shift+End, Shift+Enter, Shift+Space, Tab, Shift+Tab, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == Git, commit menu
@@ -2580,12 +2542,7 @@ nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, Left, Shift+Left, Right, 
 text field has the keys <- true
 
 == mail, compose, draft question
-CommandPalette(Toggle) <- F1, Shift+F1, Cmd+Shift+p
-FilingStatus(OpenQuestion) <- Cmd+Shift+d
-HermesPage(SavedQueries) <- Cmd+Shift+a
-HermesPage(Sorting) <- Cmd+Shift+b
-KeyBindings(Open) <- Cmd+k
-Mac menu enables <- quit, next_tab, previous_tab, command_palette, filing_status, rules, saved_queries, repos, space, mail, settings, system_monitor, key_bindings, about
+Mac menu enables <- quit
 Mail(Page(Key(Enter))) <- Enter
 Mail(Page(Key(Escape))) <- Escape, Shift+Escape
 Mail(Page(Key(NextStop { back: false }))) <- Tab
@@ -2595,10 +2552,8 @@ Mail(Page(Key(Side { right: false, coarse: true }))) <- Shift+Left
 Mail(Page(Key(Side { right: true, coarse: false }))) <- Right
 Mail(Page(Key(Side { right: true, coarse: true }))) <- Shift+Right
 Mail(Page(Key(Space))) <- Space
-Monitor(Toggle) <- F12, Shift+F12
-OpenRepos <- Cmd+Shift+k
 Quit <- F10, Cmd+q, Cmd+Shift+q
-nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
+nothing <- Option tap, Up, Shift+Up, Down, Shift+Down, PageUp, Shift+PageUp, PageDown, Shift+PageDown, Home, Shift+Home, End, Shift+End, Shift+Enter, Shift+Space, Backspace, Shift+Backspace, Delete, Shift+Delete, ContextMenu, Shift+ContextMenu, F1, Shift+F1, F2, Shift+F2, F3, Shift+F3, F4, Shift+F4, F5, Shift+F5, F6, Shift+F6, F7, Shift+F7, F8, Shift+F8, F9, Shift+F9, Shift+F10, F11, Shift+F11, F12, Shift+F12, Cmd+Up, Alt+Up, Cmd+Down, Alt+Down, Cmd+Left, Alt+Left, Cmd+Right, Alt+Right, Cmd+Enter, Alt+Enter, Cmd+Tab, Alt+Tab, a, r, x, /, *, 1, Cmd+a, Cmd+Shift+a, Cmd+b, Cmd+Shift+b, Cmd+c, Cmd+Shift+c, Cmd+d, Cmd+Shift+d, Cmd+e, Cmd+Shift+e, Cmd+f, Cmd+Shift+f, Cmd+g, Cmd+Shift+g, Cmd+h, Cmd+Shift+h, Cmd+i, Cmd+Shift+i, Cmd+j, Cmd+Shift+j, Cmd+k, Cmd+Shift+k, Cmd+l, Cmd+Shift+l, Cmd+m, Cmd+Shift+m, Cmd+n, Cmd+Shift+n, Cmd+o, Cmd+Shift+o, Cmd+p, Cmd+Shift+p, Cmd+r, Cmd+Shift+r, Cmd+s, Cmd+Shift+s, Cmd+t, Cmd+Shift+t, Cmd+u, Cmd+Shift+u, Cmd+v, Cmd+Shift+v, Cmd+w, Cmd+Shift+w, Cmd+x, Cmd+Shift+x, Cmd+y, Cmd+Shift+y, Cmd+z, Cmd+Shift+z
 text field has the keys <- false
 
 == mail, compose, address proposals

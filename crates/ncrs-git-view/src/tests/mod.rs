@@ -443,6 +443,25 @@ pub const PLAIN: KeyContext = KeyContext {
     commit_field: false,
 };
 
+#[test]
+fn behind_the_open_pull_menu_no_shortcut_of_the_tab_acts() {
+    let open = KeyContext {
+        sync_menu_open: true,
+        ..PLAIN
+    };
+    let enter = Key::Named(iced::keyboard::key::Named::Enter);
+    let push = character("u");
+    for (key, held) in [
+        (enter.clone(), Modifiers::COMMAND),
+        (push, Modifiers::COMMAND | Modifiers::SHIFT),
+    ] {
+        assert!(pressed(key.clone(), held, PLAIN).is_some());
+        assert_eq!(pressed(key, held, open), None);
+    }
+    let run = Message::Key(ncrs_ui_kit::page::keys::PageKey::Enter);
+    assert_eq!(pressed(enter, Modifiers::empty(), open), Some(run));
+}
+
 pub fn character(letter: &str) -> Key {
     Key::Character(letter.into())
 }

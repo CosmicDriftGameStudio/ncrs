@@ -175,20 +175,42 @@ async fn quitting_reaches_past_the_dialog_of_a_report() {
 }
 
 #[tokio::test]
-async fn the_question_before_a_report_is_deleted_takes_only_escape() {
-    let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
-    drop(app.update(Message::SavedQueries(SavedQueriesMessage::AskDelete(0))));
-    let report_dialog = app.hermes.saved_queries.as_ref().unwrap().dialog();
-    assert_eq!(report_dialog, Some(&crate::saved_queries::Dialog::Delete));
-    let press = |key, modifiers| {
-        crate::app::keys::route_key(&app.prompt_key_state(), Key::Named(key), modifiers)
+async fn the_question_before_a_report_is_deleted_starts_on_cancel() {
+    let asked = || {
+        let mut app = App::with_saved_queries(crate::saved_queries::fixtures::loaded_list());
+        drop(app.update(Message::SavedQueries(SavedQueriesMessage::AskDelete(0))));
+        let report_dialog = app.hermes.saved_queries.as_ref().unwrap().dialog();
+        assert_eq!(report_dialog, Some(&crate::saved_queries::Dialog::Delete));
+        app
     };
+    let press = |app: &mut App, key, modifiers| {
+        let message =
+            crate::app::keys::route_key(&app.prompt_key_state(), Key::Named(key), modifiers);
+        if let Some(sent) = message {
+            drop(app.update(sent));
+        }
+    };
+    // The app of the test has no index, so a delete that starts leaves its refusal behind.
+    let deletes = |app: &App| {
+        let reports = app.hermes.saved_queries.as_ref().unwrap();
+        reports.busy || reports.shown.problem.is_some()
+    };
+    assert!(!deletes(&asked()));
 
-    assert_eq!(press(Named::Enter, Modifiers::COMMAND), None);
-    assert_eq!(press(Named::Enter, Modifiers::empty()), None);
-    assert_eq!(press(Named::Space, Modifiers::empty()), None);
-    assert_eq!(
-        press(Named::Escape, Modifiers::empty()),
-        Some(Message::Settings(SettingsMessage::Close))
-    );
+    for (key, modifiers) in [
+        (Named::Enter, Modifiers::empty()),
+        (Named::Enter, Modifiers::COMMAND),
+        (Named::Space, Modifiers::empty()),
+        (Named::Escape, Modifiers::empty()),
+    ] {
+        let mut app = asked();
+        press(&mut app, key, modifiers);
+        assert!(!deletes(&app), "{key:?} {modifiers:?}");
+        assert!(app.settings_shown(), "{key:?} {modifiers:?}");
+    }
+
+    let mut app = asked();
+    press(&mut app, Named::Tab, Modifiers::empty());
+    press(&mut app, Named::Enter, Modifiers::empty());
+    assert!(deletes(&app), "the other button deletes");
 }

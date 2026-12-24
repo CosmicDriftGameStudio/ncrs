@@ -5,7 +5,7 @@
 use iced::widget::{container, row, Space};
 use iced::{alignment, Element, Length};
 
-use super::{on_cursor, status_text, RowKey, RowLayout, SettingRow};
+use super::{button_row, on_cursor, status_text, RowButton, RowKey, RowLayout, SettingRow};
 use crate::kit::{self, Tone};
 use crate::palette::Palette;
 use crate::theme::spacing;
@@ -102,38 +102,37 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         button: Option<(String, M)>,
         palette: &Palette,
     ) -> Self {
-        let build = |colors: &Palette| -> Element<'a, M> {
+        let line = |on_cursor_row: bool| -> Element<'a, M> {
+            let colors = on_cursor(palette, on_cursor_row);
             let words = iced::widget::rich_text::<(), M, iced::Theme, iced::Renderer>([
                 iced::widget::span(counted.clone()).color(colors.text),
                 iced::widget::span(rest.clone()).color(colors.dim_text),
             ])
             .size(crate::theme::font_size::BODY)
             .wrapping(iced::widget::text::Wrapping::Word);
-            let mut line = iced::widget::Row::new()
+            let read_all = button.as_ref().map(|(label, message)| {
+                RowButton::new(label.clone(), Some(message.clone()), Tone::Secondary)
+            });
+            iced::widget::Row::new()
                 .spacing(spacing::M)
                 .align_y(alignment::Vertical::Center)
                 .push(status_text(SUMMARY_MARK.to_owned(), colors.error))
-                .push(container(words).width(Length::Fill));
-            if let Some((label, message)) = &button {
-                line = line.push(kit::button(
-                    label,
-                    Some(message.clone()),
-                    Tone::Secondary,
-                    colors,
-                ));
-            }
-            line.into()
+                .push(container(words).width(Length::Fill))
+                .extend(
+                    read_all
+                        .map(|all| button_row(None, &[all], on_cursor_row.then_some(0), palette)),
+                )
+                .into()
         };
-        let key = button
-            .as_ref()
-            .map(|(_, message)| RowKey::Press(message.clone()));
         Self {
             layout: RowLayout::Bare,
             list_indent: Some(0.0),
-            key,
-            ..Self::text(String::new(), None, build(palette))
+            key: button
+                .as_ref()
+                .map(|(_, message)| RowKey::Press(message.clone())),
+            marked_controls: vec![line(true)],
+            ..Self::text(String::new(), None, line(false))
         }
-        .drawn_by(build, palette)
     }
 
     /// The titles of the columns of [`Self::file_line`], above the first group.

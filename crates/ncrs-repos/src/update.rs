@@ -338,7 +338,7 @@ fn still_offered(state: &State, picked: &Message, ctx: &Ctx) -> bool {
 
 /// The keys, the pointer and the filter of the list.
 fn list(state: &mut State, message: PageMessage<RepoStop>, ctx: &Ctx) -> Outcome {
-    if message.goes_to_the_list() || matches!(message, PageMessage::Typed(_)) {
+    if message.goes_to_the_list() || message.goes_to_the_filter() {
         state.focus.go_to(Area::List);
     }
     let is_box_of_the_list = message == PageMessage::AllTicked;
@@ -636,9 +636,9 @@ fn place_of_cursor(state: &State) -> Option<usize> {
 /// Whether the person did something in the list, the pane or the bars.
 const fn is_a_press(message: &Message) -> bool {
     match message {
-        Message::Ui(_) | Message::Page(PageMessage::Key(_) | PageMessage::Typed(_)) => true,
+        Message::Ui(_) | Message::Page(PageMessage::Key(_)) => true,
         Message::Pane(PageMessage::Key(_)) => true,
-        Message::Page(pointed) => pointed.goes_to_the_list(),
+        Message::Page(pointed) => pointed.goes_to_the_filter() || pointed.goes_to_the_list(),
         Message::Pane(pointed) => pointed.goes_to_the_list(),
         _ => false,
     }

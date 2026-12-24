@@ -655,7 +655,15 @@ pub(in crate::app) fn list_app(source: board::BoardSource) -> App {
     feed(&mut app, list);
     let current_id = app.mail.as_ref().unwrap().current().map(|mail| mail.id);
     if let Some(shown) = current_id {
-        feed(&mut app, ncrs_mail_view::Job::Body(shown));
+        let read = ncrs_mail_view::run_job(shared.as_ref(), ncrs_mail_view::Job::Body(shown));
+        // The board writes the text of a few mails only; the others stay on "Mail wird gelesen…".
+        let has_text = matches!(
+            read,
+            ncrs_mail_view::Message::BodyLoaded { result: Ok(_), .. }
+        );
+        if has_text {
+            drop(app.update_mail(read));
+        }
     }
     drop(app.update_mail(ncrs_mail_view::Message::FiledToday(1)));
     app.mail.as_mut().unwrap().synced_at = Some(board::at(0, 14, 19));

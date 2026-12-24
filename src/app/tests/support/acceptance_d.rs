@@ -5,7 +5,7 @@ use crate::app::*;
 use ncrs_space::decide::{DownloadGroups, DownloadItem, DuplicateSet, Matched};
 use ncrs_space::{Group, Holder, InstalledApp, LogRow, RunLog, Skip, UseCheck, VersionRelation};
 use ncrs_space_view::{Done, Message as SpaceMessage, SpaceStop, Ui};
-use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::page::list_page::PageMessage;
 use std::time::{Duration, SystemTime};
 
@@ -374,7 +374,6 @@ pub(in crate::app) fn decide_app() -> App {
             groups: Box::new(downloads_groups()),
         }),
     );
-    space(&mut app, on_page(PageKey::Move(Step::Down)));
     app
 }
 

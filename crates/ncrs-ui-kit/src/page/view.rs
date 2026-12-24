@@ -5,7 +5,9 @@ use iced::widget::{container, sensor, stack, Stack};
 use iced::{Element, Padding, Size};
 use ncrs_i18n::Language;
 
-use crate::page::list_page::{ListPage, MenuLabel, PageMessage, RowMenu};
+use crate::key_intercept::key_intercept_pressed;
+use crate::kit;
+use crate::page::list_page::{ListPage, MenuLabel, PageMessage, RowMenu, FILTER_ID};
 use crate::page_scroll::{page_scroll_floating, page_scroll_padded};
 use crate::palette::Palette;
 use crate::popup_menu::{
@@ -102,6 +104,28 @@ fn menu_rows<K, M>(
         }
     }
     rows
+}
+
+/// The filter of a list. A click into it counts as the key that opens it.
+pub fn filter_field<'a, K: 'a, M: Clone + 'a>(
+    placeholder: &str,
+    filter: &str,
+    heard: fn(PageMessage<K>) -> M,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let field = kit::text_field(
+        placeholder,
+        filter,
+        FILTER_ID,
+        Some(move |typed| heard(PageMessage::Typed(typed))),
+        heard(PageMessage::Submitted),
+        palette,
+    );
+    key_intercept_pressed(
+        field,
+        |_, _, _| None,
+        move || heard(PageMessage::FilterPressed),
+    )
 }
 
 /// The whole page with the menu of its row over it, once the place of the row is known. The page

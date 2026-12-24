@@ -4,7 +4,7 @@ use iced::{alignment, Element, Length, Padding};
 
 use super::look_page::first_hit_row;
 use super::*;
-use crate::focus::Shown;
+use crate::focus::{Focus, Shown};
 use crate::message::SettingsMessage;
 use crate::panes::{nav_pane, Split};
 use crate::settings::*;
@@ -12,6 +12,7 @@ use ncrs_config::config::ConfigError;
 use ncrs_config::SettingsFeature;
 use ncrs_i18n::fill_template;
 use ncrs_i18n::Msg;
+use ncrs_ui_kit::key_intercept::key_intercept_pressed;
 use ncrs_ui_kit::kit;
 use ncrs_ui_kit::nav_list::{nav_list, NavGroup, NavItem};
 use ncrs_ui_kit::setting_rows::{keyed_rows, RowKey};
@@ -53,6 +54,11 @@ pub fn nav<'a>(
         Some(SettingsMessage::SearchChanged),
         SettingsMessage::SearchDone,
         palette,
+    );
+    let search = key_intercept_pressed(
+        search,
+        |_, _, _| None,
+        || SettingsMessage::SetFocus(Focus::SEARCH),
     );
     let mut groups: Vec<NavGroup<SettingsMessage>> = Vec::new();
     let mut last_group = None;

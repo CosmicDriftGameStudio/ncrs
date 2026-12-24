@@ -1,6 +1,8 @@
 use super::app_simulator as simulator;
 use std::collections::BTreeSet;
 
+use iced::advanced::widget::Id;
+
 use ncrs_index::{Condition, ConditionKind, RuleConditions, RuleId, RuleSpec};
 
 use super::*;
@@ -12,7 +14,7 @@ use crate::tags_page::TagsPage;
 use crate::tags_work::{TagsFailure, TagsLoaded};
 use ncrs_hermes_ui::{Line, ListMessage};
 use ncrs_ui_kit::page::keys::PageKey;
-use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::row_scroll::{FOCUSED_ROW_ID, PAGE_ID};
 
 fn on_page(message: PageMessage<Line>) -> Message {
     Message::HermesList(ListMessage::Page(message))
@@ -128,7 +130,9 @@ fn the_german_page_uses_the_plain_words() {
 fn a_search_that_finds_nothing_says_so() {
     let mut app = App::with_tags(loaded_page());
     let _ = app.update(on_page(PageMessage::Typed("nothing like it".to_owned())));
-    assert!(simulator(&app).find("No tag matches.").is_ok());
+    assert!(simulator(&app)
+        .find("No tag matches \"nothing like it\". Without the filter you see all of them again.")
+        .is_ok());
 }
 
 #[test]
@@ -180,12 +184,8 @@ fn the_buttons_of_the_box_open_the_rules_or_ask_to_release() {
     sim.click("Open rules").expect("the button");
     sim.click("Take out of the rule and remove…")
         .expect("the button");
-    let messages: Vec<_> = sim.into_messages().collect();
-    let sent = |wanted: TagsMessage| {
-        messages.iter().any(|message| {
-            matches!(message, Message::FocusPageThen(_, Some(inner)) if **inner == Message::Tags(wanted.clone()))
-        })
-    };
+    let messages: Vec<_> = sim.into_messages().map(without_focus).collect();
+    let sent = |wanted: TagsMessage| messages.contains(&Message::Tags(wanted));
     assert!(
         sent(TagsMessage::OpenRules("steuer".to_owned())),
         "{messages:?}"
@@ -308,6 +308,17 @@ fn the_view_matches_its_snapshots() {
 fn the_open_menu_shows_its_entries_in_full() {
     let mut app = app_with(board_page());
     let _ = app.update(on_page(PageMessage::MenuAt(steuer())));
+    // Measured as the page does it: from its own top, below the bar of the tabs.
+    let bounds = |id| {
+        let found = simulator(&app).find(Id::new(id));
+        found.expect("the page and the row of the menu").bounds()
+    };
+    let (page, row) = (bounds(PAGE_ID), bounds(FOCUSED_ROW_ID));
+    let row = iced::Rectangle {
+        y: row.y - page.y,
+        ..row
+    };
+    let _ = app.update(on_page(PageMessage::MenuMeasured(Some(row))));
     app_matches_snapshot(app, "menu_open_tags_de");
 }
 

@@ -252,6 +252,11 @@ impl App {
     }
 
     pub(in crate::app) fn update_settings(&mut self, message: SettingsMessage) -> Task<Message> {
+        use ncrs_settings::focus::Focus;
+        // The filter of a Hermes list would keep the keys that now belong to the search.
+        if message == SettingsMessage::SetFocus(Focus::SEARCH) {
+            drop(self.hermes.list.shut());
+        }
         let sorting_facts = match &message {
             SettingsMessage::MailFactsLoaded(facts) => {
                 Some(super::settings_facts::source_facts(facts))

@@ -105,8 +105,10 @@ mod tests {
     use super::*;
     use crate::page::keys::{page_key, KeyMode};
     use crate::page::list_model::Stop;
-    use crate::page::list_page::{Asked, ListPage, MenuItem, PageMessage};
+    use crate::page::list_page::{Asked, ListPage, MenuItem, PageMessage, FILTER_ID};
     use crate::page::tab_stops::{BarKey, TabStop, TabStops};
+    use crate::page::view::filter_field;
+    use crate::palette::Palette;
     use crate::splitter::{Axis, PaneSide};
     use ncrs_i18n::Msg;
 
@@ -184,7 +186,7 @@ mod tests {
     }
 
     fn listed(screen: &mut Screen, message: PageMessage<Row>) -> Vec<Action> {
-        if message.goes_to_the_list() {
+        if message.goes_to_the_list() || message.goes_to_the_filter() {
             screen.focus.go_to(List);
         }
         if let (PageMessage::Key(key), KeyMode::List) = (&message, screen.page.mode()) {
@@ -276,6 +278,38 @@ mod tests {
             }
             assert_eq!(rig.press("esc"), [Action::Closed]);
         }
+    }
+
+    #[test]
+    fn a_click_into_the_filter_is_as_good_as_its_key() {
+        let after = |open: fn(&mut Rig<Screen, (), Message, Action>)| {
+            let mut rig = rig(false);
+            rig.press("tab");
+            open(&mut rig);
+            let mut seen = vec![(rig.state.page.mode(), rig.state.at())];
+            for keys in ["down", "esc", "down"] {
+                assert_eq!(rig.press(keys), []);
+                seen.push((rig.state.page.mode(), rig.state.at()));
+            }
+            seen
+        };
+        let by_click = after(|rig| {
+            let field = filter_field("", "", Message::Page, &Palette::default());
+            let mut screen = iced_test::simulator(field);
+            screen.click(iced::widget::Id::new(FILTER_ID)).unwrap();
+            let sent: Vec<_> = screen.into_messages().collect();
+            assert_eq!(sent, [Message::Page(PageMessage::FilterPressed)]);
+            for message in sent {
+                rig.send(message);
+            }
+        });
+        assert_eq!(by_click[0].0, KeyMode::Field);
+        assert_eq!(
+            by_click,
+            after(|rig| {
+                rig.press("tab cmd+f");
+            })
+        );
     }
 
     #[test]

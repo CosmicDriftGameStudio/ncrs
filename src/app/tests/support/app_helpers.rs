@@ -1,5 +1,7 @@
 use super::fixed::*;
 use crate::app::*;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 impl App {
     /// Runs `message` and then the answers of the checks that ran off the UI
@@ -157,11 +159,18 @@ impl App {
         self
     }
 
-    /// The keyboard of the settings on the row with this number among the keyed rows.
+    /// The keyboard in the open Hermes page, its cursor on the stop with this number.
     pub fn with_cursor_on_row(mut self, row: usize) -> Self {
         drop(self.update(crate::messages::Message::Settings(
-            crate::messages::SettingsMessage::SetFocus(ncrs_settings::focus::Focus::in_rows(row)),
+            crate::messages::SettingsMessage::SetFocus(ncrs_settings::focus::Focus::in_rows(0)),
         )));
+        let steps = std::iter::once(Step::First).chain(std::iter::repeat_n(Step::Down, row));
+        for step in steps {
+            let key = PageMessage::Key(PageKey::Move(step));
+            drop(self.update(crate::messages::Message::HermesList(
+                ncrs_hermes_ui::ListMessage::Page(key),
+            )));
+        }
         self
     }
 

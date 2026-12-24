@@ -469,6 +469,7 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
     }
     let filter = state.page.filter().to_owned();
+    let mail_before = (!is_background(&message)).then(|| state.current().map(|item| item.id));
     let (task, actions) = apply(state, message, ctx);
     let mut tasks = vec![task];
     if state.page.filter() != filter {
@@ -477,6 +478,10 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     }
     // A click moves the cursor by its mail alone: its place is noted before that mail can leave.
     state.page.settle(&state.stops);
+    if mail_before.is_some_and(|before| before != state.current().map(|item| item.id)) {
+        // It was about the mail the user has left.
+        state.failure = None;
+    }
     tasks.push(follow_cursor(state, ctx));
     crate::texts::refresh(state, ctx);
     compose::refresh(state, ctx.lang);

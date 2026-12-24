@@ -12,7 +12,7 @@ use ncrs_ui_kit::header_picker::{
 use ncrs_ui_kit::kit::text_field;
 use ncrs_ui_kit::list_below::list_below_own_width;
 use ncrs_ui_kit::open_list::{window_start, OPEN_LIST_ROWS};
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::view::filter_field;
 use ncrs_ui_kit::theme::git::PickerLook;
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
@@ -109,12 +109,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         .into(),
         None => Space::new().width(Length::Fill).into(),
     };
-    let filter = text_field(
+    let filter = filter_field(
         lang.text(Msg::GitViewFilterPlaceholder),
         state.commits.filter(),
-        FILTER_ID,
-        Some(|typed| Message::Commits(PageMessage::Typed(typed))),
-        Message::Commits(PageMessage::Submitted),
+        Message::Commits,
         palette,
     );
     container(

@@ -281,7 +281,7 @@ pub fn page(state: &mut State, message: PageMessage<RowKey>, ctx: &Ctx) -> Outco
 }
 
 fn to_list(state: &mut State, message: PageMessage<RowKey>, ctx: &Ctx) -> Outcome {
-    if message.goes_to_the_list() || matches!(message, PageMessage::Typed(_)) {
+    if message.goes_to_the_list() || message.goes_to_the_filter() {
         state.nav.focus.go_to(Area::List);
     }
     let stops = state.stops();

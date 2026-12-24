@@ -8,9 +8,9 @@ use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::{Group, VolumeSpace};
 use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::format::size_compact_gb;
-use ncrs_ui_kit::kit::{self, text_field, Tone};
+use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page::keys::KeyMode;
-use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::view::filter_field;
 use ncrs_ui_kit::page_text::page_heading;
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
@@ -221,12 +221,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     line = line.push(Space::new().width(Length::Fill));
     if state.page.mode() == KeyMode::Field || !state.filter().is_empty() {
         line = line.push(
-            container(text_field(
+            container(filter_field(
                 ctx.lang.text(Msg::SpaceFilterPlaceholder),
                 state.filter(),
-                FILTER_ID,
-                Some(|text| Message::Page(PageMessage::Typed(text))),
-                Message::Page(PageMessage::Submitted),
+                Message::Page,
                 palette,
             ))
             .width(FILTER_WIDTH),

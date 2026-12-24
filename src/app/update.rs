@@ -423,7 +423,9 @@ impl App {
             Message::CopyToClipboard(kind) => self.copy_to_clipboard(kind),
             // The field that has the focus pastes by itself when the key
             // reaches the window; a file is made only from the panels.
-            Message::Paste if self.text_field_has_keys() => Task::none(),
+            Message::Paste if self.key_page().is_some() || self.text_field_has_keys() => {
+                Task::none()
+            }
             Message::Paste => self.paste_from_clipboard(),
             Message::ClipboardRead(content) => self.paste_content(content),
             Message::CopyFilesToClipboard => self.copy_files_to_clipboard(),
