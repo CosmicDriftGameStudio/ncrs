@@ -5,7 +5,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use ncrs_git::{
-    ChangedFile, CommitDetail, FileDiff, Log, LogCommit, RefLabel, RefsOverview, WorktreeInfo,
+    BranchInfo, ChangedFile, CommitDetail, FileDiff, Log, LogCommit, RefLabel, RefsOverview,
+    WorktreeInfo,
 };
 use ncrs_ui_kit::git_rows::{CommitColumn, CommitColumns};
 use ncrs_ui_kit::page::keys::KeyMode;
@@ -205,6 +206,21 @@ pub struct DiffState {
     pub preview: Option<ImagePreview>,
 }
 
+impl DiffState {
+    pub const fn new(subject: Subject, files: Vec<ChangedFile>, file: usize) -> Self {
+        Self {
+            subject,
+            files,
+            file,
+            diff: None,
+            unified: false,
+            ignore_whitespace: false,
+            hunk: 0,
+            preview: None,
+        }
+    }
+}
+
 /// A blocking read in flight: a newer one stops the older and its answer is dropped.
 #[derive(Debug, Default)]
 pub struct Slot {
@@ -270,6 +286,8 @@ pub struct State {
     pub name: String,
     pub overview: Option<RefsOverview>,
     pub log: Option<Log>,
+    /// The rows of the commit list for the keys, see [`Self::refresh_commit_stops`].
+    pub commit_stops: Vec<Stop<CommitRow>>,
     pub limit: usize,
     /// The area that has the keys, or the bar.
     pub focus: TabStops<Area, Split>,
@@ -319,6 +337,7 @@ impl Default for State {
             name: String::new(),
             overview: None,
             log: None,
+            commit_stops: Vec::new(),
             limit: 0,
             focus: TabStops::new(Area::Commits),
             commits: ListPage::new(COMMITS_ID, size::ROW),
@@ -433,6 +452,12 @@ impl State {
         }
     }
 
+    /// The branch that is checked out; `None` also while HEAD is detached.
+    pub fn current_branch(&self) -> Option<&BranchInfo> {
+        let mut local = self.overview.as_ref()?.local.iter();
+        local.find(|branch| branch.is_current)
+    }
+
     pub fn has_keys(&self, area: Area) -> bool {
         self.focus.has_keys(area, &tab_stops(self))
     }
@@ -469,37 +494,33 @@ impl State {
         let Some(overview) = &self.overview else {
             return Vec::new();
         };
-        let is_folded = |section: Section| !self.is_head_open(&SideRow::Section(section));
         let mut items = Vec::new();
-        items.push(SidebarItem::Header(Section::Local));
-        if !is_folded(Section::Local) {
-            items.extend((0..overview.local.len()).map(SidebarItem::Local));
-        }
-        items.push(SidebarItem::Header(Section::Worktrees));
-        if !is_folded(Section::Worktrees) {
-            items.extend((0..overview.worktrees.len()).map(SidebarItem::Worktree));
-        }
-        items.push(SidebarItem::Header(Section::Remotes));
-        if !is_folded(Section::Remotes) {
-            for (position, group) in remote_groups(overview).iter().enumerate() {
-                items.push(SidebarItem::RemoteHeader(position));
-                if self.is_head_open(&SideRow::Remote(group.name.to_owned())) {
-                    items.extend(
-                        group
-                            .branches
-                            .iter()
-                            .map(|(index, _)| SidebarItem::Remote(*index)),
-                    );
+        for section in Section::ALL {
+            items.push(SidebarItem::Header(section));
+            if !self.is_head_open(&SideRow::Section(section)) {
+                continue;
+            }
+            match section {
+                Section::Local => {
+                    items.extend((0..overview.local.len()).map(SidebarItem::Local));
+                }
+                Section::Worktrees => {
+                    items.extend((0..overview.worktrees.len()).map(SidebarItem::Worktree));
+                }
+                Section::Remotes => {
+                    for (position, group) in remote_groups(overview).iter().enumerate() {
+                        items.push(SidebarItem::RemoteHeader(position));
+                        if self.is_head_open(&SideRow::Remote(group.name.to_owned())) {
+                            let branches = group.branches.iter();
+                            items.extend(branches.map(|(index, _)| SidebarItem::Remote(*index)));
+                        }
+                    }
+                }
+                Section::Tags => items.extend((0..overview.tags.len()).map(SidebarItem::Tag)),
+                Section::Stashes => {
+                    items.extend((0..self.actions.stashes.len()).map(SidebarItem::Stash));
                 }
             }
-        }
-        items.push(SidebarItem::Header(Section::Tags));
-        if !is_folded(Section::Tags) {
-            items.extend((0..overview.tags.len()).map(SidebarItem::Tag));
-        }
-        items.push(SidebarItem::Header(Section::Stashes));
-        if !is_folded(Section::Stashes) {
-            items.extend((0..self.actions.stashes.len()).map(SidebarItem::Stash));
         }
         items
     }
@@ -555,15 +576,19 @@ impl State {
             .collect()
     }
 
-    /// Clones the id of every commit read: once for a message, never for a row.
-    pub fn commit_stops(&self) -> Vec<Stop<CommitRow>> {
+    /// Builds the stops anew only when the rows changed: the row of the working copy changes
+    /// their number, and a log that was read empties them.
+    pub fn refresh_commit_stops(&mut self) {
+        if self.commit_stops.len() == self.row_count() {
+            return;
+        }
         let working = self.has_working_row().then_some(CommitRow::Working);
         let commits = self.log.iter().flat_map(|log| &log.commits);
-        working
+        self.commit_stops = working
             .into_iter()
             .chain(commits.map(|commit| CommitRow::Commit(commit.id.clone())))
             .map(|row| Stop::row(row, 0, None))
-            .collect()
+            .collect();
     }
 
     pub fn file_stops(&self) -> Vec<Stop<String>> {

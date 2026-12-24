@@ -92,6 +92,37 @@ fn end_goes_to_the_oldest_commit_and_reads_more_and_home_goes_back() {
 }
 
 #[test]
+fn ten_thousand_commits_are_walked_row_by_row_also_after_a_reload_of_the_same_length() {
+    let ids: Vec<String> = (0..10_000).map(|n| format!("c{n:04}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let mut state = opened(&ids, 0);
+    press(&mut state, "end");
+    assert_eq!(chosen(&state), Some("c9999"));
+    press(&mut state, "up up");
+    assert_eq!(chosen(&state), Some("c9997"));
+    press(&mut state, "home down");
+    assert_eq!(chosen(&state), Some("c0001"));
+
+    let reversed: Vec<&str> = ids.iter().rev().copied().collect();
+    log_read(&mut state, &reversed);
+    assert_eq!(
+        chosen(&state),
+        Some("c0001"),
+        "the cursor stays on its commit"
+    );
+    press(&mut state, "down");
+    assert_eq!(chosen(&state), Some("c0000"));
+    press(&mut state, "home");
+    assert_eq!(chosen(&state), Some("c9999"));
+
+    let mut with_changes = opened(&ids, 1);
+    press(&mut with_changes, "home");
+    assert!(with_changes.working_row_chosen());
+    press(&mut with_changes, "down down");
+    assert_eq!(chosen(&with_changes), Some("c0001"));
+}
+
+#[test]
 fn a_reload_keeps_the_commit_under_the_cursor() {
     let mut state = opened(&["c1", "c2", "c3"], 1);
     press(&mut state, "down down");

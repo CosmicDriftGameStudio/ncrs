@@ -16,11 +16,12 @@ use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
 use ncrs_ui_kit::stacked_bar::{stacked_bar, BarSegment};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
-use super::decide_text::{day, file_name, group_msg, hint_msg, reason_text};
+use super::decide_text::{day, group_msg, hint_msg, reason_text};
 use crate::ctx::ViewCtx;
 use crate::decide::{DecideArea, DecideGroup, DecideGroupKind, DecideItem, DecideKey, DecideState};
 use crate::message::Message;
 use crate::panes::tab_stops;
+use crate::rows::folder_name;
 use crate::state::State;
 
 /// The list that is drawn, with the line that has the cursor and whether the keys are here.
@@ -104,7 +105,7 @@ fn item_row<'a>(
     let built = file_row(
         FileRow {
             check: Some(if is_chosen { Check::On } else { Check::Off }),
-            name: file_name(path),
+            name: folder_name(path),
             reason: reason_text(&entry.reason, ctx),
             date: day(entry.item.modified),
             size_text: size_compact_gb(entry.item.size, ctx.lang),

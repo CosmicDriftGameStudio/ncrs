@@ -12,25 +12,19 @@ use ncrs_ui_kit::row_scroll::{row_into_view, FOCUSED_ROW_ID};
 use crate::actions::{ChangeSide, Dialog, IgnoreChoice, LocalChanges, Question, WipFocus};
 use crate::diff_layout::hunk_id;
 use crate::file_views;
-use crate::handlers::{ask, commit, start};
+use crate::handlers::{ask, commit, start_any};
 use crate::job::Job;
 use crate::load;
 use crate::message::Message;
 use crate::page_keys::tab_stops;
 use crate::state::{Area, CommitRow, State};
-use crate::update::{quiet, Outcome};
+use crate::update::{self, quiet, Outcome, PAGE_ROWS};
 use crate::view::{BODY_ID, HUNKS_ID, STAGED_ID, TITLE_ID, UNSTAGED_ID};
-
-/// How many rows PageUp and PageDown go: the lists are short and do not say how high they are.
-const PAGE_ROWS: isize = 10;
 
 pub fn selected(local: &LocalChanges) -> Option<(ChangeSide, usize, &ChangedFile)> {
     let (side, index) = local.selected?;
-    let files = match side {
-        ChangeSide::Unstaged => &local.unstaged,
-        ChangeSide::Staged => &local.staged,
-    };
-    files.get(index).map(|file| (side, index, file))
+    let file = local.files(side).get(index)?;
+    Some((side, index, file))
 }
 
 pub fn selected_path(local: &LocalChanges) -> Option<&str> {
@@ -104,12 +98,7 @@ pub fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
     let Some(diff) = local.diff.as_ref().filter(|_| local.diff_open) else {
         return Task::none();
     };
-    let last = diff.hunks.len().saturating_sub(1);
-    local.hunk = if forward {
-        (local.hunk + 1).min(last)
-    } else {
-        local.hunk.saturating_sub(1)
-    };
+    local.hunk = update::step(local.hunk, if forward { 1 } else { -1 }, diff.hunks.len());
     scroll_to_child(HUNKS_ID, hunk_id(HUNKS_ID, local.hunk))
 }
 
@@ -168,11 +157,7 @@ pub fn choose_for_menu(
     index: usize,
 ) -> Option<(String, Task<Message>)> {
     let local = state.actions.local.as_mut()?;
-    let files = match side {
-        ChangeSide::Unstaged => &local.unstaged,
-        ChangeSide::Staged => &local.staged,
-    };
-    let path = files.get(index)?.path.clone();
+    let path = local.files(side).get(index)?.path.clone();
     state.focus.go_to(Area::Wip(focus_of(side)));
     if local.selected == Some((side, index)) {
         return Some((path, Task::none()));
@@ -188,15 +173,12 @@ pub fn go_to(state: &mut State, focus: WipFocus) -> Task<Message> {
         return Task::none();
     };
     let wanted = match focus {
-        WipFocus::Unstaged => Some((ChangeSide::Unstaged, !local.unstaged.is_empty())),
-        WipFocus::Staged => Some((ChangeSide::Staged, !local.staged.is_empty())),
+        WipFocus::Unstaged => Some(ChangeSide::Unstaged),
+        WipFocus::Staged => Some(ChangeSide::Staged),
         _ => None,
     };
-    let reselect = wanted
-        .filter(|(side, has_files)| {
-            *has_files && local.selected.map(|(chosen, _)| chosen) != Some(*side)
-        })
-        .map(|(side, _)| side);
+    let chosen = local.selected.map(|(side, _)| side);
+    let reselect = wanted.filter(|side| !local.files(*side).is_empty() && chosen != wanted);
     if let Some(side) = reselect {
         choose(local, side, 0);
         return Task::batch([focus_task(focus), read_chosen(state, side)]);
@@ -233,10 +215,7 @@ pub fn toggle_stage_selected(state: &mut State) -> Outcome {
                 ChangeSide::Unstaged => Job::Stage(vec![file.path.clone()]),
                 ChangeSide::Staged => Job::Unstage(vec![file.path.clone()]),
             });
-            match job {
-                Some(toggle) => start(state, toggle),
-                None => quiet(Task::none()),
-            }
+            start_any(state, job)
         }
         WipFocus::Amend | WipFocus::PushAfter | WipFocus::Commit => press_stop(state, focus),
         WipFocus::Title | WipFocus::Body => quiet(Task::none()),

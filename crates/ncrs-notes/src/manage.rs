@@ -345,13 +345,7 @@ fn relocate_note(
     wanted: &str,
 ) -> Result<String, String> {
     let sealed = is_encrypted_path(old);
-    let title = store::unique_title(wanted, |candidate| {
-        let path = store::note_path(&state.root, folder, candidate, sealed);
-        path != old
-            && !store::is_same_file(&path, old)
-            && (store::is_taken(&path) || state.note(&path).is_some())
-    });
-    let new = store::note_path(&state.root, folder, &title, sealed);
+    let (title, new) = state.free_place(folder, wanted, sealed, Some(old));
     if new != old {
         fs::rename(old, &new).map_err(|err| format!("{}: {err}", new.display()))?;
     }

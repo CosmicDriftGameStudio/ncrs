@@ -1,15 +1,12 @@
 //! Moving around the tab without changing the repository: the pickers, the
 //! splitters, the jumps to HEAD, the working copy and a parent, and copying a SHA.
 
-use iced::widget::operation;
-use iced::widget::scrollable::AbsoluteOffset;
 use iced::Task;
 use ncrs_ui_kit::theme::size;
 
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::file_views;
-use crate::handlers;
 use crate::load;
 use crate::message::{Chip, Message};
 use crate::panes::Layout;
@@ -35,12 +32,7 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::PickerPressed(id) => picker::press(state, id, false, ctx),
         Message::PickerSubmit => picker::enter(state, false, ctx),
         Message::PickerEnterWithStash => picker::enter(state, true, ctx),
-        Message::PickerNewBranch => {
-            let closed = picker::close(state);
-            let from = handlers::current_branch(state);
-            let (asked, action) = handlers::begin_new_branch(state, from);
-            (Task::batch([closed, asked]), action)
-        }
+        Message::PickerNewBranch => picker::new_branch(state),
         Message::Split(split_message) => {
             let layout = Layout::of(state, (ctx.window_width, ctx.window_height), ctx.panes);
             let resized = state
@@ -147,11 +139,5 @@ fn jump_to_working_copy(state: &mut State) -> Task<Message> {
 
 pub fn scroll_to_cursor(state: &State) -> Task<Message> {
     let offset = state.commit_place().saturating_sub(3) as f32 * size::ROW;
-    operation::scroll_to(
-        COMMITS_ID,
-        AbsoluteOffset {
-            x: None,
-            y: Some(offset),
-        },
-    )
+    file_views::scroll_to(COMMITS_ID, offset)
 }

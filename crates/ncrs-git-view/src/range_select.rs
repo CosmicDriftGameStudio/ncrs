@@ -9,7 +9,7 @@ use ncrs_git::{ChangedFile, LogCommit, EMPTY_TREE};
 use crate::branch_marks;
 use crate::ctx::Ctx;
 use crate::state::{Detail, State, Subject};
-use crate::update::{failed, quiet, show_detail, Outcome};
+use crate::update::{answered, show_detail, Outcome};
 
 /// How many characters of an id the header writes.
 const SHORT: usize = 7;
@@ -130,19 +130,14 @@ pub fn loaded(
     subject: Subject,
     result: Result<Vec<ChangedFile>, String>,
 ) -> Outcome {
-    if !state.loads.detail.is_current(generation) {
-        return quiet(Task::none());
-    }
-    match result {
-        Ok(files) => {
-            let detail = Detail {
-                subject,
-                info: None,
-                files,
-            };
-            show_detail(state, detail);
-            quiet(Task::none())
-        }
-        Err(reason) => failed(state, ctx, &reason),
-    }
+    let is_current = state.loads.detail.is_current(generation);
+    answered(is_current, state, ctx, result, |state, files| {
+        let detail = Detail {
+            subject,
+            info: None,
+            files,
+        };
+        show_detail(state, detail);
+        Task::none()
+    })
 }

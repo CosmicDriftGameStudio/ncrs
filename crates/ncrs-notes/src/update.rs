@@ -272,11 +272,7 @@ fn resolve_conflict(
         (folder, format!("{} ({suffix})", note.title))
     };
     let sealed = is_encrypted_path(&write.path);
-    let title = store::unique_title(&base_title, |candidate| {
-        let path = store::note_path(&state.root, &folder, candidate, sealed);
-        store::is_taken(&path) || state.note(&path).is_some()
-    });
-    let path = store::note_path(&state.root, &folder, &title, sealed);
+    let (title, path) = state.free_place(&folder, &base_title, sealed, None);
     let copy_name = (!name_was_taken).then(|| title.clone());
     if let Some(moved) = state.note_mut(&write.path) {
         moved.path = path.clone();
@@ -297,16 +293,8 @@ fn resolve_conflict(
     } else {
         state.note(&path).map(Note::file_text).unwrap_or_default()
     };
-    let retry = state.numbered(Write {
-        path,
-        text,
-        expect: Expect::Absent,
-        replaces: name_was_taken.then(|| write.replaces.clone()).flatten(),
-        generation: 0,
-        root: state.root.clone(),
-        background: false,
-        key: None,
-    });
+    let replaces = write.replaces.clone().filter(|_| name_was_taken);
+    let retry = state.numbered(path, text, Expect::Absent, replaces, false);
     (Some(retry), copy_name)
 }
 
@@ -451,16 +439,7 @@ fn planned_write(state: &mut State, old: &Path) -> Option<Write> {
         };
         (expect, Some(replaced))
     };
-    Some(state.numbered(Write {
-        path: new,
-        text,
-        expect,
-        replaces,
-        generation: 0,
-        root: state.root.clone(),
-        background: false,
-        key: None,
-    }))
+    Some(state.numbered(new, text, expect, replaces, false))
 }
 
 /// The new path of the note at `old` when its first line gives it a new title.
@@ -478,13 +457,7 @@ fn titled_by_first_line(state: &mut State, old: &Path) -> Option<PathBuf> {
     }
     let folder = note.folder.clone();
     let sealed = is_encrypted_path(old);
-    let title = store::unique_title(&wanted, |candidate| {
-        let path = store::note_path(&state.root, &folder, candidate, sealed);
-        path != old
-            && !store::is_same_file(&path, old)
-            && (path.exists() || state.note(&path).is_some())
-    });
-    let path = store::note_path(&state.root, &folder, &title, sealed);
+    let (title, path) = state.free_place(&folder, &wanted, sealed, Some(old));
     let renamed = state.note_mut(old)?;
     renamed.path = path.clone();
     renamed.title = title;
@@ -556,11 +529,7 @@ fn new_note(state: &mut State, ctx: &Ctx) -> (Task<Message>, Option<Action>) {
 fn new_note_in(state: &mut State, ctx: &Ctx, folder: PathBuf, sealed: bool) -> Task<Message> {
     let saved = flush(state);
     let base = ctx.lang.text(Msg::NotesNewNote);
-    let title = store::unique_title(base, |candidate| {
-        let path = store::note_path(&state.root, &folder, candidate, sealed);
-        path.exists() || state.note(&path).is_some()
-    });
-    let path = store::note_path(&state.root, &folder, &title, sealed);
+    let (title, path) = state.free_place(&folder, base, sealed, None);
     state.open_folder(&folder);
     state.notes.push(Note {
         path: path.clone(),
@@ -669,16 +638,7 @@ fn links_resolved(
     let tasks: Vec<_> = writes
         .into_iter()
         .map(|(path, text, expect)| {
-            let write = state.numbered(Write {
-                path,
-                text,
-                expect,
-                replaces: None,
-                generation: 0,
-                root: state.root.clone(),
-                background: true,
-                key: None,
-            });
+            let write = state.numbered(path, text, expect, None, true);
             written(state, write)
         })
         .collect();

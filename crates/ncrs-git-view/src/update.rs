@@ -2,8 +2,6 @@
 
 use std::path::PathBuf;
 
-use iced::widget::operation;
-use iced::widget::scrollable::AbsoluteOffset;
 use iced::Task;
 use ncrs_git::{ChangedFile, CommitDetail, DiffTarget, Log, RefsOverview};
 use ncrs_i18n::{fill_template, Msg};
@@ -125,8 +123,8 @@ fn leave_filter(state: &mut State, message: &Message) -> Task<Message> {
 }
 
 fn settle(state: &mut State) {
-    let stops = state.commit_stops();
-    state.commits.settle(&stops);
+    state.refresh_commit_stops();
+    state.commits.settle(&state.commit_stops);
     let stops = state.sidebar_stops();
     state.sidebar.settle(&stops);
     let stops = state.file_stops();
@@ -153,7 +151,7 @@ pub fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         Message::LogLoaded(generation, result) => log_loaded(state, ctx, generation, *result),
         Message::DetailLoaded(generation, result) => detail_loaded(state, ctx, generation, *result),
         Message::WorkingLoaded(generation, result) => {
-            working_loaded(state, ctx, generation, result)
+            range_select::loaded(state, ctx, generation, Subject::Working, result)
         }
         Message::DiffLoaded(generation, result) => diff_loaded(state, ctx, generation, *result),
         Message::Key(key) => page_keys::key(state, key, ctx),
@@ -348,24 +346,36 @@ pub fn dispatch(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     }
 }
 
+/// Takes the answer of a read in, unless a newer read has replaced it.
+pub fn answered<T>(
+    is_current: bool,
+    state: &mut State,
+    ctx: &Ctx,
+    result: Result<T, String>,
+    take: impl FnOnce(&mut State, T) -> Task<Message>,
+) -> Outcome {
+    if !is_current {
+        return quiet(Task::none());
+    }
+    match result {
+        Ok(found) => quiet(take(state, found)),
+        Err(reason) => failed(state, ctx, &reason),
+    }
+}
+
 fn refs_loaded(
     state: &mut State,
     ctx: &Ctx,
     generation: u64,
     result: Result<RefsOverview, String>,
 ) -> Outcome {
-    if !state.loads.refs.is_current(generation) {
-        return quiet(Task::none());
-    }
-    match result {
-        Ok(overview) => {
-            state.overview = Some(overview);
-            handlers::refresh_sync(state, ctx);
-            state.close_menu_if_stale();
-            quiet(Task::none())
-        }
-        Err(reason) => failed(state, ctx, &reason),
-    }
+    let is_current = state.loads.refs.is_current(generation);
+    answered(is_current, state, ctx, result, |state, overview| {
+        state.overview = Some(overview);
+        handlers::refresh_sync(state, ctx);
+        state.close_menu_if_stale();
+        Task::none()
+    })
 }
 
 fn log_loaded(
@@ -374,20 +384,16 @@ fn log_loaded(
     generation: u64,
     result: Result<Log, String>,
 ) -> Outcome {
-    if !state.loads.log.is_current(generation) {
-        return quiet(Task::none());
-    }
-    match result {
-        Ok(log) => {
-            state.log = Some(log);
-            state.close_menu_if_stale();
-            quiet(match state.pending_jump.take() {
-                Some(sha) => navigate::jump_to(state, sha),
-                None => Task::none(),
-            })
+    let is_current = state.loads.log.is_current(generation);
+    answered(is_current, state, ctx, result, |state, log| {
+        state.log = Some(log);
+        state.commit_stops.clear();
+        state.close_menu_if_stale();
+        match state.pending_jump.take() {
+            Some(sha) => navigate::jump_to(state, sha),
+            None => Task::none(),
         }
-        Err(reason) => failed(state, ctx, &reason),
-    }
+    })
 }
 
 /// The list starts at its first file; while a diff is open the cursor stays on the file it shows.
@@ -407,45 +413,17 @@ fn detail_loaded(
     generation: u64,
     result: Result<CommitDetail, String>,
 ) -> Outcome {
-    if !state.loads.detail.is_current(generation) {
-        return quiet(Task::none());
-    }
-    match result {
-        Ok(info) => {
-            let sha = info.id.clone();
-            let detail = Detail {
-                subject: Subject::Commit(info.id.clone()),
-                files: info.files.clone(),
-                info: Some(info),
-            };
-            show_detail(state, detail);
-            quiet(load::containing(state, sha))
-        }
-        Err(reason) => failed(state, ctx, &reason),
-    }
-}
-
-fn working_loaded(
-    state: &mut State,
-    ctx: &Ctx,
-    generation: u64,
-    result: Result<Vec<ChangedFile>, String>,
-) -> Outcome {
-    if !state.loads.detail.is_current(generation) {
-        return quiet(Task::none());
-    }
-    match result {
-        Ok(files) => {
-            let detail = Detail {
-                subject: Subject::Working,
-                info: None,
-                files,
-            };
-            show_detail(state, detail);
-            quiet(Task::none())
-        }
-        Err(reason) => failed(state, ctx, &reason),
-    }
+    let is_current = state.loads.detail.is_current(generation);
+    answered(is_current, state, ctx, result, |state, info| {
+        let sha = info.id.clone();
+        let detail = Detail {
+            subject: Subject::Commit(info.id.clone()),
+            files: info.files.clone(),
+            info: Some(info),
+        };
+        show_detail(state, detail);
+        load::containing(state, sha)
+    })
 }
 
 fn diff_loaded(
@@ -454,26 +432,15 @@ fn diff_loaded(
     generation: u64,
     result: Result<LoadedDiff, String>,
 ) -> Outcome {
-    if !state.loads.diff.is_current(generation) {
-        return quiet(Task::none());
-    }
-    match result {
-        Ok(LoadedDiff { diff, preview }) => {
-            if let Some(shown) = state.diff.as_mut() {
-                shown.diff = Some(diff);
-                shown.preview = preview;
-                shown.hunk = 0;
-            }
-            quiet(operation::scroll_to(
-                DIFF_ID,
-                AbsoluteOffset {
-                    x: None,
-                    y: Some(0.0),
-                },
-            ))
+    let is_current = state.loads.diff.is_current(generation);
+    answered(is_current, state, ctx, result, |state, loaded| {
+        if let Some(shown) = state.diff.as_mut() {
+            shown.diff = Some(loaded.diff);
+            shown.preview = loaded.preview;
+            shown.hunk = 0;
         }
-        Err(reason) => failed(state, ctx, &reason),
-    }
+        file_views::scroll_to(DIFF_ID, 0.0)
+    })
 }
 
 /// A right click on a row, or its button "...": the row gets the cursor and the keys.
@@ -484,7 +451,7 @@ fn open_menu(state: &mut State, target: MenuTarget, ctx: &Ctx) -> Outcome {
             return page_keys::commits(state, heard, ctx);
         }
         MenuTarget::LocalBranch(name) => SideRow::Local(name),
-        MenuTarget::RemoteBranch(name) => SideRow::Remote(name),
+        MenuTarget::RemoteBranch(name) => SideRow::RemoteBranch(name),
         MenuTarget::Worktree(path) => SideRow::Worktree(path),
         MenuTarget::Stash(sha) => SideRow::Stash(sha),
         MenuTarget::File { path, at } => {
@@ -547,6 +514,9 @@ pub fn load_more(state: &mut State) -> Task<Message> {
     load::log(state)
 }
 
+/// How many rows PageUp and PageDown go in a list that does not say how high it is.
+pub const PAGE_ROWS: isize = 10;
+
 pub fn step(cursor: usize, delta: isize, len: usize) -> usize {
     cursor
         .saturating_add_signed(delta)
@@ -596,16 +566,11 @@ pub fn open_diff(state: &mut State, index: usize) -> Task<Message> {
     if index >= detail.files.len() {
         return Task::none();
     }
-    state.diff = Some(DiffState {
-        subject: detail.subject.clone(),
-        files: detail.files.clone(),
-        file: index,
-        diff: None,
-        unified: false,
-        ignore_whitespace: false,
-        hunk: 0,
-        preview: None,
-    });
+    state.diff = Some(DiffState::new(
+        detail.subject.clone(),
+        detail.files.clone(),
+        index,
+    ));
     reload_diff(state)
 }
 
@@ -639,12 +604,7 @@ fn step_hunk(state: &mut State, forward: bool) -> Task<Message> {
     let Some(diff) = &shown.diff else {
         return Task::none();
     };
-    let last = diff.hunks.len().saturating_sub(1);
-    shown.hunk = if forward {
-        (shown.hunk + 1).min(last)
-    } else {
-        shown.hunk.saturating_sub(1)
-    };
+    shown.hunk = step(shown.hunk, if forward { 1 } else { -1 }, diff.hunks.len());
     scroll_to_hunk(state)
 }
 

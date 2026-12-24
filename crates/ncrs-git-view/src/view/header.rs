@@ -135,10 +135,10 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
 }
 
 fn current_branch_label(state: &State, ctx: ViewCtx<'_>) -> String {
-    let Some(overview) = &state.overview else {
+    if state.overview.is_none() {
         return "\u{2026}".to_owned();
-    };
-    match overview.local.iter().find(|branch| branch.is_current) {
+    }
+    match state.current_branch() {
         Some(branch) => branch.name.clone(),
         None => state
             .current_worktree()
@@ -156,11 +156,8 @@ fn current_branch_label(state: &State, ctx: ViewCtx<'_>) -> String {
 /// The chips that have a value; a chip for "nothing" is not drawn.
 fn standings(state: &State) -> Vec<(Standing, Chip)> {
     let mut chips = Vec::new();
-    let current = state
-        .overview
-        .as_ref()
-        .and_then(|overview| overview.local.iter().find(|branch| branch.is_current));
-    if let Some(branch) = current.filter(|branch| branch.has_upstream) {
+    let tracked = state.current_branch().filter(|branch| branch.has_upstream);
+    if let Some(branch) = tracked {
         if branch.behind > 0 {
             chips.push((
                 Standing::Behind {
@@ -203,9 +200,7 @@ fn standings(state: &State) -> Vec<(Standing, Chip)> {
             ));
         }
     }
-    let in_sync =
-        current.is_some_and(|branch| branch.has_upstream && branch.ahead + branch.behind == 0);
-    if in_sync && chips.is_empty() {
+    if tracked.is_some() && chips.is_empty() {
         chips.push((Standing::UpToDate, Chip::Behind));
     }
     chips

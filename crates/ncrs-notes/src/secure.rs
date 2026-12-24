@@ -15,7 +15,7 @@ use crate::crypt::{is_encrypted_path, NoteKey};
 use crate::ctx::Ctx;
 use crate::list::{close_menu, renamed};
 use crate::message::{Message, Mode};
-use crate::state::{Options, Seal, State, Write};
+use crate::state::{Options, Seal, State};
 use crate::store::{self, Expect, Kind, Replaced};
 use crate::syncing;
 use crate::tree::RowKey;
@@ -26,7 +26,6 @@ use crate::vault::{obtain_key, restore_key, KeyStore};
 pub fn apply_settings(state: &mut State, settings: &NotesSettings) {
     state.options = Options {
         encrypt_all: settings.encrypt_all,
-        hermes_access: settings.hermes_access,
         sync_folder: settings.sync_folder.clone(),
         direction: settings.direction,
         when: settings.when,
@@ -320,18 +319,10 @@ fn convert(state: &mut State, old: &Path, on: bool) -> Task<Message> {
         state.current = Some(new.clone());
     }
     renamed(state, old, new.clone());
-    let write = state.numbered(Write {
-        path: new,
-        text,
-        expect: Expect::Absent,
-        replaces: Some(Replaced {
-            path: old.to_owned(),
-            base,
-        }),
-        generation: 0,
-        root: state.root.clone(),
-        background: true,
-        key: None,
+    let replaces = Some(Replaced {
+        path: old.to_owned(),
+        base,
     });
+    let write = state.numbered(new, text, Expect::Absent, replaces, true);
     written(state, write)
 }

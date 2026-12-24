@@ -5,7 +5,7 @@
 use iced::widget::{column, container, row, Space};
 use iced::{alignment, Color, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_space::Group;
+use ncrs_space::{Group, VolumeSpace};
 use ncrs_ui_kit::color_chip::color_chip;
 use ncrs_ui_kit::format::size_compact_gb;
 use ncrs_ui_kit::kit::{self, text_field, Tone};
@@ -63,6 +63,61 @@ pub fn status_info(state: &State, ctx: ViewCtx<'_>) -> String {
     }
 }
 
+const DRIVE_GROUPS: [(Group, Msg); 4] = [
+    (Group::Safe, Msg::SpaceLegendSafe),
+    (Group::Worktrees, Msg::SpaceLegendWorktrees),
+    (Group::Decide, Msg::SpaceLegendDecide),
+    (Group::InUse, Msg::SpaceLegendInUse),
+];
+
+fn legend_entry(label: Msg, bytes: u64, color: Color, ctx: ViewCtx<'_>) -> LegendEntry {
+    LegendEntry {
+        label: fill_template(
+            ctx.lang.text(Msg::SpaceLegendEntry),
+            &[
+                ("{label}", ctx.lang.text(label)),
+                ("{size}", &size_compact_gb(bytes, ctx.lang)),
+            ],
+        ),
+        color,
+        outlined: false,
+    }
+}
+
+/// The parts of the bar of the drive, the rest and what is free last, and the legend of the groups.
+pub fn groups_of_the_drive(
+    state: &State,
+    volume: VolumeSpace,
+    ctx: ViewCtx<'_>,
+) -> (Vec<BarSegment>, Vec<LegendEntry>) {
+    let palette = ctx.palette;
+    let free = volume.available.min(volume.total);
+    let mut rest = volume.total - free;
+    let mut segments = Vec::new();
+    let mut legend = Vec::new();
+    for (group, label) in DRIVE_GROUPS {
+        let bytes = state.group_bytes(group);
+        let color = group_color(group, palette);
+        rest = rest.saturating_sub(bytes);
+        segments.push(BarSegment {
+            portion: bytes,
+            color,
+        });
+        if bytes > 0 && !(ctx.store_build && group == Group::Worktrees) {
+            legend.push(legend_entry(label, bytes, color, ctx));
+        }
+    }
+    segments.push(BarSegment {
+        portion: rest,
+        color: ncrs_ui_kit::theme::space::rest(palette),
+    });
+    segments.push(BarSegment {
+        portion: free,
+        color: ncrs_ui_kit::theme::space::free(palette),
+    });
+    (segments, legend)
+}
+
 /// The bar of the drive cut by group with the legend under it, and the chips of what is free now
 /// and what would be free after the cleanup.
 fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Message>> {
@@ -76,61 +131,16 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
     }
     let free = volume.available.min(total);
     let used = total - free;
-    let groups = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];
-    let group_sizes: Vec<u64> = groups
+    let (segments, mut legend) = groups_of_the_drive(state, volume, ctx);
+    let counted: u64 = DRIVE_GROUPS
         .iter()
-        .map(|group| state.group_bytes(*group))
-        .collect();
-    let counted: u64 = group_sizes.iter().sum();
-    let rest = ncrs_ui_kit::theme::space::rest(palette);
-    let free_color = ncrs_ui_kit::theme::space::free(palette);
-    let mut segments: Vec<BarSegment> = groups
-        .iter()
-        .zip(&group_sizes)
-        .map(|(group, bytes)| BarSegment {
-            portion: *bytes,
-            color: group_color(*group, palette),
-        })
-        .collect();
-    segments.push(BarSegment {
-        portion: used.saturating_sub(counted),
-        color: rest,
-    });
-    segments.push(BarSegment {
-        portion: free,
-        color: free_color,
-    });
-    let entry = |label: Msg, bytes: u64, color: Color, outlined: bool| LegendEntry {
-        label: fill_template(
-            ctx.lang.text(Msg::SpaceLegendEntry),
-            &[
-                ("{label}", ctx.lang.text(label)),
-                ("{size}", &size_compact_gb(bytes, ctx.lang)),
-            ],
-        ),
-        color,
-        outlined,
-    };
-    let labels = [
-        Msg::SpaceLegendSafe,
-        Msg::SpaceLegendWorktrees,
-        Msg::SpaceLegendDecide,
-        Msg::SpaceLegendInUse,
-    ];
-    let mut legend: Vec<LegendEntry> = groups
-        .iter()
-        .zip(labels)
-        .zip(&group_sizes)
-        .filter(|((group, _), bytes)| {
-            **bytes > 0 && !(ctx.store_build && **group == Group::Worktrees)
-        })
-        .map(|((group, label), bytes)| entry(label, *bytes, group_color(*group, palette), false))
-        .collect();
-    legend.push(entry(
+        .map(|(group, _)| state.group_bytes(*group))
+        .sum();
+    legend.push(legend_entry(
         Msg::SpaceLegendRest,
         used.saturating_sub(counted),
-        rest,
-        false,
+        ncrs_ui_kit::theme::space::rest(palette),
+        ctx,
     ));
     let bar = match state.result() {
         Some(done) => {
@@ -138,8 +148,9 @@ fn drive_parts<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Vec<Element<'a, Messag
             legend = parts
                 .iter()
                 .filter(|(_, bytes, _)| *bytes > 0)
-                .map(|(label, bytes, color)| {
-                    entry(*label, *bytes, *color, *label == Msg::SpaceLegendWasFree)
+                .map(|(label, bytes, color)| LegendEntry {
+                    outlined: *label == Msg::SpaceLegendWasFree,
+                    ..legend_entry(*label, *bytes, *color, ctx)
                 })
                 .collect();
             result_bar(&parts, palette)

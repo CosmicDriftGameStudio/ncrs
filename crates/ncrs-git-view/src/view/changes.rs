@@ -21,6 +21,7 @@ use crate::actions::{ChangeSide, LocalChanges};
 use crate::ctx::ViewCtx;
 use crate::diff_layout::{hunk_id, hunk_title, pairs};
 use crate::message::Message;
+use crate::wip;
 
 pub const HUNKS_ID: &str = "git-local-diff";
 
@@ -39,14 +40,7 @@ fn toolbar_rows<'a>(
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
     let lang = ctx.lang;
-    let Some((side, index)) = local.selected else {
-        return Space::new().into();
-    };
-    let files = match side {
-        ChangeSide::Unstaged => &local.unstaged,
-        ChangeSide::Staged => &local.staged,
-    };
-    let Some(file) = files.get(index) else {
+    let Some((side, index, file)) = wip::selected(local) else {
         return Space::new().into();
     };
     let (state_text, toggle_label, toggle, hunk_label) = match side {
@@ -124,7 +118,7 @@ fn toolbar_rows<'a>(
 }
 
 /// The lines of one hunk, in one column or old and new next to each other.
-fn hunk_lines<'a>(
+pub fn hunk_lines<'a>(
     hunk: &'a DiffHunk,
     unified: bool,
     long_lines: LongLines,

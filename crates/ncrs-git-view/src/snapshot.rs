@@ -7,9 +7,10 @@ use ncrs_git::{
     IntegrationDetail, PreviewLine, StashEntry,
 };
 
-use crate::actions::{ChangeSide, ConflictLine, LocalChanges};
+use crate::actions::{ChangeSide, ConflictLine, LocalChanges, MergeInProgress};
 use crate::image_preview::{with_preview, ImagePreview, LoadedDiff};
 use crate::state::State;
+use crate::wip;
 
 /// What the user has chosen, so a new read shows the same things.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -22,25 +23,14 @@ pub struct Want {
 
 impl Want {
     pub fn of(state: &State) -> Self {
-        let change = state.actions.local.as_ref().and_then(|local| {
-            let (side, index) = local.selected?;
-            let files = match side {
-                ChangeSide::Unstaged => &local.unstaged,
-                ChangeSide::Staged => &local.staged,
-            };
-            Some((side, index, files.get(index)?.path.clone()))
-        });
-        let conflict = state.actions.merge.as_ref().and_then(|merge| {
-            merge
-                .conflicts
-                .get(merge.selected)
-                .map(|conflict| conflict.path.clone())
-        });
-        let ignore_whitespace = state
-            .actions
-            .local
-            .as_ref()
-            .is_some_and(|local| local.ignore_whitespace);
+        let local = state.actions.local.as_ref();
+        let change = local
+            .and_then(wip::selected)
+            .map(|(side, index, file)| (side, index, file.path.clone()));
+        let merge = state.actions.merge.as_ref();
+        let conflict = merge.and_then(MergeInProgress::chosen);
+        let conflict = conflict.map(|chosen| chosen.path.clone());
+        let ignore_whitespace = local.is_some_and(|local| local.ignore_whitespace);
         Self {
             change,
             conflict,

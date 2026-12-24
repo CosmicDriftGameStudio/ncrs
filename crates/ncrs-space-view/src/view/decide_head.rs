@@ -5,15 +5,14 @@ use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_config::keymap::chord_label;
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_space::Group;
 use ncrs_ui_kit::format::{shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::page_line;
-use ncrs_ui_kit::space_legend::{space_legend, LegendEntry};
-use ncrs_ui_kit::stacked_bar::{stacked_bar, BarSegment};
-use ncrs_ui_kit::theme::{self, font_size, spacing};
+use ncrs_ui_kit::space_legend::space_legend;
+use ncrs_ui_kit::stacked_bar::stacked_bar;
+use ncrs_ui_kit::theme::{font_size, spacing};
 
-use super::list::group_color;
+use super::head::groups_of_the_drive;
 use crate::ctx::ViewCtx;
 use crate::decide::DecideState;
 use crate::message::{Message, Ui};
@@ -77,53 +76,7 @@ fn drive<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let total = volume.total;
     let free = volume.available.min(total);
     let used = total - free;
-    let groups = [Group::Safe, Group::Worktrees, Group::Decide, Group::InUse];
-    let sizes: Vec<u64> = groups
-        .iter()
-        .map(|group| state.group_bytes(*group))
-        .collect();
-    let counted: u64 = sizes.iter().sum();
-    let mut segments: Vec<BarSegment> = groups
-        .iter()
-        .zip(&sizes)
-        .map(|(group, bytes)| BarSegment {
-            portion: *bytes,
-            color: group_color(*group, palette),
-        })
-        .collect();
-    segments.push(BarSegment {
-        portion: used.saturating_sub(counted),
-        color: theme::space::rest(palette),
-    });
-    segments.push(BarSegment {
-        portion: free,
-        color: theme::space::free(palette),
-    });
-    let labels = [
-        Msg::SpaceLegendSafe,
-        Msg::SpaceLegendWorktrees,
-        Msg::SpaceLegendDecide,
-        Msg::SpaceLegendInUse,
-    ];
-    let entries: Vec<LegendEntry> = groups
-        .iter()
-        .zip(labels)
-        .zip(&sizes)
-        .filter(|((group, _), bytes)| {
-            **bytes > 0 && !(ctx.store_build && **group == Group::Worktrees)
-        })
-        .map(|((group, label), bytes)| LegendEntry {
-            label: fill_template(
-                ctx.lang.text(Msg::SpaceLegendEntry),
-                &[
-                    ("{label}", ctx.lang.text(label)),
-                    ("{size}", &size_compact_gb(*bytes, ctx.lang)),
-                ],
-            ),
-            color: group_color(*group, palette),
-            outlined: false,
-        })
-        .collect();
+    let (segments, entries) = groups_of_the_drive(state, volume, ctx);
     // Only the free size is green: the template is cut where it stands.
     let marker = "\u{1}";
     let used_of = fill_template(

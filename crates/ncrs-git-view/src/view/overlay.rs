@@ -348,6 +348,22 @@ fn rename_dialog<'a>(rename: &'a RenameBranch, ctx: ViewCtx<'a>) -> Element<'a, 
 pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let lang = ctx.lang;
+    let details_button = || {
+        button(
+            lang.text(Msg::GitViewNoticeDetails),
+            Some(Message::ToggleNoticeDetails),
+            Tone::Secondary,
+            palette,
+        )
+    };
+    let retry_button = || {
+        button(
+            lang.text(Msg::GitViewAuthFailedRetry),
+            Some(Message::Retry),
+            Tone::Primary,
+            palette,
+        )
+    };
     let (headline, text, details, actions) = match notice {
         Notice::PushRejected { branch, behind } => (
             lang.text(Msg::GitViewPushRejected).to_owned(),
@@ -371,20 +387,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             fill_template(lang.text(Msg::GitViewAuthFailed), &[("{remote}", remote)]),
             lang.text(Msg::GitViewAuthFailedText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![
-                button(
-                    lang.text(Msg::GitViewNoticeDetails),
-                    Some(Message::ToggleNoticeDetails),
-                    Tone::Secondary,
-                    palette,
-                ),
-                button(
-                    lang.text(Msg::GitViewAuthFailedRetry),
-                    Some(Message::Retry),
-                    Tone::Primary,
-                    palette,
-                ),
-            ],
+            vec![details_button(), retry_button()],
         ),
         Notice::NetworkFailed {
             output,
@@ -393,20 +396,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewNetworkFailed).to_owned(),
             lang.text(Msg::GitViewNetworkFailedText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![
-                button(
-                    lang.text(Msg::GitViewNoticeDetails),
-                    Some(Message::ToggleNoticeDetails),
-                    Tone::Secondary,
-                    palette,
-                ),
-                button(
-                    lang.text(Msg::GitViewAuthFailedRetry),
-                    Some(Message::Retry),
-                    Tone::Primary,
-                    palette,
-                ),
-            ],
+            vec![details_button(), retry_button()],
         ),
         Notice::BranchNotMerged { branch } => (
             lang.text(Msg::GitViewBranchNotMerged).to_owned(),
@@ -547,12 +537,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewDiscardRolledBack).to_owned(),
             lang.text(Msg::GitViewDiscardRolledBackText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
         Notice::DiscardNotRestored {
             files,
@@ -571,12 +556,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewSwitchRolledBack).to_owned(),
             lang.text(Msg::GitViewSwitchRolledBackText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
         Notice::StashKept {
             stash,
@@ -589,12 +569,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
                 &[("{stash}", stash)],
             ),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
         Notice::Other {
             output,
@@ -603,12 +578,7 @@ pub fn notice_banner<'a>(notice: &'a Notice, ctx: ViewCtx<'a>) -> Element<'a, Me
             lang.text(Msg::GitViewOtherFailed).to_owned(),
             lang.text(Msg::GitViewOtherFailedText).to_owned(),
             details_open.then(|| output.clone()),
-            vec![button(
-                lang.text(Msg::GitViewNoticeDetails),
-                Some(Message::ToggleNoticeDetails),
-                Tone::Secondary,
-                palette,
-            )],
+            vec![details_button()],
         ),
     };
     let asks = matches!(

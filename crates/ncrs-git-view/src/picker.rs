@@ -5,7 +5,6 @@
 use std::path::PathBuf;
 
 use iced::Task;
-use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::focus::release_focus;
 use ncrs_ui_kit::page::keys::Step;
 
@@ -15,12 +14,10 @@ use crate::handlers;
 use crate::job::Job;
 use crate::message::Message;
 use crate::state::State;
-use crate::update::{quiet, step, Outcome};
+use crate::update::{quiet, step, Outcome, PAGE_ROWS};
 
 /// The id of the search field of an open picker.
 pub const PICKER_ID: &str = "git-picker-search";
-/// How many rows PageUp and PageDown go.
-const PAGE_ROWS: isize = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PickerKind {
@@ -215,6 +212,14 @@ pub fn press(state: &mut State, id: usize, with_stash: bool, ctx: &Ctx) -> Outco
     }
 }
 
+/// Shuts the picker and asks for the name of a branch from the one checked out.
+pub fn new_branch(state: &mut State) -> Outcome {
+    let closed = close(state);
+    let from = handlers::current_branch(state);
+    let (asked, action) = handlers::begin_new_branch(state, from);
+    (Task::batch([closed, asked]), action)
+}
+
 fn choose(state: &mut State, entry: Entry, with_stash: bool, ctx: &Ctx) -> Outcome {
     match entry.choice {
         Choice::Repository(path) => {
@@ -222,12 +227,7 @@ fn choose(state: &mut State, entry: Entry, with_stash: bool, ctx: &Ctx) -> Outco
             let task = close(state);
             (task, (!same).then_some(Action::OpenRepository(path)))
         }
-        Choice::NewBranch => {
-            let task = close(state);
-            let from = handlers::current_branch(state);
-            let (asked, action) = handlers::begin_new_branch(state, from);
-            (Task::batch([task, asked]), action)
-        }
+        Choice::NewBranch => new_branch(state),
         Choice::Local(_) | Choice::Remote(_) if entry.current => quiet(close(state)),
         Choice::Local(name) => switch(state, name, false, with_stash, ctx),
         Choice::Remote(name) => switch(state, name, true, with_stash, ctx),
@@ -242,10 +242,7 @@ fn switch(state: &mut State, branch: String, remote: bool, with_stash: bool, ctx
     }
     let job = if with_stash {
         Job::StashAndCheckout {
-            message: fill_template(
-                ctx.lang.text(Msg::GitViewStashMessage),
-                &[("{branch}", &handlers::current_branch(state))],
-            ),
+            message: handlers::stash_message(state, ctx),
             branch,
             remote,
         }

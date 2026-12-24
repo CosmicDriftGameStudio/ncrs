@@ -10,10 +10,11 @@ use ncrs_ui_kit::kit;
 use ncrs_ui_kit::page_text::{bold_line, caps_label, page_line};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
-use super::decide_text::{day, file_name, group_msg, kind_text, why_lines};
+use super::decide_text::{day, group_msg, kind_text, why_lines};
 use crate::ctx::ViewCtx;
 use crate::decide::{DecideItem, DecideState};
 use crate::message::{Message, Ui};
+use crate::rows::folder_name;
 use crate::shortcuts::Shortcut;
 use crate::texts::fill_plural;
 
@@ -65,7 +66,7 @@ fn item_section<'a>(
 ) -> Element<'a, Message> {
     let palette = ctx.palette;
     let mut side = column![
-        bold_line(file_name(&entry.item.path), font_size::BODY, palette.text),
+        bold_line(folder_name(&entry.item.path), font_size::BODY, palette.text),
         page_line(
             shown_path(&entry.item.path, ctx.home),
             font_size::SMALL,

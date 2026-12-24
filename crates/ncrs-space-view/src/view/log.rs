@@ -1,11 +1,9 @@
 //! The log panel under the list of a result: this run, row by row, in the order it wrote them.
 
-use std::time::SystemTime;
-
 use iced::widget::{column, container, mouse_area, row, Space};
 use iced::{alignment, Element, Length, Padding};
 use ncrs_i18n::{fill_template, Msg};
-use ncrs_space::{CatalogId, Skip};
+use ncrs_space::{CatalogId, LoggedRow, Skip};
 use ncrs_ui_kit::format::{clock_seconds, shown_path, size_compact_gb};
 use ncrs_ui_kit::page_scroll::page_scroll_padded;
 use ncrs_ui_kit::page_text::page_line;
@@ -21,49 +19,29 @@ use crate::texts::skip_text;
 
 const LOG_LIST_ID: &str = "space-log-list";
 
-struct Line {
-    when: Option<SystemTime>,
-    path: std::path::PathBuf,
-    size: u64,
-    outcome: Result<u64, Skip>,
-    last_used: Option<SystemTime>,
-    use_checked: bool,
-}
-
 /// The rows of the run: from the log file when it could be read, else as the run reported them.
-fn lines_of(done: &ResultState) -> Vec<Line> {
+fn lines_of(done: &ResultState) -> Vec<LoggedRow> {
     match &done.log_run {
-        Some(run) if !run.rows.is_empty() => run
-            .rows
-            .iter()
-            .map(|logged| Line {
-                when: Some(logged.when),
-                path: logged.path.clone(),
-                size: logged.size,
-                outcome: logged.outcome.clone(),
-                last_used: logged.last_used,
-                use_checked: logged.use_checked,
-            })
-            .collect(),
-        _ => done
-            .log
-            .rows
-            .iter()
-            .map(|logged| Line {
-                when: Some(logged.at),
-                path: logged.path.clone(),
-                size: logged.size,
-                outcome: logged.outcome.clone(),
-                last_used: logged.last_used,
-                use_checked: logged.use_checked,
-            })
-            .collect(),
+        Some(run) if !run.rows.is_empty() => run.rows.clone(),
+        _ => {
+            let reported = done.log.rows.iter().cloned();
+            reported
+                .map(|row| LoggedRow {
+                    when: row.at,
+                    path: row.path,
+                    size: row.size,
+                    outcome: row.outcome,
+                    use_checked: row.use_checked,
+                    last_used: row.last_used,
+                })
+                .collect()
+        }
     }
 }
 
 /// What the check of this folder found, in the past tense: a build folder had no build running,
 /// a tool's folder had none of that tool running. `None` when the check has no short wording.
-fn check_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> Option<String> {
+fn check_words(state: &State, line: &LoggedRow, ctx: ViewCtx<'_>) -> Option<String> {
     let RowKind::Catalog(id) = &state.row_by_path(&line.path)?.kind else {
         return None;
     };
@@ -81,7 +59,7 @@ fn check_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> Option<String> {
     }
 }
 
-fn result_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> String {
+fn result_words(state: &State, line: &LoggedRow, ctx: ViewCtx<'_>) -> String {
     match &line.outcome {
         Err(skip) => skip_text(skip, ctx.lang),
         Ok(_)
@@ -108,7 +86,7 @@ fn result_words(state: &State, line: &Line, ctx: ViewCtx<'_>) -> String {
     }
 }
 
-fn line_view<'a>(state: &State, line: &Line, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+fn line_view<'a>(state: &State, line: &LoggedRow, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let ink = match &line.outcome {
         Ok(_) => palette.success,
@@ -117,7 +95,7 @@ fn line_view<'a>(state: &State, line: &Line, ctx: ViewCtx<'a>) -> Element<'a, Me
     };
     row![
         container(page_line(
-            clock_seconds(line.when),
+            clock_seconds(Some(line.when)),
             font_size::SMALL,
             palette.dim_text
         ))

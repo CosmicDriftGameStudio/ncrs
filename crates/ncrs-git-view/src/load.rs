@@ -6,7 +6,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 use iced::Task;
-use ncrs_git::{ActionError, ChangedFile, DiffTarget, Git, GitError};
+use ncrs_git::{ActionError, ChangedFile, DiffTarget, FileDiff, Git, GitError};
 
 use crate::credentials::JobToken;
 use crate::image_preview::with_preview;
@@ -93,12 +93,19 @@ pub fn file_diff(state: &mut State, target: DiffTarget, ignore_whitespace: bool)
     let Some(root) = root_of(state) else {
         return Task::none();
     };
+    read_diff(state, move |cancelled| {
+        ncrs_git::file_diff(&root, &target, ignore_whitespace, cancelled)
+    })
+}
+
+fn read_diff(
+    state: &mut State,
+    read: impl FnOnce(&Arc<AtomicBool>) -> Result<FileDiff, GitError> + Send + 'static,
+) -> Task<Message> {
     let (generation, stop) = state.loads.diff.begin();
     blocking(
         stop,
-        move |cancelled| {
-            ncrs_git::file_diff(&root, &target, ignore_whitespace, cancelled).map(with_preview)
-        },
+        move |cancelled| read(cancelled).map(with_preview),
         move |result| Message::DiffLoaded(generation, Box::new(result)),
     )
 }
@@ -210,23 +217,17 @@ pub fn stash_diff(
         return Task::none();
     };
     let (path, old_path, untracked) = (file.path.clone(), file.old_path.clone(), file.untracked);
-    let (generation, stop) = state.loads.diff.begin();
-    blocking(
-        stop,
-        move |cancelled| {
-            ncrs_git::stash_diff(
-                &root,
-                &sha,
-                &path,
-                old_path.as_deref(),
-                untracked,
-                ignore_whitespace,
-                cancelled,
-            )
-            .map(with_preview)
-        },
-        move |result| Message::DiffLoaded(generation, Box::new(result)),
-    )
+    read_diff(state, move |cancelled| {
+        ncrs_git::stash_diff(
+            &root,
+            &sha,
+            &path,
+            old_path.as_deref(),
+            untracked,
+            ignore_whitespace,
+            cancelled,
+        )
+    })
 }
 
 pub fn compare_diff(
@@ -239,23 +240,17 @@ pub fn compare_diff(
         return Task::none();
     };
     let (path, old_path) = (file.path.clone(), file.old_path.clone());
-    let (generation, stop) = state.loads.diff.begin();
-    blocking(
-        stop,
-        move |cancelled| {
-            ncrs_git::compare_diff(
-                &root,
-                &from,
-                to.as_deref(),
-                &path,
-                old_path.as_deref(),
-                ignore_whitespace,
-                cancelled,
-            )
-            .map(with_preview)
-        },
-        move |result| Message::DiffLoaded(generation, Box::new(result)),
-    )
+    read_diff(state, move |cancelled| {
+        ncrs_git::compare_diff(
+            &root,
+            &from,
+            to.as_deref(),
+            &path,
+            old_path.as_deref(),
+            ignore_whitespace,
+            cancelled,
+        )
+    })
 }
 
 /// Everything a change of the repository can touch.

@@ -26,15 +26,15 @@ use crate::picker;
 use crate::range_select;
 use crate::state::{Area, CommitRow, Section, SideRow, State, PAGE};
 use crate::sync_handlers;
-use crate::update::{dispatch, load_more, open_diff, quiet, show_file_of_diff, step, Outcome};
+use crate::update::{
+    dispatch, load_more, open_diff, quiet, show_file_of_diff, step, Outcome, PAGE_ROWS,
+};
 use crate::view::{COMMITS_ID, CONFLICTS_ID, DETAIL_ID, DIFF_ID, HISTORY_DIFF_ID, SIDEBAR_ID};
 use crate::wip;
 
 /// How many lines an arrow scrolls a diff, and how many PageUp and PageDown do.
 const SCROLL_LINES: f32 = 3.0;
 const SCROLL_PAGE_LINES: f32 = 20.0;
-/// How many rows PageUp and PageDown go in a list that does not say how high it is.
-const PAGE_ROWS: isize = 10;
 
 /// The areas and bars in the order of Tab.
 pub fn tab_stops(state: &State) -> Vec<TabStop<Area, Split>> {
@@ -336,17 +336,11 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
         let place = state.place_of(row);
         range_select::keep_if_inside(state, place);
     }
-    if is_press
-        || is_typed
-        || matches!(
-            message,
-            PageMessage::Opened(_) | PageMessage::MenuAt(_) | PageMessage::Submitted
-        )
-    {
+    if is_typed || message.goes_to_the_list() {
         state.focus.go_to(Area::Commits);
     }
-    let stops = state.commit_stops();
-    let (task, asked) = state.commits.update(message, &stops);
+    state.refresh_commit_stops();
+    let (task, asked) = state.commits.update(message, &state.commit_stops);
     let mut task = task.map(Message::Commits);
     if is_typed {
         state.limit = PAGE;
@@ -378,7 +372,7 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
 }
 
 pub fn sidebar(state: &mut State, message: PageMessage<SideRow>, ctx: &Ctx) -> Outcome {
-    if is_pointer(&message) {
+    if message.goes_to_the_list() {
         state.focus.go_to(Area::Sidebar);
     }
     let remotes = SideRow::Section(Section::Remotes);
@@ -416,7 +410,7 @@ pub fn sidebar(state: &mut State, message: PageMessage<SideRow>, ctx: &Ctx) -> O
 }
 
 pub fn files(state: &mut State, message: PageMessage<String>, ctx: &Ctx) -> Outcome {
-    if is_pointer(&message) {
+    if message.goes_to_the_list() {
         state.focus.go_to(Area::Files);
     }
     let moves = matches!(message, PageMessage::Key(PageKey::Move(_)));
@@ -443,15 +437,4 @@ fn open_file(state: &mut State, path: &str) -> Task<Message> {
     } else {
         open_diff(state, place)
     }
-}
-
-const fn is_pointer<K>(message: &PageMessage<K>) -> bool {
-    matches!(
-        message,
-        PageMessage::Pressed(_)
-            | PageMessage::Opened(_)
-            | PageMessage::Ticked(_)
-            | PageMessage::Folded(_)
-            | PageMessage::MenuAt(_)
-    )
 }

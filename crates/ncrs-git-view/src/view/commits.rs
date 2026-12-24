@@ -116,15 +116,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     rows = rows.extend(working);
     rows = rows.extend(commits);
     if log.has_more {
-        rows = rows.push(
-            container(button(
-                ctx.lang.text(Msg::GitViewLoadMore),
-                Some(Message::LoadMore),
-                Tone::Secondary,
-                palette,
-            ))
-            .padding(spacing::M),
-        );
+        rows = rows.push(load_more(Message::LoadMore, ctx));
     }
     let header = commit_header(
         graph_width,
@@ -192,4 +184,12 @@ pub(in crate::view) fn date_of(commit: &LogCommit, ctx: ViewCtx<'_>) -> String {
 pub(in crate::view) fn moment(seconds: i64, ctx: ViewCtx<'_>) -> String {
     let at = UNIX_EPOCH + Duration::from_secs(u64::try_from(seconds).unwrap_or_default());
     format::time_in(Some(at), ctx.date_format, ctx.lang)
+}
+
+/// The button under a list that has more commits than were read.
+pub fn load_more<'a>(message: Message, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let words = ctx.lang.text(Msg::GitViewLoadMore);
+    container(button(words, Some(message), Tone::Secondary, ctx.palette))
+        .padding(spacing::M)
+        .into()
 }

@@ -19,19 +19,17 @@ use ncrs_ui_kit::theme::size;
 use crate::action::Action;
 use crate::actions::MenuTarget;
 use crate::ctx::Ctx;
-use crate::image_preview::{ImagePreview, LoadedDiff};
+use crate::image_preview::ImagePreview;
 use crate::load;
 use crate::message::Message;
 use crate::navigate;
 use crate::state::{Area, DiffState, State, Subject, PAGE};
-use crate::update::{failed, quiet, reload_diff, scroll_to_hunk, step, Outcome};
+use crate::update::{answered, quiet, reload_diff, scroll_to_hunk, step, Outcome, PAGE_ROWS};
 use crate::view::{BLAME_ID, HISTORY_DIFF_ID, HISTORY_ID};
 use crate::wip;
 
 /// Rows above the cursor of a long list while the keys move it.
 const ROWS_ABOVE_CURSOR: usize = 8;
-/// How many rows PageUp and PageDown go.
-const PAGE_ROWS: isize = 10;
 
 /// The commits that changed one file, over the commit list.
 #[derive(Debug, Clone, PartialEq)]
@@ -174,7 +172,7 @@ pub fn current_file(state: &State) -> Option<(String, Option<String>)> {
         return Some((entry.path_at_commit.clone(), Some(entry.commit.id.clone())));
     }
     if let Some(merge) = &state.actions.merge {
-        let conflict = merge.conflicts.get(merge.selected)?;
+        let conflict = merge.chosen()?;
         return Some((conflict.path.clone(), None));
     }
     if state.changes_shown() {
@@ -204,43 +202,28 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             _ => quiet(Task::none()),
         },
         Message::HistoryLoaded(generation, result) => {
-            if !state.loads.history.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *result {
-                Ok(log) => quiet(show_history(state, log)),
-                Err(reason) => failed(state, ctx, &reason),
-            }
+            let is_current = state.loads.history.is_current(generation);
+            answered(is_current, state, ctx, *result, show_history)
         }
         Message::HistoryDiffLoaded(generation, result) => {
-            if !state.loads.history_diff.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *result {
-                Ok(LoadedDiff { diff, preview }) => {
-                    if let Some(history) = state.history.as_mut() {
-                        history.diff = Some(diff);
-                        history.preview = preview;
-                    }
-                    quiet(scroll_to(HISTORY_DIFF_ID, 0.0))
+            let is_current = state.loads.history_diff.is_current(generation);
+            answered(is_current, state, ctx, *result, |state, loaded| {
+                if let Some(history) = state.history.as_mut() {
+                    history.diff = Some(loaded.diff);
+                    history.preview = loaded.preview;
                 }
-                Err(reason) => failed(state, ctx, &reason),
-            }
+                scroll_to(HISTORY_DIFF_ID, 0.0)
+            })
         }
         Message::BlameLoaded(generation, result) => {
-            if !state.loads.blame.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *result {
-                Ok(found) => {
-                    if let Some(blame) = state.blame.as_mut() {
-                        blame.cursor = step(blame.cursor, 0, found.lines.len());
-                        blame.blame = Some(found);
-                    }
-                    quiet(Task::none())
+            let is_current = state.loads.blame.is_current(generation);
+            answered(is_current, state, ctx, *result, |state, found| {
+                if let Some(blame) = state.blame.as_mut() {
+                    blame.cursor = step(blame.cursor, 0, found.lines.len());
+                    blame.blame = Some(found);
                 }
-                Err(reason) => failed(state, ctx, &reason),
-            }
+                Task::none()
+            })
         }
         Message::HistoryPressed(row) => {
             state.focus.go_to(Area::Commits);
@@ -315,28 +298,21 @@ pub fn enter(state: &mut State) -> Task<Message> {
         .log
         .as_ref()
         .is_some_and(|log| !log.has_more && history.cursor + 1 == log.commits.len());
-    state.diff = Some(DiffState {
-        subject: Subject::Commit(entry.commit.id.clone()),
-        files: vec![ChangedFile {
-            path: entry.path_at_commit.clone(),
-            old_path: entry.old_path.clone(),
-            kind: match entry.old_path {
-                Some(_) => ChangeKind::Renamed,
-                None if is_first => ChangeKind::Added,
-                None => ChangeKind::Modified,
-            },
-            added: 0,
-            removed: 0,
-            binary: false,
-            untracked: false,
-        }],
-        file: 0,
-        diff: None,
-        unified: false,
-        ignore_whitespace: false,
-        hunk: 0,
-        preview: None,
-    });
+    let file = ChangedFile {
+        path: entry.path_at_commit.clone(),
+        old_path: entry.old_path.clone(),
+        kind: match entry.old_path {
+            Some(_) => ChangeKind::Renamed,
+            None if is_first => ChangeKind::Added,
+            None => ChangeKind::Modified,
+        },
+        added: 0,
+        removed: 0,
+        binary: false,
+        untracked: false,
+    };
+    let subject = Subject::Commit(entry.commit.id.clone());
+    state.diff = Some(DiffState::new(subject, vec![file], 0));
     reload_diff(state)
 }
 
@@ -468,7 +444,7 @@ fn offset_around(cursor: usize) -> f32 {
     cursor.saturating_sub(ROWS_ABOVE_CURSOR) as f32 * size::ROW
 }
 
-fn scroll_to(id: &'static str, offset: f32) -> Task<Message> {
+pub fn scroll_to(id: &'static str, offset: f32) -> Task<Message> {
     operation::scroll_to(
         id,
         AbsoluteOffset {
@@ -483,13 +459,9 @@ pub fn menu_of_current(state: &State) -> Option<MenuTarget> {
     if state.blame.is_some() || (state.diff.is_none() && state.history.is_some()) {
         return None;
     }
-    if let Some(merge) = state
-        .actions
-        .merge
-        .as_ref()
-        .filter(|_| state.diff.is_none())
-    {
-        let conflict = merge.conflicts.get(merge.selected)?;
+    let merge = state.actions.merge.as_ref();
+    if let Some(merge) = merge.filter(|_| state.diff.is_none()) {
+        let conflict = merge.chosen()?;
         return Some(MenuTarget::Conflict(conflict.path.clone()));
     }
     let (path, at) = current_file(state)?;

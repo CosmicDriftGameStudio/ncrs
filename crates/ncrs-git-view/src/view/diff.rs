@@ -7,10 +7,7 @@ use ncrs_git::{ChangeKind, FileDiff, RowKind, EMPTY_TREE};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::format::{ellipsize_end, fit_middle};
-use ncrs_ui_kit::git_rows::{
-    change_row, diff_hunk_header, diff_pair, diff_unified_line, long_lines_for, ChangeRow,
-    COUNT_WIDTH,
-};
+use ncrs_ui_kit::git_rows::{change_row, diff_hunk_header, long_lines_for, ChangeRow, COUNT_WIDTH};
 use ncrs_ui_kit::image_compare::{image_compare, ImageSide};
 use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::page::view::{list_row, with_room};
@@ -18,14 +15,15 @@ use ncrs_ui_kit::page_scroll::{page_scroll, page_scroll_padded};
 use ncrs_ui_kit::page_text::{ellipsis_line, page_heading, page_line, CutAt};
 use ncrs_ui_kit::theme::{font_size, size, spacing};
 
+use super::changes::hunk_lines;
 use super::diff_toolbar::{
     bar, change_stepper, file_row, kind_letter, layout_choice, whitespace_choice, FileButtons,
     TOOLBAR_NARROW,
 };
-use super::{diff_texts, notice, side_of, tone_of, DETAIL_ID, DIFF_ID};
+use super::{diff_texts, notice, DETAIL_ID, DIFF_ID};
 use crate::commit_menu::compare_ends;
 use crate::ctx::ViewCtx;
-use crate::diff_layout::{hunk_id, hunk_title, pairs};
+use crate::diff_layout::{hunk_id, hunk_title};
 use crate::image_preview::ImagePreview;
 use crate::message::Message;
 use crate::state::{Area, DiffState, State, Subject};
@@ -294,27 +292,7 @@ pub fn lines<'a>(
     for (index, hunk) in diff.hunks.iter().enumerate() {
         rows = rows
             .push(container(diff_hunk_header(hunk_title(hunk), palette)).id(hunk_id(id, index)));
-        if unified {
-            for line in &hunk.rows {
-                rows = rows.push(diff_unified_line(
-                    line.old_line,
-                    line.new_line,
-                    line.text.clone(),
-                    tone_of(line.kind),
-                    long_lines,
-                    palette,
-                ));
-            }
-        } else {
-            for pair in pairs(hunk) {
-                rows = rows.push(diff_pair(
-                    side_of(pair.left, true),
-                    side_of(pair.right, false),
-                    long_lines,
-                    palette,
-                ));
-            }
-        }
+        rows = rows.extend(hunk_lines(hunk, unified, long_lines, ctx));
     }
     page_scroll(id, rows.into())
 }

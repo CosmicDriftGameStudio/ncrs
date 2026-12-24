@@ -26,13 +26,10 @@ use crate::handlers;
 use crate::job::{Done, Job};
 use crate::message::Message;
 use crate::state::State;
-use crate::update::{quiet, Outcome};
+use crate::update::{quiet, Outcome, PAGE_ROWS};
 
 /// The scrollable with what can go and what stays.
 pub const LIST_ID: &str = "git-cleanup";
-
-/// How many rows PageUp and PageDown go: the list has a fixed height.
-const PAGE_ROWS: isize = 10;
 
 /// One thing the person can tick.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]

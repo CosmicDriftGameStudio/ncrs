@@ -362,6 +362,15 @@ pub enum ConflictLine {
     Theirs(String),
 }
 
+impl LocalChanges {
+    pub fn files(&self, side: ChangeSide) -> &[ChangedFile] {
+        match side {
+            ChangeSide::Unstaged => &self.unstaged,
+            ChangeSide::Staged => &self.staged,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeInProgress {
     pub kind: ncrs_git::Integration,
@@ -376,6 +385,10 @@ pub struct MergeInProgress {
 impl MergeInProgress {
     pub fn open_count(&self) -> usize {
         self.conflicts.iter().filter(|c| !c.resolved).count()
+    }
+
+    pub fn chosen(&self) -> Option<&Conflict> {
+        self.conflicts.get(self.selected)
     }
 }
 

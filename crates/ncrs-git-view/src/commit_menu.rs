@@ -12,7 +12,7 @@ use crate::job::Job;
 use crate::load;
 use crate::message::Message;
 use crate::state::{Area, DiffState, State, Subject};
-use crate::update::{failed, quiet, reload_diff, Outcome};
+use crate::update::{answered, quiet, reload_diff, Outcome};
 use crate::view::TAG_ID;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -143,26 +143,12 @@ pub fn handle(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             }
         },
         Message::CompareLoaded(generation, subject, files) => {
-            if !state.loads.diff.is_current(generation) {
-                return quiet(Task::none());
-            }
-            match *files {
-                Ok(differing) => {
-                    state.files.start_over();
-                    state.diff = Some(DiffState {
-                        subject,
-                        files: differing,
-                        file: 0,
-                        diff: None,
-                        unified: false,
-                        ignore_whitespace: false,
-                        hunk: 0,
-                        preview: None,
-                    });
-                    quiet(reload_diff(state))
-                }
-                Err(reason) => failed(state, ctx, &reason),
-            }
+            let is_current = state.loads.diff.is_current(generation);
+            answered(is_current, state, ctx, *files, |state, differing| {
+                state.files.start_over();
+                state.diff = Some(DiffState::new(subject, differing, 0));
+                reload_diff(state)
+            })
         }
         _ => quiet(Task::none()),
     }

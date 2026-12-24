@@ -1,7 +1,7 @@
 //! The banner over the list after a run: what it freed, what it deleted and skipped, how
 //! long it took, and the way on.
 
-use iced::widget::{container, row, Space};
+use iced::widget::{container, row, Row, Space};
 use iced::{alignment, Element, Length};
 use ncrs_i18n::{fill_template, Msg};
 use ncrs_space::Group;
@@ -9,6 +9,7 @@ use ncrs_ui_kit::banded_head::banded_head;
 use ncrs_ui_kit::format::{ellipsize_middle, shown_path, size_compact_gb};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::page_text::{page_heading, page_line};
+use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::summary_head::{summary_head, SummaryHead, SummaryProgress};
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 
@@ -181,11 +182,7 @@ pub fn banner<'a>(
         Tone::Secondary,
         palette,
     ));
-    // banded_head insets by a pane's margin; the banner starts on the page edge.
-    banded_head(
-        container(line).padding([0.0, spacing::PAGE_INSET - spacing::XL]),
-        palette,
-    )
+    on_page_edge(line, palette)
 }
 
 /// The banner while the delete runs: what it has freed so far and how many folders are done.
@@ -220,7 +217,11 @@ pub fn running_banner<'a>(running: &'a Running, ctx: ViewCtx<'a>) -> Element<'a,
     ]
     .spacing(spacing::XXL)
     .align_y(alignment::Vertical::Center);
-    // banded_head insets by a pane's margin; the banner starts on the page edge.
+    on_page_edge(line, palette)
+}
+
+/// banded_head insets by a pane's margin; the banner starts on the page edge.
+fn on_page_edge<'a>(line: Row<'a, Message>, palette: &Palette) -> Element<'a, Message> {
     banded_head(
         container(line).padding([0.0, spacing::PAGE_INSET - spacing::XL]),
         palette,
