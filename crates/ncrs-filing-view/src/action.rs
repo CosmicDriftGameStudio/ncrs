@@ -14,6 +14,8 @@ pub enum Action {
     PaneResized(Resized<Bar>),
     /// The tab is to go.
     Close,
+    /// Escape with nothing left to close: show the file panels. The plan stays open.
+    ToPanels,
     /// Ask the user for a folder, starting in `start`, and answer with
     /// `Message::FolderPicked`.
     PickFolder { start: PathBuf },

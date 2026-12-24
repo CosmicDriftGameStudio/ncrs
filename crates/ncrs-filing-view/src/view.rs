@@ -1,10 +1,11 @@
 //! The filing tab: two halves side by side, the bar below, and a question over
 //! them.
 
-use iced::widget::{column, container, row, stack, text};
+use iced::widget::{column, container, row, text};
 use iced::{Element, Length};
-use ncrs_i18n::{fill_template, Msg};
-use ncrs_ui_kit::kit::{dim_line, error_line};
+use ncrs_i18n::Msg;
+use ncrs_ui_kit::kit::error_line;
+use ncrs_ui_kit::page::view::with_row_menu;
 use ncrs_ui_kit::plan_rows::plan_side_line;
 use ncrs_ui_kit::splitter::{handle, with_split_layer, Axis, SplitState};
 
@@ -12,11 +13,12 @@ use crate::ctx::ViewCtx;
 use crate::footer::footer;
 use crate::left::left;
 use crate::message::Message;
-use crate::panes::{self, Bar};
+use crate::panes::{self, Bar, STOPS};
 use crate::question::question_dialog;
 use crate::right::right;
 use crate::run::waiting_line;
 use crate::state::{Session, State};
+use crate::status::key_bar;
 use crate::texts::count;
 
 /// How many files that were not filed are named; the rest is a figure.
@@ -70,15 +72,6 @@ pub fn halves_with_bar<'a>(
     with_split_layer(halves, split, Message::Split, None, ctx.lang, ctx.palette)
 }
 
-/// What the keys do while the bar has them.
-pub fn bar_status<'a>(ctx: ViewCtx<'_>) -> Element<'a, Message> {
-    let text = fill_template(
-        ctx.lang.text(Msg::SplitterStatus),
-        &[("{escape}", ctx.lang.text(Msg::SplitterEscapeBack))],
-    );
-    plan_side_line(dim_line(text, ctx.palette))
-}
-
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     if state.mail.is_some() {
         return crate::mail::view(state, ctx);
@@ -90,7 +83,7 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     let right_width = panes::right_width(&state.split, ctx.window.width, ctx.saved_left);
     let halves = halves_with_bar(
         &state.split,
-        state.bar_has_focus,
+        state.focus.bar(&STOPS).is_some(),
         container(left(session, left_width, ctx)).width(left_width),
         container(right(session, right_width, ctx)).width(Length::Fill),
         ctx,
@@ -99,12 +92,18 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     for line in trouble(session, ctx) {
         page = page.push(plan_side_line(error_line(line, ctx.palette)));
     }
-    if state.bar_has_focus {
-        page = page.push(bar_status(ctx));
-    }
-    let page_with_footer = page.push(footer(session, ctx.lang, ctx.palette));
-    match &session.question {
-        Some(question) => stack![page_with_footer, question_dialog(question, ctx)].into(),
-        None => page_with_footer.into(),
-    }
+    let whole = page
+        .push(key_bar(state, ctx))
+        .push(footer(session, ctx.lang, ctx.palette));
+    let question = session.question.as_ref();
+    with_row_menu(
+        whole.into(),
+        &session.page,
+        Message::Page,
+        ctx.window,
+        ctx.lang,
+        ctx.palette,
+    )
+    .push(question.map(|question| question_dialog(question, ctx)))
+    .into()
 }

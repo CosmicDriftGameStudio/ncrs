@@ -1,5 +1,7 @@
 //! The right half: a tree per target with the folders that get something.
 
+use std::path::Path;
+
 use iced::widget::{column, row, Space};
 use iced::{alignment, Color, Element, Length};
 use ncrs_i18n::Msg;
@@ -62,6 +64,7 @@ fn item_row<'a>(
     session: &'a Session,
     target: &SortTarget,
     item: Item,
+    selected: Option<&Path>,
     half_width: f32,
     ctx: ViewCtx<'_>,
 ) -> Element<'a, Message> {
@@ -112,7 +115,7 @@ fn item_row<'a>(
             new_name,
             old_name,
         } => {
-            let chosen = session.selected.as_ref() == Some(&from);
+            let chosen = selected == Some(from.as_path());
             let line = match (&session.renaming, chosen) {
                 (Some(typed), true) => editing_row(
                     depth * LEVEL,
@@ -218,11 +221,12 @@ fn header<'a>(session: &Session, ctx: ViewCtx<'_>) -> Element<'a, Message> {
 pub fn right<'a>(session: &'a Session, half_width: f32, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     let mut rows: Vec<Element<'a, Message>> =
         rename_outside_tree(session, ctx).into_iter().collect();
+    let selected = session.selected();
     for (_, target) in session.source_targets() {
         rows.extend(
             tree_items(session, &target.id)
                 .into_iter()
-                .map(|item| item_row(session, target, item, half_width, ctx)),
+                .map(|item| item_row(session, target, item, selected.as_deref(), half_width, ctx)),
         );
     }
     column![

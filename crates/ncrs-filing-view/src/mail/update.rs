@@ -7,7 +7,8 @@ use ncrs_filing::sorting::{
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{DocumentId, TargetId};
 use ncrs_intake::{canonical_path, LocationTransfer, MailSortSource};
-use ncrs_ui_kit::row_scroll::row_into_view;
+use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::page::question::Question;
 
 use super::message::{Decided, MailMessage};
 use super::row_words::mail_folder;
@@ -20,20 +21,11 @@ use super::work::{plan_task, reread_task, run_task};
 use crate::action::Action;
 use crate::ctx::Ctx;
 use crate::folders::names_in;
+use crate::list::PlanStop;
 use crate::message::Message;
-use crate::scroll::{LEFT_ROW_ID, LEFT_SCROLL_ID, RIGHT_ROW_ID, RIGHT_SCROLL_ID};
 use crate::state::{Session, State};
 use crate::texts::say;
-
-type Step = (Task<Message>, Option<Action>);
-
-fn nothing() -> Step {
-    (Task::none(), None)
-}
-
-fn only(task: Task<Message>) -> Step {
-    (task, None)
-}
+use crate::update::{nothing, only, Step};
 
 /// A new session for the mailbox of `source`. An open one is stopped, but a run in progress
 /// stays. Nothing is filed by opening.
@@ -48,7 +40,7 @@ pub fn open_mail(state: &mut State, source: MailSortSource, ctx: &Ctx) -> Task<M
     let mut session = MailSession::new(source, ctx.mail_accounts.clone());
     let task = plan_again(&mut session, ctx);
     state.mail = Some(session);
-    state.bar_has_focus = false;
+    state.focus.leave_bar();
     task
 }
 
@@ -95,20 +87,9 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Step {
             session.outcome = None;
             only(plan_again(session, ctx))
         }
-        Message::SelectNext => only(move_selection(session, true)),
-        Message::SelectPrevious => only(move_selection(session, false)),
-        Message::LinkNext => {
-            mark_link(session, true);
-            nothing()
-        }
-        Message::LinkPrevious => {
-            mark_link(session, false);
-            nothing()
-        }
-        Message::PressMarkedLink => press_marked_link(session, ctx),
         Message::PickFolder => pick_folder(session),
         Message::FolderPicked(folder) => folder_picked(session, folder, ctx),
-        Message::Stay => toggle_selected(session),
+        Message::Stay => stay(session),
         Message::File(_) if !session.questions.is_empty() => answer_question(session, false),
         Message::File(_) => only(file(session, ctx)),
         _ => nothing(),
@@ -127,26 +108,19 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
             nothing()
         }
         MailMessage::Select(mail) => {
-            select(session, mail);
+            session.select(mail);
             nothing()
         }
-        MailMessage::ToggleSelected => toggle_selected(session),
         MailMessage::Choose(mail, target) => change(session, mail, pick(target, None)),
-        MailMessage::Leave(mail)
-            if session.not_filed().iter().any(|held| held.row.mail == mail) =>
-        {
+        MailMessage::Leave(mail) if session.held(mail).is_some() => {
             if let Some(outcome) = session.outcome.as_mut() {
                 outcome.not_filed.retain(|held| held.row.mail != mail);
             }
             nothing()
         }
-        MailMessage::Leave(mail) => {
-            let step = change(session, mail, Change::Stay);
-            next_waiting_after_taken(session, mail);
-            step
-        }
+        MailMessage::Leave(mail) => answer(session, mail, Change::Stay),
         MailMessage::Assign(mail) => {
-            select(session, mail);
+            session.select(mail);
             pick_folder(session)
         }
         MailMessage::MakeRule(mail) => {
@@ -157,7 +131,7 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
             };
             (Task::none(), Some(action))
         }
-        MailMessage::ShowSelected => (Task::none(), session.selected.map(Action::ShowMail)),
+        MailMessage::ShowSelected => (Task::none(), session.selected().map(Action::ShowMail)),
         MailMessage::Ran(id, result) => ran(session, id, result, ctx),
         MailMessage::Undo => (
             Task::none(),
@@ -173,31 +147,15 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
             }
             nothing()
         }
-        MailMessage::AnswerTaken(mail, answer) => {
-            let step = answer_taken(session, mail, answer);
-            next_waiting_after_taken(session, mail);
-            step
-        }
+        MailMessage::AnswerTaken(mail, name) => answer_taken(session, mail, name),
         MailMessage::PressLink(at) => {
             let pressed = session
-                .selected_row()
-                .and_then(|row| Some((row.mail, session.links(row).get(at)?.clone())));
+                .answers()
+                .and_then(|(row, links)| Some(link_message(links.get(at)?.clone(), row.mail)));
             match pressed {
-                Some((mail, link)) => mail_update(session, link_message(link, mail), ctx),
+                Some(pressed) => mail_update(session, pressed, ctx),
                 None => nothing(),
             }
-        }
-        MailMessage::ToggleUnfolded => {
-            session.plan_unfolded = !session.plan_unfolded;
-            nothing()
-        }
-        MailMessage::ToggleDone => {
-            session.done_unfolded = !session.done_unfolded;
-            nothing()
-        }
-        MailMessage::ToggleWaits => {
-            session.waits_unfolded = !session.waits_unfolded;
-            nothing()
         }
         MailMessage::ToggleExplanation => (
             Task::none(),
@@ -213,12 +171,6 @@ fn mail_update(session: &mut MailSession, message: MailMessage, ctx: &Ctx) -> St
         MailMessage::ToggleTarget(target) => {
             if !session.flipped_targets.remove(&target) {
                 session.flipped_targets.insert(target);
-            }
-            nothing()
-        }
-        MailMessage::ToggleTag(mail) => {
-            if !session.tagged.remove(&mail) {
-                session.tagged.insert(mail);
             }
             nothing()
         }
@@ -265,8 +217,9 @@ fn planned(
     session.target_folders = decided.target_folders;
     session.today = std::time::SystemTime::now();
     drop_old_changes(session);
-    if first || session.selected.is_none() {
-        session.selected = session.order().first().copied();
+    // A mail that was asked for before there was a plan may lie behind a folded line.
+    if let Some(PlanStop::Mail(mail)) = session.page.list().key().filter(|_| first).cloned() {
+        session.select(mail);
     }
     if session.stale && !session.is_busy() {
         return plan_again(session, ctx);
@@ -280,50 +233,7 @@ fn drop_old_changes(session: &mut MailSession) {
     session
         .changes
         .retain(|mail, _| rows.iter().any(|row| row.mail == *mail));
-    if !session
-        .selected
-        .is_some_and(|selected| rows.iter().any(|row| row.mail == selected))
-    {
-        session.selected = None;
-    }
     session.marked_link = None;
-}
-
-fn select(session: &mut MailSession, mail: DocumentId) {
-    session.marked_link = None;
-    session.selected = Some(mail);
-}
-
-fn move_selection(session: &mut MailSession, forward: bool) -> Task<Message> {
-    let order = session.order();
-    let at = session
-        .selected
-        .and_then(|selected| order.iter().position(|mail| *mail == selected));
-    let next = match (at, forward) {
-        (None, _) => 0,
-        (Some(index), true) => (index + 1).min(order.len().saturating_sub(1)),
-        (Some(index), false) => index.saturating_sub(1),
-    };
-    if let Some(mail) = order.get(next).copied() {
-        select(session, mail);
-    }
-    Task::batch([
-        row_into_view(LEFT_SCROLL_ID, LEFT_ROW_ID),
-        row_into_view(RIGHT_SCROLL_ID, RIGHT_ROW_ID),
-    ])
-}
-
-fn mark_link(session: &mut MailSession, forward: bool) {
-    let links = session
-        .selected_row()
-        .map_or(0, |row| session.links(row).len());
-    session.marked_link = match (session.marked_link, forward) {
-        _ if links == 0 => None,
-        (None, true) => Some(0),
-        (None, false) => None,
-        (Some(at), true) => Some((at + 1).min(links - 1)),
-        (Some(at), false) => at.checked_sub(1),
-    };
 }
 
 pub fn link_message(link: Link, mail: DocumentId) -> MailMessage {
@@ -334,20 +244,7 @@ pub fn link_message(link: Link, mail: DocumentId) -> MailMessage {
         Link::Leave => MailMessage::Leave(mail),
         Link::Suffix => MailMessage::AnswerTaken(mail, NameAnswer::Suffix),
         Link::Replace => MailMessage::AnswerTaken(mail, NameAnswer::Replace),
-    }
-}
-
-fn press_marked_link(session: &mut MailSession, ctx: &Ctx) -> Step {
-    let pressed = session
-        .marked_link
-        .zip(session.selected_row())
-        .and_then(|(at, row)| {
-            let link = session.links(row).into_iter().nth(at)?;
-            Some(link_message(link, row.mail))
-        });
-    match pressed {
-        Some(message) => mail_update(session, message, ctx),
-        None => nothing(),
+        Link::Reread => MailMessage::Reread(mail),
     }
 }
 
@@ -362,35 +259,45 @@ fn change(session: &mut MailSession, mail: DocumentId, change: Change) -> Step {
     nothing()
 }
 
-fn toggle_selected(session: &mut MailSession) -> Step {
-    let Some(mail) = session.selected else {
-        return nothing();
-    };
+/// F8: the marked mails stay where they are, or the one under the cursor; when all of them stay
+/// already they follow their rule again.
+fn stay(session: &mut MailSession) -> Step {
     if session.is_busy() {
         return nothing();
     }
-    if session.changes.remove(&mail).is_none() {
-        session.changes.insert(mail, Change::Stay);
-        session.outcome = None;
+    let mails = session.mails_to_leave();
+    if mails.is_empty() {
+        let held = session
+            .selected()
+            .filter(|mail| session.held(*mail).is_some());
+        if let (Some(mail), Some(outcome)) = (held, session.outcome.as_mut()) {
+            outcome.not_filed.retain(|held| held.row.mail != mail);
+        }
+        return nothing();
     }
+    if session.all_stay(&mails) {
+        session.changes.retain(|mail, _| !mails.contains(mail));
+    } else {
+        let stays = mails.into_iter().map(|mail| (mail, Change::Stay));
+        session.changes.extend(stays);
+    }
+    session.outcome = None;
     session.marked_link = None;
     nothing()
 }
 
-fn pick_folder(session: &MailSession) -> Step {
+fn pick_folder(session: &mut MailSession) -> Step {
+    let asked_for = session.selected_row().map(|row| row.mail);
     let start = session
         .source_targets()
         .next()
         .map(|(_, target)| target.path.clone());
-    (
-        Task::none(),
-        session
-            .selected_row()
-            .and(start)
-            .map(|first_folder| Action::PickFolder {
-                start: first_folder,
-            }),
-    )
+    let (Some(mail), Some(start), true) = (asked_for, start, session.can_pick_folder()) else {
+        return nothing();
+    };
+    session.asked_for = Some(mail);
+    let shut = session.page.shut().map(Message::Page);
+    (shut, Some(Action::PickFolder { start }))
 }
 
 /// A folder the user picked was not in the plan: its files are read so the tree shows them.
@@ -410,7 +317,10 @@ fn read_existing(session: &mut MailSession, target: &TargetId, below: &std::path
 }
 
 fn folder_picked(session: &mut MailSession, folder: Option<std::path::PathBuf>, ctx: &Ctx) -> Step {
-    let (Some(picked), Some(mail)) = (folder, session.selected) else {
+    // The dialog of the system leaves time for the cursor to move.
+    let asked_for = session.asked_for.take().or_else(|| session.selected());
+    let mail = asked_for.filter(|mail| session.planned_row(*mail).is_some());
+    let (Some(picked), Some(mail)) = (folder, mail) else {
         return nothing();
     };
     let real_folder = canonical_path(&picked).unwrap_or(picked);
@@ -556,6 +466,13 @@ fn ran(
         .iter()
         .map(|(rule, oks)| automatic_question(session, *rule, *oks, ctx.lang))
         .collect();
+    // Only the menu goes: a field of another tab may have the keys when the run ends.
+    let menu_gone = if session.questions.is_empty() && !questions.is_empty() {
+        session.ask = Question::starting_on(ConfirmFocus::Cancel);
+        session.page.show_menu(Vec::new()).map(Message::Page)
+    } else {
+        Task::none()
+    };
     session.questions.extend(questions);
     let filed_action = (report.run.is_some()).then(|| Action::Filed {
         source: std::path::PathBuf::new(),
@@ -564,7 +481,7 @@ fn ran(
         left,
         batch: report.run,
     });
-    (task, filed_action)
+    (Task::batch([task, menu_gone]), filed_action)
 }
 
 fn automatic_question(
@@ -612,6 +529,7 @@ fn answer_question(session: &mut MailSession, yes: bool) -> Step {
         return nothing();
     }
     let asked = session.questions.remove(0);
+    session.ask = Question::starting_on(ConfirmFocus::Cancel);
     (
         Task::none(),
         yes.then_some(Action::MakeAutomatic {
@@ -621,22 +539,25 @@ fn answer_question(session: &mut MailSession, yes: bool) -> Step {
     )
 }
 
-/// Only a name that lies on the disk can be replaced; one that another mail of the plan takes
-/// has no file to put in the trash yet.
-/// A mail that was waiting for its answer is done with; the bar goes on to the next one that waits.
-fn next_waiting_after_taken(session: &mut MailSession, answered: DocumentId) {
-    let was_taken = session
-        .row(answered)
-        .is_some_and(|row| kind_of(row) == Kind::Taken);
-    if !was_taken || session.selected != Some(answered) {
-        return;
+/// An answer to one mail. When it settles the taken name under the cursor, the cursor goes on to
+/// the next mail that waits.
+fn answer(session: &mut MailSession, mail: DocumentId, given: Change) -> Step {
+    let is_at_a_taken_name =
+        !session.is_busy() && session.selected() == Some(mail) && session.selected_asks_taken();
+    let step = change(session, mail, given);
+    if is_at_a_taken_name {
+        let waits = session.listed().1.into_iter().map(|row| row.mail);
+        let next = waits.into_iter().find(|next| *next != mail);
+        if let Some(next) = next {
+            session.select(next);
+        }
     }
-    if let Some(next) = session.listed().1.first().map(|row| row.mail) {
-        select(session, next);
-    }
+    step
 }
 
-fn answer_taken(session: &mut MailSession, mail: DocumentId, answer: NameAnswer) -> Step {
+/// Only a name that lies on the disk can be replaced; one that another mail of the plan takes
+/// has no file to put in the trash yet.
+fn answer_taken(session: &mut MailSession, mail: DocumentId, name: NameAnswer) -> Step {
     let replaceable = session.row(mail).is_some_and(|row| {
         row.attachments.iter().any(|attachment| {
             matches!(
@@ -648,7 +569,7 @@ fn answer_taken(session: &mut MailSession, mail: DocumentId, answer: NameAnswer)
             )
         })
     });
-    let allowed = match answer {
+    let allowed = match name {
         NameAnswer::Suffix => session
             .row(mail)
             .is_some_and(|row| kind_of(row) == Kind::Taken),
@@ -657,7 +578,7 @@ fn answer_taken(session: &mut MailSession, mail: DocumentId, answer: NameAnswer)
     if !allowed {
         return nothing();
     }
-    change(session, mail, Change::OnTaken(answer))
+    answer(session, mail, Change::OnTaken(name))
 }
 
 fn reread(session: &mut MailSession, mail: DocumentId, ctx: &Ctx) -> Task<Message> {
@@ -672,6 +593,7 @@ fn reread(session: &mut MailSession, mail: DocumentId, ctx: &Ctx) -> Task<Messag
         return Task::none();
     };
     session.error = None;
+    session.marked_link = None;
     set_reread(session, mail, Reread::Reading);
     // The new plan replaces the old rows; what the user chose for the mail was about those.
     session.changes.remove(&mail);

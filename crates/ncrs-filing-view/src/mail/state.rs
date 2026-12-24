@@ -1,7 +1,7 @@
 //! The state of the filing tab for a mailbox: what the rules make of its mails, what the user
 //! changed, one run.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
@@ -15,10 +15,17 @@ use ncrs_i18n::Language;
 use ncrs_index::{BatchId, DocumentId, RuleId, RuleStage, TargetId};
 use ncrs_intake::{sanitise_value, MailSortSource, SortTarget};
 
+use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::format::target_number;
+use ncrs_ui_kit::page::question::Question;
 
+use crate::list::PlanPage;
 use crate::run::RunProgress;
+use crate::scroll::LEFT_SCROLL_ID;
 use crate::state::next_session_id;
+
+/// Larger than most rows, which differ in height, so that PageDown skips none.
+const MAIL_ROW: f32 = 96.0;
 
 /// What the user decided for a mail in place of the rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +67,8 @@ pub enum Link {
     Suffix,
     /// A taken name: the old file goes to the trash.
     Replace,
+    /// A mail the run did not file: read its attachments again.
+    Reread,
 }
 
 /// Why the run filed nothing of a mail.
@@ -146,9 +155,11 @@ pub struct MailSession {
     /// The rules changed while a plan was made.
     pub stale: bool,
     pub changes: HashMap<DocumentId, Change>,
-    pub selected: Option<DocumentId>,
+    pub page: PlanPage,
     /// The link of the selected row the keyboard is on.
     pub marked_link: Option<usize>,
+    /// The mail the folder dialog was opened for.
+    pub asked_for: Option<DocumentId>,
     pub running: Option<Arc<RunProgress>>,
     /// The attachments of a mail are being read again.
     pub rereading: bool,
@@ -161,6 +172,8 @@ pub struct MailSession {
     pub blocked: Vec<BlockedAccount>,
     /// The first one is on screen; the answer drops it.
     pub questions: Vec<AutomaticQuestion>,
+    /// Which button of the question on screen has the keys.
+    pub ask: Question,
     /// Only the folders of the targets that get something are listed.
     pub only_new: bool,
     /// The files that lie in the folders of the targets already, by folder below the target.
@@ -169,18 +182,10 @@ pub struct MailSession {
     pub target_folders: BTreeSet<(TargetId, PathBuf)>,
     /// Targets the user opened or closed against what the tree shows by itself.
     pub flipped_targets: BTreeSet<TargetId>,
-    /// The mails marked with the space bar.
-    pub tagged: HashSet<DocumentId>,
     /// What the dates of the rows are counted from.
     pub today: SystemTime,
     /// Mails whose answer did not go out and lies in the draft folder named here.
     pub unsent_drafts: HashMap<DocumentId, String>,
-    /// The group of the plan shows all its rows, not only the first few.
-    pub plan_unfolded: bool,
-    /// After a run: the group of the filed mails shows all its rows.
-    pub done_unfolded: bool,
-    /// After a run: the group of the mails that wait shows its rows, not only its head.
-    pub waits_unfolded: bool,
 }
 
 impl MailSession {
@@ -198,8 +203,9 @@ impl MailSession {
             planning: false,
             stale: false,
             changes: HashMap::new(),
-            selected: None,
+            page: PlanPage::new(LEFT_SCROLL_ID, MAIL_ROW),
             marked_link: None,
+            asked_for: None,
             running: None,
             rereading: false,
             outcome: None,
@@ -209,16 +215,13 @@ impl MailSession {
             stop: Arc::default(),
             blocked: Vec::new(),
             questions: Vec::new(),
+            ask: Question::starting_on(ConfirmFocus::Cancel),
             only_new: true,
             existing: BTreeMap::new(),
             target_folders: BTreeSet::new(),
             flipped_targets: BTreeSet::new(),
-            tagged: HashSet::new(),
             today: SystemTime::now(),
             unsent_drafts: HashMap::new(),
-            plan_unfolded: false,
-            done_unfolded: false,
-            waits_unfolded: false,
         }
     }
 
@@ -277,8 +280,23 @@ impl MailSession {
         self.rows.iter().find(|row| row.mail == mail)
     }
 
+    /// A mail of the plan; one the last run reports is not in it any more.
+    pub fn planned_row(&self, mail: DocumentId) -> Option<&MailPlanRow> {
+        self.row(mail).filter(|_| !self.reported(mail))
+    }
+
     pub fn selected_row(&self) -> Option<&MailPlanRow> {
-        self.row(self.selected?)
+        self.planned_row(self.selected()?)
+    }
+
+    /// The mail under the cursor with its answers, also one the run did not file.
+    pub fn answers(&self) -> Option<(&MailPlanRow, Vec<Link>)> {
+        let mail = self.selected()?;
+        let row = match self.held(mail) {
+            Some(held) => &held.row,
+            None => self.row(mail)?,
+        };
+        Some((row, self.links(row)))
     }
 
     /// The rule of the mail runs by itself, and nothing about the mail is uncertain.
@@ -349,14 +367,34 @@ impl MailSession {
             .map_or(&[][..], |outcome| outcome.done.as_slice())
     }
 
-    /// The order the keys move through.
-    pub fn order(&self) -> Vec<DocumentId> {
-        let (plan, waits) = self.listed();
-        self.not_filed()
-            .iter()
-            .map(|held| held.row.mail)
-            .chain(waits.into_iter().chain(plan).map(|row| row.mail))
-            .collect()
+    pub fn held(&self, mail: DocumentId) -> Option<&NotFiled> {
+        self.not_filed().iter().find(|held| held.row.mail == mail)
+    }
+
+    /// The mails F8 acts on: the marked ones, or else the one under the cursor.
+    pub fn mails_to_leave(&self) -> Vec<DocumentId> {
+        let marked = self.marked();
+        if marked.is_empty() {
+            self.selected_row()
+                .map(|row| row.mail)
+                .into_iter()
+                .collect()
+        } else {
+            marked
+        }
+    }
+
+    /// The mail under the cursor can be given another folder.
+    pub fn can_pick_folder(&self) -> bool {
+        !self.is_busy() && self.source_targets().next().is_some() && self.selected_row().is_some()
+    }
+
+    /// The user left every one of `mails` where it is.
+    pub fn all_stay(&self, mails: &[DocumentId]) -> bool {
+        !mails.is_empty()
+            && mails
+                .iter()
+                .all(|mail| self.changes.get(mail) == Some(&Change::Stay))
     }
 
     /// The rules that run by themselves for mails of this source, by name.
@@ -489,8 +527,19 @@ impl MailSession {
             .collect()
     }
 
+    /// The answers of any mail on the screen.
     pub fn links(&self, row: &MailPlanRow) -> Vec<Link> {
-        if self.is_busy() || self.changes.contains_key(&row.mail) {
+        if self.is_busy() {
+            return Vec::new();
+        }
+        if let Some(held) = self.held(row.mail) {
+            return if held.reread == Reread::Reading {
+                Vec::new()
+            } else {
+                vec![Link::Reread, Link::Leave]
+            };
+        }
+        if self.reported(row.mail) || self.changes.contains_key(&row.mail) {
             return Vec::new();
         }
         match kind_of(row) {

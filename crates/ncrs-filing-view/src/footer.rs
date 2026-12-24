@@ -8,12 +8,13 @@ use ncrs_i18n::{Language, Msg};
 use ncrs_index::TargetId;
 use ncrs_intake::LocationTransfer;
 use ncrs_ui_kit::compare_bar::{mode_tally_bar, Tally};
-use ncrs_ui_kit::kit::{button, checkbox, key_button, paragraph, Check, Tone, ENTER_KEY};
+use ncrs_ui_kit::kit::{button, checkbox, key_button, paragraph, Check, Tone};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::theme::spacing;
 
 use crate::message::Message;
 use crate::state::{Change, Session};
+use crate::status::{file_all_key, file_other_way_key};
 use crate::texts::{count, open_color, say, target_list};
 
 #[derive(Debug, Default)]
@@ -174,13 +175,13 @@ fn carry_button<'a>(
         LocationTransfer::Move => Msg::SortingButtonMove,
     };
     let (key, tone) = if transfer == session.source.transfer {
-        (ENTER_KEY, Tone::Primary)
+        (file_all_key(), Tone::Primary)
     } else {
-        ("⇧↵", Tone::Secondary)
+        (file_other_way_key(), Tone::Secondary)
     };
     key_button(
         &count(lang, label, files),
-        key,
+        &key,
         session.can_file().then_some(Message::File(transfer)),
         tone,
         palette,

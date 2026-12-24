@@ -350,6 +350,7 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
     let Some(session) = state.mail.as_ref() else {
         return column![].into();
     };
+    let selected = session.selected();
     let mut rows: Vec<Element<'a, Message>> = Vec::new();
     let mut targets: Vec<_> = session
         .source_targets()
@@ -422,7 +423,7 @@ pub fn right<'a>(state: &State, ctx: ViewCtx<'_>) -> Element<'a, Message> {
                 ));
             }
             for arrival in files {
-                let at_the_bar = session.selected == Some(arrival.mail);
+                let at_the_bar = selected == Some(arrival.mail);
                 let select = Message::Mail(MailMessage::Select(arrival.mail));
                 let line = match arrival.asks {
                     Some(suffixed) => {

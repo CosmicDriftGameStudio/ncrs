@@ -7,11 +7,12 @@ use ncrs_filing::sorting::RowState;
 use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::compare_bar::{mode_tally_bar, Tally};
 use ncrs_ui_kit::format::target_number;
-use ncrs_ui_kit::kit::{button, key_button, Tone, ENTER_KEY};
+use ncrs_ui_kit::kit::{button, key_button, Tone};
 use ncrs_ui_kit::palette::Palette;
 
 use super::state::{Kind, MailSession};
 use crate::message::Message;
+use crate::status::file_all_key;
 use crate::texts::{count, open_color, say};
 use ncrs_intake::LocationTransfer;
 
@@ -119,9 +120,10 @@ pub fn figures(session: &MailSession, lang: Language, palette: &Palette) -> Vec<
             shown.push((count(lang, msg, number), color));
         }
     }
-    if !session.tagged.is_empty() {
+    let marked = session.marked().len();
+    if marked > 0 {
         shown.push((
-            count(lang, Msg::FilingViewMailFigureTagged, session.tagged.len()),
+            count(lang, Msg::FilingViewMailFigureTagged, marked),
             palette.dim_text,
         ));
     }
@@ -151,13 +153,12 @@ pub fn footer<'a>(
         Tone::Secondary,
         palette,
     ));
-    controls.push(key_button(
+    controls.push(button(
         lang.text(if session.outcome.is_some() {
             Msg::DialogClose
         } else {
             Msg::FilingViewMailLeaveAll
         }),
-        "Esc",
         Some(Message::Cancel),
         Tone::Secondary,
         palette,
@@ -165,7 +166,7 @@ pub fn footer<'a>(
     if session.outcome.is_none() {
         controls.push(key_button(
             &count(lang, Msg::FilingViewMailButtonMove, mails),
-            ENTER_KEY,
+            &file_all_key(),
             session
                 .can_file()
                 .then_some(Message::File(LocationTransfer::Move)),

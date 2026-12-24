@@ -29,6 +29,17 @@ pub fn count(lang: Language, msg: Msg, count: usize) -> String {
     say(lang, msg, &[("count", &count.to_string())])
 }
 
+/// Why there is no row; `None` before the first plan was asked for.
+pub const fn empty_text(planning: bool, failed: bool, planned: Option<Msg>) -> Option<Msg> {
+    if planning {
+        Some(Msg::MailViewLoading)
+    } else if failed {
+        Some(Msg::FilingViewEmptyFailed)
+    } else {
+        planned
+    }
+}
+
 /// What waits for the user.
 pub fn open_color(palette: &Palette) -> Color {
     hermes_state_color(palette, HermesFileState::Inquiry)

@@ -7,17 +7,19 @@ use ncrs_index::TargetId;
 use ncrs_intake::LocationTransfer;
 
 use crate::decide::Decided;
+use crate::list::PlanStop;
 use crate::mail::MailMessage;
 use crate::panes::Bar;
 use crate::run::Carried;
+use ncrs_ui_kit::page::list_page::PageMessage;
 use ncrs_ui_kit::splitter::SplitMessage;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Message {
     /// The bar between the halves was pressed, dragged, moved or reset.
     Split(SplitMessage<Bar>),
-    /// Tab: the keys go to the bar between the halves, or back to the list.
-    ToggleBar,
+    /// What the keys and the pointer do in the list on the left.
+    Page(PageMessage<PlanStop>),
     /// A redraw while something runs.
     Tick,
     Planned {
@@ -31,12 +33,6 @@ pub enum Message {
     /// Look at the source and the targets again, with reading.
     Recheck,
     Select(PathBuf),
-    SelectNext,
-    SelectPrevious,
-    LinkNext,
-    LinkPrevious,
-    /// The link the keyboard is on.
-    PressMarkedLink,
     MakeRule(PathBuf),
     SuggestRule(PathBuf),
     Assign(PathBuf),
@@ -48,8 +44,13 @@ pub enum Message {
     QuestionPrevious,
     /// Into these places of the question.
     QuestionAnswer(Vec<usize>),
-    /// What Enter does.
+    /// Tab or an arrow: the keys go to the button beside.
+    QuestionFocus {
+        back: bool,
+    },
+    /// Enter: the button that has the keys.
     QuestionConfirm,
+    /// The file stays where it is.
     QuestionLeave,
     StartRename,
     RenameInput(String),

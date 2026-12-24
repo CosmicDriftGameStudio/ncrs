@@ -1,7 +1,5 @@
 //! The state of the filing tab: one session, from the first plan to the run.
 
-use crate::panes::Bar;
-use ncrs_ui_kit::splitter::SplitState;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -16,10 +14,18 @@ use ncrs_i18n::{Language, Msg};
 use ncrs_index::{ContentHash, DocumentId, RuleId, TargetId};
 use ncrs_intake::{LocationTransfer, OnNoText, OnSeveralTargets, SortSource, SortTarget};
 use ncrs_ui_kit::format::target_number;
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_model::Stop;
+use ncrs_ui_kit::page::tab_stops::TabStops;
+use ncrs_ui_kit::splitter::SplitState;
+use ncrs_ui_kit::theme::size;
 
+use crate::list::{PlanPage, PlanStop};
 use crate::mail::MailSession;
+use crate::panes::{Area, Bar};
 use crate::question::Question;
 use crate::run::RunProgress;
+use crate::scroll::LEFT_SCROLL_ID;
 use crate::texts::say;
 
 /// Tells a session from an earlier one when work it started comes back.
@@ -29,15 +35,98 @@ pub fn next_session_id() -> u64 {
     NEXT_SESSION_ID.fetch_add(1, Ordering::Relaxed)
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct State {
     pub session: Option<Session>,
     /// The tab open on a mailbox; never together with a session.
     pub mail: Option<MailSession>,
     /// The bar between the halves.
     pub split: SplitState<Bar>,
-    /// The bar has the keys: the arrows move it, Home sets it back.
-    pub bar_has_focus: bool,
+    /// Whether the list or the bar has the keys.
+    pub focus: TabStops<Area, Bar>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            session: None,
+            mail: None,
+            split: SplitState::default(),
+            focus: TabStops::new(Area::List),
+        }
+    }
+}
+
+impl State {
+    pub fn page(&self) -> Option<&PlanPage> {
+        let mail = self.mail.as_ref().map(|mail| &mail.page);
+        mail.or_else(|| self.session.as_ref().map(|session| &session.page))
+    }
+
+    pub fn page_mut(&mut self) -> Option<&mut PlanPage> {
+        let mail = self.mail.as_mut().map(|mail| &mut mail.page);
+        mail.or_else(|| self.session.as_mut().map(|session| &mut session.page))
+    }
+
+    pub fn stops(&self) -> Vec<Stop<PlanStop>> {
+        match (&self.mail, &self.session) {
+            (Some(mail), _) => mail.stops(),
+            (None, Some(session)) => session.stops(),
+            (None, None) => Vec::new(),
+        }
+    }
+
+    /// The row or head under the cursor.
+    pub fn cursor(&self) -> Option<PlanStop> {
+        let stops = self.stops();
+        let stop = self.page()?.list().cursor(&stops)?;
+        Some(stop.key.clone())
+    }
+
+    /// `cursor` when the user put it there; `None` while it only stands in for a row that is not in
+    /// the list, or was never moved.
+    pub fn chosen<'a>(&self, cursor: Option<&'a PlanStop>) -> Option<&'a PlanStop> {
+        let page = self.page()?;
+        cursor.filter(|shown| page.list().key() == Some(*shown))
+    }
+
+    /// The answer of the cursor row the keyboard is on.
+    pub fn marked_link(&self) -> Option<usize> {
+        let mail = self.mail.as_ref().and_then(|mail| mail.marked_link);
+        mail.or_else(|| {
+            self.session
+                .as_ref()
+                .and_then(|session| session.marked_link)
+        })
+    }
+
+    pub fn mark_link(&mut self, marked: Option<usize>) {
+        if let Some(mail) = &mut self.mail {
+            mail.marked_link = marked;
+        } else if let Some(session) = &mut self.session {
+            session.marked_link = marked;
+        }
+    }
+
+    /// What has the keys: a question over the list, the field of a new name, or the list.
+    pub fn key_mode(&self) -> KeyMode {
+        let asks = |mail: &MailSession| !mail.questions.is_empty();
+        let renames = |session: &Session| session.renaming.is_some();
+        if question_is_open(self) || self.mail.as_ref().is_some_and(asks) {
+            KeyMode::Question
+        } else if self.session.as_ref().is_some_and(renames) {
+            KeyMode::Text
+        } else {
+            self.page().map_or(KeyMode::List, PlanPage::mode)
+        }
+    }
+
+    pub fn is_planning(&self) -> bool {
+        self.session
+            .as_ref()
+            .is_some_and(|session| session.planning)
+            || self.mail.as_ref().is_some_and(|mail| mail.planning)
+    }
 }
 
 /// A file of the source with what the rules make of it.
@@ -112,10 +201,11 @@ pub struct Session {
     pub stop: Arc<AtomicBool>,
     /// By the path below the source.
     pub changes: BTreeMap<PathBuf, Change>,
-    /// Below the source.
-    pub selected: Option<PathBuf>,
+    pub page: PlanPage,
     /// The link of the selected row the keyboard is on.
     pub marked_link: Option<usize>,
+    /// The file the folder dialog was opened for, below the source.
+    pub asked_for: Option<PathBuf>,
     /// The name typed for the selected file.
     pub renaming: Option<String>,
     pub question: Option<Question>,
@@ -157,8 +247,9 @@ impl Session {
             progress: Arc::default(),
             stop: Arc::default(),
             changes: BTreeMap::new(),
-            selected: None,
+            page: PlanPage::new(LEFT_SCROLL_ID, size::ROW),
             marked_link: None,
+            asked_for: None,
             renaming: None,
             question: None,
             only_new: true,
@@ -211,7 +302,7 @@ impl Session {
     }
 
     pub fn selected_row(&self) -> Option<&Row> {
-        self.row(self.selected.as_ref()?)
+        self.row(&self.selected()?)
     }
 
     /// Where a run would file the row: what the user decided, or else the rule.
@@ -305,6 +396,14 @@ impl Session {
             && !self.is_filing()
             && self.waiting.is_empty()
             && !self.entries().is_empty()
+    }
+
+    /// The file under the cursor can be given another folder.
+    pub fn can_pick_folder(&self) -> bool {
+        let is_open = |row: &Row| !self.answering.contains(&row.relative);
+        self.running.is_none()
+            && self.source_targets().next().is_some()
+            && self.selected_row().is_some_and(is_open)
     }
 
     pub fn is_filing(&self) -> bool {

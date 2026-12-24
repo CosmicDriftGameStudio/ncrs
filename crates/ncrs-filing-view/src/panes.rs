@@ -1,6 +1,7 @@
 //! The bar between the two halves of the tab and how wide each half is.
 
-use ncrs_ui_kit::splitter::{Pane, SplitState};
+use ncrs_ui_kit::page::tab_stops::TabStop;
+use ncrs_ui_kit::splitter::{Axis, Pane, PaneSide, SplitState};
 use ncrs_ui_kit::theme::size;
 
 /// The tab has one bar, between the halves.
@@ -8,6 +9,18 @@ use ncrs_ui_kit::theme::size;
 pub enum Bar {
     Between,
 }
+
+/// The part of the tab that takes the keys while the bar has none.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Area {
+    List,
+}
+
+/// The way of the Tab key.
+pub const STOPS: [TabStop<Area, Bar>; 2] = [
+    TabStop::Area(Area::List),
+    TabStop::Bar(Bar::Between, Axis::Columns, PaneSide::Start),
+];
 
 /// The left half as the window allows.
 pub fn left_pane(window_width: f32, saved: Option<u16>) -> Pane {

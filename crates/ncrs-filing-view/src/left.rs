@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use iced::widget::{column, row};
-use iced::{alignment, Color, Element};
+use iced::widget::{column, mouse_area, row};
+use iced::{alignment, Color, Element, Padding};
 use ncrs_filing::sorting::{RowPlace, RowState};
 use ncrs_i18n::{Language, Msg};
 use ncrs_index::{Field, TargetId};
@@ -11,19 +11,20 @@ use ncrs_ui_kit::format::{ellipsize_middle, shown_path};
 use ncrs_ui_kit::frame::{chars_that_fit, AVERAGE_GLYPH_WIDTH};
 use ncrs_ui_kit::hermes_kit::target_chip;
 use ncrs_ui_kit::kit::dim_line;
+use ncrs_ui_kit::page::list_page::PageMessage;
+use ncrs_ui_kit::page::view::{list_row, scrolling_list};
 use ncrs_ui_kit::palette::Palette;
 use ncrs_ui_kit::plan_rows::{
-    marked_row, pane_scroll, plan_action_row, plan_header, plan_side_line, PlanActionRow,
-    PlanFileRow, PlanLink,
+    plan_action_row, plan_header, plan_side_line, PlanActionRow, PlanFileRow, PlanLink,
 };
 use ncrs_ui_kit::theme::spacing;
 
 use crate::ctx::ViewCtx;
+use crate::list::PlanStop;
 use crate::message::Message;
-use crate::scroll::{LEFT_ROW_ID, LEFT_SCROLL_ID};
 use crate::state::{Change, Link, Row, Session};
 use crate::texts::{
-    below_target, field_name, open_color, read_problem, say, target_list, HEADER_MARGIN,
+    below_target, empty_text, field_name, open_color, read_problem, say, target_list, HEADER_MARGIN,
 };
 
 /// Past every colour of the targets: the plain grey chip.
@@ -181,11 +182,12 @@ pub fn link_of(link: Link, row: &Row) -> (Msg, Message) {
 fn file_row<'a>(
     session: &Session,
     row: &Row,
+    chosen: bool,
     half_width: f32,
     ctx: ViewCtx<'_>,
 ) -> Element<'a, Message> {
     let (what, what_color) = what_happens(session, row, ctx.lang, ctx.palette);
-    let chosen = session.selected.as_ref() == Some(&row.relative);
+    let stop = PlanStop::File(row.relative.clone());
     let links = session
         .links(row)
         .into_iter()
@@ -206,7 +208,7 @@ fn file_row<'a>(
                 chip: None,
                 notes: Vec::new(),
                 chosen,
-                on_press: Message::Select(row.relative.clone()),
+                on_press: Message::Page(PageMessage::Pressed(stop.clone())),
             },
             links,
             marked_link: session.marked_link.filter(|_| chosen),
@@ -214,11 +216,9 @@ fn file_row<'a>(
         half_width,
         ctx.palette,
     );
-    if chosen {
-        marked_row(shown, LEFT_ROW_ID)
-    } else {
-        shown
-    }
+    mouse_area(list_row(shown, chosen))
+        .on_right_press(Message::Page(PageMessage::MenuAt(stop)))
+        .into()
 }
 
 fn header<'a>(session: &Session, half_width: f32, ctx: ViewCtx<'_>) -> Element<'a, Message> {
@@ -243,16 +243,21 @@ fn header<'a>(session: &Session, half_width: f32, ctx: ViewCtx<'_>) -> Element<'
 }
 
 pub fn left<'a>(session: &Session, half_width: f32, ctx: ViewCtx<'_>) -> Element<'a, Message> {
+    let selected = session.selected();
+    let is_selected = |row: &Row| selected.as_deref() == Some(row.relative.as_path());
     let mut rows: Vec<Element<'a, Message>> = session
         .rows
         .iter()
-        .map(|row| file_row(session, row, half_width, ctx))
+        .map(|row| file_row(session, row, is_selected(row), half_width, ctx))
         .collect();
-    if rows.is_empty() && session.planned && !session.planning {
-        rows.push(plan_side_line(dim_line(
-            ctx.lang.text(Msg::FilingViewEmpty).to_owned(),
-            ctx.palette,
-        )));
+    let empty = empty_text(
+        session.planning,
+        session.error.is_some() || !session.waiting.is_empty(),
+        session.planned.then_some(Msg::FilingViewEmpty),
+    );
+    if let Some(why) = empty.filter(|_| rows.is_empty()) {
+        let line = dim_line(ctx.lang.text(why).to_owned(), ctx.palette);
+        rows.push(plan_side_line(line));
     }
     column![
         header(session, half_width, ctx),
@@ -261,7 +266,12 @@ pub fn left<'a>(session: &Session, half_width: f32, ctx: ViewCtx<'_>) -> Element
             ctx.lang.text(Msg::SortingPlanColumnWhat),
             ctx.palette,
         ),
-        pane_scroll(LEFT_SCROLL_ID, rows),
+        scrolling_list(
+            &session.page,
+            column(rows).into(),
+            Padding::ZERO,
+            Message::Page,
+        ),
     ]
     .into()
 }
