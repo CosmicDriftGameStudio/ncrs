@@ -303,8 +303,13 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
             None => nothing(),
         },
         FilingRow::Choose => {
-            let alone = alone_at_the_bar(state, plan);
-            super::target_pick::open(state, alone, ctx)
+            // Without targets the mails only move to a folder, all marked ones together.
+            let asked = if ctx.filing_targets.is_empty() {
+                plan
+            } else {
+                alone_at_the_bar(state, plan)
+            };
+            super::target_pick::open(state, asked, ctx)
         }
         FilingRow::RuleFromMail => match plan
             .bar
@@ -325,7 +330,7 @@ fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
     }
 }
 
-/// The plan with only the mail at the bar: the folder that is picked is for this mail alone.
+/// The plan with only the mail at the bar: the target that is picked is for this mail alone.
 fn alone_at_the_bar(state: &State, mut ask: FilingAsk) -> FilingAsk {
     let Some(bar) = ask.bar else {
         return ask;

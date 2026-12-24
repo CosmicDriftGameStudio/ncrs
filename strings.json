@@ -24692,9 +24692,9 @@
     },
     {
       "key": "mail.view.failure_failed",
-      "context": "Status bar message when the mail server or the index refused an action on a mail. {reason} is its own wording.",
-      "en": "The mail action failed: {reason}",
-      "de": "Die Aktion an der Mail ist fehlgeschlagen: {reason}"
+      "context": "Message when the mail server or the index refused an action on a mail or could not list the mails. {reason} is its own wording.",
+      "en": "That did not work: {reason}",
+      "de": "Das hat nicht geklappt: {reason}"
     },
     {
       "key": "mail.view.failure_not_found",
@@ -25007,6 +25007,12 @@
       "context": "Half line under the choice that opens the folders of the targets, in the plan beside the mail list.",
       "en": "Pick a folder yourself, for this mail only; no rule is made.",
       "de": "Ordner selbst aussuchen, nur für diese Mail; es entsteht keine Regel."
+    },
+    {
+      "key": "mail.view.plan_choice_folder_all",
+      "context": "The same half line as mail.view.plan_choice_folder where no targets are set up and several mails are marked: all of them go to the chosen folder.",
+      "en": "Pick a folder yourself, for all marked mails; no rule is made.",
+      "de": "Ordner selbst aussuchen, für alle markierten Mails; es entsteht keine Regel."
     },
     {
       "key": "mail.view.plan_choice_rule",

@@ -91,7 +91,7 @@ fn filing_marked_mails_moves_all_of_them_to_the_chosen_folder() {
         PickerPurpose::Move(mails) => mails.clone(),
         other => panic!("{other:?}"),
     };
-    assert!(!mails.is_empty());
+    assert_eq!(mails.len(), 2);
     send(
         &mut state,
         Message::MenuPicked("Rechnungen".to_owned()),

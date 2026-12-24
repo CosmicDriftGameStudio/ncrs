@@ -242,7 +242,9 @@ mod ui_tests {
         answer(&mut state, Job::Boxes, &fake, &app);
         let failed = Message::Listed {
             generation: state.generation,
-            result: Err(SourceError::NotFound),
+            result: Err(SourceError::Failed(
+                "database disk image is malformed".to_owned(),
+            )),
         };
         send(&mut state, failed, &app);
         assert!(matches_picture(

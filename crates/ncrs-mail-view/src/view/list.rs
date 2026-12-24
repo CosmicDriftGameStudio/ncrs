@@ -412,8 +412,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if let Some(missing) = notice::no_index(state, ctx) {
         page = page.push(missing);
     } else if state.items().is_empty() {
-        // The strip over the list says why it is empty.
-        if state.trouble().is_none() {
+        // An account out of reach has its strip over the list; a list that failed says so itself.
+        if state.list_failed.is_some() || state.trouble().is_none() {
             page = page.push(nothing_listed(state, ctx));
         }
     } else if state.shown_rows.is_empty() {

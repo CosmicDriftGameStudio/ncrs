@@ -243,14 +243,21 @@ fn choices<'a>(
             marked: ask.current_row() == row,
             on_press: Message::MenuRow(first + at),
         };
+    // Without targets the chosen folder is for every marked mail, not only the one at the bar.
+    let (note, folder) = if ctx.targets.is_empty() && ask.mails.len() > 1 {
+        ("", Msg::MailViewPlanChoiceFolderAll)
+    } else {
+        let note = ctx.lang.text(Msg::MailViewPlanChoiceNote);
+        (note, Msg::MailViewPlanChoiceFolder)
+    };
     choice_block(
         ctx.lang.text(Msg::MailViewPlanChoices),
-        ctx.lang.text(Msg::MailViewPlanChoiceNote),
+        note,
         vec![
             option(
                 "1",
                 Msg::MailViewFilingChoose,
-                ctx.lang.text(Msg::MailViewPlanChoiceFolder).to_owned(),
+                ctx.lang.text(folder).to_owned(),
                 FilingRow::Choose,
                 0,
             ),
