@@ -1,7 +1,7 @@
 //! The Updates page of the settings tab: the installed version, the switch of
 //! the check, and what to do about a newer release.
 
-use iced::widget::column;
+use iced::widget::{column, Space};
 use iced::Element;
 use ncrs_i18n::{fill_template, Language, Msg};
 use ncrs_ui_kit::kit::{self, Tone};
@@ -33,39 +33,29 @@ fn news_rows<'a>(
         return Vec::new();
     };
     let button = |label: Msg, message: Message| {
-        kit::button(lang.text(label), Some(message), Tone::Secondary, palette)
+        RowButton::new(lang.text(label), Some(message), Tone::Secondary)
     };
     let available = fill_template(
         lang.text(Msg::UpdatesAvailable),
         &[("{version}", &release.version.to_string())],
     );
+    let news = SettingRow::text(available, None, Space::new().into());
     match state.channel() {
         // A development build with the check switched on gets the same news
         // as the status bar dot, so the two never disagree.
         Channel::Direct | Channel::Development => {
-            let buttons = [
-                RowButton::new(
-                    lang.text(Msg::UpdatesReleaseNotes),
-                    Some(Message::OpenReleaseNotes),
-                    Tone::Secondary,
-                ),
-                RowButton::new(
-                    lang.text(Msg::UpdatesSkipVersion),
-                    Some(Message::SkipThisVersion),
-                    Tone::Secondary,
-                ),
+            let buttons = vec![
+                button(Msg::UpdatesReleaseNotes, Message::OpenReleaseNotes),
+                button(Msg::UpdatesSkipVersion, Message::SkipThisVersion),
             ];
-            let build = |marked| setting_rows::button_row(None, &buttons, marked, palette);
-            vec![SettingRow::text(available, None, build(None))
-                .with_buttons(setting_rows::pressable(&buttons), build)]
+            vec![news.buttoned(|_| None, buttons, palette)]
         }
         Channel::PackageManager(manager) => vec![
-            SettingRow::text(
-                available,
-                None,
-                button(Msg::UpdatesSkipVersion, Message::SkipThisVersion),
-            )
-            .keyed(RowKey::Press(Message::SkipThisVersion)),
+            news.buttoned(
+                |_| None,
+                vec![button(Msg::UpdatesSkipVersion, Message::SkipThisVersion)],
+                palette,
+            ),
             SettingRow::text(
                 lang.text(Msg::UpdatesRunCommand).to_owned(),
                 None,
@@ -99,10 +89,10 @@ fn groups<'a>(state: &State, ctx: &ViewCtx<'a>) -> Vec<Group<'a, Message>> {
         setting_rows::simple_row(
             Msg::SettingsRowUpdateCheck,
             Some(Msg::SettingsRowUpdateCheckNote),
-            setting_rows::switch(enabled, Message::SetEnabled(!enabled), lang, palette),
+            Space::new().into(),
             lang,
         )
-        .keyed(RowKey::Press(Message::SetEnabled(!enabled))),
+        .switched(enabled, Message::SetEnabled(!enabled), lang, palette),
     ];
     // What a check found earlier stays in updates.toml; with the check off it
     // is not news any more.

@@ -11,8 +11,7 @@ use crate::message::SettingsMessage;
 use ncrs_config::config::{FilingLocation, OwnDetail};
 use ncrs_i18n::fill_template;
 use ncrs_ui_kit::setting_rows::{
-    boxed_title, button_row, pressable, step_number, RowButton, RowKey, RowLayout, STEP_INDENT,
-    TITLE_SEPARATOR,
+    boxed_title, step_number, RowButton, RowKey, RowLayout, STEP_INDENT, TITLE_SEPARATOR,
 };
 
 /// The page shows the setup instead of the state while there is no index.
@@ -76,8 +75,6 @@ fn step_one_row<'a>(view: &SettingsView<'a>, folders: usize) -> SettingRow<'a> {
     if folders == 0 {
         add_button = add_button.with_key("\u{23ce}");
     }
-    let add = vec![add_button];
-    let build = |marked| button_row(None, &add, marked, view.palette);
     SettingRow {
         problem: view.state.folder_note.clone(),
         label_note: count,
@@ -85,10 +82,10 @@ fn step_one_row<'a>(view: &SettingsView<'a>, folders: usize) -> SettingRow<'a> {
         ..SettingRow::text(
             lang.text(Msg::SettingsIndexSetupStepOne).to_owned(),
             Some(lang.text(note).to_owned()),
-            build(None),
+            Space::new().into(),
         )
     }
-    .with_buttons(pressable(&add), build)
+    .buttoned(|_| None, vec![add_button], view.palette)
     .with_leading(step_number("1", false, view.palette))
 }
 
@@ -107,8 +104,6 @@ fn step_two_row<'a>(view: &SettingsView<'a>, ready: bool) -> SettingRow<'a> {
     if ready {
         button = button.with_key("\u{23ce}");
     }
-    let add = vec![button];
-    let build = |marked| button_row(None, &add, marked, view.palette);
     let note = if ready {
         lang.text(Msg::SettingsIndexSetupStepTwoNote).to_owned()
     } else {
@@ -120,10 +115,10 @@ fn step_two_row<'a>(view: &SettingsView<'a>, ready: bool) -> SettingRow<'a> {
         ..SettingRow::text(
             lang.text(Msg::SettingsIndexSetupStepTwo).to_owned(),
             Some(note),
-            build(None),
+            Space::new().into(),
         )
     }
-    .with_buttons(pressable(&add), build)
+    .buttoned(|_| None, vec![button], view.palette)
     .with_leading(step_number("2", !ready, view.palette))
 }
 

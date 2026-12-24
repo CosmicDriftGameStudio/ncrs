@@ -3,6 +3,8 @@
 
 use super::*;
 use crate::layout::SETTINGS_WIDE_CONTROL_WIDTH;
+use crate::list_kit::segmented_marked;
+use iced::widget::Space;
 
 impl<'a, M: Clone + 'a> SettingRow<'a, M> {
     /// The row for the messages of the page around.
@@ -26,9 +28,11 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
                 .into_iter()
                 .map(|control| control.map(wrap.clone()))
                 .collect(),
+            marked_sides: self
+                .marked_sides
+                .map(|(lead, below)| (lead.map(wrap.clone()), below.map(wrap.clone()))),
             leading: self.leading.map(|lead| lead.map(wrap.clone())),
             label_action: self.label_action.map(&wrap),
-            quiet_label: self.quiet_label,
             label_note: self.label_note,
             locked: self.locked,
             layout: self.layout,
@@ -53,9 +57,9 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
             in_command_list: false,
             list_indent: None,
             marked_controls: Vec::new(),
+            marked_sides: None,
             leading: None,
             label_action: None,
-            quiet_label: false,
             label_note: None,
             locked: false,
             layout: RowLayout::Form,
@@ -70,13 +74,6 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         }
     }
 
-    fn with_quiet_label(self) -> Self {
-        Self {
-            quiet_label: true,
-            ..self
-        }
-    }
-
     /// A row of a list whose actions the keyboard reaches one by one. A row
     /// with no button on gets no key.
     pub fn listed_buttons(
@@ -86,18 +83,15 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
-        let build = |marked: Option<usize>| {
-            let colors = on_cursor(palette, marked.is_some());
-            let leading = status
-                .clone()
-                .map(|shown| status_text(shown, colors.dim_text));
-            button_row(leading, &buttons, marked, palette)
+        let lead = |colors: &Palette| {
+            let shown = status.clone()?;
+            Some(status_text(shown, colors.dim_text))
         };
         Self {
             list_indent: Some(0.0),
-            ..Self::text(label, description, build(None))
+            ..Self::text(label, description, Space::new().into())
         }
-        .with_buttons(pressable(&buttons), build)
+        .buttoned(lead, buttons, palette)
     }
 
     /// A listed row with a column of its own between the label and the
@@ -160,7 +154,6 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         .with_buttons(presses, build)
         .with_leading(arrow_and_lead.into())
         .with_label_action(on_toggle)
-        .with_quiet_label()
     }
 
     /// A listed row with an input field before its buttons; `field` draws the
@@ -172,15 +165,15 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
-        let build = |marked| {
-            let boxed = container(field()).width(size::FIELD_WIDE).into();
-            button_row(Some(boxed), &buttons, marked, palette)
-        };
         Self {
             list_indent: Some(0.0),
-            ..Self::text(label, description, build(None))
+            ..Self::text(label, description, Space::new().into())
         }
-        .with_buttons(pressable(&buttons), build)
+        .buttoned(
+            |_| Some(container(field()).width(size::FIELD_WIDE).into()),
+            buttons,
+            palette,
+        )
     }
 
     /// The row under a list, with its buttons reachable by keyboard.
@@ -190,19 +183,87 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         buttons: Vec<RowButton<M>>,
         palette: &Palette,
     ) -> Self {
-        let build = |marked| button_row(None, &buttons, marked, palette);
         let only_text = buttons.is_empty();
         let mut built = Self {
             problem,
             list_indent: Some(0.0),
-            ..Self::text(String::new(), empty, build(None))
+            ..Self::text(String::new(), empty, Space::new().into())
         }
-        .with_buttons(pressable(&buttons), build);
+        .buttoned(|_| None, buttons, palette);
         if only_text {
             // No button: the line is a note under the list, not a form row with an empty title.
             built.layout = RowLayout::Note;
         }
         built
+    }
+
+    /// The control of the row is `buttons`, with what `lead` draws before them. A row with a
+    /// button comes from here: `lead` gets the colours of the cursor row while the keyboard is on
+    /// it, and the button Enter presses is filled. Without a button that is on the row has no key.
+    pub fn buttoned(
+        self,
+        lead: impl Fn(&Palette) -> Option<Element<'a, M>>,
+        buttons: Vec<RowButton<M>>,
+        palette: &Palette,
+    ) -> Self {
+        let build = |marked: Option<usize>| {
+            let colors = on_cursor(palette, marked.is_some());
+            button_row(lead(&colors), &buttons, marked, palette)
+        };
+        Self {
+            control: build(None),
+            ..self
+        }
+        .with_buttons(pressable(&buttons), build)
+    }
+
+    /// The control of the row is a tick box that Enter and Space press, with the words `after`
+    /// draws behind it in the colours it gets.
+    pub fn ticked(
+        self,
+        on: bool,
+        on_press: M,
+        after: impl Fn(&Palette) -> Option<Element<'a, M>>,
+        palette: &Palette,
+    ) -> Self {
+        self.pressed_as(on_press.clone(), |on_cursor_row| {
+            let colors = on_cursor(palette, on_cursor_row);
+            tick(on, on_press.clone(), after(&colors), on_cursor_row, palette)
+        })
+    }
+
+    /// [`Self::ticked`] with the word "on" or "off" behind the box.
+    pub fn switched(self, on: bool, on_press: M, lang: Language, palette: &Palette) -> Self {
+        self.pressed_as(on_press.clone(), |on_cursor_row| {
+            switch_on_row(on, on_press.clone(), lang, on_cursor_row, palette)
+        })
+    }
+
+    /// One segment for each of `options`; Left and Right send what the segment beside the
+    /// `selected` one sends.
+    pub fn segments(self, options: &[(&str, M)], selected: usize, palette: &Palette) -> Self {
+        let messages: Vec<M> = options.iter().map(|(_, press)| press.clone()).collect();
+        let on_row: Vec<(&str, Option<M>)> = options
+            .iter()
+            .map(|(name, press)| (*name, Some(press.clone())))
+            .collect();
+        Self {
+            control: kit::segmented(options, selected, true, palette),
+            marked_controls: vec![segmented_marked(&on_row, selected, None, true, palette)],
+            key: RowKey::choice(&messages, selected),
+            ..self
+        }
+    }
+
+    /// Enter and Space send `on_press`; `build` draws the control, told whether the row has the
+    /// cursor.
+    pub fn pressed_as(self, on_press: M, build: impl Fn(bool) -> Element<'a, M>) -> Self {
+        Self {
+            control: build(false),
+            marked_controls: vec![build(true)],
+            key: Some(RowKey::Press(on_press)),
+            ..self
+        }
     }
 
     /// The keys of `messages` go with the control `build` draws; `build`
@@ -263,30 +324,6 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         Self {
             list_indent: Some(spacing::L),
             ..self
-        }
-    }
-
-    /// A row of a list: its name, where it is or what it says, and the
-    /// actions on it at the right. `status` is dimmed beside the actions.
-    pub fn listed(
-        label: String,
-        description: Option<String>,
-        status: Option<String>,
-        actions: Vec<Element<'a, M>>,
-        palette: &Palette,
-    ) -> Self {
-        let mut control = Row::new()
-            .spacing(spacing::M)
-            .align_y(alignment::Vertical::Center);
-        if let Some(shown) = status {
-            control = control.push(status_text(shown, palette.dim_text));
-        }
-        let with_actions = actions
-            .into_iter()
-            .fold(control, |controls, action| controls.push(action));
-        Self {
-            list_indent: Some(0.0),
-            ..Self::text(label, description, with_actions.into())
         }
     }
 

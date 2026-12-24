@@ -2,16 +2,17 @@
 //! for buttons, each of the same width in every row, so that they stand in line over all groups.
 //! The columns follow the order of the keyboard: the tick first, then the buttons.
 
-use iced::widget::{column, container, mouse_area, row, Space};
+use iced::widget::{column, container, row, Space};
 use iced::{alignment, Element, Length};
 
 use super::{
-    button_row_after, on_cursor, pressable, row_tone, status_text, RowButton, RowKey, RowLayout,
-    SettingRow,
+    button_row_after, on_cursor, pressable, row_tone, status_text, switch_on_row, RowButton,
+    RowKey, RowLayout, SettingRow,
 };
 use crate::kit;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, spacing};
+use ncrs_i18n::Language;
 
 const COUNT_WIDTH: f32 = 110.0;
 const CHECK_WIDTH: f32 = 160.0;
@@ -27,8 +28,6 @@ pub struct TableCells<M> {
     pub change: Vec<RowButton<M>>,
     /// Stands in the area of the buttons, dimmed, where the row has none.
     pub change_note: Option<String>,
-    /// A right click on the cells sends this: the menu of the row.
-    pub on_right_press: Option<M>,
 }
 
 /// One link of the box under a row: the name opens the thing it names, the plain words follow it.
@@ -82,11 +81,7 @@ fn cells_element<'a, M: Clone + 'a>(
         (Some(note), true) => status_text(note.clone(), colors.dim_text),
         _ => button_row_after(before_change, None, &cells.change, marked, palette),
     };
-    let columns = table_columns(count, check, change);
-    match &cells.on_right_press {
-        Some(message) => mouse_area(columns).on_right_press(message.clone()).into(),
-        None => columns,
-    }
+    table_columns(count, check, change)
 }
 
 fn cell_presses<M: Clone>(cells: &TableCells<M>) -> Vec<M> {
@@ -190,16 +185,21 @@ impl<'a, M: Clone + 'a> SettingRow<'a, M> {
         .keyed(RowKey::Press(on_press.clone()))
     }
 
-    /// A row whose tick stands in the tick column of the table.
+    /// A row whose switch stands in the tick column of the table; Enter and Space press it.
     pub fn table_switch(
         label: String,
         description: Option<String>,
-        switch: Element<'a, M>,
+        on: bool,
+        on_press: M,
+        lang: Language,
+        palette: &Palette,
     ) -> Self {
-        Self::text(
-            label,
-            description,
-            table_columns(Space::new().into(), switch, Space::new().into()),
+        Self::text(label, description, Space::new().into()).pressed_as(
+            on_press.clone(),
+            |on_cursor_row| {
+                let switch = switch_on_row(on, on_press.clone(), lang, on_cursor_row, palette);
+                table_columns(Space::new().into(), switch, Space::new().into())
+            },
         )
     }
 

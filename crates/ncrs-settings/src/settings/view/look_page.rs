@@ -627,13 +627,7 @@ fn preset_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         .iter()
         .position(|&preset| preset == view.preset)
         .unwrap_or_default();
-    let keys = choice_key(
-        options
-            .iter()
-            .map(|(_, message, _)| message.clone())
-            .collect(),
-        chosen,
-    );
+    let messages: Vec<Message> = options.iter().map(|(_, press, _)| press.clone()).collect();
     let mut row = simple_row(
         Msg::SettingsRowPreset,
         Some(Msg::SettingsRowPresetNote),
@@ -642,7 +636,7 @@ fn preset_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     );
     row.marked_controls = vec![segmented_dotted(&options, chosen, true, view.palette)];
     row.control_width = Some(SETTINGS_WIDE_CONTROL_WIDTH);
-    row.keyed_maybe(keys)
+    row.keyed_maybe(RowKey::choice(&messages, chosen))
 }
 
 fn open_vsx_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {

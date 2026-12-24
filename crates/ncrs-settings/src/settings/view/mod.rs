@@ -49,7 +49,7 @@ use std::path::Path;
 
 use iced::widget::scrollable::{Direction, Scrollbar};
 use iced::widget::text::Wrapping;
-use iced::widget::{container, row, scrollable, sensor, text, Column};
+use iced::widget::{container, row, scrollable, sensor, text, Column, Space};
 use iced::{Color, Element, Length, Size};
 
 use crate::facts::{DocumentsFacts, FavouritesFacts, ReposScanFacts};
@@ -330,19 +330,8 @@ fn mono<'a>(content: String, color: Color) -> Element<'a, Message> {
 }
 
 use ncrs_ui_kit::setting_rows::{
-    button_row, pressable, simple_row, status_text, with_button, wrapped_value_text, RowButton,
-    RowKey,
+    button_row, pressable, simple_row, status_text, wrapped_value_text, RowButton, RowKey,
 };
-
-/// Left and Right step through `messages`, one per value, and stop at the ends.
-fn choice_key(messages: Vec<Message>, selected: usize) -> Option<RowKey<Message>> {
-    let last = messages.len().saturating_sub(1);
-    let at = |index: usize| messages.get(index.min(last)).cloned();
-    Some(RowKey::Choice {
-        previous: at(selected.saturating_sub(1))?,
-        next: at(selected + 1)?,
-    })
-}
 
 /// The keyboard on a dropdown that offers `items`.
 fn dropdown_key(
@@ -692,7 +681,8 @@ pub fn look_keys(view: &SettingsView<'_>) -> Option<LookKeys> {
             open: focus.open.is_some(),
         },
         RowKey::Choice { .. } if on_look => LookKeys::Scheme,
-        RowKey::Fold { .. } | RowKey::Buttons(_) if on_look => LookKeys::Bar,
+        RowKey::Fold { .. } if on_look => LookKeys::Bar,
+        RowKey::Buttons(buttons) if is_look_bar(buttons) => LookKeys::Bar,
         RowKey::Color { press, reset } => LookKeys::Color {
             back: fallback(),
             own: reset.is_some(),
@@ -705,7 +695,7 @@ pub fn look_keys(view: &SettingsView<'_>) -> Option<LookKeys> {
                 .is_some_and(|key| matches!(key, RowKey::Color { reset: Some(_), .. }))
                 .then(fallback),
         },
-        _ if on_look => LookKeys::Row,
+        _ if on_look && !matches!(row, RowKey::Buttons(_)) => LookKeys::Row,
         _ if focus.field => LookKeys::Page {
             sideways: None,
             enter: Msg::SettingsLookKeyApply,
@@ -723,6 +713,15 @@ pub fn look_keys(view: &SettingsView<'_>) -> Option<LookKeys> {
             enter: Msg::SettingsConfigKeyChangeOpen,
         },
     })
+}
+
+/// The bar of a section of the Appearance page: its first button folds the section.
+fn is_look_bar(buttons: &[SettingsMessage]) -> bool {
+    let first = buttons.first();
+    matches!(
+        first,
+        Some(SettingsMessage::Look(crate::look::LookEdit::Toggle(..)))
+    )
 }
 
 /// What the status bar shows while the tab is open.
@@ -812,5 +811,7 @@ fn accounts_summary(mailboxes: usize, servers: usize, lang: Language) -> String 
 mod accounts_snapshots;
 #[cfg(test)]
 mod ai_snapshots;
+#[cfg(test)]
+mod status_bar_tests;
 #[cfg(test)]
 mod tests;

@@ -6,6 +6,9 @@ use iced::{alignment, Element};
 use crate::kit::{self, Check, Tone};
 use crate::palette::Palette;
 use crate::theme::{self, spacing};
+use ncrs_i18n::{Language, Msg};
+
+use super::{on_cursor, status_text};
 
 /// What the keyboard can do on a row; a row without one is skipped by it.
 #[derive(Debug, Clone, PartialEq)]
@@ -142,6 +145,18 @@ pub struct RowButton<M> {
     pub tip: Option<String>,
 }
 
+impl<M: Clone> RowKey<M> {
+    /// Left and Right step through `messages`, one per value, and stop at the ends.
+    pub fn choice(messages: &[M], selected: usize) -> Option<Self> {
+        let last = messages.len().saturating_sub(1);
+        let at = |index: usize| messages.get(index.min(last)).cloned();
+        Some(Self::Choice {
+            previous: at(selected.saturating_sub(1))?,
+            next: at(selected + 1)?,
+        })
+    }
+}
+
 impl<M> RowButton<M> {
     pub fn new(label: impl Into<String>, message: Option<M>, tone: Tone) -> Self {
         Self {
@@ -197,6 +212,44 @@ pub const fn row_tone(tone: Tone, on_cursor_row: bool, is_marked: bool) -> Tone 
         (true, false) => Tone::OnAccent,
         (false, _) => tone,
     }
+}
+
+/// A tick box and the words `after` it. On the cursor row the box is the thing Enter presses and
+/// drawn like the marked button of a row.
+pub(in crate::setting_rows) fn tick<'a, M: Clone + 'a>(
+    on: bool,
+    on_press: M,
+    after: Option<Element<'a, M>>,
+    on_cursor_row: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let state = if on { Check::On } else { Check::Off };
+    let checkbox = RowButton::check(state, Some(on_press));
+    let marked = on_cursor_row.then_some(0);
+    Row::new()
+        .push(button_row(None, &[checkbox], marked, palette))
+        .extend(after)
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center)
+        .into()
+}
+
+/// The tick box with the word "on" or "off", as the cursor row or a plain one draws it.
+pub fn switch_on_row<'a, M: Clone + 'a>(
+    on: bool,
+    on_press: M,
+    lang: Language,
+    on_cursor_row: bool,
+    palette: &Palette,
+) -> Element<'a, M> {
+    let word = lang.text(if on {
+        Msg::SettingsOn
+    } else {
+        Msg::SettingsOff
+    });
+    let ink = on_cursor(palette, on_cursor_row).dim_text;
+    let after = Some(status_text(word.to_owned(), ink));
+    tick(on, on_press, after, on_cursor_row, palette)
 }
 
 /// `leading` and the buttons side by side; the `marked`th of those that are

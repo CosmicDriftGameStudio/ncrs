@@ -82,6 +82,7 @@ pub fn number_field<'a, M: Clone + 'a>(
     id: impl Into<iced::widget::Id>,
     on_input: Option<impl Fn(String) -> M + 'a>,
     on_submit: M,
+    on_cursor_row: bool,
     palette: &Palette,
 ) -> Element<'a, M> {
     let digits_only = on_input.map(|typed| {
@@ -99,7 +100,7 @@ pub fn number_field<'a, M: Clone + 'a>(
         .width(NUMBER_FIELD_WIDTH),
         iced::widget::text(unit.to_owned())
             .size(crate::theme::font_size::BODY)
-            .color(palette.dim_text),
+            .color(crate::setting_rows::on_cursor(palette, on_cursor_row).dim_text),
     ]
     .spacing(crate::theme::spacing::XS)
     .align_y(iced::alignment::Vertical::Center)

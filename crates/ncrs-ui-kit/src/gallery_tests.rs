@@ -12,7 +12,7 @@ use crate::kit::{self, Check, Tone};
 use crate::meter::{self, Meter, MeterLevel};
 use crate::nav_list::{self, NavGroup, NavItem};
 use crate::palette::{Palette, ThemePreset};
-use crate::setting_rows::{self, Group, RowFocus, RowKey, SettingRow};
+use crate::setting_rows::{self, Group, RowButton, RowFocus, SettingRow};
 use crate::theme::{self, font_size, size, spacing};
 
 type Cell<'a> = Element<'a, ()>;
@@ -122,9 +122,13 @@ fn setting_row<'a>(focused: bool, palette: &Palette) -> Cell<'a> {
     let mut setting = SettingRow::text(
         "Language".to_owned(),
         Some("The language of the app.".to_owned()),
-        kit::button("Change", Some(()), Tone::Secondary, palette),
+        iced::widget::Space::new().into(),
+    )
+    .buttoned(
+        |_| None,
+        vec![RowButton::new("Change", Some(()), Tone::Secondary)],
+        palette,
     );
-    setting.key = Some(RowKey::Press(()));
     setting.control_width = Some(90.0);
     let group = Group {
         intro: None,

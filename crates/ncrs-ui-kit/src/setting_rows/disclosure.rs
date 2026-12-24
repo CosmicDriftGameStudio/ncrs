@@ -40,7 +40,6 @@ pub fn disclosure_row<'a, M: Clone + 'a>(
     SettingRow {
         layout: RowLayout::CardDetail,
         in_command_list: true,
-        quiet_label: true,
         label_action: Some(on_toggle.clone()),
         key: Some(RowKey::Press(on_toggle)),
         leading: Some(arrow.into()),

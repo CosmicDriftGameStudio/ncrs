@@ -36,36 +36,32 @@ pub fn file_tags_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
 pub fn vscode_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let lang = view.lang;
     let palette = view.palette;
-    let file = match view.vscode_theme {
-        Some(path) => mono(ellipsize_middle(path, THEME_FILE_CHARS), palette.text),
-        None => status_text(
-            lang.text(Msg::SettingsVscodeNone).to_owned(),
-            palette.dim_text,
-        ),
+    let file = |colors: &Palette| {
+        let (shown, side) = match view.vscode_theme {
+            Some(path) => (
+                mono(ellipsize_middle(path, THEME_FILE_CHARS), colors.text),
+                alignment::Horizontal::Left,
+            ),
+            None => (
+                status_text(
+                    lang.text(Msg::SettingsVscodeNone).to_owned(),
+                    colors.dim_text,
+                ),
+                alignment::Horizontal::Right,
+            ),
+        };
+        Some(container(shown).width(Length::Fill).align_x(side).into())
     };
-    let mut control = row![
-        container(file)
-            .width(Length::Fill)
-            .align_x(if view.vscode_theme.is_some() {
-                alignment::Horizontal::Left
-            } else {
-                alignment::Horizontal::Right
-            }),
-        kit::button(
-            lang.text(Msg::SettingsChoose),
-            Some(SettingsMessage::PickThemeFile),
-            Tone::Secondary,
-            palette,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
+    let mut buttons = vec![RowButton::new(
+        lang.text(Msg::SettingsChoose),
+        Some(SettingsMessage::PickThemeFile),
+        Tone::Secondary,
+    )];
     if view.vscode_theme.is_some() {
-        control = control.push(kit::button(
+        buttons.push(RowButton::new(
             lang.text(Msg::SettingsRemove),
             Some(change(SettingChange::VscodeTheme(None))),
             Tone::Secondary,
-            palette,
         ));
     }
     let missing = missing_theme_roles(view);
@@ -103,21 +99,16 @@ pub fn vscode_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
         )
     });
     SettingRow {
-        key: Some(RowKey::Press(SettingsMessage::PickThemeFile)),
         problem: warning,
         control_width: Some(SETTINGS_WIDE_CONTROL_WIDTH),
-        in_command_list: true,
-        list_indent: None,
-        marked_controls: Vec::new(),
-        label_action: None,
-        leading: None,
         ..simple_row(
             Msg::SettingsRowVscode,
             Some(Msg::SettingsRowVscodeNote),
-            control.into(),
+            Space::new().into(),
             lang,
         )
     }
+    .buttoned(file, buttons, palette)
 }
 
 pub fn color_label(role: ColorRole) -> Msg {
@@ -176,15 +167,15 @@ pub fn program_row<'a>(kind: OpenKind, view: &SettingsView<'a>) -> SettingRow<'a
             Tone::Secondary,
         ));
     }
-    let build = |marked| {
-        let program_field = setting_field(
+    let program_field = |_: &Palette| {
+        let placeholder = lang.text(Msg::SettingsProgramPlaceholder);
+        Some(setting_field(
             field,
             id,
-            lang.text(Msg::SettingsProgramPlaceholder),
+            placeholder,
             !state.sandboxed,
             view,
-        );
-        button_row(Some(program_field), &buttons, marked, palette)
+        ))
     };
     let mut description = lang.text(note).to_owned();
     if state.sandboxed {
@@ -194,9 +185,13 @@ pub fn program_row<'a>(kind: OpenKind, view: &SettingsView<'a>) -> SettingRow<'a
     SettingRow {
         problem: field_problem(field, view),
         in_command_list: true,
-        ..SettingRow::text(lang.text(label).to_owned(), Some(description), build(None))
+        ..SettingRow::text(
+            lang.text(label).to_owned(),
+            Some(description),
+            Space::new().into(),
+        )
     }
-    .with_buttons(pressable(&buttons), build)
+    .buttoned(program_field, buttons, palette)
 }
 
 /// The terminal of "Open terminal here": a list of Automatic, the terminals
@@ -340,16 +335,19 @@ pub fn keys_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
         ..simple_row(
             Msg::SettingsRowKeys,
             Some(Msg::SettingsRowKeysNote),
-            with_button(
-                status_text(state, palette.dim_text),
-                lang.text(Msg::SettingsKeysEdit),
-                SettingsMessage::OpenKeyBindings,
-                palette,
-            ),
+            Space::new().into(),
             lang,
         )
     }
-    .keyed(RowKey::Press(SettingsMessage::OpenKeyBindings))])]
+    .buttoned(
+        |colors| Some(status_text(state.clone(), colors.dim_text)),
+        vec![RowButton::new(
+            lang.text(Msg::SettingsKeysEdit),
+            Some(SettingsMessage::OpenKeyBindings),
+            Tone::Secondary,
+        )],
+        palette,
+    )])]
 }
 
 pub fn servers_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {

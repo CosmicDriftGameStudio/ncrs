@@ -7,7 +7,7 @@ use iced::widget::text::Wrapping;
 use iced::widget::{container, row, text, Column, Row};
 use iced::{alignment, Color, Element, Length, Padding};
 
-use crate::kit::{self, Check, Tone};
+use crate::kit;
 use crate::palette::Palette;
 use crate::theme::{self, font_size, size, spacing};
 use ncrs_i18n::{Language, Msg};
@@ -30,8 +30,9 @@ pub use card::{card_title, LABEL_WIDTH};
 pub use disclosure::{arrow_gutter, disclosure_row, grid_disclosure_row, strong_text};
 pub use file_list::{FileGroupHead, FileLine};
 pub use matrix::{matrix_control, matrix_header, matrix_mark};
+use row_button::tick;
 pub use row_button::{
-    button_row, button_row_after, pressable, row_tone, RowButton, RowFocus, RowKey,
+    button_row, button_row_after, pressable, row_tone, switch_on_row, RowButton, RowFocus, RowKey,
 };
 pub use row_layout::RowLayout;
 pub use rule_row::{RuleCells, RuleStageCell};
@@ -76,14 +77,14 @@ pub struct SettingRow<'a, M> {
     /// Set with [`RowKey::Buttons`]: the control once for each button, with
     /// that button marked.
     pub marked_controls: Vec<Element<'a, M>>,
+    /// `leading` and `below` in the colours of the cursor row, for a row whose own have a colour.
+    pub marked_sides: Option<(Element<'a, M>, Element<'a, M>)>,
     /// Set at the left of the whole row, before its label (the number of a
     /// favourite).
     pub leading: Option<Element<'a, M>>,
     /// Set: the label is a link that sends this message (the name of a file
     /// that opens).
     pub label_action: Option<M>,
-    /// The label is in the text colour although it is a link.
-    pub quiet_label: bool,
     /// Stands after the label in green (how many are chosen) in a [`RowLayout::Step`].
     pub label_note: Option<String>,
     /// The row cannot be used yet: a [`RowLayout::Step`] is dim all over.
@@ -108,12 +109,15 @@ impl<'a, M: Clone + 'a> Group<'a, M> {
         rows: Vec<SettingRow<'a, M>>,
         palette: &Palette,
     ) -> Self {
-        let build = |marked| button_row(None, &buttons, marked, palette);
         let heading = SettingRow {
             layout: RowLayout::Heading,
-            ..SettingRow::text(title.to_owned(), note.map(str::to_owned), build(None))
+            ..SettingRow::text(
+                title.to_owned(),
+                note.map(str::to_owned),
+                iced::widget::Space::new().into(),
+            )
         }
-        .with_buttons(pressable(&buttons), build);
+        .buttoned(|_| None, buttons, palette);
         Self {
             intro: None,
             title: String::new(),
@@ -161,9 +165,9 @@ pub fn simple_row<'a, M: Clone + 'a>(
         in_command_list: true,
         list_indent: None,
         marked_controls: Vec::new(),
+        marked_sides: None,
         leading: None,
         label_action: None,
-        quiet_label: false,
         label_note: None,
         locked: false,
         layout: RowLayout::Form,
@@ -192,6 +196,7 @@ pub fn on_cursor(palette: &Palette, is_cursor: bool) -> Palette {
     if is_cursor {
         Palette {
             success: palette.cursor_text,
+            error: palette.cursor_text,
             dim_text: palette.cursor_text,
             ..colors
         }
@@ -254,42 +259,15 @@ pub fn wrapped_value_text<'a, M: Clone + 'a>(
         .into()
 }
 
-/// `value` with a secondary button beside it.
-pub fn with_button<'a, M: Clone + 'a>(
-    value: Element<'a, M>,
-    label: &str,
-    on_press: M,
-    palette: &Palette,
-) -> Element<'a, M> {
-    row![
-        value,
-        kit::button(label, Some(on_press), Tone::Secondary, palette)
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center)
-    .into()
-}
-
-/// A tick box with the word "on" or "off" beside it.
+/// A tick box with the word "on" or "off" beside it, for a row the keyboard does not reach.
+/// A row with a key takes [`SettingRow::switched`].
 pub fn switch<'a, M: Clone + 'a>(
     on: bool,
     on_press: M,
     lang: Language,
     palette: &Palette,
 ) -> Element<'a, M> {
-    let state = if on { Check::On } else { Check::Off };
-    let word = lang.text(if on {
-        Msg::SettingsOn
-    } else {
-        Msg::SettingsOff
-    });
-    row![
-        kit::checkbox(state, Some(on_press), palette),
-        status_text(word.to_owned(), palette.dim_text),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center)
-    .into()
+    switch_on_row(on, on_press, lang, false, palette)
 }
 
 /// The sections of a page: each titled group as a heading over its rows, an
@@ -393,6 +371,10 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                     }
                     _ => setting.control,
                 };
+                let (setting_lead, setting_below) = match setting.marked_sides {
+                    Some((lead, below)) if has_focus => (Some(lead), Some(below)),
+                    _ => (setting.leading, setting.below),
+                };
                 let opened_control = match (&setting.key, focus) {
                     (
                         Some(RowKey::Dropdown {
@@ -423,15 +405,7 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                     None => opened_control,
                 };
                 let row_palette = ink(palette, (has_focus || owns_picker) && !on_picker);
-                let on_cursor_fill = has_focus && !on_picker;
-                let error_palette = Palette {
-                    error: if on_cursor_fill {
-                        palette.cursor_text
-                    } else {
-                        palette.error
-                    },
-                    ..*palette
-                };
+                let error_palette = on_cursor(palette, has_focus && !on_picker);
                 let lines_below: Vec<Element<'a, M>> = setting
                     .problem
                     .iter()
@@ -442,17 +416,10 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                             .iter()
                             .map(|caution| kit::warning_line(caution.clone(), palette)),
                     )
-                    .chain(setting.below)
+                    .chain(setting_below)
                     .collect();
                 let toggle = setting.label_action.clone();
                 let title = match setting.label_action {
-                    Some(message) if setting.quiet_label => {
-                        let quiet = Palette {
-                            accent: row_palette.text,
-                            ..row_palette
-                        };
-                        kit::text_link(setting.label.clone(), message, &quiet)
-                    }
                     Some(message) => kit::text_link(setting.label.clone(), message, &row_palette),
                     None => kit::paragraph(setting.label.clone(), &row_palette),
                 };
@@ -465,7 +432,7 @@ pub fn sections_with_menu<'a, M: Clone + 'a>(
                 };
                 // A lead without a colour of its own (the arrow of a row that folds) follows the row.
                 let lead_ink = row_palette.text;
-                let inked_lead = setting.leading.map(|lead| {
+                let inked_lead = setting_lead.map(|lead| {
                     let inked = container(lead).style(move |_| container::Style {
                         text_color: Some(lead_ink),
                         ..container::Style::default()

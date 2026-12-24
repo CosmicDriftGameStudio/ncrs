@@ -11,6 +11,7 @@ use crate::message::{SettingChange, SettingsMessage};
 use ncrs_config::config::{same_folder, Filing, FilingLocation, OwnDetail};
 use ncrs_intake::LocationMode;
 use ncrs_pipeline::Load;
+use ncrs_ui_kit::list_kit::segmented_marked;
 
 pub fn index_groups<'a>(view: &SettingsView<'a>) -> Vec<Group<'a>> {
     if super::index_setup_page::has_no_index(view) {
@@ -149,26 +150,19 @@ pub fn add_folder_row<'a>(
 
 pub(in crate::settings::view) fn scope_row<'a>(view: &SettingsView<'a>) -> SettingRow<'a> {
     let lang = view.lang;
-    let scope = ncrs_ui_kit::list_kit::segmented_with_lock(
-        &[
-            (lang.text(Msg::SettingsIndexScopeAll), None),
-            (
-                lang.text(Msg::SettingsIndexScopeOnly),
-                Some(SettingsMessage::Select(SettingsFeature::Index)),
-            ),
-        ],
-        1,
-        Some(0),
-        view.palette,
-    );
+    let press = SettingsMessage::Select(SettingsFeature::Index);
+    let options = [
+        (lang.text(Msg::SettingsIndexScopeAll), None),
+        (lang.text(Msg::SettingsIndexScopeOnly), Some(press.clone())),
+    ];
     view.row(
         Msg::SettingsIndexRowScope,
         Some(Msg::SettingsIndexScopeOnlyHint),
-        scope,
+        Space::new().into(),
     )
-    .keyed(RowKey::Press(SettingsMessage::Select(
-        SettingsFeature::Index,
-    )))
+    .pressed_as(press, |on_cursor_row| {
+        segmented_marked(&options, 1, Some(0), on_cursor_row, view.palette)
+    })
 }
 
 fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
@@ -228,39 +222,20 @@ fn read_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {
     rows
 }
 
-/// A state word with a model's buttons beside it.
-pub fn model_control<'a>(
-    state: String,
-    color: iced::Color,
-    buttons: Vec<Element<'a, Message>>,
-) -> Element<'a, Message> {
-    buttons
-        .into_iter()
-        .fold(
-            Row::new()
-                .push(status_text(state, color))
-                .spacing(spacing::M)
-                .align_y(alignment::Vertical::Center),
-            |controls, button| controls.push(button),
-        )
-        .into()
-}
-
-pub fn load_button<'a>(on_press: Message, view: &SettingsView<'a>) -> Element<'a, Message> {
-    kit::button(
-        view.lang.text(Msg::SettingsModelsDownload),
+/// The button that loads a model.
+pub fn load_button(on_press: Message, lang: Language) -> RowButton<Message> {
+    RowButton::new(
+        lang.text(Msg::SettingsModelsDownload),
         Some(on_press),
         Tone::Secondary,
-        view.palette,
     )
 }
 
-pub fn remove_model_button<'a>(kind: ModelKind, view: &SettingsView<'a>) -> Element<'a, Message> {
-    kit::button(
-        view.lang.text(Msg::SettingsRemove),
+pub fn remove_model_button(kind: ModelKind, lang: Language) -> RowButton<Message> {
+    RowButton::new(
+        lang.text(Msg::SettingsRemove),
         Some(SettingsMessage::AskRemoveModel(kind)),
         Tone::Secondary,
-        view.palette,
     )
 }
 
@@ -281,18 +256,19 @@ pub(in crate::settings::view) fn ocr_section_rows<'a>(
             lang,
         ));
     }
-    let (state, color, button) = if view.state.ocr_models_present {
-        (
-            Msg::SettingsIndexStateReady,
-            palette.success,
-            remove_model_button(ModelKind::Ocr, view),
-        )
+    let is_there = view.state.ocr_models_present;
+    let button = if is_there {
+        remove_model_button(ModelKind::Ocr, lang)
     } else {
-        (
-            Msg::SettingsModelsMissing,
-            palette.text,
-            load_button(SettingsMessage::OpenOcrModels, view),
-        )
+        load_button(SettingsMessage::OpenOcrModels, lang)
+    };
+    let state = |colors: &Palette| {
+        let (word, color) = if is_there {
+            (Msg::SettingsIndexStateReady, colors.success)
+        } else {
+            (Msg::SettingsModelsMissing, colors.text)
+        };
+        Some(status_text(lang.text(word).to_owned(), color))
     };
     let (fallback_label, fallback_note) = if view.facts.system_reads_scans {
         (
@@ -309,16 +285,12 @@ pub(in crate::settings::view) fn ocr_section_rows<'a>(
         simple_row(
             fallback_label,
             Some(fallback_note),
-            model_control(lang.text(state).to_owned(), color, vec![button]),
+            Space::new().into(),
             lang,
         )
-        .keyed(RowKey::Press(if view.state.ocr_models_present {
-            SettingsMessage::AskRemoveModel(ModelKind::Ocr)
-        } else {
-            SettingsMessage::OpenOcrModels
-        })),
+        .buttoned(state, vec![button], palette),
     );
-    if view.state.ocr_models_present {
+    if is_there {
         rows.push(listed(view.action_row(
             view.own(Msg::SettingsIndexRowOcrTextless),
             Some(view.own(Msg::SettingsIndexRowOcrTextlessNote)),
@@ -353,41 +325,43 @@ pub fn own_detail_row<'a>(detail: OwnDetail, view: &SettingsView<'a>) -> Setting
         ),
     };
     let entries = view.state.own_entries(detail);
-    let chips: Vec<Element<'a, Message>> = entries
-        .iter()
-        .map(|entry| {
-            let remaining = entries
-                .iter()
-                .filter(|other| *other != entry)
-                .cloned()
-                .collect();
-            kit::removable_chip(
-                entry,
-                change(SettingChange::OwnDetails {
-                    detail,
-                    entries: remaining,
-                }),
-                view.palette,
-            )
-        })
-        .collect();
-    let input = row![
-        setting_field(field, id, lang.text(placeholder), true, view),
-        kit::button(
-            lang.text(Msg::SettingsIndexOwnAdd),
-            Some(SettingsMessage::AddOwnDetail(detail)),
-            Tone::Secondary,
-            view.palette,
-        ),
-    ]
-    .spacing(spacing::M)
-    .align_y(alignment::Vertical::Center);
-    let control: Element<'a, Message> = if chips.is_empty() {
-        input.into()
-    } else {
-        column![Row::with_children(chips).spacing(spacing::XS).wrap(), input]
-            .spacing(spacing::XS)
-            .into()
+    let build = |colors: &Palette| -> Element<'a, Message> {
+        let chips: Vec<Element<'a, Message>> = entries
+            .iter()
+            .map(|entry| {
+                let remaining = entries
+                    .iter()
+                    .filter(|other| *other != entry)
+                    .cloned()
+                    .collect();
+                kit::removable_chip(
+                    entry,
+                    change(SettingChange::OwnDetails {
+                        detail,
+                        entries: remaining,
+                    }),
+                    colors,
+                )
+            })
+            .collect();
+        let input = row![
+            setting_field(field, id, lang.text(placeholder), true, view),
+            kit::button(
+                lang.text(Msg::SettingsIndexOwnAdd),
+                Some(SettingsMessage::AddOwnDetail(detail)),
+                Tone::Secondary,
+                colors,
+            ),
+        ]
+        .spacing(spacing::M)
+        .align_y(alignment::Vertical::Center);
+        if chips.is_empty() {
+            input.into()
+        } else {
+            column![Row::with_children(chips).spacing(spacing::XS).wrap(), input]
+                .spacing(spacing::XS)
+                .into()
+        }
     };
     SettingRow {
         key: Some(RowKey::Text(id)),
@@ -397,8 +371,9 @@ pub fn own_detail_row<'a>(detail: OwnDetail, view: &SettingsView<'a>) -> Setting
             lang.text(label).to_owned(),
             matches!(detail, OwnDetail::Names)
                 .then(|| lang.text(Msg::SettingsIndexOwnNote).to_owned()),
-            control,
+            Space::new().into(),
         )
+        .drawn_by(build, view.palette)
     }
 }
 
@@ -420,13 +395,10 @@ pub(in crate::settings::view) fn load_row<'a>(view: &SettingsView<'a>) -> Settin
     simple_row(
         Msg::SettingsIndexRowLoad,
         Some(Msg::SettingsIndexRowLoadNote),
-        kit::segmented(&options, chosen, true, view.palette),
+        Space::new().into(),
         lang,
     )
-    .keyed_maybe(choice_key(
-        options.iter().map(|(_, message)| message.clone()).collect(),
-        chosen,
-    ))
+    .segments(&options, chosen, view.palette)
 }
 
 fn state_rows<'a>(view: &SettingsView<'a>) -> Vec<SettingRow<'a>> {

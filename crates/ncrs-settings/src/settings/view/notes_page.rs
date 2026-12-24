@@ -179,10 +179,14 @@ fn encryption_rows<'a>(view: &SettingsView<'a>, current: &NotesSettings) -> Vec<
     let recovery = view.row(
         Msg::SettingsRowNotesRecovery,
         Some(Msg::SettingsRowNotesRecoveryNote),
-        with_button(
-            wrapped_value_text(shown, font_size::FILE, palette.text),
-            lang.text(label),
-            message,
+        button_row(
+            Some(wrapped_value_text(shown, font_size::FILE, palette.text)),
+            &[RowButton::new(
+                lang.text(label),
+                Some(message),
+                Tone::Secondary,
+            )],
+            None,
             palette,
         ),
     );

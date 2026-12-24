@@ -52,8 +52,8 @@ impl<'a> SettingsView<'a> {
         on: bool,
         press: Message,
     ) -> SettingRow<'a> {
-        let control = ncrs_ui_kit::setting_rows::switch(on, press.clone(), self.lang, self.palette);
-        self.row(label, note, control).keyed(RowKey::Press(press))
+        self.row(label, note, Space::new().into())
+            .switched(on, press, self.lang, self.palette)
     }
 
     /// One segment for each of `choices`; Left and Right send what the segment
@@ -77,13 +77,8 @@ impl<'a> SettingsView<'a> {
             .zip(choices)
             .map(|(shown, &choice)| (shown.as_str(), send(choice)))
             .collect();
-        let keys = options.iter().map(|(_, message)| message.clone()).collect();
-        self.row(
-            label,
-            note,
-            kit::segmented(&options, at, true, self.palette),
-        )
-        .keyed_maybe(choice_key(keys, at))
+        self.row(label, note, Space::new().into())
+            .segments(&options, at, self.palette)
     }
 
     /// A button that Enter and Space press.
@@ -95,8 +90,11 @@ impl<'a> SettingsView<'a> {
         tone: Tone,
         press: Message,
     ) -> SettingRow<'a> {
-        let button = kit::button(caption, Some(press.clone()), tone, self.palette);
-        SettingRow::text(label, note, button).keyed(RowKey::Press(press))
+        SettingRow::text(label, note, Space::new().into()).buttoned(
+            |_| None,
+            vec![RowButton::new(caption, Some(press), tone)],
+            self.palette,
+        )
     }
 
     /// A value that is only read.

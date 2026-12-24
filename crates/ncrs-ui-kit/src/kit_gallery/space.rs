@@ -157,6 +157,6 @@ fn the_disk_warning_segment_looks_the_same() {
 #[test]
 fn the_number_field_looks_the_same() {
     let p = palette();
-    let field = crate::kit::number_field("%", "90", "number-field", Some(|_| ()), (), &p);
+    let field = crate::kit::number_field("%", "90", "number-field", Some(|_| ()), (), false, &p);
     matches_picture("number-field", Size::new(200.0, 40.0), field);
 }
