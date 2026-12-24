@@ -163,6 +163,7 @@ pub fn question_dialog<'a>(question: &'a Question, ctx: ViewCtx<'_>) -> Element<
     )
     .buttons(buttons(question, ctx))
     .on_close(Message::Page(PageMessage::Key(PageKey::Escape)))
+    .escape_verb(Msg::SpaceKeyCancel)
     .under_keys(KEYS);
     match question.places.len() {
         0 | 1 => {}

@@ -27237,8 +27237,8 @@
     {
       "key": "mail_view.read_earlier_all_filed",
       "context": "Hint next to the title of the sender's earlier mails when all of them were filed. The arrow keys scroll the text of the mail first and go on into this list at its end.",
-      "en": "all filed the same way · ↓ at the end of the text leads here",
-      "de": "alle eingeordnet · ↓ am Ende des Textes führt hierher"
+      "en": "all filed the same way · ↓ at the end of the text leads here, ↵ opens",
+      "de": "alle eingeordnet · ↓ am Ende des Textes führt hierher, ↵ öffnet"
     },
     {
       "key": "mail_view.read_earlier_gone",
@@ -28036,7 +28036,7 @@
       "key": "filing_view.key_unmark",
       "context": "Key line at the bottom of the filing tab, after the Esc cap while an action in the row under the cursor is marked: no action is marked any more, the plan stays. Lower case, short.",
       "en": "unmark the action",
-      "de": "Auswahl aufheben"
+      "de": "Aktion abwählen"
     },
     {
       "key": "filing_view.key_copy_all",
