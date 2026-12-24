@@ -74,14 +74,11 @@ fn update_page(
             let Some(ask) = hermes.automatic.take_current().filter(|_| yes) else {
                 return Task::none();
             };
-            let Some(access) = hermes.filing.as_ref().and_then(FilingModule::rules_access) else {
-                actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
-                return Task::none();
-            };
-            return blocking(
-                move || access.set_rule_stage(ask.rule, RuleStage::Automatic),
-                |result| Message::Rules(RulesMessage::AutomaticSet(result)),
-            );
+            return make_automatic(hermes, ask.rule, actions);
+        }
+        RulesMessage::MakeAutomatic(rule) => {
+            hermes.automatic.answered(rule);
+            return make_automatic(hermes, rule, actions);
         }
         RulesMessage::AutomaticSet(result) => match result {
             Ok(()) => {
@@ -601,5 +598,16 @@ fn run_rule_change(hermes: &mut Hermes, requested: Option<RuleChange>) -> Task<M
     blocking(
         move || access.apply(change),
         move |result| Message::Rules(RulesMessage::Changed { generation, result }),
+    )
+}
+
+fn make_automatic(hermes: &Hermes, rule: RuleId, actions: &mut Vec<Action>) -> Task<Message> {
+    let Some(access) = hermes.filing.as_ref().and_then(FilingModule::rules_access) else {
+        actions.push(Action::ShowError(INDEX_NOT_OPEN.to_owned()));
+        return Task::none();
+    };
+    blocking(
+        move || access.set_rule_stage(rule, RuleStage::Automatic),
+        |result| Message::Rules(RulesMessage::AutomaticSet(result)),
     )
 }

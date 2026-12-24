@@ -21,8 +21,8 @@ pub(in crate::update) fn press(search: &mut Search, key: PageKey, ctx: &Ctx) -> 
     };
     let on_the_hits = view.focused == SearchField::List;
     match key {
-        PageKey::Extend(Step::Up) => view.tag_and_move(-1, rows),
-        PageKey::Extend(Step::Down) => view.tag_and_move(1, rows),
+        PageKey::Extend(Step::Up) if on_the_hits => view.tag_and_move(-1, rows),
+        PageKey::Extend(Step::Down) if on_the_hits => view.tag_and_move(1, rows),
         PageKey::Move(step) | PageKey::Extend(step) => match step {
             Step::Up => view.move_cursor(-1, rows),
             Step::Down => view.move_cursor(1, rows),
@@ -31,8 +31,9 @@ pub(in crate::update) fn press(search: &mut Search, key: PageKey, ctx: &Ctx) -> 
             Step::First => view.first(rows),
             Step::Last => view.last(rows),
         },
-        PageKey::Space => view.tag_and_move(1, rows),
-        PageKey::MarkAll => view.tag_all(),
+        PageKey::Space if on_the_hits => view.tag_and_move(1, rows),
+        PageKey::MarkAll if on_the_hits => view.tag_all(),
+        PageKey::Space | PageKey::MarkAll => {}
         PageKey::Side { right, .. } => {
             if view.focused == SearchField::Origin {
                 view.origin_chosen = true;
@@ -60,8 +61,11 @@ pub(in crate::update) fn press(search: &mut Search, key: PageKey, ctx: &Ctx) -> 
             view.focused = view.content_field();
             return (search.focus_field(), None);
         }
+        PageKey::Menu if !on_the_hits => {}
         PageKey::Menu => {
             let on_a_file = view.cursor_target().is_some();
+            // The menu is about this file, whatever hits still come in above it.
+            view.cursor_moved_by_user |= on_a_file;
             return (Task::none(), on_a_file.then_some(Action::OpenMenuAtCursor));
         }
         PageKey::NextStop { back } => {

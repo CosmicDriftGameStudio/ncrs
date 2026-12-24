@@ -114,6 +114,7 @@ pub struct ActivityPage {
     asking_mail: Option<(BatchId, DocumentId)>,
     /// The rules that work on mail, with their stage.
     stages: Vec<ActivityRuleStage>,
+    has_read_stages: bool,
     /// An undo is under way.
     undoing: bool,
     /// The run the undo under way takes back; `None` for one mail of a run.
@@ -150,6 +151,7 @@ impl ActivityPage {
             asking: None,
             asking_mail: None,
             stages: Vec::new(),
+            has_read_stages: false,
             undoing: false,
             undoing_run: None,
             result: None,
@@ -544,6 +546,11 @@ impl ActivityPage {
 
     pub fn set_stages(&mut self, stages: Vec<ActivityRuleStage>) {
         self.stages = stages;
+        self.has_read_stages = true;
+    }
+
+    pub fn has_read_stages(&self) -> bool {
+        self.has_read_stages
     }
 
     pub fn stages(&self) -> &[ActivityRuleStage] {

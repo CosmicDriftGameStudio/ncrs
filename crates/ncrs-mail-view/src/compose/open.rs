@@ -8,7 +8,8 @@ use ncrs_ui_kit::format::{clock_minutes, day_with_weekday};
 
 use super::addresses::{bare_address, parse_lenient, shown_recipient, Recipient};
 use super::message::Message as ComposeMessage;
-use super::state::{Attachment, Compose, Phase, Quote};
+use super::state::{Attachment, Compose, Quote};
+use super::update::touch;
 use crate::ctx::Ctx;
 use crate::message::{Message, Scope};
 use crate::source::Mailbox;
@@ -193,17 +194,19 @@ fn add_files(form: &mut Compose, files: Vec<PathBuf>) {
 
 pub(in crate::compose) fn add_file(form: &mut Compose, path: &Path) {
     add_files(form, vec![path.to_path_buf()]);
-    form.dirty = true;
-    if matches!(form.phase, Phase::NotSent { .. }) {
-        form.phase = Phase::Editing;
-    }
+    touch(form);
 }
 
 /// "Per Mail senden…": these files go into the form, which opens when it is not open.
-pub fn start_files(state: &mut State, files: Vec<PathBuf>, _ctx: &Ctx) -> Task<Message> {
-    if let Some(form) = state.compose.as_mut() {
+pub fn start_files(state: &mut State, files: Vec<PathBuf>, ctx: &Ctx) -> Task<Message> {
+    // What is on its way out does not change any more, and a sent mail takes no more files.
+    if state.compose.as_ref().is_some_and(Compose::is_sending) {
+        state.notice = Some(ctx.lang.text(Msg::MailViewFilesWaitForSend).to_owned());
+        return Task::none();
+    }
+    if let Some(form) = state.compose.as_mut().filter(|form| !form.is_sent()) {
         add_files(form, files);
-        form.dirty = true;
+        touch(form);
         return Task::none();
     }
     let mut form = Compose::new(state.mode);

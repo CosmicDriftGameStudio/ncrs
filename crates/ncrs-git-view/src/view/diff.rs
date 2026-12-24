@@ -259,7 +259,7 @@ pub fn file_list<'a>(
         let open_menu = Message::Files(PageMessage::MenuAt(file.path.clone()));
         list_row(
             context_area(line, open_menu),
-            has_keys && index == shown.file,
+            has_keys && index == state.file_place(),
         )
     }));
     let scrolling = page_scroll_padded(

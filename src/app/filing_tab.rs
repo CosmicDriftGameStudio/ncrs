@@ -163,23 +163,10 @@ impl App {
                 Task::none()
             }
             // The tab asked and got a yes: the rule goes through the same answer as on the activity page.
-            Ask::MakeAutomatic { rule, oks } => {
-                let asked = self.run_hermes_flow(|hermes, ctx| {
-                    ncrs_hermes_ui::update_rules(
-                        hermes,
-                        ncrs_hermes_ui::RulesMessage::AskAutomatic { rule, oks },
-                        ctx,
-                    )
-                });
-                let answered = self.run_hermes_flow(|hermes, ctx| {
-                    ncrs_hermes_ui::update_rules(
-                        hermes,
-                        ncrs_hermes_ui::RulesMessage::AutomaticAnswer(true),
-                        ctx,
-                    )
-                });
-                Task::batch([asked, answered])
-            }
+            Ask::MakeAutomatic { rule, .. } => self.run_hermes_flow(|hermes, ctx| {
+                let message = ncrs_hermes_ui::RulesMessage::MakeAutomatic(rule);
+                ncrs_hermes_ui::update_rules(hermes, message, ctx)
+            }),
             Ask::Filed { filed, .. } => {
                 let told = if self.filing_view.mail.is_some() {
                     self.update_mail(ncrs_mail_view::Message::FiledByPlan(filed))

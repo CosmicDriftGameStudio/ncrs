@@ -31,9 +31,9 @@ All notable changes to this project are documented here. The format follows
 - Monitor: ending a program names everything that ends with it and starts on "Cancel".
 - Every page answers the same keys: `↑` and `↓` walk the list, `Space` marks, `←` and
   `→` fold, `/` goes to the filter, a tap on `⌥` opens the menu of the row, `Tab` reaches
-  every area and every divider, and `Esc` goes back one step at a time. This now holds for
-  Git, Space, Mail, Notes, Monitor, filing, search, the trash, the comparison, the viewer
-  and the settings.
+  every area and every divider, and `Esc` goes back one step at a time. This now holds
+  wherever a page has these things: Git, Space, Mail, Notes, Monitor, filing, search, the
+  comparison and the settings.
 - Every page names in the status bar the keys that work right now, and an empty list
   says why it is empty.
 - Every question starts on "Cancel" when undo cannot bring something back, and `Tab`,
@@ -61,6 +61,11 @@ All notable changes to this project are documented here. The format follows
 - Buttons, ticks and choices on the row under the cursor can be read in every theme.
 - Mail: without targets, the folder you pick now takes all marked mails, not only the
   one under the cursor.
+- Mail: "Send by mail" no longer adds files to a mail that is being sent or was sent.
+- Mail: the question before deleting says how many of the marked mails the filter hides.
+- Filing: when several rules wait for "run by itself", your yes goes to the rule that was
+  asked about.
+- Filing: a double click on a file in the plan works.
 - A mailbox that cannot be read says so in the list, with "Try again".
 - Notes: `⌘V` no longer pastes files into the pane behind the notes.
 - "Go to path", the other name and pattern prompts and the connect dialog close

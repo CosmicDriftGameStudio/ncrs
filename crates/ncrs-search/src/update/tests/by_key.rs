@@ -264,6 +264,26 @@ fn the_menu_key_opens_the_file_menu_on_a_file_only() {
 }
 
 #[test]
+fn on_the_origin_no_key_marks_a_file_or_opens_its_menu() {
+    let mut rig = with_files(&["a", "b"]);
+    shown_mut(&mut rig).focused = SearchField::Origin;
+
+    assert!(rig.press("space shift+down menu").is_empty());
+    for message in [
+        SearchMessage::Key(PageKey::MarkAll),
+        SearchMessage::ToggleTag,
+        SearchMessage::TagMove(1),
+        SearchMessage::TagAll,
+    ] {
+        assert!(rig.send(message).is_empty());
+    }
+
+    assert!(shown(&rig).tagged.is_empty());
+    let moved = cursor_name(&rig);
+    assert_eq!(moved.as_deref(), Some("b"), "Shift+Down moves like Down");
+}
+
+#[test]
 fn the_menu_opens_below_the_cursor_row() {
     let numbered: Vec<String> = (0..200).map(|number| format!("{number:03}")).collect();
     let names: Vec<&str> = numbered.iter().map(String::as_str).collect();
@@ -512,4 +532,18 @@ fn the_bar_names_only_the_keys_that_work_where_the_keyboard_is() {
             (escape, Msg::SplitterEscapeCloses),
         ])
     );
+}
+
+#[test]
+fn the_menu_of_a_file_stays_with_it_when_a_hit_comes_in_above() {
+    let mut rig = with_files(&["m.txt"]);
+    rig.press("enter menu");
+    shown_mut(&mut rig).apply_event(crate::engine::SearchEvent::File {
+        path: std::path::PathBuf::from("/root/a.txt"),
+        lines: Vec::new(),
+        size: 0,
+        modified: None,
+    });
+    let (path, _) = shown(&rig).cursor_target().unwrap();
+    assert!(path.ends_with("m.txt"), "{path:?}");
 }

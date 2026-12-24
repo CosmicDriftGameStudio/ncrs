@@ -281,15 +281,19 @@ fn next_stop(
     send(hermes, switch, ctx, actions)
 }
 
-/// The other view of the activity starts at its first row; the question of the one left goes with
-/// it, nobody would see it any more.
+/// The other view of the activity starts at its first row; the question on screen goes with the
+/// rules, further ones wait until the rules are shown again.
 pub fn switch_view(hermes: &mut Hermes, view: ActivityView, ctx: &Ctx<'_>) -> Task<Message> {
     let Some(page) = hermes.activity.as_mut().filter(|page| page.view() != view) else {
         return Task::none();
     };
     page.switch_view(view);
     match view {
-        ActivityView::Journal => drop(hermes.automatic.take_current()),
+        ActivityView::Journal => {
+            let _not_now = hermes.automatic.take_current();
+            // A rule still waiting to come into view would turn the page back.
+            hermes.reveal.take_if(|line| matches!(line, Line::Stage(_)));
+        }
         ActivityView::Rules => {
             page.cancel_undo();
         }
@@ -362,10 +366,14 @@ fn follow_page(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Task<Mes
             _ => true,
         });
     }
+    let shows_rules = hermes
+        .activity
+        .as_ref()
+        .is_some_and(|activity| activity.view() == ActivityView::Rules);
     if let Some(ask) = hermes
         .automatic
         .current()
-        .filter(|_| page == HermesPage::Activity)
+        .filter(|_| page == HermesPage::Activity && shows_rules)
     {
         // It is asked under its rule: the rule comes into view with it.
         let is_new = !matches!(&hermes.question, Some(OpenQuestion { asking: Asking::Automatic(rule), .. }) if *rule == ask.rule);
@@ -397,13 +405,16 @@ pub const fn page_of(line: &Line) -> Option<HermesPage> {
 
 /// Brings the line a link asked for under the cursor, as soon as the page has read it.
 fn reveal(hermes: &mut Hermes, page: HermesPage, ctx: &Ctx<'_>) -> Task<Message> {
-    let is_reading = hermes
-        .activity
-        .as_ref()
-        .is_some_and(ActivityPage::is_loading);
+    let activity = hermes.activity.as_ref();
+    // The rules are read by a job of their own and may arrive after the runs.
+    let is_reading = |line: &Line| {
+        activity.is_some_and(|shown| {
+            shown.is_loading() || matches!(line, Line::Stage(_)) && !shown.has_read_stages()
+        })
+    };
     let wanted = hermes
         .reveal
-        .take_if(|line| page_of(line) == Some(page) && !is_reading);
+        .take_if(|line| page_of(line) == Some(page) && !is_reading(line));
     let Some(line) = wanted else {
         return Task::none();
     };

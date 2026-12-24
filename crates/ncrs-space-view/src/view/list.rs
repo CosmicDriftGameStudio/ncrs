@@ -236,7 +236,8 @@ fn one_row<'a>(row: &'a DisplayRow, list: &List<'a>) -> Element<'a, Message> {
             reason,
             outcome,
             cursor: is_cursor,
-            on_press: Some(Message::Page(PageMessage::Pressed(line.clone()))),
+            // On the area below: a press taken in here would hide the double click from it.
+            on_press: None,
             on_toggle: state
                 .can_tick(row)
                 .then(|| Message::Page(PageMessage::Ticked(line.clone()))),
@@ -245,6 +246,7 @@ fn one_row<'a>(row: &'a DisplayRow, list: &List<'a>) -> Element<'a, Message> {
         ctx.palette,
     );
     mouse_area(list_row(built, is_cursor))
+        .on_press(Message::Page(PageMessage::Pressed(line.clone())))
         .on_right_press(Message::Page(PageMessage::MenuAt(line.clone())))
         .on_double_click(Message::Page(PageMessage::Opened(line)))
         .into()

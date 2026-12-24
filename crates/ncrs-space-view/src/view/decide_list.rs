@@ -114,12 +114,14 @@ fn item_row<'a>(
             dimmed: !is_chosen,
             cursor: is_cursor,
             focused: list.has_keys,
-            on_press: Some(Message::Pane(PageMessage::Pressed(line.clone()))),
+            // On the area below: a press taken in here would hide the double click from it.
+            on_press: None,
             on_toggle: Some(Message::Pane(PageMessage::Ticked(line.clone()))),
         },
         ctx.palette,
     );
     mouse_area(list_row(built, is_cursor && list.has_keys))
+        .on_press(Message::Pane(PageMessage::Pressed(line.clone())))
         .on_right_press(Message::Pane(PageMessage::MenuAt(line.clone())))
         .on_double_click(Message::Pane(PageMessage::Opened(line)))
         .into()

@@ -25,7 +25,7 @@ use crate::texts::fill;
 use crate::update::{ask, choose_scope, job_task, note_error, nothing, quiet, Job, Outcome};
 
 /// An edit of the user: the form is not clean any more, and a failure shown is stale.
-fn touch(form: &mut Compose) {
+pub(in crate::compose) fn touch(form: &mut Compose) {
     form.dirty = true;
     form.revision = form.revision.wrapping_add(1);
     if matches!(form.phase, Phase::NotSent { .. }) {
@@ -477,6 +477,9 @@ pub fn update(state: &mut State, message: ComposeMessage, ctx: &Ctx) -> Outcome 
             | ComposeMessage::RemoveRecipient(_)
             | ComposeMessage::RemoveAttachment(_)
             | ComposeMessage::AttachFiles(_)
+            | ComposeMessage::Submitted(_)
+            | ComposeMessage::SuggestionPicked(_)
+            | ComposeMessage::AttachmentPicked(_)
     );
     if changes_the_mail && !form.is_open_for_edits() {
         return nothing();

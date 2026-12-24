@@ -21,15 +21,15 @@ mod ui_tests {
     use ncrs_space::decide::{DownloadGroups, DownloadItem, DuplicateSet, Matched};
     use ncrs_space::{InstalledApp, VersionRelation};
     use ncrs_space_view::{
-        view, Ctx, Done, Message, SavedPanes, SpaceKeys, SpaceStop, State, Ui, ViewCtx,
+        view, Ctx, DecideKey, Done, Message, SavedPanes, SpaceKeys, SpaceStop, State, Ui, ViewCtx,
     };
     use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
 
     use crate::common::{
-        board_run_rows, board_scan, click, crowded_scan, ctx, load_downloads, log_lines, log_of,
-        now, path, press, result_tab, send, tab, GB, HOME,
+        board_run_rows, board_scan, click, crowded_scan, ctx, item as download_named,
+        load_downloads, log_lines, log_of, now, path, press, result_tab, send, tab, GB, HOME,
     };
 
     const WINDOW: Size = Size::new(1740.0, 1130.0);
@@ -39,14 +39,14 @@ mod ui_tests {
         app: &Ctx,
         ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
     ) -> R {
-        with_simulator_sized(state, app, WINDOW, ask)
+        with_simulator_sized(state, app, WINDOW, |mut simulator| ask(&mut simulator))
     }
 
     fn with_simulator_sized<R>(
         state: &State,
         app: &Ctx,
         window: Size,
-        ask: impl FnOnce(&mut Simulator<'_, Message>) -> R,
+        ask: impl FnOnce(Simulator<'_, Message>) -> R,
     ) -> R {
         let palette = ThemePreset::Cosmic.palette();
         let keys = SpaceKeys::defaults_for(true);
@@ -70,7 +70,7 @@ mod ui_tests {
                 "Ctrl+Alt+P"
             }),
         };
-        let mut simulator = Simulator::with_size(
+        let simulator = Simulator::with_size(
             iced::Settings {
                 default_font: ncrs_ui_kit::APP_FONT,
                 ..iced::Settings::default()
@@ -78,7 +78,53 @@ mod ui_tests {
             window,
             view(state, ctx).map(|message: Message| message),
         );
-        ask(&mut simulator)
+        ask(simulator)
+    }
+
+    /// What the view sends when the row under the cursor is clicked twice.
+    fn double_clicked(state: &State, app: &Ctx) -> Vec<Message> {
+        with_simulator_sized(state, app, WINDOW, |mut simulator| {
+            for _ in 0..2 {
+                let row = iced::widget::Id::new(ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID);
+                simulator.click(row).unwrap();
+            }
+            simulator.into_messages().collect()
+        })
+    }
+
+    #[test]
+    fn a_double_click_on_a_row_of_the_overview_opens_it() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(&mut state, click("/Users/marc/.cargo-target/ncrs"), &app);
+
+        let sent = double_clicked(&state, &app);
+
+        let row = SpaceStop::Row(path("/Users/marc/.cargo-target/ncrs"));
+        let opened = Message::Page(PageMessage::Opened(row));
+        assert!(sent.contains(&opened), "{sent:?}");
+    }
+
+    #[test]
+    fn a_double_click_on_an_item_of_the_decide_pane_opens_it() {
+        let app = ctx();
+        let (mut state, _) = tab(board_scan(true), &app);
+        send(&mut state, click(&format!("{HOME}/Downloads")), &app);
+        press(&mut state, "enter", &app);
+        let first = download_named("a.pdf", GB);
+        let line = DecideKey::Item(first.path.clone());
+        let groups = DownloadGroups {
+            untouched_year: vec![first],
+            ..DownloadGroups::default()
+        };
+        load_downloads(&mut state, groups, &app);
+        let pressed = PageMessage::Pressed(line.clone());
+        send(&mut state, Message::Pane(pressed), &app);
+
+        let sent = double_clicked(&state, &app);
+
+        let opened = Message::Pane(PageMessage::Opened(line));
+        assert!(sent.contains(&opened), "{sent:?}");
     }
 
     fn matches_picture(state: &State, app: &Ctx, reference: &str) -> bool {
@@ -612,7 +658,7 @@ mod ui_tests {
         };
         let state = result_tab(&app);
         for window in [WINDOW, Size::new(1100.0, 700.0), Size::new(900.0, 560.0)] {
-            let list = with_simulator_sized(&state, &app, window, |simulator| {
+            let list = with_simulator_sized(&state, &app, window, |mut simulator| {
                 simulator
                     .find(iced::widget::Id::new(ncrs_space_view::LIST_ID))
                     .unwrap()

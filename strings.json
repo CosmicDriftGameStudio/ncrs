@@ -24758,9 +24758,9 @@
     },
     {
       "key": "mail.view.plan_choice_folder_all",
-      "context": "The same half line as mail.view.plan_choice_folder where no targets are set up and several mails are marked: all of them go to the chosen folder.",
-      "en": "Pick a folder yourself, for all marked mails; no rule is made.",
-      "de": "Ordner selbst aussuchen, für alle markierten Mails; es entsteht keine Regel."
+      "context": "The same half line as mail.view.plan_choice_folder where no targets are set up and several mails are marked: the marked mails of the same account go to the chosen folder, marked mails of other accounts stay where they are.",
+      "en": "Pick a folder yourself, for the marked mails of the same account; no rule is made.",
+      "de": "Ordner selbst aussuchen, für die markierten Mails desselben Kontos; es entsteht keine Regel."
     },
     {
       "key": "mail.view.plan_choice_rule",
@@ -26771,6 +26771,18 @@
       "context": "In the head of the mail list: how many mails are marked with the space key. {count} is the number.",
       "en": "{count} marked",
       "de": "{count} markiert"
+    },
+    {
+      "key": "mail.view.delete_many_hidden",
+      "context": "Added to mail.view.delete_many_body when the filter of the list hides some of the marked mails. {count} is how many of them are hidden.",
+      "en": "The filter hides {count} of them right now.",
+      "de": "Davon verdeckt der Filter gerade {count}."
+    },
+    {
+      "key": "mail.view.files_wait_for_send",
+      "context": "Status bar when files are sent by mail while another mail is still going out: they were not attached to it.",
+      "en": "A mail is still being sent. Try again when it is out.",
+      "de": "Eine Mail wird noch gesendet. Versuch es danach noch einmal."
     },
     {
       "key": "mail.view.delete_many_body",

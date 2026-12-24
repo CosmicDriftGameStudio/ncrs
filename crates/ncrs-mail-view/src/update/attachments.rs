@@ -171,6 +171,7 @@ fn ask_copy(
     };
     state.confirm = Some(DeleteAsk {
         mails: with_files.iter().map(|item| item.reference()).collect(),
+        hidden: 0,
         subject: first.subject.clone(),
         account_label: first.account_label.clone(),
         question: Question::undoable(),

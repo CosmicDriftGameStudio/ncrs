@@ -28,7 +28,7 @@ use ncrs_i18n::Msg;
 use ncrs_ui_kit::focus::release_focus;
 
 use crate::action::{Action, ProtectionStep};
-use crate::activity_page::ActivityPage;
+use crate::activity_page::{ActivityPage, ActivityView};
 use crate::ctx::Ctx;
 use crate::message::{ActivityMessage, FilingStatusMessage, HermesPage, Message, RulesMessage};
 use crate::rule_form::RuleForm;
@@ -143,7 +143,7 @@ pub fn closing(hermes: &Hermes) {
 /// A dialog of the page is up, and the next Escape closes it.
 pub fn dialog_is_open(hermes: &Hermes) -> bool {
     hermes.index_setup.is_some()
-        || hermes.automatic.is_asking()
+        || automatic_is_on_screen(hermes)
         || hermes
             .activity
             .as_ref()
@@ -162,6 +162,12 @@ pub fn dialog_is_open(hermes: &Hermes) -> bool {
             .saved_queries
             .as_ref()
             .is_some_and(|page| page.dialog().is_some())
+}
+
+/// A question about a rule waits unseen while the activity shows its journal.
+fn automatic_is_on_screen(hermes: &Hermes) -> bool {
+    let shows_rules = |page: &ActivityPage| page.view() == ActivityView::Rules;
+    hermes.automatic.is_asking() && hermes.activity.as_ref().is_none_or(shows_rules)
 }
 
 /// Closing the dialog that is up would throw away typed input.
@@ -200,7 +206,8 @@ pub fn close_dialog(hermes: &mut Hermes) -> Option<Task<Message>> {
         }
     }
     // The question about a rule running by itself lies over everything.
-    if hermes.automatic.take_current().is_some() {
+    if automatic_is_on_screen(hermes) {
+        hermes.automatic.take_current();
         return Some(Task::none());
     }
     // The dialog of a target opens over the one of a source and goes first.

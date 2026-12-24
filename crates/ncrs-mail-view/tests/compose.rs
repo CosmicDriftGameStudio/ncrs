@@ -456,3 +456,121 @@ fn the_chips_and_the_typed_rest_all_go_out() {
         .collect();
     assert_eq!(addresses, ["a@b.example", "c@d.example"]);
 }
+
+fn another_file() -> std::path::PathBuf {
+    let path = std::env::temp_dir().join("ncrs-compose-test-anlage.txt");
+    std::fs::write(&path, "Anlage").unwrap();
+    path
+}
+
+#[test]
+fn a_file_added_while_the_draft_is_saved_is_not_taken_as_saved() {
+    let added = [
+        ComposeMessage::AttachmentPicked(Some(another_file())),
+        ComposeMessage::AttachFiles(vec![another_file()]),
+    ];
+    let by_mail = None;
+    for message in added.into_iter().map(Some).chain([by_mail]) {
+        let fake = Arc::new(Fake::crowded());
+        let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+        let _focus = start_files(&mut state, vec![a_file()], &ctx);
+        let revision = state.compose().unwrap().revision;
+        let form_id = state.compose().unwrap().form_id;
+        match message.clone() {
+            Some(sent) => type_into(&mut state, sent, &ctx),
+            None => drop(start_files(&mut state, vec![another_file()], &ctx)),
+        }
+        type_into(
+            &mut state,
+            ComposeMessage::DraftSaved {
+                result: Ok(common::a_draft(1)),
+                then_close: true,
+                revision,
+                form_id,
+            },
+            &ctx,
+        );
+        key(&mut state, PageKey::Escape, &ctx);
+        let form = state.compose();
+        assert!(
+            form.is_some_and(|open| open.ask.is_some() && open.attachments.len() == 2),
+            "Esc has to ask, added by {message:?}"
+        );
+    }
+}
+
+#[test]
+fn nothing_changes_recipients_or_attachments_once_the_send_has_started() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::To, "a@b.example".to_owned()),
+        &ctx,
+    );
+    type_into(
+        &mut state,
+        ComposeMessage::Submitted(ncrs_mail_view::ComposeField::To),
+        &ctx,
+    );
+    type_into(
+        &mut state,
+        ComposeMessage::Input(
+            ncrs_mail_view::ComposeField::To,
+            "kanzlei@lange.ex".to_owned(),
+        ),
+        &ctx,
+    );
+    answer(
+        &mut state,
+        Job::Suggest("kanzlei@lange.ex".to_owned()),
+        &fake,
+        &ctx,
+    );
+    assert_eq!(state.compose().unwrap().suggestions.len(), 1);
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    assert!(state.compose().unwrap().is_sending());
+
+    type_into(&mut state, ComposeMessage::SuggestionPicked(0), &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Submitted(ncrs_mail_view::ComposeField::To),
+        &ctx,
+    );
+    type_into(
+        &mut state,
+        ComposeMessage::AttachmentPicked(Some(another_file())),
+        &ctx,
+    );
+
+    let form = state.compose().unwrap();
+    assert_eq!(form.to.len(), 1, "recipients of the mail on its way");
+    assert_eq!(form.attachments.len(), 1, "files of the mail on its way");
+}
+
+#[test]
+fn files_sent_while_a_mail_goes_out_wait_and_a_sent_mail_makes_room_for_a_new_form() {
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    let _focus = start_files(&mut state, vec![a_file()], &ctx);
+    type_into(
+        &mut state,
+        ComposeMessage::Input(ncrs_mail_view::ComposeField::To, "a@b.example".to_owned()),
+        &ctx,
+    );
+    type_into(&mut state, ComposeMessage::Send, &ctx);
+    let _refused = start_files(&mut state, vec![another_file()], &ctx);
+    assert_eq!(state.compose().unwrap().attachments.len(), 1);
+    assert!(state.notice().is_some(), "the refusal is said");
+
+    let outgoing = sending(&state).unwrap();
+    let finished = run_send(fake.as_ref(), &outgoing, |_, _| {});
+    send(&mut state, finished, &ctx);
+    assert!(state.compose().unwrap().is_sent());
+    let _fresh = start_files(&mut state, vec![another_file()], &ctx);
+    let form = state.compose().unwrap();
+    assert!(!form.is_sent());
+    assert!(form.to.is_empty());
+    assert_eq!(form.attachments.len(), 1);
+}

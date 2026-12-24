@@ -18,8 +18,10 @@ use std::path::PathBuf;
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
+use ncrs_filing::filing::ActivityRuleStage;
 use ncrs_filing::tags_work::TagsFailure;
 use ncrs_hermes_ui::activity_page::{ActivityView, FileFacts, PutBackAsk};
+use ncrs_hermes_ui::automatic_ask::AutomaticAsk;
 use ncrs_hermes_ui::question::{asking, focus, Asking};
 use ncrs_hermes_ui::read_errors::ReadErrorGroup;
 use ncrs_hermes_ui::sorting_page::{SortingMessage, SourceState};
@@ -29,7 +31,7 @@ use ncrs_hermes_ui::{
     TagsMessage,
 };
 use ncrs_i18n::{Language, Msg};
-use ncrs_index::BatchId;
+use ncrs_index::{BatchId, RuleId, RuleMail, RuleStage};
 use ncrs_pipeline::NO_TEXT;
 use ncrs_ui_kit::confirm::ConfirmFocus;
 use ncrs_ui_kit::page::keys::KeyMode;
@@ -639,4 +641,99 @@ mod ui_tests {
         drop(page.send(Message::Activity(failed)));
         picture(&page, "activity-failed");
     }
+}
+
+fn mail_rule(number: i64) -> ActivityRuleStage {
+    ActivityRuleStage {
+        rule: RuleId::from_number(number),
+        name: format!("rule {number}"),
+        mail: RuleMail {
+            move_to_folder: None,
+            stage: RuleStage::WithOk,
+            unchanged_oks: 3,
+        },
+        account: None,
+        filed_mails: 0,
+        taken_back: 0,
+        automatic_since: None,
+        spec: ncrs_index::RuleSpec::default(),
+    }
+}
+
+fn ask_about(page: &mut Page, number: i64) {
+    page.state.automatic.push(AutomaticAsk {
+        rule: RuleId::from_number(number),
+        oks: 3,
+    });
+}
+
+fn switch_to(page: &mut Page, view: ActivityView) {
+    let switch = ActivityMessage::SwitchView(view);
+    drop(page.send(Message::Activity(switch)));
+}
+
+fn stages_read(page: &mut Page) {
+    let generation = page.state.activity_generation;
+    let result = Ok(vec![mail_rule(1), mail_rule(2)]);
+    let loaded = ActivityMessage::StagesLoaded { generation, result };
+    drop(page.send(Message::Activity(loaded)));
+}
+
+#[test]
+fn the_journal_stays_while_a_further_question_waits_for_the_rules() {
+    let view = |page: &Page| page.state.activity.as_ref().unwrap().view();
+    let mut page = activity();
+    stages_read(&mut page);
+    ask_about(&mut page, 1);
+    ask_about(&mut page, 2);
+    switch_to(&mut page, ActivityView::Rules);
+    switch_to(&mut page, ActivityView::Journal);
+    drop(rows_changed(&mut page));
+    assert_eq!(view(&page), ActivityView::Journal);
+    assert_eq!(asking(&page.state), None);
+    drop(page.press("/"));
+    drop(rows_changed(&mut page));
+    assert_eq!(
+        mode(&page),
+        KeyMode::Field,
+        "an unseen question took the filter"
+    );
+
+    drop(page.press("esc"));
+    switch_to(&mut page, ActivityView::Rules);
+    let second = RuleId::from_number(2);
+    assert_eq!(asking(&page.state), Some(Asking::Automatic(second)));
+    assert_eq!(page.state.line(), Some(&Line::Stage(second)));
+}
+
+#[test]
+fn a_question_waits_for_rules_that_arrive_after_the_runs() {
+    let mut page = activity();
+    switch_to(&mut page, ActivityView::Rules);
+    ask_about(&mut page, 2);
+    drop(rows_changed(&mut page));
+    assert!(page.state.automatic.is_asking());
+    stages_read(&mut page);
+    assert!(page.state.automatic.is_asking());
+    assert_eq!(
+        page.state.line(),
+        Some(&Line::Stage(RuleId::from_number(2)))
+    );
+}
+
+#[test]
+fn the_menu_of_a_mail_rule_names_no_key_for_editing_it() {
+    let mut page = activity();
+    stages_read(&mut page);
+    switch_to(&mut page, ActivityView::Rules);
+    let edit = Message::Activity(ActivityMessage::EditRule(RuleId::from_number(1)));
+    let key = with_ctx(|ctx| {
+        let lines = board(&page.state, &ctx.view).unwrap().lines;
+        lines
+            .into_iter()
+            .flat_map(|line| line.menu.into_iter().flatten())
+            .find(|item| item.message.as_ref() == Some(&edit))
+            .map(|item| item.key)
+    });
+    assert_eq!(key.as_deref(), Some(""));
 }

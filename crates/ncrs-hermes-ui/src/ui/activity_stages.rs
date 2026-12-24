@@ -14,7 +14,7 @@ use ncrs_ui_kit::stage_row::{stage_row, NoteInk, StageControl, StageCounter, Sta
 use crate::activity_page::ActivityPage;
 use crate::automatic_ask::AutomaticAsk;
 use crate::message::{ActivityMessage, Message, RulesMessage};
-use crate::page_list::{entry, BoardLine, Item, Line, ENTER_KEY};
+use crate::page_list::{entry, BoardLine, Item, Line};
 use crate::ui::automatic_ask as automatic_ask_ui;
 
 fn send(message: ActivityMessage) -> Message {
@@ -94,7 +94,7 @@ fn stage_line(state: &ActivityPage, stage: &ActivityRuleStage, lang: Language) -
         .menu(vec![vec![
             entry(
                 Msg::ActivityPageRulesEdit,
-                ENTER_KEY,
+                "",
                 Some(send(ActivityMessage::EditRule(stage.rule))),
             ),
             entry(other_side, lang.text(Msg::SpaceKeyNameSpace), switch),

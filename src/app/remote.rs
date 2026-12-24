@@ -109,8 +109,9 @@ impl App {
                     return Task::none();
                 }
                 panel.loading = false;
-                // A server opened out of a hit list took the rows of the list with it.
-                if panel.entries.is_empty() {
+                // A server opened out of a hit list took the rows of the list with it. A panel
+                // that is on a server itself would connect again and ask for the password again.
+                if panel.entries.is_empty() && panel.remote().is_none() {
                     self.reload_keeping_cursor(side)
                 } else {
                     Task::none()

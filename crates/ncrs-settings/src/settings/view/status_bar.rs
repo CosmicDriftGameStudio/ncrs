@@ -10,7 +10,16 @@ type Keys = Vec<(String, String)>;
 const UP_DOWN: &str = "\u{2191}\u{2193}";
 const LEFT_RIGHT: &str = "\u{2190}\u{2192}";
 const ENTER: &str = "\u{21b5}";
-const REMOVE: &str = "\u{232b}";
+const REMOVE: &str = if cfg!(target_os = "macos") {
+    "\u{232b}"
+} else {
+    "Backspace"
+};
+const SAVE: &str = if cfg!(target_os = "macos") {
+    "\u{2318}\u{21b5}"
+} else {
+    "Ctrl+\u{21b5}"
+};
 const FIND: &str = "/";
 
 pub fn status_bar<'a>(bar: &StatusBar<'a>) -> Element<'a, Message> {
@@ -104,7 +113,7 @@ pub(in crate::settings::view) fn key_line(bar: &StatusBar<'_>) -> (String, Keys)
     if let Some(keys) = bar
         .look_keys
         .as_ref()
-        .and_then(|row| appearance_keys(row, lang))
+        .and_then(|row| appearance_keys(row, state, lang))
     {
         return (place, keys);
     }
@@ -118,8 +127,13 @@ pub(in crate::settings::view) fn key_line(bar: &StatusBar<'_>) -> (String, Keys)
         return (String::new(), accounts_keys(state, lang));
     }
     match bar.page_keys {
-        Some(PageKeys::IndexSetup) => (place_of(state.feature, lang), index_setup_keys(lang)),
-        _ if state.focus.area == Area::Rows => (place, row_keys(bar.look_keys.as_ref(), lang)),
+        Some(PageKeys::IndexSetup) => {
+            (place_of(state.feature, lang), index_setup_keys(state, lang))
+        }
+        _ if state.focus.area == Area::Rows => (
+            place,
+            row_keys(bar.look_keys.as_ref(), state.focus.field, lang),
+        ),
         _ => (place, page_list_keys(state, true, true, lang)),
     }
 }
@@ -167,26 +181,30 @@ fn page_list_keys(state: &SettingsState, has_pages: bool, has_rows: bool, lang: 
         .collect()
 }
 
-/// The rows of a page the app fills say nothing about themselves.
-fn row_keys(row: Option<&LookKeys>, lang: Language) -> Keys {
+/// The rows of a page the app fills say nothing about themselves. While `typing` in the field of
+/// a row, "/" is text and Tab goes to the next widget.
+fn row_keys(row: Option<&LookKeys>, typing: bool, lang: Language) -> Keys {
     let (sideways, enter) = match row {
         Some(LookKeys::Page { sideways, enter }) => (*sideways, *enter),
         _ => (None, Msg::SettingsConfigKeyChangeOpen),
     };
     let mut keys = named([(UP_DOWN, Msg::SettingsLookKeyRow)], lang);
     keys.extend(sideways.map(|does| (LEFT_RIGHT.to_owned(), lang.text(does).to_owned())));
-    keys.extend(named(
-        [
-            (ENTER, enter),
-            (FIND, Msg::SpaceKeySearch),
-            (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea),
-            (
-                lang.text(Msg::SpaceKeyNameEscape),
-                Msg::SettingsKeyHandleBack,
-            ),
-        ],
-        lang,
-    ));
+    keys.extend(named([(ENTER, enter)], lang));
+    if !typing {
+        keys.extend(named(
+            [
+                (FIND, Msg::SpaceKeySearch),
+                (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea),
+            ],
+            lang,
+        ));
+    }
+    let back = (
+        lang.text(Msg::SpaceKeyNameEscape),
+        Msg::SettingsKeyHandleBack,
+    );
+    keys.extend(named([back], lang));
     keys
 }
 
@@ -202,10 +220,10 @@ fn mailbox_dialog_keys(lang: Language) -> Keys {
 }
 
 fn space_keys(state: &SettingsState, lang: Language) -> Keys {
-    let (add, remove) = if cfg!(target_os = "macos") {
-        ("\u{2318}N", REMOVE)
+    let add = if cfg!(target_os = "macos") {
+        "\u{2318}N"
     } else {
-        ("Ctrl+N", "Backspace")
+        "Ctrl+N"
     };
     named(
         [
@@ -218,7 +236,7 @@ fn space_keys(state: &SettingsState, lang: Language) -> Keys {
             ),
             (ENTER, Msg::SettingsSpaceKeyButton),
             (add, Msg::SettingsSpaceKeyAdd),
-            (remove, Msg::SettingsSpaceKeyRemove),
+            (REMOVE, Msg::SettingsSpaceKeyRemove),
             (lang.text(Msg::SpaceKeyNameEscape), escape(state)),
         ],
         lang,
@@ -246,7 +264,7 @@ fn broken_config_keys(state: &SettingsState, lang: Language) -> Keys {
     named(
         [
             (UP_DOWN, Msg::SettingsLookKeyRow),
-            (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextButton),
+            (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea),
             (ENTER, Msg::SettingsConfigKeyChangeOpen),
             (lang.text(Msg::SpaceKeyNameEscape), escape(state)),
         ],
@@ -254,18 +272,15 @@ fn broken_config_keys(state: &SettingsState, lang: Language) -> Keys {
     )
 }
 
-fn index_setup_keys(lang: Language) -> Keys {
+fn index_setup_keys(state: &SettingsState, lang: Language) -> Keys {
     named(
         [
             (UP_DOWN, Msg::SettingsSpaceKeySelect),
             (ENTER, Msg::SettingsIndexKeySetup),
             (REMOVE, Msg::SettingsIndexKeyRemove),
-            (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextButton),
+            (lang.text(Msg::SpaceKeyNameTab), Msg::SpaceKeyNextArea),
             ("\u{2192}", Msg::SettingsIndexKeyUnfold),
-            (
-                lang.text(Msg::SpaceKeyNameEscape),
-                Msg::SettingsSpaceKeyClose,
-            ),
+            (lang.text(Msg::SpaceKeyNameEscape), escape(state)),
         ],
         lang,
     )
@@ -280,7 +295,7 @@ fn report_dialog_keys(lang: Language) -> Keys {
             (ENTER, Msg::SavedQueriesHitShowFolder),
             ("\u{2423}", Msg::ReadErrorsKeyMark),
             (tab, Msg::SavedQueriesKeyCheck),
-            ("\u{2318}\u{21b5}", Msg::SavedQueriesSave),
+            (SAVE, Msg::SavedQueriesSave),
             (
                 lang.text(Msg::SpaceKeyNameEscape),
                 Msg::SettingsSpaceKeyClose,
@@ -291,12 +306,15 @@ fn report_dialog_keys(lang: Language) -> Keys {
 }
 
 /// The keys of a row of the Appearance page, and of an open list on every page.
-fn appearance_keys(row: &LookKeys, lang: Language) -> Option<Keys> {
+fn appearance_keys(row: &LookKeys, state: &SettingsState, lang: Language) -> Option<Keys> {
     let to_the_list = (
         lang.text(Msg::SpaceKeyNameEscape),
         Msg::SettingsKeyHandleBack,
     );
-    let hex = (lang.text(Msg::SpaceKeyNameTab), Msg::SettingsLookKeyHex);
+    // Tab leads into the hex field only from an open picker, and out of it again once there.
+    let typing = state.focus.field;
+    let hex = (state.look.picker.is_some() && !typing)
+        .then_some((lang.text(Msg::SpaceKeyNameTab), Msg::SettingsLookKeyHex));
     let rows = (UP_DOWN, Msg::SettingsLookKeyRow);
     let change = (ENTER, Msg::SettingsLookKeyChange);
     let back_with = |key: &str, name: &str| {
@@ -345,14 +363,18 @@ fn appearance_keys(row: &LookKeys, lang: Language) -> Option<Keys> {
                 keys.extend(own.then(|| back_with(REMOVE, back)));
             }
             let close_head = (ENTER, Msg::SettingsLookKeyHeadClose);
-            keys.extend(named([hex, close_head, to_the_list], lang));
+            keys.extend(hex.map(|hint| named([hint], lang)).into_iter().flatten());
+            keys.extend(named([close_head, to_the_list], lang));
             keys
         }
         LookKeys::Picker { back } => {
             let mut keys = named([rows, (ENTER, Msg::SettingsLookKeyApply)], lang);
-            keys.extend(back.as_deref().map(|name| back_with(REMOVE, name)));
+            // In the hex field Backspace takes a letter back, not the color.
+            let taken_back = back.as_deref().filter(|_| !typing);
+            keys.extend(taken_back.map(|name| back_with(REMOVE, name)));
             let old = (lang.text(Msg::SpaceKeyNameEscape), Msg::SettingsLookKeyOld);
-            keys.extend(named([hex, old], lang));
+            keys.extend(hex.map(|hint| named([hint], lang)).into_iter().flatten());
+            keys.extend(named([old], lang));
             keys
         }
     })

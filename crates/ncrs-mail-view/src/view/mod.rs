@@ -17,7 +17,7 @@ pub use sync_head::sync_head_text;
 
 use iced::widget::{column, container, row, stack};
 use iced::{Element, Length, Point};
-use ncrs_i18n::Msg;
+use ncrs_i18n::{Language, Msg};
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton};
 use ncrs_ui_kit::conflict_dialog::{conflict_dialog, ConflictDialog, ConflictEntry};
 use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
@@ -374,6 +374,23 @@ fn panels<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     .into()
 }
 
+fn delete_many_body(ask: &DeleteAsk, lang: Language) -> String {
+    let body = fill(
+        lang,
+        Msg::MailViewDeleteManyBody,
+        &[
+            ("{count}", &ask.mails.len().to_string()),
+            ("{account}", &ask.account_label),
+        ],
+    );
+    if ask.hidden == 0 {
+        return body;
+    }
+    let hidden = ask.hidden.to_string();
+    let covered = fill(lang, Msg::MailViewDeleteManyHidden, &[("{count}", &hidden)]);
+    format!("{body} {covered}")
+}
+
 fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     if let ConfirmPurpose::SaveAttachments(save) = &ask.purpose {
         return save_dialog(ask, save, ctx);
@@ -396,14 +413,7 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                     .to_owned()
             },
             body: if ask.mails.len() > 1 {
-                fill(
-                    ctx.lang,
-                    Msg::MailViewDeleteManyBody,
-                    &[
-                        ("{count}", &ask.mails.len().to_string()),
-                        ("{account}", &ask.account_label),
-                    ],
-                )
+                delete_many_body(ask, ctx.lang)
             } else {
                 fill(
                     ctx.lang,

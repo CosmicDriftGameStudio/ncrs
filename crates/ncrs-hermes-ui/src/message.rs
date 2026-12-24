@@ -256,6 +256,8 @@ pub enum RulesMessage {
     },
     /// The answer of that question: yes sets the rule to automatic.
     AutomaticAnswer(bool),
+    /// The filing tab asked about this rule itself and got a yes.
+    MakeAutomatic(RuleId),
     /// The write of a yes is done.
     AutomaticSet(Result<(), String>),
     /// The mail part of every rule (the same generation as `Loaded`).

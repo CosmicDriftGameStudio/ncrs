@@ -2,7 +2,9 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use ncrs_filing::sorting::{AttachmentRow, MailPlanRow, RowPlace, Taken};
+use ncrs_filing::sorting::{
+    AttachmentRow, MailOutcome, MailPlanRow, MailRunReport, RowPlace, Taken,
+};
 use ncrs_index::{
     ContentHash, DocumentFields, DocumentId, MailFacts, MailPlace, RuleId, RuleMail, RuleStage,
 };
@@ -699,4 +701,38 @@ fn a_mail_clicked_and_left_while_the_plan_is_made_does_not_send_the_cursor_to_th
     rig.send(mail_plan(&setup, shown, mail_rows(2, 2)));
     let after = rig.state.cursor();
     assert_eq!(after, Some(PlanStop::Group(Group::WaitsAfterRun)));
+}
+
+#[test]
+fn a_mail_run_counts_the_filed_mails_only_once_in_what_is_left() {
+    let setup = setup();
+    let mut rig = mail_rig(&setup, 0, 10);
+    let entries = (0..4)
+        .map(|at| {
+            let outcome = MailOutcome::Filed {
+                files: 1,
+                moved: false,
+                placed: Vec::new(),
+            };
+            (number(FIRST_OF_PLAN + at), outcome)
+        })
+        .collect();
+    let report = MailRunReport {
+        run: Some(ncrs_index::BatchId::from_number(1)),
+        entries,
+        ask_automatic: Vec::new(),
+    };
+    let shown = mail_of(&rig).id;
+    let asked = rig.send(Message::Mail(MailMessage::Ran(shown, Ok(Box::new(report)))));
+    assert!(
+        matches!(
+            asked.as_slice(),
+            [Action::Filed {
+                filed: 4,
+                left: 6,
+                ..
+            }]
+        ),
+        "got {asked:?}"
+    );
 }

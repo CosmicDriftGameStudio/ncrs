@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use iced::keyboard::{key::Named, Key, Modifiers};
+use iced::mouse::ScrollDelta;
 use iced::{Point, Size};
 use ncrs_config::system_monitor::{StatusStyle, StatusValue, SystemSettings, Visibility};
 use ncrs_i18n::Language;
@@ -134,6 +135,14 @@ fn the_cursor_stays_on_top_until_it_is_moved_and_then_follows_its_row() {
     let chosen = chosen_key(&state);
     state.show_recording(recorded(), &ctx());
     assert_eq!(chosen_key(&state), chosen);
+}
+
+#[test]
+fn a_touch_of_the_trackpad_that_moves_no_row_leaves_the_cursor_unchosen() {
+    let mut state = page();
+    let touch = ScrollDelta::Pixels { x: 0.0, y: -2.0 };
+    send(&mut state, MonitorMessage::Scroll(touch));
+    assert!(state.cursor_by != CursorBy::User);
 }
 
 #[test]

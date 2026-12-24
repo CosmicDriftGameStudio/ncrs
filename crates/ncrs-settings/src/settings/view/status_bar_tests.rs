@@ -138,8 +138,91 @@ fn an_open_report_dialog_names_its_own_keys_over_those_of_the_list_behind_it() {
         ..plain_bar(&state, &palette)
     };
     let (_, keys) = status_bar::key_line(&bar);
-    assert!(
-        keys.iter().any(|(key, _)| key == "\u{2318}\u{21b5}"),
-        "{keys:?}"
-    );
+    let save = if cfg!(target_os = "macos") {
+        "\u{2318}\u{21b5}"
+    } else {
+        "Ctrl+\u{21b5}"
+    };
+    assert!(keys.iter().any(|(key, _)| key == save), "{keys:?}");
+}
+
+fn hints(bar: &StatusBar<'_>) -> Vec<(String, String)> {
+    status_bar::key_line(bar).1
+}
+
+fn says(keys: &[(String, String)], key: Msg, does: Msg) -> bool {
+    let named = (Language::German.text(key), Language::German.text(does));
+    keys.iter()
+        .any(|hint| (hint.0.as_str(), hint.1.as_str()) == named)
+}
+
+#[test]
+fn a_color_row_names_the_hex_field_only_while_tab_leads_there() {
+    let palette = Palette::default();
+    let mut state = state_of("");
+    state.feature = SettingsFeature::Look;
+    state.focus.area = Area::Rows;
+    let named_hex = |shown: &SettingsState| {
+        let bar = StatusBar {
+            look_keys: Some(LookKeys::Color {
+                back: "Cosmic".to_owned(),
+                own: false,
+                rescue: false,
+            }),
+            ..plain_bar(shown, &palette)
+        };
+        says(&hints(&bar), Msg::SpaceKeyNameTab, Msg::SettingsLookKeyHex)
+    };
+    assert!(!named_hex(&state));
+    state.look.picker = Some(crate::look::ColorPickerState {
+        role: ncrs_config::palette::ColorRole::Text,
+        draft: String::new(),
+    });
+    assert!(named_hex(&state));
+}
+
+#[test]
+fn a_field_of_a_row_that_is_typed_in_names_neither_the_search_nor_tab() {
+    let palette = Palette::default();
+    let mut state = state_of("");
+    state.feature = SettingsFeature::Index;
+    state.focus.area = Area::Rows;
+    let caps = |of: &SettingsState| {
+        let keys = hints(&plain_bar(of, &palette));
+        keys.into_iter().map(|(cap, _)| cap).collect::<Vec<_>>()
+    };
+    let tab = Language::German.text(Msg::SpaceKeyNameTab);
+    for cap in ["/", tab] {
+        assert!(caps(&state).iter().any(|shown| shown == cap), "{cap}");
+    }
+    state.focus.field = true;
+    for cap in ["/", tab] {
+        assert!(!caps(&state).iter().any(|shown| shown == cap), "{cap}");
+    }
+}
+
+#[test]
+fn a_broken_file_and_the_index_setup_name_where_tab_and_escape_really_lead() {
+    let palette = Palette::default();
+    let mut state = state_of("");
+    state.feature = SettingsFeature::Index;
+    state.focus.area = Area::Rows;
+    let broken = StatusBar {
+        config_broken: true,
+        ..plain_bar(&state, &palette)
+    };
+    let setup = StatusBar {
+        page_keys: Some(PageKeys::IndexSetup),
+        ..plain_bar(&state, &palette)
+    };
+    for keys in [hints(&broken), hints(&setup)] {
+        assert!(
+            says(&keys, Msg::SpaceKeyNameTab, Msg::SpaceKeyNextArea),
+            "{keys:?}"
+        );
+        assert!(
+            says(&keys, Msg::SpaceKeyNameEscape, Msg::SettingsKeyHandleBack),
+            "{keys:?}"
+        );
+    }
 }

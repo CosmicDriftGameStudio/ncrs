@@ -197,6 +197,10 @@ fn toggle_question_box(state: &mut State, ctx: &Ctx) {
     if let Some(confirm) = &mut state.confirm {
         if confirm.offers_worktrees(ctx.store_build) {
             confirm.with_worktrees = !confirm.with_worktrees;
+            // With both boxes on screen Space walks through all four combinations.
+            if confirm.with_worktrees && confirm.asks_about_in_use() {
+                confirm.with_in_use = !confirm.with_in_use;
+            }
         } else if confirm.asks_about_in_use() {
             confirm.with_in_use = !confirm.with_in_use;
         }
@@ -456,7 +460,13 @@ fn ui(state: &mut State, asked: Ui, ctx: &Ctx) -> Outcome {
             quiet(state.page.into_view().map(Message::Page))
         }
         Ui::ConfirmWithWorktreesToggled => {
-            toggle_question_box(state, ctx);
+            if let Some(confirm) = state
+                .confirm
+                .as_mut()
+                .filter(|c| c.offers_worktrees(ctx.store_build))
+            {
+                confirm.with_worktrees = !confirm.with_worktrees;
+            }
             nothing()
         }
         Ui::ConfirmInUseToggled => {

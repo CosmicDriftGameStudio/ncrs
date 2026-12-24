@@ -210,6 +210,12 @@ fn update_view(
             view.regex = !view.regex;
             only(search.schedule())
         }
+        // The origin choice takes the keys of a list, but has nothing to mark.
+        SearchMessage::ToggleTag | SearchMessage::TagMove(_) | SearchMessage::TagAll
+            if view.focused == SearchField::Origin =>
+        {
+            only(Task::none())
+        }
         SearchMessage::ToggleTag => {
             view.tag_and_move(1, rows);
             only(Task::none())

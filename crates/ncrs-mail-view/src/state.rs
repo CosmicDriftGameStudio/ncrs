@@ -23,6 +23,8 @@ use crate::update::LIST_ID;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeleteAsk {
     pub mails: Vec<MailRef>,
+    /// How many of them the filter hides.
+    pub hidden: usize,
     /// Subject of the first mail.
     pub subject: String,
     pub account_label: String,

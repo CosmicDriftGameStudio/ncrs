@@ -430,7 +430,7 @@ fn ran(
     let filed = outcome.filed;
     session.outcome = Some(outcome);
     let task = plan_again(session, ctx);
-    let left = session.listed_rows().len().saturating_sub(filed);
+    let left = session.listed_rows().len();
     let questions: Vec<AutomaticQuestion> = report
         .ask_automatic
         .iter()

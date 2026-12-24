@@ -364,7 +364,13 @@ pub fn stash_message(state: &State, ctx: &Ctx) -> String {
 /// The row a menu action is about: the open menu's, else the one under the cursor.
 fn menu_subject(state: &State) -> Option<MenuTarget> {
     let open = state.actions.menu.clone();
-    open.or_else(|| menu::target_of(state.sidebar.list().key()?))
+    open.or_else(|| menu::target_of(sidebar_cursor(state)?))
+}
+
+/// The row of the left list under its cursor, which is drawn only while that list has the keys.
+fn sidebar_cursor(state: &State) -> Option<&SideRow> {
+    let key = state.sidebar.list().key();
+    key.filter(|_| state.has_keys(Area::Sidebar))
 }
 
 fn branch_of(target: &MenuTarget) -> Option<String> {
@@ -400,7 +406,7 @@ fn menu_pressed(state: &mut State, action: MenuAction) -> Outcome {
     state.close_menu();
     let on_branches = match &target {
         Some(found) => matches!(found, MenuTarget::LocalBranch(_)),
-        None => state.sidebar.list().key() == Some(&SideRow::Section(Section::Local)),
+        None => sidebar_cursor(state) == Some(&SideRow::Section(Section::Local)),
     };
     if action == MenuAction::Delete && on_branches {
         if let Some(outcome) = branch_marks::ask_delete(state) {

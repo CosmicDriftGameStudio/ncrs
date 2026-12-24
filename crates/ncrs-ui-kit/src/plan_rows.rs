@@ -3,7 +3,9 @@
 //! pane they stand in.
 
 use iced::widget::text::Wrapping;
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, Row, Space};
+use iced::widget::{
+    button, column, container, mouse_area, row, scrollable, stack, text, Row, Space,
+};
 use iced::{alignment, Color, Element, Length, Padding};
 
 use crate::format;
@@ -331,11 +333,15 @@ pub fn new_file_row<'a, M: Clone + 'a>(file: NewFileRow<M>, palette: &Palette) -
                 })
                 .into_iter()
                 .collect(),
-            on_press: file.on_press,
+            on_press: file.on_press.clone(),
         },
         palette,
     );
-    mouse_area(row).on_double_click(file.on_double_press).into()
+    // The button of the row keeps every press to itself, so both are heard above it.
+    let above = mouse_area(Space::new().width(Length::Fill).height(Length::Fill))
+        .on_press(file.on_press)
+        .on_double_click(file.on_double_press);
+    stack![row, above].into()
 }
 
 /// `field` in the place of a row of a tree at `depth`, to type a name in.
@@ -372,4 +378,28 @@ pub fn pane_scroll<'a, M: 'a>(
         .width(Length::Fill)
         .height(Length::Fill)
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_comes_in_hears_the_press_and_the_double_press() {
+        let file = NewFileRow {
+            depth: 0,
+            new_name: "Rechnung.pdf".to_owned(),
+            old_name: None,
+            chosen: false,
+            of_the_mail: false,
+            filed_now: false,
+            on_press: "press",
+            on_double_press: "double",
+        };
+        let mut screen = iced_test::simulator(new_file_row(file, &Palette::default()));
+        screen.click("Rechnung.pdf").unwrap();
+        screen.click("Rechnung.pdf").unwrap();
+        let heard: Vec<&str> = screen.into_messages().collect();
+        assert_eq!(heard, ["press", "press", "double"]);
+    }
 }

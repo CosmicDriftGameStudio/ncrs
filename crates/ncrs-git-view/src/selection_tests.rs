@@ -7,10 +7,13 @@ use ncrs_git::{
 };
 use ncrs_i18n::Language;
 
-use crate::actions::{Dialog, MenuAction, Notice, Operation, Question};
+use crate::actions::{Dialog, MenuAction, MenuTarget, Notice, Operation, Question};
+use crate::file_views::BlameState;
 use crate::job::{Done, Finished, Job};
-use crate::state::{Area, CommitRow, SidebarItem, State, Subject};
-use crate::tests::{changed, filter, on_commit, on_side, opened, press, send, show_detail};
+use crate::state::{Area, CommitRow, SideRow, SidebarItem, State, Subject};
+use crate::tests::{
+    changed, filter, log_read, on_commit, on_side, opened, press, send, show_detail,
+};
 use crate::{update, Ctx, Message};
 use ncrs_ui_kit::page::list_page::PageMessage;
 
@@ -445,4 +448,83 @@ fn the_pictures_of_a_binary_change_reach_the_local_changes() {
     };
     local.take(&changed_file);
     assert_eq!(local.preview.map(|shown| shown.source), Some(2));
+}
+
+fn right_click_on_file(state: &mut State, path: &str) {
+    send(state, Message::Files(PageMessage::MenuAt(path.to_owned())));
+}
+
+fn menu_of_b_in_c1() -> MenuTarget {
+    MenuTarget::File {
+        path: "b.txt".to_owned(),
+        at: Some("c1".to_owned()),
+    }
+}
+
+#[test]
+fn a_right_click_beside_an_open_diff_gets_the_menu_of_the_clicked_file() {
+    let mut state = with_diff_open();
+    right_click_on_file(&mut state, "b.txt");
+    assert!(state.commits.menu().is_some());
+    assert_eq!(state.actions.menu, Some(menu_of_b_in_c1()));
+}
+
+#[test]
+fn a_right_click_beside_an_open_blame_gets_the_menu_of_the_clicked_file() {
+    let mut state = with_diff_open();
+    state.diff = None;
+    state.blame = Some(BlameState {
+        path: "a.txt".to_owned(),
+        at: None,
+        blame: None,
+        cursor: 0,
+        scroll: 0.0,
+    });
+    right_click_on_file(&mut state, "b.txt");
+    assert!(state.commits.menu().is_some());
+    assert_eq!(state.actions.menu, Some(menu_of_b_in_c1()));
+}
+
+#[test]
+fn the_branch_keys_leave_a_row_alone_whose_cursor_is_not_shown() {
+    let mut state = with_branches(&["main", "a"]);
+    on_side(&mut state, SidebarItem::Local(1));
+    state.focus.go_to(Area::Commits);
+    press(&mut state, "cmd+shift+x");
+    press(&mut state, "cmd+backspace");
+    assert_eq!(state.actions.busy, None);
+    assert_eq!(state.actions.dialog, None);
+}
+
+#[test]
+fn the_menu_of_a_branch_stays_open_without_a_commit_in_the_list() {
+    let mut state = with_branches(&["main", "a"]);
+    log_read(&mut state, &[]);
+    assert_eq!(state.row_count(), 0);
+    let row = SideRow::Local("a".to_owned());
+    send(&mut state, Message::Sidebar(PageMessage::MenuAt(row)));
+    send(
+        &mut state,
+        Message::Commits(PageMessage::MenuMeasured(None)),
+    );
+    assert!(state.commits.menu().is_some());
+    assert_eq!(
+        state.actions.menu,
+        Some(MenuTarget::LocalBranch("a".to_owned()))
+    );
+}
+
+#[test]
+fn an_arrow_held_on_the_last_commit_asks_for_more_only_once() {
+    let mut state = opened(&["c1", "c2"], 0);
+    if let Some(log) = state.log.as_mut() {
+        log.has_more = true;
+    }
+    on_commit(&mut state, 0);
+    let first = state.limit;
+    press(&mut state, "down");
+    let asked = state.limit;
+    assert!(asked > first, "reaching the last row reads on");
+    press(&mut state, "down down");
+    assert_eq!(state.limit, asked);
 }

@@ -66,11 +66,14 @@ fn act(state: &mut State, message: MonitorMessage, ctx: &Ctx) -> Outcome {
         M::Scroll(_) if state.menu_is_open() => none(),
         M::Scroll(delta) => {
             let visible = visible_rows(state, ctx);
-            let mut cursor = state.cursor_index();
+            let held = state.cursor_index();
+            let mut cursor = held;
             state
                 .window
                 .scroll(delta, state.list.rows.len(), visible, &mut cursor);
-            if let Some(key) = state.list.rows.get(cursor).map(|row| row.key.clone()) {
+            // A movement that leaves the cursor where it is chooses no row.
+            let carried = state.list.rows.get(cursor).filter(|_| cursor != held);
+            if let Some(key) = carried.map(|row| row.key.clone()) {
                 choose(state, key);
             }
             state.settle_list(visible);

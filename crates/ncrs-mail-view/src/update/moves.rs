@@ -1,6 +1,9 @@
 //! Delete, move and undo of the marked mails.
 
+use std::collections::HashSet;
+
 use ncrs_i18n::Msg;
+use ncrs_index::DocumentId;
 use ncrs_ui_kit::kit::Tone;
 use ncrs_ui_kit::page::question::Question;
 
@@ -34,8 +37,13 @@ pub(in crate::update) fn ask_delete(state: &mut State, mails: &[MailItem]) -> Ou
         state.failure = mails.first().map(|item| refusal(state, item));
         return nothing();
     };
+    let listed: HashSet<DocumentId> = state.stops.iter().map(|stop| stop.key).collect();
     let question = DeleteAsk {
         mails: actionable.iter().map(|item| item.reference()).collect(),
+        hidden: actionable
+            .iter()
+            .filter(|item| !listed.contains(&item.id))
+            .count(),
         subject: first.subject.clone(),
         account_label: first.account_label.clone(),
         question: Question::new(Tone::Danger),

@@ -35,6 +35,11 @@ impl AutomaticQueue {
         self.waiting.pop_front()
     }
 
+    /// The rule was answered elsewhere; the others keep waiting.
+    pub fn answered(&mut self, rule: RuleId) {
+        self.waiting.retain(|ask| ask.rule != rule);
+    }
+
     pub fn is_asking(&self) -> bool {
         !self.waiting.is_empty()
     }
@@ -65,6 +70,21 @@ mod tests {
         assert_eq!(queue.take_current().map(|ask| ask.oks), Some(3));
         assert_eq!(queue.current().map(|ask| ask.rule), Some(rule_id(2)));
         queue.take_current();
+        assert!(!queue.is_asking());
+    }
+
+    #[test]
+    fn an_answer_given_elsewhere_takes_only_its_own_rule_out() {
+        let mut queue = AutomaticQueue::default();
+        for number in [1, 2] {
+            queue.push(AutomaticAsk {
+                rule: rule_id(number),
+                oks: 3,
+            });
+        }
+        queue.answered(rule_id(2));
+        assert_eq!(queue.current().map(|ask| ask.rule), Some(rule_id(1)));
+        queue.answered(rule_id(1));
         assert!(!queue.is_asking());
     }
 

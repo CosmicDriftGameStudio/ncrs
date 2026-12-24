@@ -337,6 +337,40 @@ fn a_question_starts_on_cancel_and_is_answered_by_key() {
 }
 
 #[test]
+fn space_reaches_every_combination_of_the_two_boxes_and_a_click_only_its_own() {
+    let app = ctx();
+    let mut state = small_tab(&app);
+    send(
+        &mut state,
+        Message::Page(PageMessage::Ticked(SpaceStop::Head(Group::InUse))),
+        &app,
+    );
+    press(&mut state, "cmd+enter", &app);
+    let boxes = |shown: &State| {
+        let ask = shown.confirm().unwrap();
+        (ask.with_worktrees, ask.with_in_use)
+    };
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        press(&mut state, "space", &app);
+        if !seen.contains(&boxes(&state)) {
+            seen.push(boxes(&state));
+        }
+    }
+    assert_eq!(seen.len(), 4, "{seen:?}");
+
+    let (worktrees, in_use) = boxes(&state);
+    for expected in [!worktrees, worktrees] {
+        send(
+            &mut state,
+            Message::Ui(Ui::ConfirmWithWorktreesToggled),
+            &app,
+        );
+        assert_eq!(boxes(&state), (expected, in_use));
+    }
+}
+
+#[test]
 fn during_a_run_no_key_ticks_anything() {
     let app = ctx();
     let mut state = small_tab(&app);

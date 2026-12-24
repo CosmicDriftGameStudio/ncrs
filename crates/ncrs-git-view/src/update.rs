@@ -124,7 +124,12 @@ fn leave_filter(state: &mut State, message: &Message) -> Task<Message> {
 
 fn settle(state: &mut State) {
     state.refresh_commit_stops();
-    state.commits.settle(&state.commit_stops);
+    // The one menu lives in the commit list, which would shut it for having no row of its own.
+    let is_menu_of_another_list = state.commits.menu().is_some()
+        && !matches!(state.actions.menu, None | Some(MenuTarget::Commit(_)));
+    if !is_menu_of_another_list {
+        state.commits.settle(&state.commit_stops);
+    }
     let stops = state.sidebar_stops();
     state.sidebar.settle(&stops);
     let file_stops = state.file_stops();

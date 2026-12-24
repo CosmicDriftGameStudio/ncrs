@@ -408,3 +408,17 @@ fn a_step_in_a_long_list_builds_no_row_again() {
     assert_eq!(tab.state.shown.rows.len(), 10_000);
     assert_eq!(tab.state.shown.rows.as_ptr(), rows);
 }
+
+#[test]
+fn the_delete_question_counts_the_marked_mails_the_filter_hides() {
+    let mut tab = rig(tab_on(privat_inbox(), &Arc::new(Fake::crowded())));
+    tab.press("space down space");
+    tab.send(Message::Delete);
+    assert_eq!(tab.state.confirm().unwrap().hidden, 0);
+    tab.press("esc");
+    let gone = "no mail says this".to_owned();
+    tab.send(Message::Page(PageMessage::Typed(gone)));
+    tab.send(Message::Delete);
+    let ask = tab.state.confirm().unwrap();
+    assert_eq!((ask.mails.len(), ask.hidden), (2, 2));
+}

@@ -339,6 +339,7 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
         state.focus.go_to(Area::Commits);
     }
     state.refresh_commit_stops();
+    let place_before = state.commit_place();
     let (heard, asked) = state.commits.update(message, &state.commit_stops);
     let mut task = heard.map(Message::Commits);
     if is_typed {
@@ -349,7 +350,9 @@ pub fn commits(state: &mut State, message: PageMessage<CommitRow>, ctx: &Ctx) ->
         Some(PageKey::Move(step) | PageKey::Extend(step)) => step.rows(1) > 0,
         _ => false,
     };
-    if goes_down && state.commit_place() + 1 >= state.row_count() {
+    // A held arrow on the last row must not restart the read it is waiting for.
+    let has_moved = state.commit_place() != place_before;
+    if goes_down && has_moved && state.commit_place() + 1 >= state.row_count() {
         task = Task::batch([task, load_more(state)]);
     }
     let (answer, action) = match asked {
@@ -420,7 +423,13 @@ pub fn files(state: &mut State, message: PageMessage<String>, ctx: &Ctx) -> Outc
     let (task, asked) = state.files.update(message, &stops);
     let answer = match asked {
         Asked::Open(path) => open_file(state, &path),
-        Asked::MenuFor(_) => menu_of_file(state, DETAIL_ID, ctx),
+        // The clicked file, not the one a diff or a blame shows.
+        Asked::MenuFor(path) => {
+            let shown = state.diff.as_ref().map(|diff| &diff.subject);
+            let subject = shown.or_else(|| state.detail.as_ref().map(|detail| &detail.subject));
+            let at = subject.and_then(file_views::commit_of);
+            menu::show_menu(state, DETAIL_ID, MenuTarget::File { path, at }, ctx)
+        }
         // The diff follows the cursor of the list.
         _ if moves && state.diff.is_some() => show_file_of_diff(state, state.file_place()),
         _ => Task::none(),

@@ -592,6 +592,22 @@ async fn escape_at_the_password_of_a_server_from_a_hit_list_shows_the_old_folder
 }
 
 #[tokio::test]
+async fn escape_at_the_password_of_a_lost_server_root_keeps_the_dialog_closed() {
+    let fixture = Fixture::trusted();
+    let mut app = app_over(&fixture);
+    // A lost connection leaves the root of a server without a single row.
+    app.panels.left.path = url("/");
+    app.panels.left.entries.clear();
+    open(&mut app, PanelSide::Left, url("/"), None).await;
+    assert!(app.remote_ui.dialog.is_some());
+
+    settle(&mut app, Message::Remote(RemoteMessage::Cancel)).await;
+
+    assert!(app.remote_ui.dialog.is_none());
+    assert!(!app.panels.left.loading);
+}
+
+#[tokio::test]
 async fn enter_in_the_dialog_connects_and_tab_walks_the_fields() {
     let fixture = Fixture::trusted();
     let mut app = app_over(&fixture);

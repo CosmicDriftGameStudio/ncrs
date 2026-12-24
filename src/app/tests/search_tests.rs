@@ -854,3 +854,42 @@ fn trash_in_the_menu_deletes_the_result_under_the_pointer_not_the_panel_row() {
     let names: Vec<_> = sources.iter().filter_map(|path| path.file_name()).collect();
     assert_eq!(names, [std::ffi::OsStr::new("b.txt")]);
 }
+
+fn more_hits(app: &mut App, path: &str) {
+    let generation = app.search_for_test().unwrap().generation;
+    drop(app.update(Message::Search(SearchMessage::Events {
+        generation,
+        events: vec![found(path, &[1])],
+    })));
+}
+
+#[test]
+fn the_menu_over_a_hit_keeps_its_file_and_goes_when_another_search_starts() {
+    let mut app = app_with_results(&[("/home/test/links/m.txt", &[1])]);
+    drop(app.update(Message::Search(SearchMessage::Key(PageKey::Enter))));
+    drop(app.update(Message::Search(SearchMessage::Key(PageKey::Menu))));
+    assert!(app.context_menu_for_test().is_some());
+
+    more_hits(&mut app, "/home/test/links/a.txt");
+    assert!(app.context_menu_for_test().is_some());
+    assert_eq!(
+        app.action_sources(),
+        [PathBuf::from("/home/test/links/m.txt")]
+    );
+
+    drop(app.update(Message::Search(SearchMessage::ToggleCase)));
+    let generation = app.search_for_test().unwrap().generation;
+    drop(app.update(Message::Search(SearchMessage::Debounced(generation))));
+    assert!(app.context_menu_for_test().is_none());
+}
+
+#[test]
+fn hits_that_come_in_leave_the_menu_of_the_other_panel_alone() {
+    let mut app = app_with_results(&[("/home/test/links/m.txt", &[1])]);
+    drop(app.update(Message::Files(MenuMessage::ContextMenuAt {
+        side: PanelSide::Right,
+        index: 1,
+    })));
+    more_hits(&mut app, "/home/test/links/a.txt");
+    assert!(app.context_menu_for_test().is_some());
+}

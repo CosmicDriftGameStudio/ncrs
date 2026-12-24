@@ -510,7 +510,6 @@ impl App {
     }
 
     /// A finished comparison of the two panels' folders, as if it had been scanned.
-    #[cfg(any(test, feature = "media-tools"))]
     pub fn with_comparison_for_test(mut self, compared: ncrs_compare::Compared) -> Self {
         self.compare.run = Some(ncrs_compare::state::Run {
             folders: ncrs_compare::state::Folders {

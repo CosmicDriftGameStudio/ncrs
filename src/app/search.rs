@@ -273,6 +273,11 @@ impl App {
         Task::batch([left, opened, self.restart_search()])
     }
 
+    fn search_files(&self) -> Vec<PathBuf> {
+        let view = self.search.view.as_ref();
+        view.map(|shown| shown.action_files()).unwrap_or_default()
+    }
+
     pub(in crate::app) fn update_search(&mut self, message: SearchMessage) -> Task<Message> {
         if !self.search.open {
             return Task::none();
@@ -290,7 +295,13 @@ impl App {
         if let Some(view) = self.search.view.as_mut() {
             view.now = self.wall_clock.now();
         }
+        let of_the_search = self.panels.context_menu.is_some() && self.search_has_keys();
+        let menu_files = of_the_search.then(|| self.search_files());
         let (task, asked) = ncrs_search::update(&mut self.search, message, &ctx);
+        // The menu reads its files when an entry is chosen, so it goes when they change.
+        if menu_files.is_some_and(|files| files != self.search_files()) {
+            self.close_context_menu();
+        }
         let mapped = task.map(Message::Search);
 
         match asked {

@@ -243,7 +243,8 @@ fn choices<'a>(
             marked: ask.current_row() == row,
             on_press: Message::MenuRow(first + at),
         };
-    // Without targets the chosen folder is for every marked mail, not only the one at the bar.
+    // Without targets the chosen folder is for the marked mails of one account: a folder belongs
+    // to its account, so marked mails of another one stay where they are.
     let (note, folder) = if ctx.targets.is_empty() && ask.mails.len() > 1 {
         ("", Msg::MailViewPlanChoiceFolderAll)
     } else {
