@@ -20,7 +20,9 @@ use ncrs_mail_view::{
     Scope, State,
 };
 
-use common::{answer, go_to, id, send, tab_on, Call, Fake, GMAIL, INBOX, INVOICES, PRIVAT};
+use ncrs_ui_kit::page::keys::PageKey;
+
+use common::{answer, go_to, id, key, send, tab_on, Call, Fake, GMAIL, INBOX, INVOICES, PRIVAT};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -93,7 +95,7 @@ fn ok_on_a_suggestion_moves_the_mail_there_and_keeps_the_undo() {
     fake.suggestions.lock().unwrap().push(suggestion(1));
     let (mut state, ctx) = asked(&fake);
     let mail = current_mail(&state).reference();
-    send(&mut state, Message::MenuEnter, &ctx);
+    key(&mut state, PageKey::Enter, &ctx);
     assert!(state.filing().is_none());
     assert_eq!(
         state.undo.as_ref().unwrap().now_in.as_deref(),
@@ -145,7 +147,7 @@ fn the_rule_line_asks_for_a_rule_made_from_the_mail_and_escape_closes_the_questi
         vec![Action::RuleFromMail(mail)]
     );
     let (mut second, second_ctx) = asked(&fake);
-    send(&mut second, Message::Escape, &second_ctx);
+    key(&mut second, PageKey::Escape, &second_ctx);
     assert!(second.filing().is_none());
     assert!(fake.calls().is_empty());
 }
@@ -165,7 +167,7 @@ fn an_answer_for_a_question_that_was_closed_is_dropped() {
             sources: Vec::new(),
         },
     };
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     send(&mut state, Message::File, &ctx);
     answer(&mut state, stale, &fake, &ctx);
     assert!(state.filing().unwrap().loading);
@@ -176,9 +178,9 @@ fn marks_in_two_accounts_are_all_asked_about_and_keep_their_account() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(Scope::AllInboxes, &fake);
     go_to(&mut state, 1, &fake, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
+    key(&mut state, PageKey::Space, &ctx);
     go_to(&mut state, 101, &fake, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
+    key(&mut state, PageKey::Space, &ctx);
     send(&mut state, Message::File, &ctx);
     let ask = state.filing().unwrap();
     let accounts: Vec<&str> = ask.mails.iter().map(|mail| mail.account.as_str()).collect();

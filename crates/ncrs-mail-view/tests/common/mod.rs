@@ -24,9 +24,11 @@ use ncrs_index::DocumentId;
 use ncrs_mail_view::{
     list_job, open, run_job, update, AccountState, Action, AddressHint, AttachmentItem,
     AttachmentProblem, Ctx, FilingFacts, FilingSuggestion, Job, MailBody, MailEvent, MailItem,
-    MailRef, MailSource, Mailbox, Message, Scope, SourceError, State,
+    MailRef, MailSource, Mailbox, Message, RowEntry, Scope, SourceError, State,
 };
 use ncrs_ui_kit::hermes_state::HermesFileState;
+use ncrs_ui_kit::page::keys::{PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 pub const PRIVAT: &str = "privat";
 pub const GMAIL: &str = "gmail";
@@ -617,6 +619,46 @@ pub fn send(state: &mut State, message: Message, ctx: &Ctx) -> Vec<Action> {
     update(state, message, ctx).1
 }
 
+pub const UP: PageKey = PageKey::Move(Step::Up);
+pub const DOWN: PageKey = PageKey::Move(Step::Down);
+pub const TAB: PageKey = PageKey::NextStop { back: false };
+pub const BACK_TAB: PageKey = PageKey::NextStop { back: true };
+
+pub fn key(state: &mut State, pressed: PageKey, ctx: &Ctx) -> Vec<Action> {
+    send(state, Message::key(pressed), ctx)
+}
+
+/// A click on the row of the mail at `place` of the list.
+pub fn press_row(state: &mut State, place: usize, ctx: &Ctx) {
+    let mail = state.items()[place].id;
+    send(state, Message::Page(PageMessage::Pressed(mail)), ctx);
+}
+
+/// A click on `entry` of the menu that is open.
+pub fn pick_entry(state: &mut State, entry: RowEntry, ctx: &Ctx) -> Vec<Action> {
+    let place = state
+        .page()
+        .menu()
+        .unwrap()
+        .groups()
+        .iter()
+        .flatten()
+        .position(
+            |item| matches!(item.message, Some(Message::OnRow(offered, _)) if offered == entry),
+        )
+        .unwrap();
+    send(state, Message::Page(PageMessage::MenuPressed(place)), ctx)
+}
+
+pub fn marked(state: &State) -> Vec<DocumentId> {
+    let mails = state.items().iter().map(|mail| mail.id);
+    mails.filter(|mail| state.is_marked(*mail)).collect()
+}
+
+pub fn place(state: &State) -> usize {
+    state.current_place().unwrap()
+}
+
 /// Runs the job on the fake and feeds the answer back, as the worker of the tab does.
 pub fn answer(state: &mut State, job: Job, fake: &Arc<Fake>, ctx: &Ctx) -> Vec<Action> {
     let message = run_job(fake.as_ref(), job);
@@ -656,8 +698,7 @@ pub fn index_of(state: &State, number: i64) -> usize {
 
 /// Puts the cursor on mail `number` and reads its text.
 pub fn go_to(state: &mut State, number: i64, fake: &Arc<Fake>, ctx: &Ctx) {
-    let place = index_of(state, number);
-    send(state, Message::RowPressed(place), ctx);
+    press_row(state, index_of(state, number), ctx);
     read_current(state, fake, ctx);
 }
 

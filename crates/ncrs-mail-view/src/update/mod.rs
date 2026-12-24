@@ -1,11 +1,12 @@
 //! The mail tab: what a message does to the state, what is asked of the app, and the calls on
 //! the mail source that run off the interface thread.
 
+use std::collections::BTreeSet;
+
 use iced::Task;
 use ncrs_index::DocumentId;
-use ncrs_ui_kit::confirm::ConfirmFocus;
-use ncrs_ui_kit::page_scroll::{scroll_page_by, scroll_page_to_edge};
-use ncrs_ui_kit::row_scroll::focused_row_into_view;
+use ncrs_ui_kit::page::keys::KeyMode as PageKeyMode;
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::action::Action;
 use crate::compose;
@@ -14,9 +15,9 @@ mod attachments;
 mod filing_ask;
 mod jobs;
 mod moves;
-mod row_menu;
+mod page;
 mod target_pick;
-use attachments::{ask_save, conflict_side, conflict_toggle_all};
+use attachments::{ask_save, ask_save_one};
 pub use filing_ask::{FilingAsk, FilingOption, FilingRow};
 pub use jobs::{job_task, run_job, Job};
 use moves::{
@@ -24,7 +25,7 @@ use moves::{
     remember_undo, undo,
 };
 use ncrs_i18n::Msg;
-use row_menu::{enter_row_menu, measure_row, open_row_menu, pick_row_entry, step_row_menu};
+use page::{holds_hidden_keys, open_big, open_earlier, previewing};
 pub use target_pick::TargetPick;
 
 use crate::message::{Done, Message, Scope};
@@ -40,9 +41,6 @@ pub const READ_ID: &str = "mail-read";
 
 /// The scrollable of the mail in the other panel.
 pub const PREVIEW_ID: &str = "mail-preview";
-
-const PAGE_ROWS: usize = 12;
-const SCROLL_STEP: f32 = 48.0;
 
 fn quiet(task: Task<Message>) -> Outcome {
     (task, Vec::new())
@@ -76,7 +74,7 @@ pub fn open_reading(mail: MailRef, ctx: &Ctx) -> (State, Task<Message>) {
         },
         Mode::Reading,
     );
-    state.pending_cursor = Some(mail.id);
+    state.page.list_mut().move_to(mail.id);
     state.back_to_list = true;
     (state, job_task(ctx, Job::Boxes))
 }
@@ -117,46 +115,8 @@ pub fn list_job(state: &State) -> Job {
 fn start_list(state: &mut State, ctx: &Ctx) -> Task<Message> {
     state.generation += 1;
     state.loading = true;
+    state.list_failed = None;
     job_task(ctx, list_job(state))
-}
-
-fn scroll_to_cursor() -> Task<Message> {
-    focused_row_into_view(LIST_ID)
-}
-
-fn load_body(state: &mut State, ctx: &Ctx) -> Task<Message> {
-    state.attachment_cursor = 0;
-    state.earlier_cursor = 0;
-    state.body = None;
-    state.stored_shown = false;
-    match state.current() {
-        Some(item) => Task::batch([job_task(ctx, Job::Body(item.id)), scroll_to_cursor()]),
-        None => Task::none(),
-    }
-}
-
-fn set_cursor(state: &mut State, index: usize, ctx: &Ctx) -> Outcome {
-    let last = state.items.len().saturating_sub(1);
-    let target = index.min(last);
-    if target == state.cursor && state.body.is_some() {
-        return nothing();
-    }
-    state.cursor = target;
-    quiet(load_body(state, ctx))
-}
-
-fn move_cursor(state: &mut State, delta: isize, ctx: &Ctx) -> Outcome {
-    let target = state.cursor.saturating_add_signed(delta);
-    set_cursor(state, target, ctx)
-}
-
-fn jump(state: &mut State, to_end: bool, ctx: &Ctx) -> Outcome {
-    let target = if to_end {
-        state.items.len().saturating_sub(1)
-    } else {
-        0
-    };
-    set_cursor(state, target, ctx)
 }
 
 pub fn note_error(state: &mut State, account: Option<&str>, error: SourceError, ctx: &Ctx) {
@@ -211,156 +171,25 @@ fn show_chosen_mail(state: &mut State, mails: Vec<MailRef>, key: &str, ctx: &Ctx
         },
         ctx,
     );
-    state.pending_cursor = Some(mail.id);
+    state.page.list_mut().move_to(mail.id);
     state.mode = Mode::Reading;
     state.back_to_list = true;
     outcome
 }
 
-fn previewing(state: &State) -> bool {
-    state.mode == Mode::List && state.focus == Pane::Preview
-}
-
-/// The keys of the list scroll the mail in the other panel while it has the focus.
-fn scroll_preview(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
-    let attachments = state.body().map_or(0, |body| body.attachments.len());
-    if attachments > 0 {
-        match message {
-            Message::Up => {
-                state.attachment_cursor = state.attachment_cursor.saturating_sub(1);
-                return nothing();
-            }
-            Message::Down => {
-                state.attachment_cursor = (state.attachment_cursor + 1).min(attachments - 1);
-                return nothing();
-            }
-            _ => {}
-        }
-    }
-    let page = (ctx.window.height * 0.7).max(SCROLL_STEP);
-    quiet(match message {
-        Message::Up => scroll_page_by(PREVIEW_ID, -SCROLL_STEP),
-        Message::Down => scroll_page_by(PREVIEW_ID, SCROLL_STEP),
-        Message::PageUp => scroll_page_by(PREVIEW_ID, -page),
-        Message::PageDown => scroll_page_by(PREVIEW_ID, page),
-        Message::First => scroll_page_to_edge(PREVIEW_ID, false),
-        _ => scroll_page_to_edge(PREVIEW_ID, true),
-    })
-}
-
-fn switch_pane() -> Outcome {
-    ask(Action::SwitchPanel)
-}
-
-fn toggle_mark(state: &mut State, ctx: &Ctx) -> Outcome {
-    if state.mode != Mode::List {
-        return nothing();
-    }
-    let Some(id) = state.current().map(|item| item.id) else {
-        return nothing();
-    };
-    match state.marked.iter().position(|marked| *marked == id) {
-        Some(place) => {
-            state.marked.remove(place);
-        }
-        None => state.marked.push(id),
-    }
-    move_cursor(state, 1, ctx)
-}
-
-/// Enter on a mail: its content opens in the other panel, which keeps its folder underneath, and
-/// the keys go there.
-fn open_preview(state: &mut State) -> Outcome {
-    if state.current().is_none() {
-        return nothing();
-    }
-    state.preview_open = true;
-    state.focus = Pane::Preview;
-    state.attachment_cursor = 0;
-    ask(Action::OpenedPreview)
-}
-
-/// Enter or F3 on a mail: it is read big, and Esc comes back to this list on this mail.
-fn open_big(state: &mut State) -> Outcome {
-    if state.current().is_some() {
-        state.mode = Mode::Reading;
-        state.back_to_list = true;
-        state.focus = Pane::List;
-    }
-    nothing()
-}
-
 pub fn choose_scope(state: &mut State, scope: Scope, ctx: &Ctx) -> Outcome {
     state.scope = scope;
+    state.page.start_over();
     state.items.clear();
-    state.cursor = 0;
+    state.items_changed();
+    state.asked_for = None;
     state.body = None;
     state.sync = None;
     state.sync_started = None;
     state.failure = None;
-    state.pending_cursor = None;
-    state.marked.clear();
     state.focus = Pane::List;
     state.preview_open = false;
     quiet(start_list(state, ctx))
-}
-
-fn enter(state: &mut State, ctx: &Ctx) -> Outcome {
-    let has_mail = state.current().is_some();
-    match (state.mode, has_mail) {
-        (Mode::List, true) if previewing(state) => open_big(state),
-        (Mode::List, true) => open_preview(state),
-        (Mode::List, false) => plan_source(state, ctx)
-            .map_or_else(nothing, |source| ask(Action::OpenFilingPlan(source))),
-        (Mode::Reading, _) => open_earlier(state, state.earlier_cursor),
-        _ => nothing(),
-    }
-}
-
-/// The page of a mail read big shows the table of earlier mails: the arrows walk it.
-fn reading_earlier(state: &State) -> bool {
-    state.mode == Mode::Reading && state.body().is_some_and(|body| !body.earlier.is_empty())
-}
-
-fn move_earlier(state: &mut State, delta: isize) -> Outcome {
-    let last = state
-        .body()
-        .map_or(0, |body| body.earlier.len().saturating_sub(1));
-    state.earlier_cursor = state.earlier_cursor.saturating_add_signed(delta).min(last);
-    nothing()
-}
-
-/// The earlier mail of the sender at `place` is read in this tab.
-fn open_earlier(state: &State, place: usize) -> Outcome {
-    state
-        .body()
-        .and_then(|body| body.earlier.get(place))
-        .map_or_else(nothing, |earlier| ask(Action::ShowMail(earlier.id)))
-}
-
-fn escape(state: &mut State) -> Outcome {
-    if state.compose.is_some() {
-        return compose::escape(state);
-    }
-    if state.confirm.take().is_some()
-        || filing_ask::close(state)
-        || state.target_pick.take().is_some()
-        || state.move_picker.take().is_some()
-        || state.row_menu.take().is_some()
-    {
-        return nothing();
-    }
-    if state.preview_open && state.mode == Mode::List {
-        state.preview_open = false;
-        state.focus = Pane::List;
-        return ask(Action::ClosedPreview);
-    }
-    if state.mode == Mode::Reading && state.back_to_list {
-        state.mode = Mode::List;
-        state.back_to_list = false;
-        return nothing();
-    }
-    ask(Action::Closed)
 }
 
 fn listed(
@@ -375,43 +204,43 @@ fn listed(
     state.loading = false;
     match result {
         Ok(items) => {
-            let keep = state
-                .pending_cursor
-                .take()
-                .or_else(|| state.current().map(|item| item.id));
             let before = state.current().map(|item| item.id);
             state.items = items;
-            let kept: Vec<DocumentId> = state
-                .marked
-                .iter()
-                .copied()
-                .filter(|id| state.items.iter().any(|item| item.id == *id))
-                .collect();
-            state.marked = kept;
-            state.cursor = keep
-                .and_then(|id| state.items.iter().position(|item| item.id == id))
-                .unwrap_or_else(|| state.cursor.min(state.items.len().saturating_sub(1)));
-            let after = state.current().map(|item| item.id);
-            if after != before || state.body.is_none() {
-                quiet(load_body(state, ctx))
-            } else {
+            state.list_failed = None;
+            let there: BTreeSet<DocumentId> = state.items.iter().map(|item| item.id).collect();
+            state.page.list_mut().retain(|id| there.contains(id));
+            state.items_changed();
+            if state.page.list().key().is_none() {
+                if let Some(first) = state.items.first() {
+                    state.page.list_mut().move_to(first.id);
+                }
+            }
+            if state.body.is_none() {
+                state.asked_for = None;
+            }
+            if state.current().map(|item| item.id) == before {
                 nothing()
+            } else {
+                quiet(state.page.into_view().map(Message::Page))
             }
         }
         Err(error) => {
+            state.list_failed = Some(error.clone());
             note_error(state, None, error, ctx);
             nothing()
         }
     }
 }
 
-fn mark_seen_locally(state: &mut State) -> Option<MailRef> {
-    let item = state.items.get_mut(state.cursor)?;
-    if !item.unread {
-        return None;
-    }
+/// The mail is read: its row says so at once.
+fn mark_seen_locally(state: &mut State, id: DocumentId) -> Option<MailRef> {
+    let item = state
+        .items
+        .iter_mut()
+        .find(|item| item.id == id && item.unread)?;
     item.unread = false;
     let reference = item.reference();
+    state.items_revision += 1;
     count_one_less_unread(state, &reference);
     Some(reference)
 }
@@ -438,14 +267,14 @@ fn body_loaded(
         .iter()
         .find(|item| item.id == id)
         .map(|item| item.account.clone());
-    if state.current().map(|item| item.id) != Some(id) {
+    if state.asked_for != Some(id) {
         return nothing();
     }
     match result {
         Ok(body) => {
             state.body = Some(body);
             state.earlier_cursor = 0;
-            match mark_seen_locally(state) {
+            match mark_seen_locally(state, id) {
                 Some(mail) => quiet(job_task(ctx, Job::Seen(mail))),
                 None => nothing(),
             }
@@ -457,71 +286,61 @@ fn body_loaded(
     }
 }
 
+/// The answers of one job for the mails it handled together. The failures come after the
+/// successes: a success clears the failure shown, so one that came first would be wiped again.
 fn finished(
-    state: &mut State,
-    mail: &MailRef,
-    what: Done,
-    result: Result<(), SourceError>,
-    ctx: &Ctx,
-) -> Outcome {
-    match (what, result) {
-        (Done::Seen, _) => nothing(),
-        (Done::Restored, Ok(())) => {
-            state.failure = None;
-            state.notice = Some(ctx.lang.text(Msg::MailViewNoticeRestored).to_owned());
-            quiet(Task::batch([
-                job_task(ctx, Job::Boxes),
-                start_list(state, ctx),
-            ]))
-        }
-        (Done::Deleted | Done::Moved | Done::Restored, Err(error)) => {
-            note_error(state, Some(&mail.account), error, ctx);
-            nothing()
-        }
-        (Done::Deleted | Done::Moved, Ok(())) => {
-            state.failure = None;
-            remember_undo(state, mail, what, ctx);
-            if state
-                .items
-                .iter()
-                .any(|item| item.id == mail.id && item.unread)
-            {
-                count_one_less_unread(state, mail);
-            }
-            state.items.retain(|item| item.id != mail.id);
-            state.marked.retain(|id| *id != mail.id);
-            state.cursor = state.cursor.min(state.items.len().saturating_sub(1));
-            let reload = job_task(ctx, Job::Boxes);
-            quiet(Task::batch([reload, load_body(state, ctx)]))
-        }
-    }
-}
-
-/// The answers of one job for several mails, each handled as if it came alone. The follow-up
-/// (reload of the counts and of the mail under the cursor) is the one of the last mail that
-/// went through: it sees the list after all of them, so the others would only repeat it.
-/// The failures are handled after the successes: a success clears the failure shown, so one
-/// that came first would be wiped again.
-fn finished_many(
     state: &mut State,
     what: Done,
     results: Vec<(MailRef, Result<(), SourceError>)>,
     ctx: &Ctx,
 ) -> Outcome {
-    let mut follow_up = Task::none();
-    let mut actions = Vec::new();
-    let (succeeded, failed): (Vec<_>, Vec<_>) = results
-        .into_iter()
-        .partition(|(_mail, result)| result.is_ok());
-    for (mail, result) in succeeded.into_iter().chain(failed) {
-        let went_through = result.is_ok();
-        let (task, mut more) = finished(state, &mail, what, result, ctx);
-        if went_through {
-            follow_up = task;
-        }
-        actions.append(&mut more);
+    if what == Done::Seen {
+        return nothing();
     }
-    (follow_up, actions)
+    let mut succeeded = Vec::new();
+    let mut failed = Vec::new();
+    for (mail, result) in results {
+        match result {
+            Ok(()) => succeeded.push(mail),
+            Err(error) => failed.push((mail, error)),
+        }
+    }
+    let mut follow_up = Task::none();
+    if !succeeded.is_empty() {
+        state.failure = None;
+        let after = if what == Done::Restored {
+            state.notice = Some(ctx.lang.text(Msg::MailViewNoticeRestored).to_owned());
+            start_list(state, ctx)
+        } else {
+            mails_left(state, &succeeded, what, ctx)
+        };
+        follow_up = Task::batch([job_task(ctx, Job::Boxes), after]);
+    }
+    for (mail, error) in failed {
+        note_error(state, Some(&mail.account), error, ctx);
+    }
+    quiet(follow_up)
+}
+
+/// Deleted or moved mails leave the list; the cursor takes the row at its old place.
+fn mails_left(state: &mut State, mails: &[MailRef], what: Done, ctx: &Ctx) -> Task<Message> {
+    let gone: BTreeSet<DocumentId> = mails.iter().map(|mail| mail.id).collect();
+    let unread: BTreeSet<DocumentId> = state
+        .items
+        .iter()
+        .filter(|item| item.unread)
+        .map(|item| item.id)
+        .collect();
+    for mail in mails {
+        remember_undo(state, mail, what, ctx);
+        if unread.contains(&mail.id) {
+            count_one_less_unread(state, mail);
+        }
+    }
+    state.items.retain(|item| !gone.contains(&item.id));
+    state.page.list_mut().retain(|id| !gone.contains(id));
+    state.items_changed();
+    state.page.into_view().map(Message::Page)
 }
 
 fn reads_account(state: &State, account: &str) -> bool {
@@ -626,6 +445,9 @@ fn boxes_loaded(
             nothing()
         }
         Err(error) => {
+            if state.mailboxes.is_empty() {
+                state.list_failed = Some(error.clone());
+            }
             state.failure = Some(Failure::Source(error));
             nothing()
         }
@@ -652,10 +474,52 @@ pub fn update(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.images_always.push(sender.clone());
         }
     }
-    let outcome = apply(state, message, ctx);
+    let filter = state.page.filter().to_owned();
+    let (task, actions) = apply(state, message, ctx);
+    let mut tasks = vec![task];
+    if state.page.filter() != filter {
+        state.rebuild_stops();
+        tasks.push(state.page.into_view().map(Message::Page));
+    }
+    // A click moves the cursor by its mail alone: its place is noted before that mail can leave.
+    state.page.settle(&state.stops);
+    tasks.push(follow_cursor(state, ctx));
     crate::texts::refresh(state, ctx);
     compose::refresh(state, ctx.lang);
-    outcome
+    let task = Task::batch(tasks);
+    if holds_hidden_keys(state) {
+        // Before the rest: a form that opened focuses its own field.
+        let shut = state.page.shut().map(Message::Page);
+        return (shut.chain(task), actions);
+    }
+    (task, actions)
+}
+
+/// The text of the mail under the cursor. While the filter is typed the cursor only passes by:
+/// nothing is fetched, so no mail turns read.
+fn follow_cursor(state: &mut State, ctx: &Ctx) -> Task<Message> {
+    let current = state.current().map(|item| item.id);
+    if current == state.asked_for {
+        return Task::none();
+    }
+    state.body = None;
+    state.stored_shown = false;
+    state.attachment_cursor = 0;
+    state.earlier_cursor = 0;
+    state.asked_for = current.filter(|_| state.page.mode() != PageKeyMode::Field);
+    state
+        .asked_for
+        .map_or_else(Task::none, |id| job_task(ctx, Job::Body(id)))
+}
+
+fn targets(state: &State) -> Vec<MailItem> {
+    state.targets().into_iter().cloned().collect()
+}
+
+/// The next or the previous mail, also while one is read big.
+fn next_mail(state: &mut State, delta: isize) -> Outcome {
+    state.page.list_mut().move_by(delta, &state.stops);
+    quiet(state.page.into_view().map(Message::Page))
 }
 
 fn is_background(message: &Message) -> bool {
@@ -671,8 +535,7 @@ fn is_background(message: &Message) -> bool {
             | Message::FinishedMany { .. }
             | Message::FiledOnce { .. }
             | Message::Saved(_)
-            | Message::MeasureRow
-            | Message::RowMeasured(_)
+            | Message::Page(PageMessage::Sized(_) | PageMessage::MenuMeasured(_))
     )
 }
 
@@ -722,50 +585,22 @@ fn saved(
     nothing()
 }
 
-fn open_row(state: &mut State, index: usize, ctx: &Ctx) -> Outcome {
-    let (load, _) = set_cursor(state, index, ctx);
-    (load, open_preview(state).1)
-}
-
 fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
     if !is_background(&message) {
         state.notice = None;
     }
     match message {
         Message::Saved(result) => saved(state, result, ctx),
-        Message::Up
-        | Message::Down
-        | Message::PageUp
-        | Message::PageDown
-        | Message::First
-        | Message::Last
-            if previewing(state) =>
-        {
-            scroll_preview(state, &message, ctx)
-        }
+        Message::Page(message) => page::page_message(state, message, ctx),
+        Message::OnRow(entry, id) => page::on_row(state, entry, id, ctx),
         Message::WhichMail(mails) => show_which_mail(state, mails),
-        Message::SwitchPane => switch_pane(),
-        Message::ToggleMark => toggle_mark(state, ctx),
-        Message::Up if reading_earlier(state) => move_earlier(state, -1),
-        Message::Down if reading_earlier(state) => move_earlier(state, 1),
-        Message::Up | Message::PreviousMail => move_cursor(state, -1, ctx),
-        Message::Down | Message::NextMail => move_cursor(state, 1, ctx),
-        Message::PageUp => move_cursor(state, -(PAGE_ROWS as isize), ctx),
-        Message::PageDown => move_cursor(state, PAGE_ROWS as isize, ctx),
-        Message::First => jump(state, false, ctx),
-        Message::Last => jump(state, true, ctx),
-        Message::Enter => enter(state, ctx),
-        Message::Escape => escape(state),
+        Message::NextMail => next_mail(state, 1),
+        Message::PreviousMail => next_mail(state, -1),
         Message::Noop => nothing(),
-        Message::RowPressed(index) => {
-            state.focus = Pane::List;
-            set_cursor(state, index, ctx)
-        }
-        Message::RowOpened(index) => open_row(state, index, ctx),
         Message::OpenBig => open_big(state),
-        Message::Delete => ask_delete(state),
-        Message::Move => ask_move(state),
-        Message::File => filing_ask::open(state, ctx),
+        Message::Delete => ask_delete(state, &targets(state)),
+        Message::Move => ask_move(state, &targets(state)),
+        Message::File => filing_ask::open(state, &targets(state), ctx),
         Message::FilingSuggested { round, result } => {
             filing_ask::suggested(state, round, result, ctx)
         }
@@ -788,14 +623,13 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             nothing()
         }
         Message::LoadImagesAlways => allow_images_always(state),
-        Message::SaveAttachments => ask_save(state, ctx),
+        Message::SaveAttachments if previewing(state) => ask_save_one(state, ctx),
+        Message::SaveAttachments => ask_save(state, &targets(state), ctx),
         Message::Reply => compose::open_reply(state, false, ctx),
         Message::ReplyAll => compose::open_reply(state, true, ctx),
         Message::Compose(inner) => compose::update(state, inner, ctx),
-        Message::ComposeEnterAsk => compose::enter_ask(state, ctx),
         Message::OutboxResend => compose::resend(state, ctx),
         Message::OutboxOpenDraft => compose::open_draft(state),
-        Message::ComposeSwitchAsk => compose::switch_ask_focus(state),
         Message::ShowActivity => ask(Action::ShowActivity),
         Message::OpenEarlier(place) => open_earlier(state, place),
         Message::OpenSpace => ask(Action::OpenSpace),
@@ -819,79 +653,30 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
             state.failure = None;
             state.account_states.clear();
             state.watch_states.clear();
-            (job_task(ctx, Job::Boxes), vec![Action::RestartSync])
+            if state.body.is_none() {
+                state.asked_for = None;
+            }
+            // Without mailboxes the answer to `Job::Boxes` starts the list.
+            let failed = state.list_failed.take().is_some();
+            let list = if failed && !state.mailboxes.is_empty() {
+                start_list(state, ctx)
+            } else {
+                Task::none()
+            };
+            (
+                Task::batch([job_task(ctx, Job::Boxes), list]),
+                vec![Action::RestartSync],
+            )
         }
         Message::ConfirmAccept => accept_delete(state, ctx),
         Message::ConfirmCancel => {
             state.confirm = None;
             nothing()
         }
-        Message::ConfirmSwitchFocus => {
-            if let Some(confirm) = state.confirm.as_mut() {
-                confirm.focus = match confirm.focus {
-                    ConfirmFocus::Cancel => ConfirmFocus::Confirm,
-                    ConfirmFocus::Confirm => ConfirmFocus::Cancel,
-                };
-            }
-            nothing()
-        }
-        Message::ConfirmEnter => match state.confirm.as_ref().map(|confirm| confirm.focus) {
-            Some(ConfirmFocus::Confirm) => accept_delete(state, ctx),
-            Some(ConfirmFocus::Cancel) => {
-                state.confirm = None;
-                nothing()
-            }
-            None => nothing(),
-        },
-        Message::OpenMenuKey => open_row_menu(state, ctx),
-        Message::OpenMenuAt(index) => {
-            let (task, actions) = set_cursor(state, index, ctx);
-            let opened = open_row_menu(state, ctx).0;
-            // The marked row moves with the next layout, so it is measured after it.
-            let measured = if state.row_menu.is_some() {
-                Task::done(Message::MeasureRow)
-            } else {
-                Task::none()
-            };
-            (Task::batch([task, opened.discard(), measured]), actions)
-        }
-        Message::RowMenuPicked(entry) => pick_row_entry(state, entry, ctx),
-        Message::MeasureRow => quiet(measure_row()),
-        Message::RowMeasured(row) => {
-            if let Some(menu) = state.row_menu.as_mut() {
-                menu.row = row;
-            }
-            nothing()
-        }
-        Message::MenuUp | Message::MenuDown if state.row_menu.is_some() => {
-            step_row_menu(
-                state,
-                if matches!(message, Message::MenuUp) {
-                    -1
-                } else {
-                    1
-                },
-                ctx,
-            );
-            nothing()
-        }
-        Message::MenuCursor(index) if state.row_menu.is_some() => {
-            if let Some(menu) = state.row_menu.as_mut() {
-                menu.cursor = index;
-            }
-            nothing()
-        }
-        Message::MenuEnter if state.row_menu.is_some() => enter_row_menu(state, ctx),
         Message::TargetPick(inner) => target_pick::update(state, inner),
         Message::TargetFoldersListed(listed) => target_pick::folders_listed(state, listed),
         Message::FiledOnce { mail, result } => target_pick::filed(state, &mail, result, ctx),
-        Message::MenuUp | Message::MenuDown | Message::MenuEnter if state.target_pick.is_some() => {
-            target_pick::key(state, &message)
-        }
-        Message::MenuUp
-        | Message::MenuDown
-        | Message::MenuCursor(_)
-        | Message::MenuEnter
+        Message::MenuCursor(_)
         | Message::MenuRow(_)
         | Message::PlanMail(_)
         | Message::MenuChoice(_)
@@ -909,40 +694,14 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         | Message::PlanMail(_)
         | Message::ToggleTree
         | Message::ToggleExplanation => nothing(),
-        Message::MenuUp | Message::MenuDown => {
-            if let Some(picker) = state.move_picker.as_mut() {
-                let last = picker.folders.len().saturating_sub(1);
-                let delta = if matches!(message, Message::MenuUp) {
-                    -1
-                } else {
-                    1
-                };
-                picker.cursor = picker.cursor.saturating_add_signed(delta).min(last);
-            }
-            nothing()
-        }
         Message::MenuCursor(index) => {
             if let Some(picker) = state.move_picker.as_mut() {
                 picker.cursor = index.min(picker.folders.len().saturating_sub(1));
             }
             nothing()
         }
-        Message::MenuEnter => {
-            let chosen = state
-                .move_picker
-                .as_ref()
-                .and_then(|picker| picker.folders.get(picker.cursor))
-                .map(|(folder, _)| folder.clone());
-            match chosen {
-                Some(folder) => pick_folder(state, folder, ctx),
-                None => nothing(),
-            }
-        }
         Message::MenuPicked(folder) => pick_folder(state, folder, ctx),
-        Message::MenuSide(delta) => conflict_side(state, delta),
-        Message::MenuSpace => conflict_toggle_all(state),
         Message::CloseMenu => {
-            state.row_menu = None;
             state.filing = None;
             state.target_pick = None;
             state.move_picker = None;
@@ -960,7 +719,9 @@ fn apply(state: &mut State, message: Message, ctx: &Ctx) -> Outcome {
         }
         Message::Listed { generation, result } => listed(state, generation, result, ctx),
         Message::BodyLoaded { id, result } => body_loaded(state, id, result.map(|body| *body), ctx),
-        Message::Finished { mail, what, result } => finished(state, &mail, what, result, ctx),
-        Message::FinishedMany { what, results } => finished_many(state, what, results, ctx),
+        Message::Finished { mail, what, result } => {
+            finished(state, what, vec![(mail, result)], ctx)
+        }
+        Message::FinishedMany { what, results } => finished(state, what, results, ctx),
     }
 }

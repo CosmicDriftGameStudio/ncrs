@@ -19,7 +19,9 @@ use ncrs_mail_view::{
     run_send, sending, start_files, ComposeMessage, ComposePhase, Job, Message, Mode, Scope,
 };
 
-use common::{answer, read_current, send, tab_on, Fake, INBOX, PRIVAT};
+use ncrs_ui_kit::page::keys::PageKey;
+
+use common::{answer, key, read_current, send, tab_on, Fake, INBOX, PRIVAT};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -63,7 +65,7 @@ fn escape_on_an_untouched_form_closes_it_and_on_a_typed_one_asks() {
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     read_current(&mut state, &fake, &ctx);
     send(&mut state, Message::Reply, &ctx);
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     assert!(state.compose().is_none());
     assert_eq!(state.mode, Mode::List);
     send(&mut state, Message::Reply, &ctx);
@@ -72,7 +74,7 @@ fn escape_on_an_untouched_form_closes_it_and_on_a_typed_one_asks() {
         ComposeMessage::Input(ncrs_mail_view::ComposeField::Subject, "x".to_owned()),
         &ctx,
     );
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     assert!(state.compose().unwrap().ask.is_some());
     type_into(&mut state, ComposeMessage::Discard, &ctx);
     assert!(state.compose().is_none());
@@ -279,19 +281,15 @@ fn the_send_key_sends_from_the_text_too() {
     } else {
         iced::keyboard::Modifiers::CTRL
     };
-    let mode = ncrs_mail_view::KeyMode {
-        confirm_open: false,
-        move_open: false,
-        row_menu_open: false,
-        compose_open: true,
-        draft_ask_open: false,
-        suggestions_open: false,
-    };
+    let fake = Arc::new(Fake::crowded());
+    let (mut state, ctx) = tab_on(privat_inbox(), &fake);
+    send(&mut state, Message::Reply, &ctx);
     let pressed = ncrs_mail_view::mail_key(
         &keys,
         &iced::keyboard::Key::Named(iced::keyboard::key::Named::Enter),
         command,
-        mode,
+        state.key_mode(),
+        false,
     );
     assert_eq!(pressed, Some(Message::Compose(ComposeMessage::Send)));
 }
@@ -351,7 +349,7 @@ fn failed_reply(fake: &Arc<Fake>) -> (ncrs_mail_view::State, ncrs_mail_view::Ctx
         matches!(state.compose().unwrap().phase, ComposePhase::NotSent { .. }),
         "a failed send stays open as not sent"
     );
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     (state, ctx)
 }
 

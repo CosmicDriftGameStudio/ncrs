@@ -15,7 +15,9 @@ use std::sync::Arc;
 
 use ncrs_mail_view::{Action, Message, Scope};
 
-use common::{all_inboxes, go_to, id, send, tab_on, Fake, INBOX, PRIVAT};
+use ncrs_ui_kit::page::keys::PageKey;
+
+use common::{all_inboxes, go_to, id, key, place, send, tab_on, Fake, DOWN, INBOX, PRIVAT, UP};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -50,7 +52,7 @@ fn enter_on_the_read_page_and_a_click_open_an_earlier_mail_of_the_sender() {
         .collect();
     assert!(earlier.len() > 1);
     assert_eq!(
-        send(&mut state, Message::Enter, &ctx),
+        key(&mut state, PageKey::Enter, &ctx),
         vec![Action::ShowMail(earlier[0])]
     );
     assert_eq!(
@@ -75,28 +77,28 @@ fn the_arrows_walk_the_earlier_mails_and_enter_opens_the_row_under_the_cursor() 
         .map(|mail| mail.id)
         .collect();
     assert!(earlier.len() > 1, "the fixture has several earlier mails");
-    let reading = state.cursor();
+    let reading = place(&state);
 
-    assert!(send(&mut state, Message::Down, &ctx).is_empty());
+    assert!(key(&mut state, DOWN, &ctx).is_empty());
     assert_eq!(state.earlier_cursor(), 1);
-    assert_eq!(state.cursor(), reading, "the arrows leave the mail alone");
+    assert_eq!(place(&state), reading, "the arrows leave the mail alone");
     assert_eq!(
-        send(&mut state, Message::Enter, &ctx),
+        key(&mut state, PageKey::Enter, &ctx),
         vec![Action::ShowMail(earlier[1])]
     );
 
     for _ in 0..earlier.len() + 2 {
-        send(&mut state, Message::Down, &ctx);
+        key(&mut state, DOWN, &ctx);
     }
     assert_eq!(
         state.earlier_cursor(),
         earlier.len() - 1,
         "it stops at the last row"
     );
-    send(&mut state, Message::Up, &ctx);
+    key(&mut state, UP, &ctx);
     assert_eq!(state.earlier_cursor(), earlier.len() - 2);
     for _ in 0..earlier.len() {
-        send(&mut state, Message::Up, &ctx);
+        key(&mut state, UP, &ctx);
     }
     assert_eq!(state.earlier_cursor(), 0, "and at the first");
 }

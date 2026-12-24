@@ -9,23 +9,24 @@ use ncrs_ui_kit::action_rows::context_area;
 use ncrs_ui_kit::file_row::RowClick;
 use ncrs_ui_kit::format::{clock_minutes, day_in, ellipsize_end, MONOSPACE_EM};
 use ncrs_ui_kit::hermes_state::HermesFileState;
-use ncrs_ui_kit::kit;
+use ncrs_ui_kit::kit::{self, text_field, Tone};
 use ncrs_ui_kit::mail_kit::{
     mail_column_titles, mail_hint_row, mail_list_footer, mail_list_head, mail_row_fitted,
     MailColumnTitles, MailHintRow, MailListFooter, MailListHead, MailMarks, MailRow, MailRowState,
 };
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::list_page::{PageMessage, FILTER_ID};
+use ncrs_ui_kit::page::view::{list_row, with_room};
 use ncrs_ui_kit::page_scroll::page_scroll_floating;
-use ncrs_ui_kit::row_scroll::FOCUSED_ROW_ID;
 use ncrs_ui_kit::theme::{font_size, spacing};
 
 use super::notice;
 use crate::ctx::ViewCtx;
 use crate::message::{Message, Scope};
 use crate::source::AccountState;
-use crate::state::Pane;
-use crate::state::State;
+use crate::state::{Failure, Pane, State};
 use crate::texts::{
-    accounts_phrase, fill, folder_label, path_text, reads_everything, since_phrase,
+    accounts_phrase, failure_text, fill, folder_label, path_text, reads_everything, since_phrase,
 };
 use crate::update::LIST_ID;
 
@@ -93,8 +94,13 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let with_account = shows_account(state);
     let list_width = list_panel_width(ctx);
     let mut list = Column::new();
-    for (index, item) in state.items().iter().enumerate() {
-        let shown = state.shown.rows.get(index);
+    let cursor = state.current_place();
+    for &place in &state.shown_rows {
+        let Some(item) = state.items().get(place) else {
+            continue;
+        };
+        let id = item.id;
+        let shown = state.shown.rows.get(place);
         let row_state = if item.gone_since.is_some() {
             MailRowState::Deleted
         } else if state.account_state(&item.account) == AccountState::Ready {
@@ -102,7 +108,7 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         } else {
             MailRowState::Stale
         };
-        let is_cursor = index == state.cursor();
+        let is_cursor = cursor == Some(place);
         let row = mail_row_fitted(
             MailRow {
                 marks: MailMarks {
@@ -132,26 +138,28 @@ fn rows<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
             Some(list_width),
             ctx.panel_active && state.filing().is_none(),
             ctx.palette,
-            move |click| match click {
-                RowClick::Tag | RowClick::Cursor => Message::RowPressed(index),
-                RowClick::Open => Message::RowOpened(index),
+            move |click| {
+                Message::Page(match click {
+                    RowClick::Cursor => PageMessage::Pressed(id),
+                    RowClick::Tag => PageMessage::Ticked(id),
+                    RowClick::Open => PageMessage::Opened(id),
+                })
             },
         );
-        let built = context_area(row, Message::OpenMenuAt(index));
-        list = list.push(if is_cursor {
-            container(built).id(FOCUSED_ROW_ID).into()
-        } else {
-            built
-        });
+        let built = context_area(row, Message::Page(PageMessage::MenuAt(id)));
+        list = list.push(list_row(built, is_cursor));
     }
     // The list ends at its own bottom edge: a row cut by it must not draw into the status bar.
-    container(page_scroll_floating(
-        LIST_ID,
-        list.into(),
-        Padding {
-            bottom: spacing::M,
-            ..Padding::ZERO
-        },
+    container(with_room(
+        page_scroll_floating(
+            LIST_ID,
+            list.into(),
+            Padding {
+                bottom: spacing::M,
+                ..Padding::ZERO
+            },
+        ),
+        Message::Page,
     ))
     .height(Length::Fill)
     .clip(true)
@@ -234,7 +242,10 @@ const STATE_WORD_CHARS: usize = 18;
 
 fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let current = state.current();
-    let shown = state.shown.rows.get(state.cursor());
+    let shown = state
+        .current_place()
+        .and_then(|place| state.shown.rows.get(place));
+    let marked = state.marked_count();
     let file = state.body().and_then(|body| {
         body.attachments
             .iter()
@@ -250,13 +261,13 @@ fn footer<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
                 &[("{since}", &day_in(Some(ctx.since), ctx.lang))],
             )
         }
-    } else if state.marked().is_empty() {
+    } else if marked == 0 {
         String::new()
     } else {
         fill(
             ctx.lang,
             Msg::MailViewHeadMarked,
-            &[("{count}", &state.marked().len().to_string())],
+            &[("{count}", &marked.to_string())],
         )
     };
     let row_note = shown.map_or("", |text| text.note.as_str());
@@ -344,6 +355,52 @@ fn plain_summary(item: &crate::source::MailItem, state: &State, ctx: ViewCtx<'_>
     text
 }
 
+/// The filter while it has the keys or holds text.
+fn filter_line<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Message>> {
+    let page = state.page();
+    let is_shown = page.mode() == KeyMode::Field || !page.filter().is_empty();
+    is_shown.then(|| {
+        container(text_field(
+            ctx.lang.text(Msg::MailViewFilterPlaceholder),
+            page.filter(),
+            FILTER_ID,
+            Some(|typed| Message::Page(PageMessage::Typed(typed))),
+            Message::Page(PageMessage::Submitted),
+            ctx.palette,
+        ))
+        .padding([spacing::XS, spacing::PANE_INSET])
+        .into()
+    })
+}
+
+/// Why no mail is listed, and what helps.
+fn nothing_listed<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
+    let words = if let Some(error) = &state.list_failed {
+        failure_text(&Failure::Source(error.clone()), ctx.lang)
+    } else if state.is_loading() {
+        ctx.lang.text(Msg::MailViewLoading).to_owned()
+    } else if state.items().is_empty() {
+        ctx.lang.text(Msg::MailViewEmptyFolder).to_owned()
+    } else {
+        fill(
+            ctx.lang,
+            Msg::MailViewEmptyFilter,
+            &[("{filter}", state.page().filter())],
+        )
+    };
+    let retry = state.list_failed.is_some().then(|| {
+        kit::button(
+            ctx.lang.text(Msg::MailViewRetry),
+            Some(Message::Retry),
+            Tone::Secondary,
+            ctx.palette,
+        )
+    });
+    container(column![kit::dim(words, ctx.palette), retry].spacing(spacing::M))
+        .padding(spacing::L)
+        .into()
+}
+
 pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     let palette = ctx.palette;
     let (title, all_counts) = title_and_counts(state, ctx);
@@ -374,7 +431,8 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
         },
         palette,
     );
-    let mut page = column![head];
+    // One child for both: a child that comes and goes would shift the list and lose its scroll.
+    let mut page = column![column![head, filter_line(state, ctx)]];
     if let Some(trouble) = trouble_strip(state, ctx) {
         page = page.push(trouble);
     }
@@ -383,14 +441,12 @@ pub fn view<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
     } else if state.items().is_empty() {
         // The strip over the list says why it is empty.
         if state.trouble().is_none() {
-            let words = if state.is_loading() {
-                Msg::MailViewLoading
-            } else {
-                Msg::MailViewEmptyFolder
-            };
-            page =
-                page.push(container(kit::dim(ctx.lang.text(words), palette)).padding(spacing::L));
+            page = page.push(nothing_listed(state, ctx));
         }
+    } else if state.shown_rows.is_empty() {
+        page = page
+            .push(container(nothing_listed(state, ctx)).height(Length::Fill))
+            .push(footer(state, ctx));
     } else {
         if let Some(hint) = hint_row(state, ctx, has_plan(state, ctx)) {
             page = page.push(hint);

@@ -8,6 +8,7 @@ use iced::widget::{operation, Id};
 use iced::Task;
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::mail_kit::DraftFocus;
+use ncrs_ui_kit::page::keys::PageKey;
 
 use super::addresses::{fragment, split_complete, whole_recipient, with_picked};
 use super::message::Message as ComposeMessage;
@@ -85,12 +86,16 @@ fn discard(state: &mut State) -> Outcome {
     nothing()
 }
 
-/// Esc: closes a question, leaves the form, or asks first when something would be lost.
+/// Esc: closes a question or the proposals, leaves the form, or asks first when something would be lost.
 pub fn escape(state: &mut State) -> Outcome {
     let Some(form) = state.compose.as_mut() else {
         return nothing();
     };
     if form.ask.take().is_some() || form.is_sending() {
+        return nothing();
+    }
+    if !form.suggestions.is_empty() {
+        form.suggestions.clear();
         return nothing();
     }
     // A failed answer lives on in the outbox and a failed send may have left a draft on the
@@ -120,16 +125,28 @@ fn ask_choices(ask: Ask) -> Vec<DraftFocus> {
     choices
 }
 
-/// Tab in the question: the next button.
-pub fn switch_ask_focus(state: &mut State) -> Outcome {
+/// A key of every page while the question about the draft is open.
+pub fn ask_key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    match key {
+        PageKey::Side { right, .. } => switch_ask_focus(state, right),
+        PageKey::NextStop { back } => switch_ask_focus(state, !back),
+        PageKey::Enter => enter_ask(state, ctx),
+        PageKey::Escape => escape(state),
+        _ => nothing(),
+    }
+}
+
+/// The next button of the question, or the one before it, round the end.
+fn switch_ask_focus(state: &mut State, forwards: bool) -> Outcome {
     if let Some(ask) = state.compose.as_mut().and_then(|form| form.ask.as_mut()) {
         let choices = ask_choices(*ask);
         let at = choices
             .iter()
             .position(|choice| *choice == ask.focus)
             .unwrap_or_default();
+        let step = if forwards { 1 } else { choices.len() - 1 };
         ask.focus = choices
-            .get((at + 1) % choices.len())
+            .get((at + step) % choices.len())
             .copied()
             .unwrap_or(DraftFocus::Cancel);
     }
@@ -137,7 +154,7 @@ pub fn switch_ask_focus(state: &mut State) -> Outcome {
 }
 
 /// Enter in the question: the button that has the focus.
-pub fn enter_ask(state: &mut State, ctx: &Ctx) -> Outcome {
+fn enter_ask(state: &mut State, ctx: &Ctx) -> Outcome {
     let focus = state
         .compose
         .as_ref()

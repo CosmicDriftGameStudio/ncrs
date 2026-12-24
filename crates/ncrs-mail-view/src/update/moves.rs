@@ -1,7 +1,8 @@
 //! Delete, move and undo of the marked mails.
 
 use ncrs_i18n::Msg;
-use ncrs_ui_kit::confirm::ConfirmFocus;
+use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::question::Question;
 
 use super::attachments::resolve_conflict;
 use super::jobs::{job_task, Job};
@@ -24,21 +25,20 @@ pub(in crate::update) fn refusal(state: &State, item: &MailItem) -> Failure {
     offline_failure(state, &item.account).unwrap_or(Failure::Source(SourceError::NotFound))
 }
 
-pub(in crate::update) fn ask_delete(state: &mut State) -> Outcome {
-    let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
-    let actionable: Vec<&MailItem> = targets
+pub(in crate::update) fn ask_delete(state: &mut State, mails: &[MailItem]) -> Outcome {
+    let actionable: Vec<&MailItem> = mails
         .iter()
         .filter(|item| can_act_on(state, item))
         .collect();
     let Some(first) = actionable.first() else {
-        state.failure = targets.first().map(|item| refusal(state, item));
+        state.failure = mails.first().map(|item| refusal(state, item));
         return nothing();
     };
     let question = DeleteAsk {
         mails: actionable.iter().map(|item| item.reference()).collect(),
         subject: first.subject.clone(),
         account_label: first.account_label.clone(),
-        focus: ConfirmFocus::Cancel,
+        question: Question::new(Tone::Danger),
         purpose: ConfirmPurpose::Delete,
     };
     state.failure = None;
@@ -46,13 +46,12 @@ pub(in crate::update) fn ask_delete(state: &mut State) -> Outcome {
     nothing()
 }
 
-pub(in crate::update) fn ask_move(state: &mut State) -> Outcome {
-    let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
-    let Some(first) = targets.iter().find(|item| can_act_on(state, item)) else {
-        state.failure = targets.first().map(|item| refusal(state, item));
+pub(in crate::update) fn ask_move(state: &mut State, mails: &[MailItem]) -> Outcome {
+    let Some(first) = mails.iter().find(|item| can_act_on(state, item)) else {
+        state.failure = mails.first().map(|item| refusal(state, item));
         return nothing();
     };
-    let mails: Vec<MailRef> = targets
+    let movable: Vec<MailRef> = mails
         .iter()
         .filter(|item| item.account == first.account && can_act_on(state, item))
         .map(MailItem::reference)
@@ -67,7 +66,7 @@ pub(in crate::update) fn ask_move(state: &mut State) -> Outcome {
         return nothing();
     }
     let picker = MovePicker {
-        purpose: PickerPurpose::Move(mails),
+        purpose: PickerPurpose::Move(movable),
         folders,
         cursor: 0,
     };

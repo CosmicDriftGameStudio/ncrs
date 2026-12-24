@@ -15,6 +15,7 @@ use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::info_card::{card_text, explain_link, info_card_closable, CardClose};
 use ncrs_ui_kit::kit::{self, Tone};
 use ncrs_ui_kit::mail_kit::{plan_mail_row, MailMarks, PlanInk, PlanMailRow};
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::plan_rows::pane_scroll;
 use ncrs_ui_kit::theme::{self, font_size, spacing};
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
@@ -473,7 +474,7 @@ pub fn plan_panel<'a>(
                     &[("{mails}", &mails_counted(ctx, covered))],
                 )
             },
-            (!ask.loading).then_some(Message::MenuEnter),
+            (!ask.loading).then_some(Message::key(PageKey::Enter)),
             Tone::Primary,
             palette,
         ));

@@ -5,13 +5,14 @@ use std::path::PathBuf;
 
 use ncrs_i18n::Msg;
 use ncrs_ui_kit::format::shown_path;
+use ncrs_ui_kit::page::keys::PageKey;
 
 use super::jobs::{job_task, Job};
 use super::{ask_move, note_error, nothing, quiet, FilingAsk, Outcome};
 use crate::action::Action;
 use crate::ctx::{Ctx, FilingTarget};
-use crate::message::{Message, TargetPickMessage};
-use crate::source::{MailRef, SourceError};
+use crate::message::TargetPickMessage;
+use crate::source::{MailItem, MailRef, SourceError};
 use crate::state::State;
 use crate::texts::{fill, path_text};
 
@@ -81,7 +82,13 @@ pub fn open(state: &mut State, ask: FilingAsk, ctx: &Ctx) -> Outcome {
         return nothing();
     };
     if ctx.filing_targets.is_empty() {
-        return ask_move(state);
+        let mails: Vec<MailItem> = state
+            .items
+            .iter()
+            .filter(|item| ask.mails.iter().any(|mail| mail.id == item.id))
+            .cloned()
+            .collect();
+        return ask_move(state, &mails);
     }
     let mut targets = ctx.filing_targets.clone();
     targets.sort_by_key(|target| shown_path(&target.path, &ctx.home));
@@ -97,10 +104,9 @@ pub fn open(state: &mut State, ask: FilingAsk, ctx: &Ctx) -> Outcome {
         })
         .collect();
     let file_name = state
-        .body()
+        .body_of(first.id)
         .filter(|body| ask.mails.len() == 1 && body.attachments.len() == 1)
-        .zip(state.current().filter(|current| current.id == first.id))
-        .and_then(|(body, _)| body.attachments.first())
+        .and_then(|body| body.attachments.first())
         .map(|attachment| attachment.file_name.clone());
     let mut pick = TargetPick {
         mails: ask.mails,
@@ -159,24 +165,29 @@ pub fn update(state: &mut State, message: TargetPickMessage) -> Outcome {
     nothing()
 }
 
-/// The arrows and Enter of the open question.
-pub fn key(state: &mut State, message: &Message) -> Outcome {
-    let Some(pick) = state.target_pick.as_mut() else {
-        return nothing();
-    };
-    match message {
-        Message::MenuUp | Message::MenuDown => {
-            let delta = if matches!(message, Message::MenuUp) {
-                -1
-            } else {
-                1
-            };
-            let last = pick.targets.len().saturating_sub(1);
-            pick.cursor = pick.cursor.saturating_add_signed(delta).min(last);
-            pick.follow_target();
+/// A key of every page while the question is open.
+pub fn key(state: &mut State, key: PageKey) -> Outcome {
+    match key {
+        PageKey::Move(step) => {
+            if let Some(pick) = state.target_pick.as_mut() {
+                let last = pick.targets.len().saturating_sub(1);
+                let next = pick
+                    .cursor
+                    .saturating_add_signed(step.rows(isize::MAX))
+                    .min(last);
+                if next != pick.cursor {
+                    pick.cursor = next;
+                    pick.follow_target();
+                }
+            }
             nothing()
         }
-        Message::MenuEnter => confirm(state),
+        PageKey::Space => update(state, TargetPickMessage::ToggleMove),
+        PageKey::Enter => confirm(state),
+        PageKey::Escape | PageKey::Menu => {
+            state.target_pick = None;
+            nothing()
+        }
         _ => nothing(),
     }
 }

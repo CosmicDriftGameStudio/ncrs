@@ -15,6 +15,8 @@ use crate::source::{MailSource, SourceError};
 #[derive(Debug, Clone)]
 pub struct Ctx {
     pub lang: Language,
+    /// The keys of the actions, `[keys.mail]` applied: the menu of a row names them.
+    pub keys: Arc<MailKeys>,
     /// The mail backend; the tab calls it off the interface thread.
     pub source: Arc<dyn MailSource>,
     pub window: Size,
@@ -55,6 +57,7 @@ impl Ctx {
     pub fn new(lang: Language, source: Arc<dyn MailSource>) -> Self {
         Self {
             lang,
+            keys: Arc::new(MailKeys::default()),
             source,
             window: Size::new(1740.0, 1130.0),
             now: SystemTime::UNIX_EPOCH,

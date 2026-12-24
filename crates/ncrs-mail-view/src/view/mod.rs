@@ -23,6 +23,9 @@ use ncrs_ui_kit::format::{ellipsize_end, estimated_text_width, grouped};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::hermes_state::HermesFileState;
 use ncrs_ui_kit::kit::{self, scrim, Tone};
+use ncrs_ui_kit::page::keys::KeyMode;
+use ncrs_ui_kit::page::status_keys::{keys_over_the_list, KeyHint};
+use ncrs_ui_kit::page::view::row_menu_layer;
 use ncrs_ui_kit::page_status_bar::{page_status_bar, DiskWarning, PageStatusBar, PageStatusLine};
 use ncrs_ui_kit::popup_menu::{
     menu_rows_height, popup_at_row, popup_layer, popup_menu_rows, MenuRow, PopupEntry, RightPress,
@@ -32,19 +35,17 @@ use ncrs_ui_kit::theme;
 
 use crate::compose;
 use crate::ctx::ViewCtx;
-use crate::menu::menu_items;
 use crate::message::{Message, Scope};
 use crate::shortcuts::Shortcut;
 use crate::source::AccountState;
 use crate::state::{
-    ConfirmPurpose, DeleteAsk, MovePicker, Pane, PickerPurpose, RowMenu, SaveAsk, SaveConflict,
-    State, CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
+    ConfirmPurpose, DeleteAsk, MovePicker, Pane, PickerPurpose, SaveAsk, SaveConflict, State,
+    CONFLICT_ALL, CONFLICT_CANCEL, CONFLICT_REPLACE, CONFLICT_SKIP,
 };
 use crate::texts::{failure_text, fill};
 
 const TAB_SUBJECT_CHARS: usize = 40;
 const MENU_ORIGIN: Point = Point { x: 280.0, y: 140.0 };
-const ESCAPE_KEY: &str = "Esc";
 
 /// The title of the tab.
 pub fn tab_title(state: &State, ctx: ViewCtx<'_>) -> String {
@@ -61,25 +62,39 @@ pub fn tab_title(state: &State, ctx: ViewCtx<'_>) -> String {
     }
 }
 
-const SCROLL_KEYS: &str = "\u{2191}\u{2193} Bild\u{2191}\u{2193}";
+const ARROWS: &str = "\u{2191}\u{2193}";
 
-fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
+fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
     let own = |shortcut: Shortcut| (ctx.keys.label(shortcut), shortcut.label_message());
+    let escape = |does: Msg| (ctx.lang.text(Msg::SpaceKeyNameEscape).to_owned(), does);
+    if state.is_reading() {
+        if let Some(over) = keys_over_the_list(state.key_mode().page, None, ctx.lang) {
+            return over;
+        }
+    }
     if state.confirm().is_some() {
-        return vec![(ESCAPE_KEY.to_owned(), Msg::DialogCancel)];
+        return vec![escape(Msg::DialogCancel)];
     }
     if state.compose().is_some_and(|form| form.is_sent()) {
-        return vec![(ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose)];
+        return vec![escape(Msg::MailViewKeyClose)];
     }
     if state.compose().is_some() {
         return vec![
             (compose::send_key_label(), Msg::MailViewComposeSend),
-            (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
+            escape(Msg::MailViewKeyClose),
         ];
     }
     if state.is_reading() {
-        return vec![
-            (SCROLL_KEYS.to_owned(), Msg::MailViewKeyScroll),
+        let pages = ctx.lang.text(Msg::PageKeyNamePages);
+        let scrolling = if state.body().is_some_and(|body| !body.earlier.is_empty()) {
+            vec![
+                (ARROWS.to_owned(), Msg::SpaceKeyChoose),
+                (pages.to_owned(), Msg::MailViewKeyScroll),
+            ]
+        } else {
+            vec![(format!("{ARROWS} {pages}"), Msg::MailViewKeyScroll)]
+        };
+        let own_keys = [
             (
                 format!(
                     "{}/{}",
@@ -99,16 +114,17 @@ fn key_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, Msg)> {
                 ncrs_ui_kit::format::menu_key_label().to_owned(),
                 Msg::MailViewHintMenu,
             ),
-            ("Tab".to_owned(), Msg::MailViewKeySwitchView),
             (
-                ESCAPE_KEY.to_owned(),
-                if state.back_to_list {
-                    Msg::MailViewKeyCloses
-                } else {
-                    Msg::MailViewKeyBackToFile
-                },
+                ctx.lang.text(Msg::SpaceKeyNameTab).to_owned(),
+                Msg::MailViewKeySwitchView,
             ),
+            escape(if state.back_to_list {
+                Msg::MailViewKeyCloses
+            } else {
+                Msg::MailViewKeyBackToFile
+            }),
         ];
+        return scrolling.into_iter().chain(own_keys).collect();
     }
     Vec::new()
 }
@@ -167,60 +183,62 @@ pub fn sync_text(state: &State, ctx: ViewCtx<'_>) -> Option<String> {
 
 /// The keys at the right end of the function key bar: what the bar's numbers do not say.
 pub fn side_hints(state: &State, ctx: ViewCtx<'_>) -> Vec<(String, String)> {
-    if state.compose().is_some_and(|form| !form.is_sent()) {
-        return [
-            (compose::send_key_label(), Msg::MailViewComposeSend),
-            ("Tab".to_owned(), Msg::MailViewKeyNextField),
-            (ESCAPE_KEY.to_owned(), Msg::MailViewKeyClose),
-        ]
-        .map(|(key, msg)| (key, ctx.lang.text(msg).to_owned()))
-        .into();
-    }
-    let undo = state.can_undo().then(|| {
-        (
-            ctx.keys.label(Shortcut::Undo),
-            ctx.lang.text(Msg::MailViewKeyUndo).to_owned(),
-        )
-    });
-    let choosing = state
-        .filing
-        .as_ref()
-        .is_some_and(|ask| ask.mail_at_the_bar().is_some())
-        .then(|| {
-            [
-                (
-                    "1\u{2013}3".to_owned(),
-                    ctx.lang.text(Msg::MailViewPlanHintChoose).to_owned(),
-                ),
-                (
-                    "\u{2191}\u{2193}".to_owned(),
-                    ctx.lang.text(Msg::MailViewPlanHintNext).to_owned(),
-                ),
-            ]
-        })
+    side_keys(state, ctx)
         .into_iter()
-        .flatten();
-    choosing
-        .chain(undo)
-        .chain([
-            (
-                ctx.keys.label(Shortcut::Reply),
-                ctx.lang.text(Msg::MailViewKeyReply).to_owned(),
-            ),
-            (
-                ncrs_ui_kit::format::menu_key_label().to_owned(),
-                ctx.lang.text(Msg::MailViewHintMenu).to_owned(),
-            ),
-            (
-                ctx.lang.text(Msg::MailViewHintSpaceKey).to_owned(),
-                ctx.lang.text(Msg::MailViewHintMark).to_owned(),
-            ),
-            (
-                "Tab".to_owned(),
-                ctx.lang.text(Msg::MailViewHintOtherPanel).to_owned(),
-            ),
-        ])
+        .map(|(key, msg)| (key, ctx.lang.text(msg).to_owned()))
         .collect()
+}
+
+fn side_keys(state: &State, ctx: ViewCtx<'_>) -> Vec<KeyHint> {
+    let named = |name: Msg, does: Msg| (ctx.lang.text(name).to_owned(), does);
+    let mode = state.key_mode();
+    let close = named(Msg::SpaceKeyNameEscape, Msg::MailViewKeyClose);
+    if let Some(form) = state.compose().filter(|_| mode.page != KeyMode::Question) {
+        if form.is_sent() {
+            return vec![close];
+        }
+        return vec![
+            (compose::send_key_label(), Msg::MailViewComposeSend),
+            named(Msg::SpaceKeyNameTab, Msg::MailViewKeyNextField),
+            close,
+        ];
+    }
+    if let Some(over) = keys_over_the_list(mode.page, None, ctx.lang) {
+        let asks = state
+            .filing
+            .as_ref()
+            .is_some_and(|ask| ask.mail_at_the_bar().is_some());
+        if !asks {
+            return over;
+        }
+        // The plan words the arrows itself, they go to its next mail.
+        return [
+            ("1\u{2013}3".to_owned(), Msg::MailViewPlanHintChoose),
+            (ARROWS.to_owned(), Msg::MailViewPlanHintNext),
+        ]
+        .into_iter()
+        .chain(over.into_iter().filter(|(key, _)| key != ARROWS))
+        .collect();
+    }
+    let in_list = state.focus() == Pane::List;
+    let escape_works = state.preview_open() || !in_list || !state.page().filter().is_empty();
+    [
+        in_list.then(|| named(Msg::MailViewHintSpaceKey, Msg::MailViewHintMark)),
+        Some((ctx.keys.label(Shortcut::Reply), Msg::MailViewKeyReply)),
+        in_list.then(|| ("/".to_owned(), Msg::SpaceKeySearch)),
+        Some((
+            ncrs_ui_kit::format::menu_key_label().to_owned(),
+            Msg::MailViewHintMenu,
+        )),
+        state
+            .can_undo()
+            .then(|| (ctx.keys.label(Shortcut::Undo), Msg::MailViewKeyUndo)),
+        Some(named(Msg::SpaceKeyNameTab, Msg::MailViewHintOtherPanel)),
+        escape_works.then(|| named(Msg::SpaceKeyNameEscape, Msg::SpaceKeyBack)),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// F6 and F8 change the mailbox: they are drawn faint while the account cannot be reached.
@@ -414,7 +432,10 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
             },
             note: None,
             list: None,
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            cancel: ConfirmButton::new(
+                ctx.lang.text(Msg::DialogCancel),
+                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
+            ),
             confirm: ConfirmButton::new(
                 ctx.lang.text(if cfg!(target_os = "windows") {
                     Msg::DeleteConfirmTrashWindows
@@ -424,7 +445,7 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
                 None,
             ),
             tone: Tone::Danger,
-            focus: ask.focus,
+            focus: ask.question.focus(),
             on_cancel: Message::ConfirmCancel,
             on_confirm: Message::ConfirmAccept,
             window: ctx.window,
@@ -434,40 +455,6 @@ fn delete_dialog<'a>(ask: &'a DeleteAsk, ctx: ViewCtx<'a>) -> Element<'a, Messag
         },
         ctx.palette,
     )
-}
-
-fn row_menu<'a>(menu: RowMenu, state: &'a State, ctx: ViewCtx<'a>) -> Element<'a, Message> {
-    let mut rows = Vec::new();
-    for (index, item) in menu_items(state.current(), list::has_plan(state, ctx))
-        .into_iter()
-        .enumerate()
-    {
-        if item.starts_group {
-            rows.push(MenuRow::Separator);
-        }
-        let entry = PopupEntry {
-            label: ctx.lang.text(item.label).to_owned(),
-            key: item
-                .key
-                .map(|shortcut| ctx.keys.label(shortcut))
-                .filter(|label| !label.is_empty()),
-            is_selected: index == menu.cursor,
-            on_press: item.enabled.then_some(Message::RowMenuPicked(item.entry)),
-            on_hover: item.enabled.then_some(Message::MenuCursor(index)),
-        };
-        rows.push(if item.is_danger {
-            MenuRow::Danger(entry)
-        } else {
-            MenuRow::Entry(entry)
-        });
-    }
-    let height = menu_rows_height(&rows);
-    let origin = match menu.row {
-        Some(row) => popup_at_row(row.y, row.height, ctx.window.height, MENU_ORIGIN.x, height),
-        None => MENU_ORIGIN,
-    };
-    let popup = popup_menu_rows(rows, POPUP_MENU_WIDTH, origin, ctx.palette);
-    popup_layer(popup, Some(Message::CloseMenu), RightPress::Dismiss)
 }
 
 /// Heights of what lies over the mail list, to place a menu under the cursor row.
@@ -489,7 +476,7 @@ fn cursor_row_top(state: &State) -> f32 {
     LIST_HEAD_HEIGHT
         + boxes
         + theme::size::COLUMN_HEADER
-        + state.cursor() as f32 * (theme::size::MAIL_ROW + 1.0)
+        + state.page().list().index(&state.stops) as f32 * (theme::size::MAIL_ROW + 1.0)
 }
 
 fn move_menu<'a>(
@@ -626,7 +613,13 @@ pub fn overlay<'a>(state: &'a State, ctx: ViewCtx<'a>) -> Option<Element<'a, Mes
         }
         return Some(move_menu(picker, state, ctx));
     }
-    state.row_menu().map(|menu| row_menu(*menu, state, ctx))
+    row_menu_layer(
+        state.page(),
+        Message::Page,
+        ctx.window,
+        ctx.lang,
+        ctx.palette,
+    )
 }
 
 /// The side that holds the list: the mail list, or the form while one is open.
@@ -708,10 +701,13 @@ fn save_dialog<'a>(ask: &'a DeleteAsk, save: &SaveAsk, ctx: ViewCtx<'a>) -> Elem
             ),
             note: None,
             list: None,
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            cancel: ConfirmButton::new(
+                ctx.lang.text(Msg::DialogCancel),
+                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
+            ),
             confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewSaveConfirm), None),
             tone: Tone::Primary,
-            focus: ask.focus,
+            focus: ask.question.focus(),
             on_cancel: Message::ConfirmCancel,
             on_confirm: Message::ConfirmAccept,
             window: ctx.window,

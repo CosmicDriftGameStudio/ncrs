@@ -6,6 +6,7 @@ use ncrs_i18n::Msg;
 use ncrs_ui_kit::confirm::{confirm_dialog, Confirm, ConfirmButton, ConfirmFocus};
 use ncrs_ui_kit::frame::DialogSize;
 use ncrs_ui_kit::kit::Tone;
+use ncrs_ui_kit::page::keys::PageKey;
 use ncrs_ui_kit::theme::spacing;
 use ncrs_ui_kit::tree_list::{tree_row, TreeRow};
 
@@ -15,8 +16,6 @@ use crate::state::State;
 use crate::texts::{account_label, fill, folder_label, path_text};
 use crate::update::{FilingAsk, FilingOption, FilingRow};
 use ncrs_index::{RuleStage, UNCHANGED_OKS_FOR_AUTOMATIC};
-
-const ESCAPE_KEY: &str = "Esc";
 
 /// The width the "Ziele" tree has: the panel beside the list, set in by the padding of the body.
 pub(in crate::view) fn goals_width(ctx: ViewCtx<'_>) -> f32 {
@@ -158,12 +157,15 @@ pub fn dialog<'a>(ask: &'a FilingAsk, state: &'a State, ctx: ViewCtx<'a>) -> Ele
             body,
             note: None,
             list: Some(rows(ask, state, ctx)),
-            cancel: ConfirmButton::new(ctx.lang.text(Msg::DialogCancel), Some(ESCAPE_KEY)),
+            cancel: ConfirmButton::new(
+                ctx.lang.text(Msg::DialogCancel),
+                Some(ctx.lang.text(Msg::SpaceKeyNameEscape)),
+            ),
             confirm: ConfirmButton::new(ctx.lang.text(Msg::MailViewFilingConfirm), None),
             tone: Tone::Primary,
             focus: ConfirmFocus::Confirm,
             on_cancel: Message::CloseMenu,
-            on_confirm: Message::MenuEnter,
+            on_confirm: Message::key(PageKey::Enter),
             window: ctx.window,
             lang: ctx.lang,
             size: DialogSize::Large,

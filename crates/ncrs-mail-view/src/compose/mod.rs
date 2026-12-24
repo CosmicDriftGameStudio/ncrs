@@ -19,5 +19,5 @@ pub use state::{Compose, Field, Phase, SendFailureKind, SendResult};
 
 pub use open::open_reply;
 pub use texts::{refresh, status_words};
-pub use update::{enter_ask, escape, switch_ask_focus, update};
+pub use update::{ask_key, escape, update};
 pub use view::{ask_dialog, page, send_key_label};

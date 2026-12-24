@@ -4,6 +4,7 @@
 use iced::Task;
 use ncrs_filing::sorting::PlannedFile;
 use ncrs_index::{DocumentId, RuleId, RuleStage};
+use ncrs_ui_kit::page::keys::PageKey;
 
 use super::{can_act_on, job_task, move_mails, note_error, nothing, quiet, refusal, Job, Outcome};
 use crate::action::Action;
@@ -172,9 +173,8 @@ fn facts_of(ctx: &Ctx) -> FilingFacts {
     }
 }
 
-/// "Einsortieren…": the marked mails, or the one under the cursor, across all accounts.
-pub fn open(state: &mut State, ctx: &Ctx) -> Outcome {
-    let targets: Vec<MailItem> = state.targets().into_iter().cloned().collect();
+/// "Einsortieren…" for `targets`, across all accounts.
+pub fn open(state: &mut State, targets: &[MailItem], ctx: &Ctx) -> Outcome {
     let Some(first) = targets.iter().find(|item| can_act_on(state, item)) else {
         state.failure = targets.first().map(|item| refusal(state, item));
         return nothing();
@@ -240,13 +240,21 @@ pub fn suggested(
     nothing()
 }
 
-/// The arrows, the pointer and Enter of the open question.
+/// A key of every page while the question is open.
+pub fn key(state: &mut State, key: PageKey, ctx: &Ctx) -> Outcome {
+    match key {
+        PageKey::Move(way) => step(state, way.rows(isize::MAX)),
+        PageKey::Enter => return enter(state, ctx),
+        PageKey::Escape | PageKey::Menu => state.filing = None,
+        _ => {}
+    }
+    nothing()
+}
+
+/// The pointer and the digits of the open question.
 pub fn menu_key(state: &mut State, message: &Message, ctx: &Ctx) -> Outcome {
     match message {
-        Message::MenuUp => step(state, -1),
-        Message::MenuDown => step(state, 1),
         Message::MenuCursor(index) => hover(state, *index),
-        Message::MenuEnter => return enter(state, ctx),
         Message::MenuRow(index) => {
             hover(state, *index);
             return enter(state, ctx);
@@ -357,8 +365,4 @@ pub fn toggle_tree(state: &mut State) {
 
 fn ask_action(action: Action) -> Outcome {
     (Task::none(), vec![action])
-}
-
-pub fn close(state: &mut State) -> bool {
-    state.filing.take().is_some()
 }

@@ -17,7 +17,9 @@ use ncrs_mail_view::{
     SendResult,
 };
 
-use common::{send, tab_on, Fake, INBOX, PRIVAT};
+use ncrs_ui_kit::page::keys::PageKey;
+
+use common::{key, send, tab_on, Fake, INBOX, PRIVAT};
 
 /// A new mail whose send failed; the server kept `draft_folder` as a draft, or nothing.
 fn failed_new_mail(draft_folder: Option<&str>) -> ncrs_mail_view::State {
@@ -56,7 +58,7 @@ fn failed_new_mail(draft_folder: Option<&str>) -> ncrs_mail_view::State {
         matches!(state.compose().unwrap().phase, ComposePhase::NotSent { .. }),
         "the mail that failed to send stays open"
     );
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
     state
 }
 
@@ -230,7 +232,7 @@ fn an_older_saved_draft_after_a_failed_send_does_not_hold_the_text_typed_since()
         &ctx,
     );
     failed_send_with(&mut state, &ctx);
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
 
     let form = state.compose().unwrap();
     assert!(form.ask.is_some());
@@ -253,7 +255,7 @@ fn a_saved_draft_of_an_unchanged_form_after_a_failed_send_closes_without_asking(
         &ctx,
     );
     failed_send_with(&mut state, &ctx);
-    send(&mut state, Message::Escape, &ctx);
+    key(&mut state, PageKey::Escape, &ctx);
 
     assert!(state.compose().is_none());
 }

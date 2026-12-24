@@ -20,8 +20,11 @@ use ncrs_mail_view::{
 };
 
 use ncrs_ui_kit::format::clock_minutes;
+use ncrs_ui_kit::page::keys::PageKey;
 
-use common::{answer, go_to, now, send, tab_on, Call, Fake, INBOX, PRIVAT};
+use common::{
+    answer, go_to, key, now, pick_entry, send, tab_on, Call, Fake, DOWN, INBOX, PRIVAT, TAB,
+};
 
 fn privat_inbox() -> Scope {
     Scope::Folder {
@@ -55,7 +58,7 @@ fn undo_after_a_delete_puts_the_mail_back_from_the_trash() {
     go_to(&mut state, 5, &fake, &ctx);
     let mail = state.current().unwrap().reference();
     send(&mut state, Message::Delete, &ctx);
-    send(&mut state, Message::ConfirmSwitchFocus, &ctx);
+    key(&mut state, TAB, &ctx);
     send(&mut state, Message::ConfirmAccept, &ctx);
     answer(&mut state, Job::Delete(mail.clone()), &fake, &ctx);
     assert!(state.notice().unwrap().contains("Papierkorb"));
@@ -78,9 +81,11 @@ fn filing_marked_mails_moves_all_of_them_to_the_chosen_folder() {
     let fake = Arc::new(Fake::crowded());
     let (mut state, ctx) = tab_on(privat_inbox(), &fake);
     go_to(&mut state, 2, &fake, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
-    send(&mut state, Message::ToggleMark, &ctx);
-    send(&mut state, Message::RowMenuPicked(RowEntry::File), &ctx);
+    key(&mut state, PageKey::Space, &ctx);
+    key(&mut state, DOWN, &ctx);
+    key(&mut state, PageKey::Space, &ctx);
+    key(&mut state, PageKey::Menu, &ctx);
+    pick_entry(&mut state, RowEntry::File, &ctx);
     send(&mut state, Message::MenuChoice(1), &ctx);
     let mails = match &state.move_picker().unwrap().purpose {
         PickerPurpose::Move(mails) => mails.clone(),
