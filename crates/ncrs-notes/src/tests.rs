@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_i18n::Language;
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey, Step};
+use ncrs_ui_kit::page::list_page::PageMessage;
 
 use crate::frontmatter::{compose, split, FrontMatter};
 use crate::search::search;
@@ -20,6 +22,11 @@ const CTX: Ctx = Ctx {
         preview: None,
     },
 };
+
+/// The key as the list and the shown note get it.
+const fn page(key: PageKey) -> Message {
+    Message::Page(PageMessage::Key(key))
+}
 
 fn write(root: &Path, relative: &str, text: &str) {
     let path = root.join(relative);
@@ -182,11 +189,14 @@ async fn escape_leaves_the_editor_then_closes_the_tab() {
     state.open = true;
     let note = dir.path().join("Reisen.md");
     let _ = update(&mut state, Message::Pressed(RowKey::Note(note)), &CTX);
-    let _ = update(&mut state, Message::Enter, &CTX);
+    let _ = update(&mut state, page(PageKey::Enter), &CTX);
     assert_eq!(state.mode, Mode::Edit);
-    assert_eq!(action(&mut state, Message::Escape), None);
+    assert_eq!(action(&mut state, page(PageKey::Escape)), None);
     assert_eq!(state.mode, Mode::View);
-    assert_eq!(action(&mut state, Message::Escape), Some(Action::Close));
+    assert_eq!(
+        action(&mut state, page(PageKey::Escape)),
+        Some(Action::Close)
+    );
     assert!(!state.is_open());
 }
 
@@ -279,23 +289,32 @@ fn links_go_to_the_browser_or_to_the_file() {
     );
 }
 
+/// A key as it comes in while the text of a note has the keys.
+fn in_the_text(key: &Key, held: Modifiers) -> Option<Message> {
+    notes_key(KeyMode::Text, true, key, held, false)
+}
+
+fn in_the_list(key: &Key, held: Modifiers) -> Option<Message> {
+    notes_key(KeyMode::List, false, key, held, false)
+}
+
 #[test]
 fn keys_arrows_and_enter_only_outside_the_editor() {
-    let key = |named| Key::Named(named);
+    let none = Modifiers::empty();
+    let down = Key::Named(Named::ArrowDown);
+    assert_eq!(in_the_text(&down, none), None);
+    assert_eq!(in_the_text(&Key::Named(Named::Enter), none), None);
+    assert_eq!(in_the_text(&Key::Named(Named::Tab), none), None);
     assert_eq!(
-        notes_key(&key(Named::ArrowDown), Modifiers::empty(), true),
-        None
+        in_the_list(&down, none),
+        Some(page(PageKey::Move(Step::Down)))
     );
     assert_eq!(
-        notes_key(&key(Named::ArrowDown), Modifiers::empty(), false),
-        Some(Message::Down)
+        in_the_text(&Key::Named(Named::Escape), none),
+        Some(page(PageKey::Escape))
     );
     assert_eq!(
-        notes_key(&key(Named::Escape), Modifiers::empty(), false),
-        None
-    );
-    assert_eq!(
-        notes_key(&Key::Character("n".into()), Modifiers::COMMAND, true),
+        in_the_text(&Key::Character("n".into()), Modifiers::COMMAND),
         Some(Message::NewNote)
     );
 }
@@ -312,7 +331,7 @@ async fn flushing_now_writes_the_pending_edit_without_waiting_for_the_pause() {
         Message::Pressed(RowKey::Note(note.clone())),
         &CTX,
     );
-    let _ = update(&mut state, Message::Enter, &CTX);
+    let _ = update(&mut state, page(PageKey::Enter), &CTX);
     let _ = update(
         &mut state,
         Message::Edited(iced::widget::text_editor::Action::Edit(
@@ -782,7 +801,7 @@ async fn an_edit_over_a_note_changed_outside_is_saved_as_a_copy() {
         Message::Pressed(RowKey::Note(note.clone())),
         &CTX,
     );
-    let _ = update(&mut state, Message::Enter, &CTX);
+    let _ = update(&mut state, page(PageKey::Enter), &CTX);
     fs::write(&note, "Italy and spring").unwrap();
     paste(&mut state, " and Spain");
     flush_all(&mut state);
@@ -802,7 +821,7 @@ async fn a_failed_write_is_kept_and_the_note_shown_now_is_not_marked() {
     let a = dir.path().join("A.md");
     let b = dir.path().join("B.md");
     let _ = update(&mut state, Message::Pressed(RowKey::Note(a.clone())), &CTX);
-    let _ = update(&mut state, Message::Enter, &CTX);
+    let _ = update(&mut state, page(PageKey::Enter), &CTX);
     paste(&mut state, "1");
     let failing = Write {
         path: a.clone(),
@@ -885,7 +904,7 @@ async fn a_failed_write_does_not_stop_the_folder_from_being_read_and_keeps_its_n
     state.open = true;
     let a = dir.path().join("A.md");
     let _ = update(&mut state, Message::Pressed(RowKey::Note(a.clone())), &CTX);
-    let _ = update(&mut state, Message::Enter, &CTX);
+    let _ = update(&mut state, page(PageKey::Enter), &CTX);
     paste(&mut state, "1");
     let typed = state.shown().unwrap().file_text();
     state.dirty = false;
@@ -916,31 +935,23 @@ fn link(document: Option<i64>, file: &Path) -> ncrs_core::NoteLink {
 
 #[test]
 fn keys_lock_search_new_folder_and_edit() {
-    let chord =
-        |character: &str| notes_key(&Key::Character(character.into()), Modifiers::COMMAND, false);
-    assert_eq!(chord("l"), Some(Message::ToggleLock));
-    assert_eq!(chord("f"), Some(Message::FocusSearch));
-    for editing in [false, true] {
-        let lock = notes_key(&Key::Character("l".into()), Modifiers::COMMAND, editing);
-        assert_eq!(lock, Some(Message::ToggleLock), "editing {editing}");
-        let folder = notes_key(&Key::Named(Named::F7), Modifiers::empty(), editing);
-        assert_eq!(folder, Some(Message::NewFolder), "editing {editing}");
-    }
-    assert_eq!(
-        notes_key(&Key::Named(Named::F4), Modifiers::empty(), false),
-        Some(Message::SetMode(Mode::Edit))
-    );
-    assert_eq!(
-        notes_key(&Key::Named(Named::F4), Modifiers::empty(), true),
-        None
-    );
-    for modifiers in [Modifiers::empty(), Modifiers::SHIFT] {
-        let slash = Key::Character("/".into());
+    let none = Modifiers::empty();
+    for pressed in [in_the_list, in_the_text] {
+        let chord = |letter: &str| pressed(&Key::Character(letter.into()), Modifiers::COMMAND);
+        assert_eq!(chord("l"), Some(Message::ToggleLock));
+        assert_eq!(chord("f"), Some(page(PageKey::Find)));
         assert_eq!(
-            notes_key(&slash, modifiers, false),
-            Some(Message::FocusSearch)
+            pressed(&Key::Named(Named::F7), none),
+            Some(Message::NewFolder)
         );
-        assert_eq!(notes_key(&slash, modifiers, true), None);
+    }
+    let edit = Key::Named(Named::F4);
+    assert_eq!(in_the_list(&edit, none), Some(Message::SetMode(Mode::Edit)));
+    assert_eq!(in_the_text(&edit, none), None);
+    let slash = Key::Character("/".into());
+    for held in [none, Modifiers::SHIFT] {
+        assert_eq!(in_the_list(&slash, held), Some(page(PageKey::Find)));
+        assert_eq!(in_the_text(&slash, held), None);
     }
 }
 
@@ -959,15 +970,21 @@ fn left_and_right_fold_the_folder_and_left_climbs_out_of_it() {
             .map(|row| row.key)
             .collect::<Vec<_>>()
     };
-    state.cursor = Some(folder.clone());
+    let side = |right| {
+        page(PageKey::Side {
+            right,
+            coarse: false,
+        })
+    };
+    state.put_cursor(folder.clone());
 
-    let _ = update(&mut state, Message::Right, &CTX);
+    let _ = update(&mut state, side(true), &CTX);
     assert_eq!(rows(&state), [folder.clone(), note.clone()]);
-    let _ = update(&mut state, Message::Left, &CTX);
+    let _ = update(&mut state, side(false), &CTX);
     assert_eq!(rows(&state), std::slice::from_ref(&folder));
 
-    let _ = update(&mut state, Message::Right, &CTX);
-    state.cursor = Some(note);
-    let _ = update(&mut state, Message::Left, &CTX);
-    assert_eq!(state.cursor, Some(folder));
+    let _ = update(&mut state, side(true), &CTX);
+    state.put_cursor(note);
+    let _ = update(&mut state, side(false), &CTX);
+    assert_eq!(state.cursor(), Some(folder));
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::state::State;
 use crate::store::Kind;
 
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum RowKey {
     /// A folder below the notes folder.
     Folder(PathBuf),
@@ -38,9 +38,10 @@ fn push_folder(state: &State, folder: &Path, depth: usize, rows: &mut Vec<Row>) 
         .collect();
     children.sort_by_key(|child| name_of(child));
     for child in children {
-        let open = state.expanded.contains(child);
+        let key = RowKey::Folder(child.clone());
+        let open = state.is_unfolded(&key);
         rows.push(Row {
-            key: RowKey::Folder(child.clone()),
+            key,
             depth,
             open: Some(open),
         });
@@ -71,12 +72,13 @@ pub fn rows(state: &State) -> Vec<Row> {
         .filter(|note| matches!(note.kind, Kind::File { .. }))
         .collect();
     if !file_notes.is_empty() {
+        let open = state.is_unfolded(&RowKey::Files);
         rows.push(Row {
             key: RowKey::Files,
             depth: 0,
-            open: Some(state.files_open),
+            open: Some(open),
         });
-        if state.files_open {
+        if open {
             file_notes.sort_by_key(|note| match &note.kind {
                 Kind::File { file, .. } => file.to_string_lossy().to_lowercase(),
                 Kind::Topic => String::new(),

@@ -14,14 +14,17 @@ mod ui_tests {
     use std::fs;
     use std::path::Path;
 
-    use iced::Size;
+    use iced::{Point, Rectangle, Size};
     use iced_test::Simulator;
     use ncrs_i18n::Language;
     use ncrs_notes::store::scan;
     use ncrs_notes::tree::RowKey;
-    use ncrs_notes::{update, view, Ctx, Message, Mode, State, ViewCtx};
+    use ncrs_notes::{update, view, Area, Ctx, Message, Mode, State, ViewCtx};
+    use ncrs_ui_kit::page::keys::PageKey;
+    use ncrs_ui_kit::page::list_page::PageMessage;
     use ncrs_ui_kit::palette::ThemePreset;
     use ncrs_ui_kit::snapshot_support::ReferenceSnapshot as _;
+    use ncrs_ui_kit::theme::size;
 
     const CTX: Ctx = Ctx {
         lang: Language::English,
@@ -62,7 +65,7 @@ mod ui_tests {
         }
         state.open = true;
         let _ = update(&mut state, Message::Loaded(Box::new(Ok(found))), &CTX);
-        state.expanded.insert("House".into());
+        state.open_folder(Path::new("House"));
         let note = root.join("House/Heating service.md");
         let _ = update(&mut state, Message::Pressed(RowKey::Note(note)), &CTX);
         state
@@ -90,7 +93,7 @@ mod ui_tests {
                 ..iced::Settings::default()
             },
             size,
-            view(state, ctx, "\u{2318}N").map(|message: Message| message),
+            view(state, ctx),
         );
         let matches = simulator
             .snapshot(&iced::Theme::Dark)
@@ -129,7 +132,7 @@ mod ui_tests {
         let mut state = notes_state(dir.path());
         let _ = update(
             &mut state,
-            Message::SearchChanged("heating".to_owned()),
+            Message::Page(PageMessage::Typed("heating".to_owned())),
             &CTX,
         );
         picture(
@@ -194,8 +197,8 @@ mod ui_tests {
         }
         state.open = true;
         let _ = update(&mut state, Message::Loaded(Box::new(Ok(found))), &CTX);
-        state.expanded.insert("House".into());
-        state.expanded.insert("Travel".into());
+        state.open_folder(Path::new("House"));
+        state.open_folder(Path::new("Travel"));
         let note = root.join("House/Heating service.md");
         let _ = update(&mut state, Message::Pressed(RowKey::Note(note)), &CTX);
         state
@@ -230,7 +233,6 @@ mod ui_tests {
 
     #[tokio::test]
     async fn notes_tab_dragged_sidebar_picture() {
-        use iced::Point;
         use ncrs_notes::Split;
         use ncrs_ui_kit::splitter::SplitMessage;
         let dir = tempfile::tempdir().unwrap();
@@ -253,5 +255,100 @@ mod ui_tests {
             "tests/snapshots/notes-busy-dragged-cosmic",
             BUSY_WINDOW,
         );
+    }
+
+    /// Where the first row of the tree starts, measured from the drawn page.
+    const ROWS_TOP: f32 = 75.0;
+
+    /// Sent as from the page at the size of the pictures.
+    fn send(state: &mut State, message: Message) {
+        let ctx = Ctx {
+            window_width: BUSY_WINDOW.width,
+            ..CTX
+        };
+        drop(update(state, message, &ctx));
+    }
+
+    fn press(state: &mut State, key: PageKey) {
+        send(state, Message::Page(PageMessage::Key(key)));
+    }
+
+    fn busy_picture(state: &State, image: &str) {
+        picture_sized(state, Path::new("/home/anna"), image, BUSY_WINDOW);
+    }
+
+    #[tokio::test]
+    async fn notes_menu_on_a_note_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = busy_state(dir.path());
+        press(&mut state, PageKey::Menu);
+        let cursor = state.cursor().unwrap();
+        let at = state
+            .stops()
+            .iter()
+            .position(|stop| stop.key == cursor)
+            .unwrap();
+        // The place the page measures once it is on the screen.
+        let row = Rectangle::new(
+            Point::new(0.0, (at as f32).mul_add(size::ROW, ROWS_TOP)),
+            Size::new(size::SIDE_PANE, size::ROW),
+        );
+        send(
+            &mut state,
+            Message::Page(PageMessage::MenuMeasured(Some(row))),
+        );
+        busy_picture(&state, "tests/snapshots/notes-menu-cosmic");
+    }
+
+    #[tokio::test]
+    async fn notes_delete_question_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = busy_state(dir.path());
+        send(&mut state, Message::Delete);
+        busy_picture(&state, "tests/snapshots/notes-delete-cosmic");
+    }
+
+    #[tokio::test]
+    async fn notes_folder_choice_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = busy_state(dir.path());
+        send(&mut state, Message::MoveTo);
+        busy_picture(&state, "tests/snapshots/notes-move-cosmic");
+    }
+
+    #[tokio::test]
+    async fn notes_search_without_a_hit_beside_a_locked_note_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        write(dir.path(), "Secret.md.enc", "not readable without the key");
+        let mut state = busy_state(dir.path());
+        send(
+            &mut state,
+            Message::Page(PageMessage::Typed("submarine".to_owned())),
+        );
+        assert!(state.hits.is_empty());
+        busy_picture(&state, "tests/snapshots/notes-no-hit-cosmic");
+    }
+
+    #[test]
+    fn notes_folder_that_cannot_be_read_picture() {
+        let mut state = State::new("/home/anna/Notes".into());
+        state.open = true;
+        let refused = "Permission denied (os error 13)";
+        send(
+            &mut state,
+            Message::Loaded(Box::new(Err(refused.to_owned()))),
+        );
+        busy_picture(&state, "tests/snapshots/notes-unreadable-cosmic");
+    }
+
+    #[tokio::test]
+    async fn notes_note_with_the_keys_picture() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = busy_state(dir.path());
+        for _ in 0..2 {
+            press(&mut state, PageKey::NextStop { back: false });
+        }
+        assert!(state.has_keys(Area::Note));
+        busy_picture(&state, "tests/snapshots/notes-note-keys-cosmic");
     }
 }

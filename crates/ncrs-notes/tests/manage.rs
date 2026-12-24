@@ -8,18 +8,23 @@
     reason = "test code: a failing assertion is the signal; an integration test file: the tests are the file"
 )]
 
+mod common;
+
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
-use ncrs_fs::{RestoreError, Trash, TrashReach, TrashedItem};
 use ncrs_i18n::Language;
 use ncrs_notes::manage::Dialog;
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
-use ncrs_notes::{notes_key, update, Action, Ctx, KeyMode, Message, State, TrashSlot};
+use ncrs_notes::{notes_key, update, Action, Ctx, Message, State, TrashSlot};
+use ncrs_ui_kit::page::keys::{KeyMode, PageKey};
+use ncrs_ui_kit::page::list_page::PageMessage;
+
+use common::{write, FolderTrash};
 
 const CTX: Ctx = Ctx {
     lang: Language::English,
@@ -30,40 +35,10 @@ const CTX: Ctx = Ctx {
     },
 };
 
-/// A trash that is a folder of the test.
-struct FolderTrash {
-    folder: PathBuf,
-}
-
-impl Trash for FolderTrash {
-    fn trash(&self, path: &Path) -> Result<(), String> {
-        let name = path.file_name().ok_or("no file name")?;
-        fs::rename(path, self.folder.join(name)).map_err(|err| err.to_string())
-    }
-
-    fn reach(&self) -> TrashReach {
-        TrashReach::Everything
-    }
-
-    fn list(&self) -> Result<Vec<TrashedItem>, String> {
-        Ok(Vec::new())
-    }
-
-    fn restore(&self, _item: &TrashedItem) -> Result<(), RestoreError> {
-        Err(RestoreError::Failed("not needed".to_owned()))
-    }
-}
-
 struct Setup {
     root: tempfile::TempDir,
     bin: tempfile::TempDir,
     state: State,
-}
-
-fn write(root: &Path, relative: &str, text: &str) {
-    let path = root.join(relative);
-    fs::create_dir_all(path.parent().unwrap()).unwrap();
-    fs::write(path, text).unwrap();
 }
 
 fn setup() -> Setup {
@@ -88,11 +63,24 @@ fn send(state: &mut State, message: Message) -> Option<Action> {
 }
 
 fn on_note(setup: &mut Setup, relative: &str) {
-    setup.state.cursor = Some(RowKey::Note(setup.root.path().join(relative)));
+    let note = RowKey::Note(setup.root.path().join(relative));
+    setup.state.put_cursor(note);
 }
 
 fn on_folder(setup: &mut Setup, relative: &str) {
-    setup.state.cursor = Some(RowKey::Folder(PathBuf::from(relative)));
+    setup
+        .state
+        .put_cursor(RowKey::Folder(PathBuf::from(relative)));
+}
+
+fn is_unfolded(setup: &Setup, folder: &str) -> bool {
+    setup
+        .state
+        .is_unfolded(&RowKey::Folder(PathBuf::from(folder)))
+}
+
+const fn page(key: PageKey) -> Message {
+    Message::Page(PageMessage::Key(key))
 }
 
 fn rename_to(setup: &mut Setup, name: &str) -> Option<Action> {
@@ -127,7 +115,7 @@ fn a_note_is_renamed_on_disk_and_the_cursor_follows() {
     assert!(exists(&setup, "Journey.md"));
     assert!(!exists(&setup, "Travel.md"));
     let renamed = setup.root.path().join("Journey.md");
-    assert_eq!(setup.state.cursor, Some(RowKey::Note(renamed.clone())));
+    assert_eq!(setup.state.cursor(), Some(RowKey::Note(renamed.clone())));
     assert_eq!(setup.state.note(&renamed).unwrap().title, "Journey");
     assert_eq!(fs::read_to_string(renamed).unwrap(), "Italy\n");
 }
@@ -181,13 +169,13 @@ fn an_encrypted_note_keeps_its_bytes_and_its_ending_when_renamed() {
 fn a_folder_is_renamed_with_everything_in_it() {
     let mut setup = setup();
     on_folder(&mut setup, "House");
-    setup.state.expanded.insert(PathBuf::from("House"));
+    setup.state.open_folder(Path::new("House"));
     rename_to(&mut setup, "Home");
     assert!(exists(&setup, "Home/Heating.md"));
     assert!(!exists(&setup, "House"));
-    assert_eq!(setup.state.cursor, Some(RowKey::Folder("Home".into())));
+    assert_eq!(setup.state.cursor(), Some(RowKey::Folder("Home".into())));
     assert!(setup.state.folders.contains(&PathBuf::from("Home")));
-    assert!(setup.state.expanded.contains(&PathBuf::from("Home")));
+    assert!(is_unfolded(&setup, "Home"));
     let heating = setup.root.path().join("Home/Heating.md");
     assert_eq!(
         setup.state.note(&heating).unwrap().folder,
@@ -207,7 +195,7 @@ fn a_note_goes_to_the_trash_after_the_question_and_the_cursor_lands_beside_it() 
     assert!(setup.bin.path().join("Ideas.md").exists());
     assert!(setup.state.dialog.is_none());
     assert_eq!(
-        setup.state.cursor,
+        setup.state.cursor(),
         Some(RowKey::Note(setup.root.path().join("Travel.md")))
     );
 }
@@ -217,13 +205,13 @@ fn enter_on_the_default_button_of_the_delete_question_keeps_the_note() {
     let mut setup = setup();
     on_note(&mut setup, "Ideas.md");
     send(&mut setup.state, Message::Delete);
-    send(&mut setup.state, Message::Enter);
+    send(&mut setup.state, page(PageKey::Enter));
     assert!(setup.state.dialog.is_none());
     assert!(exists(&setup, "Ideas.md"));
 
     send(&mut setup.state, Message::Delete);
-    send(&mut setup.state, Message::DialogToggleFocus);
-    send(&mut setup.state, Message::Enter);
+    send(&mut setup.state, page(PageKey::NextStop { back: false }));
+    send(&mut setup.state, page(PageKey::Enter));
     assert!(!exists(&setup, "Ideas.md"));
 }
 
@@ -232,7 +220,7 @@ fn escape_closes_the_question_and_deletes_nothing() {
     let mut setup = setup();
     on_note(&mut setup, "Ideas.md");
     send(&mut setup.state, Message::Delete);
-    send(&mut setup.state, Message::Escape);
+    send(&mut setup.state, page(PageKey::Escape));
     assert!(setup.state.dialog.is_none());
     assert!(exists(&setup, "Ideas.md"));
 }
@@ -240,7 +228,7 @@ fn escape_closes_the_question_and_deletes_nothing() {
 #[test]
 fn a_folder_goes_to_the_trash_with_its_notes_and_the_shown_note_is_cleared() {
     let mut setup = setup();
-    setup.state.expanded.insert(PathBuf::from("House"));
+    setup.state.open_folder(Path::new("House"));
     let heating = setup.root.path().join("House/Heating.md");
     send(&mut setup.state, Message::Pressed(RowKey::Note(heating)));
     on_folder(&mut setup, "House");
@@ -277,16 +265,16 @@ fn a_note_is_moved_into_a_folder_and_to_the_top_level() {
     on_note(&mut setup, "Travel.md");
     send(&mut setup.state, Message::MoveTo);
     choose_folder(&mut setup, "Trips");
-    send(&mut setup.state, Message::Enter);
+    send(&mut setup.state, page(PageKey::Enter));
     assert!(exists(&setup, "Trips/Travel.md"));
     assert!(!exists(&setup, "Travel.md"));
-    assert!(setup.state.expanded.contains(&PathBuf::from("Trips")));
+    assert!(is_unfolded(&setup, "Trips"));
 
     let moved = setup.root.path().join("Trips/Travel.md");
-    setup.state.cursor = Some(RowKey::Note(moved));
+    setup.state.put_cursor(RowKey::Note(moved));
     send(&mut setup.state, Message::MoveTo);
     choose_folder(&mut setup, "");
-    send(&mut setup.state, Message::Enter);
+    send(&mut setup.state, page(PageKey::Enter));
     assert!(exists(&setup, "Travel.md"));
     assert!(!exists(&setup, "Trips/Travel.md"));
 }
@@ -310,7 +298,7 @@ fn a_moved_note_with_a_taken_name_gets_a_number() {
     on_note(&mut setup, "House/Groceries.md");
     send(&mut setup.state, Message::MoveTo);
     choose_folder(&mut setup, "");
-    let said = send(&mut setup.state, Message::Enter);
+    let said = send(&mut setup.state, page(PageKey::Enter));
     assert!(matches!(said, Some(Action::Notice(text)) if text.contains("Groceries 2")));
     assert_eq!(
         fs::read_to_string(setup.root.path().join("Groceries.md")).unwrap(),
@@ -332,7 +320,7 @@ fn a_folder_moves_into_another_but_never_into_itself() {
     };
     assert!(!ask.folders.iter().any(|folder| folder.starts_with("House")));
     choose_folder(&mut setup, "Trips");
-    send(&mut setup.state, Message::Enter);
+    send(&mut setup.state, page(PageKey::Enter));
     assert!(exists(&setup, "Trips/House/Heating.md"));
     assert!(!exists(&setup, "House"));
     let heating = setup.root.path().join("Trips/House/Heating.md");
@@ -355,7 +343,7 @@ fn a_note_on_a_file_is_not_renamed_or_moved() {
         Message::Loaded(Box::new(scan(setup.root.path()))),
     );
     let file_note = setup.root.path().join(".files/Offer-1a2b3c4d.md");
-    setup.state.cursor = Some(RowKey::Note(file_note));
+    setup.state.put_cursor(RowKey::Note(file_note));
     assert!(matches!(
         send(&mut setup.state, Message::Rename),
         Some(Action::Notice(_))
@@ -385,51 +373,45 @@ fn a_new_note_can_take_the_name_of_a_deleted_one() {
 
 #[test]
 fn the_keys_ask_and_the_question_takes_the_keys() {
-    let key = |named| Key::Named(named);
+    let none = Modifiers::empty();
+    let pressed =
+        |mode, editing, named, held| notes_key(mode, editing, &Key::Named(named), held, false);
+    let in_the_list = |named, held| pressed(KeyMode::List, false, named, held);
     assert_eq!(
-        notes_key(&key(Named::F6), Modifiers::SHIFT, KeyMode::Tree),
+        in_the_list(Named::F6, Modifiers::SHIFT),
         Some(Message::Rename)
     );
+    assert_eq!(in_the_list(Named::F6, none), Some(Message::MoveTo));
+    assert_eq!(in_the_list(Named::F8, none), Some(Message::Delete));
+    assert_eq!(in_the_list(Named::Delete, none), Some(Message::Delete));
+    assert_eq!(pressed(KeyMode::Text, true, Named::Delete, none), None);
+    // The name in the rename question.
+    assert_eq!(pressed(KeyMode::Text, false, Named::F7, none), None);
     assert_eq!(
-        notes_key(&key(Named::F6), Modifiers::empty(), KeyMode::Tree),
-        Some(Message::MoveTo)
+        pressed(KeyMode::Question, false, Named::Tab, none),
+        Some(page(PageKey::NextStop { back: false }))
     );
-    assert_eq!(
-        notes_key(&key(Named::F8), Modifiers::empty(), KeyMode::Tree),
-        Some(Message::Delete)
-    );
-    assert_eq!(
-        notes_key(&key(Named::Delete), Modifiers::empty(), KeyMode::Tree),
-        Some(Message::Delete)
-    );
-    assert_eq!(
-        notes_key(&key(Named::Delete), Modifiers::empty(), KeyMode::Editing),
-        None
-    );
-    assert_eq!(
-        notes_key(&key(Named::F7), Modifiers::empty(), KeyMode::Typing),
-        None
-    );
-    assert_eq!(
-        notes_key(&key(Named::Tab), Modifiers::empty(), KeyMode::Question),
-        Some(Message::DialogToggleFocus)
-    );
-    assert_eq!(
-        notes_key(&key(Named::F8), Modifiers::empty(), KeyMode::Question),
-        None
-    );
+    assert_eq!(pressed(KeyMode::Question, false, Named::F8, none), None);
+}
+
+/// The app hands a picked entry back to the page.
+fn pick(state: &mut State, message: Message) {
+    let Some(Action::Picked(picked)) = send(state, message) else {
+        panic!("no entry was picked");
+    };
+    send(state, *picked);
 }
 
 #[test]
 fn the_menu_key_opens_the_menu_and_enter_picks_an_entry() {
     let mut setup = setup();
     on_note(&mut setup, "Travel.md");
-    send(&mut setup.state, Message::OpenMenuKey);
+    send(&mut setup.state, page(PageKey::Menu));
     assert_eq!(setup.state.key_mode(), KeyMode::Menu);
     // Rename is the first entry of a note's menu.
-    send(&mut setup.state, Message::Enter);
+    pick(&mut setup.state, page(PageKey::Enter));
     assert!(matches!(setup.state.dialog, Some(Dialog::Rename(_))));
-    assert_eq!(setup.state.key_mode(), KeyMode::Typing);
+    assert_eq!(setup.state.key_mode(), KeyMode::Text);
 }
 
 #[test]
@@ -437,12 +419,15 @@ fn a_right_press_moves_the_cursor_to_the_row() {
     let mut setup = setup();
     on_note(&mut setup, "Travel.md");
     let other = RowKey::Note(setup.root.path().join("Ideas.md"));
-    send(&mut setup.state, Message::OpenMenu(other.clone()));
-    assert_eq!(setup.state.cursor, Some(other));
-    send(&mut setup.state, Message::Rename);
+    send(
+        &mut setup.state,
+        Message::Page(PageMessage::MenuAt(other.clone())),
+    );
+    assert_eq!(setup.state.cursor(), Some(other));
+    pick(&mut setup.state, Message::Page(PageMessage::MenuPressed(0)));
     assert!(matches!(
         &setup.state.dialog,
         Some(Dialog::Rename(ask)) if ask.draft == "Ideas"
     ));
-    assert_eq!(setup.state.menu, None);
+    assert!(setup.state.nav.page.menu().is_none());
 }

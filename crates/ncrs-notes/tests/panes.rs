@@ -13,11 +13,11 @@ use std::fs;
 use iced::keyboard::key::Named;
 use iced::keyboard::{Key, Modifiers};
 use ncrs_i18n::Language;
+use ncrs_notes::panes::tab_stops;
 use ncrs_notes::store::scan;
 use ncrs_notes::tree::RowKey;
-use ncrs_notes::{
-    notes_key, update, Action, Ctx, Focus, KeyMode, Message, Mode, SavedPanes, Split, State,
-};
+use ncrs_notes::{notes_key, update, Action, Area, Ctx, Message, Mode, SavedPanes, Split, State};
+use ncrs_ui_kit::page::keys::KeyMode;
 use ncrs_ui_kit::splitter::SplitMessage;
 
 const WIDE: f32 = 1740.0;
@@ -45,7 +45,19 @@ fn state_in(root: &std::path::Path) -> State {
 }
 
 fn press(state: &State, key: Named, modifiers: Modifiers) -> Option<Message> {
-    notes_key(&Key::Named(key), modifiers, state.key_mode())
+    notes_key(
+        state.key_mode(),
+        state.editing(),
+        &Key::Named(key),
+        modifiers,
+        false,
+    )
+}
+
+/// The bar that has the keys.
+fn bar(state: &State) -> Option<Split> {
+    let stops = tab_stops(state, state.editing());
+    state.nav.focus.bar(&stops).map(|(bar, ..)| bar)
 }
 
 fn send(state: &mut State, key: Named, modifiers: Modifiers, ctx: &Ctx) -> Option<Action> {
@@ -54,20 +66,27 @@ fn send(state: &mut State, key: Named, modifiers: Modifiers, ctx: &Ctx) -> Optio
 }
 
 #[test]
-fn tab_walks_from_the_tree_over_the_bar_and_back_and_shift_tab_goes_the_other_way() {
+fn tab_walks_over_the_list_its_bar_and_the_note_and_shift_tab_goes_the_other_way() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = state_in(dir.path());
     let ctx = ctx(SavedPanes::default());
-    assert_eq!(state.key_mode(), KeyMode::Tree);
-    send(&mut state, Named::Tab, Modifiers::empty(), &ctx);
-    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
-    assert_eq!(state.key_mode(), KeyMode::Bar(Split::Sidebar));
-    send(&mut state, Named::Tab, Modifiers::empty(), &ctx);
-    assert_eq!(state.focus, Focus::Tree);
-    send(&mut state, Named::Tab, Modifiers::SHIFT, &ctx);
-    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
-    send(&mut state, Named::Tab, Modifiers::SHIFT, &ctx);
-    assert_eq!(state.focus, Focus::Tree);
+    assert_eq!(state.key_mode(), KeyMode::List);
+    assert!(state.has_keys(Area::List));
+    for modifiers in [Modifiers::empty(), Modifiers::SHIFT] {
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            send(&mut state, Named::Tab, modifiers, &ctx);
+            seen.push((bar(&state), state.has_keys(Area::Note)));
+        }
+        if modifiers == Modifiers::SHIFT {
+            seen.swap(0, 1);
+        }
+        assert_eq!(
+            seen,
+            [(Some(Split::Sidebar), false), (None, true), (None, false)]
+        );
+        assert!(state.has_keys(Area::List));
+    }
 }
 
 #[test]
@@ -75,23 +94,26 @@ fn the_preview_bar_is_a_stop_only_while_the_preview_is_shown() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = state_in(dir.path());
     let wide = ctx(SavedPanes::default());
-    state.focus = Focus::Bar(Split::Sidebar);
+    send(&mut state, Named::Tab, Modifiers::empty(), &wide);
     let _ = update(&mut state, Message::SetMode(Mode::Edit), &wide);
-    // Changing the mode gives the keys back to the text.
-    assert_eq!(state.focus, Focus::Tree);
-    state.focus = Focus::Bar(Split::Sidebar);
+    // Editing gives the keys to the text.
+    assert_eq!(bar(&state), None);
+    assert!(state.is_typing());
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert!(state.has_keys(Area::List));
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert_eq!(bar(&state), Some(Split::Preview));
     send(&mut state, Named::Tab, Modifiers::empty(), &wide);
-    assert_eq!(state.focus, Focus::Bar(Split::Preview));
-    send(&mut state, Named::Tab, Modifiers::empty(), &wide);
-    assert_eq!(state.focus, Focus::Tree);
+    assert!(state.has_keys(Area::List));
 
     let narrow = Ctx {
         window_width: 900.0,
         ..wide
     };
-    state.focus = Focus::Bar(Split::Sidebar);
-    send(&mut state, Named::Tab, Modifiers::empty(), &narrow);
-    assert_eq!(state.focus, Focus::Tree);
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &narrow);
+    assert_eq!(bar(&state), None);
+    assert!(state.is_typing());
 }
 
 #[test]
@@ -100,38 +122,31 @@ fn tab_stays_with_the_text_while_a_note_is_edited() {
     let mut state = state_in(dir.path());
     let ctx = ctx(SavedPanes::default());
     let _ = update(&mut state, Message::SetMode(Mode::Edit), &ctx);
-    assert_eq!(state.key_mode(), KeyMode::Editing);
+    assert_eq!(state.key_mode(), KeyMode::Text);
     assert_eq!(press(&state, Named::Tab, Modifiers::empty()), None);
 }
 
 #[test]
-fn shift_tab_leaves_the_text_for_the_preview_bar_then_the_list_bar_and_back() {
+fn shift_tab_leaves_the_text_for_the_list_bar_the_list_the_preview_bar_and_back() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = state_in(dir.path());
     let wide = ctx(SavedPanes::default());
     let _ = update(&mut state, Message::SetMode(Mode::Edit), &wide);
     send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
-    assert_eq!(state.focus, Focus::Bar(Split::Preview));
+    assert_eq!(bar(&state), Some(Split::Sidebar));
     send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
-    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
+    assert!(state.has_keys(Area::List));
+    assert_eq!(state.key_mode(), KeyMode::List);
     send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
-    assert_eq!(state.focus, Focus::Tree);
-    assert_eq!(
-        state.key_mode(),
-        KeyMode::Editing,
-        "the text has the keys again"
-    );
+    assert_eq!(bar(&state), Some(Split::Preview));
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert!(state.is_typing(), "the text has the keys again");
 
-    // Without a preview the first stop is the list bar, and Tab on it goes back to the text.
-    let narrow = Ctx {
-        window_width: 900.0,
-        ..wide
-    };
-    send(&mut state, Named::Tab, Modifiers::SHIFT, &narrow);
-    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
-    send(&mut state, Named::Tab, Modifiers::empty(), &narrow);
-    assert_eq!(state.focus, Focus::Tree);
-    assert_eq!(state.key_mode(), KeyMode::Editing);
+    // Tab on the bar beside the text goes back to it.
+    send(&mut state, Named::Tab, Modifiers::SHIFT, &wide);
+    assert_eq!(bar(&state), Some(Split::Sidebar));
+    send(&mut state, Named::Tab, Modifiers::empty(), &wide);
+    assert!(state.is_typing());
 }
 
 #[test]
@@ -141,10 +156,10 @@ fn escape_on_a_bar_goes_back_to_the_text_and_does_not_end_the_editing() {
     let ctx = ctx(SavedPanes::default());
     let _ = update(&mut state, Message::SetMode(Mode::Edit), &ctx);
     send(&mut state, Named::Tab, Modifiers::SHIFT, &ctx);
-    let (_, action) = update(&mut state, Message::Escape, &ctx);
+    let action = send(&mut state, Named::Escape, Modifiers::empty(), &ctx);
     assert_eq!(action, None);
-    assert_eq!(state.focus, Focus::Tree);
-    assert!(state.editing(), "Esc on a bar does not end the editing");
+    assert_eq!(bar(&state), None);
+    assert!(state.is_typing(), "Esc on a bar does not end the editing");
 }
 
 #[test]
@@ -188,7 +203,11 @@ fn home_sets_a_dragged_bar_back_and_the_preview_bar_grows_to_the_left() {
         }))
     );
     // Left arrow on the preview bar makes the preview wider.
-    state.focus = Focus::Bar(Split::Preview);
+    let _ = update(&mut state, Message::SetMode(Mode::Edit), &ctx);
+    for _ in 0..3 {
+        send(&mut state, Named::Tab, Modifiers::SHIFT, &ctx);
+    }
+    assert_eq!(bar(&state), Some(Split::Preview));
     let Some(Action::PaneResized(resized)) =
         send(&mut state, Named::ArrowLeft, Modifiers::empty(), &ctx)
     else {
@@ -204,11 +223,11 @@ fn escape_on_a_bar_goes_back_to_the_tree_and_keeps_the_tab() {
     let mut state = state_in(dir.path());
     let ctx = ctx(SavedPanes::default());
     send(&mut state, Named::Tab, Modifiers::empty(), &ctx);
-    let (_, action) = update(&mut state, Message::Escape, &ctx);
+    let action = send(&mut state, Named::Escape, Modifiers::empty(), &ctx);
     assert_eq!(action, None);
     assert!(state.open, "Esc on a bar does not close the tab");
-    assert_eq!(state.focus, Focus::Tree);
-    let (_, closing) = update(&mut state, Message::Escape, &ctx);
+    assert!(state.has_keys(Area::List));
+    let closing = send(&mut state, Named::Escape, Modifiers::empty(), &ctx);
     assert_eq!(closing, Some(Action::Close));
 }
 
@@ -220,7 +239,7 @@ fn clicking_a_row_takes_the_keys_back_from_a_bar() {
     send(&mut state, Named::Tab, Modifiers::empty(), &ctx);
     let note = dir.path().join("Groceries.md");
     let _ = update(&mut state, Message::Pressed(RowKey::Note(note)), &ctx);
-    assert_eq!(state.focus, Focus::Tree);
+    assert!(state.has_keys(Area::List));
 }
 
 #[test]
@@ -276,7 +295,6 @@ fn the_view(state: &State) -> iced::Element<'_, Message, iced::Theme, iced::Rend
             window: iced::Size::new(WIDE, 1130.0),
             panes: SavedPanes::default(),
         },
-        "\u{2318}N",
     )
 }
 
@@ -318,13 +336,13 @@ async fn a_double_click_on_either_bar_resets_it_though_the_view_is_built_again_a
 }
 
 #[test]
-fn a_click_on_the_page_takes_the_keys_from_a_bar_and_a_drag_of_it_keeps_them() {
+fn a_drag_of_a_bar_and_a_new_read_of_the_folder_leave_the_keys_with_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut state = state_in(dir.path());
     let ctx = ctx(SavedPanes::default());
-    state.focus = Focus::Bar(Split::Sidebar);
-    let _ = update(&mut state, Message::Split(SplitMessage::Released), &ctx);
-    assert_eq!(state.focus, Focus::Bar(Split::Sidebar));
-    let _ = update(&mut state, Message::Reload, &ctx);
-    assert_eq!(state.focus, Focus::Tree);
+    send(&mut state, Named::Tab, Modifiers::empty(), &ctx);
+    for message in [Message::Split(SplitMessage::Released), Message::Reload] {
+        let _ = update(&mut state, message, &ctx);
+        assert_eq!(bar(&state), Some(Split::Sidebar));
+    }
 }
