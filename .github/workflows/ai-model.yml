@@ -195,7 +195,7 @@ jobs:
           rustup toolchain install --profile minimal
 
       - name: Install the Vulkan SDK
-        uses: jakoch/install-vulkan-sdk-action@2fddc8e30ac96e96c2a86a01d12f1174ac00a204 # v1.8.0
+        uses: jakoch/install-vulkan-sdk-action@43a0c1de1e1c97899a573078742fc52477f39d60 # v1.8.0
         with:
           # Fixed, the same version as in ci.yml.
           vulkan_version: 1.4.363.1
